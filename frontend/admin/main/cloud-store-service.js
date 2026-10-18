@@ -1,0 +1,107 @@
+import { apiRequest } from "../api.js";
+
+export class CloudStoreService {
+  constructor() {
+    this.stores = [];
+  }
+
+  async load() {
+    const stores = await apiRequest("/api/admin/stores");
+    if (!Array.isArray(stores)) {
+      throw new Error("Invalid stores response");
+    }
+    this.stores = stores;
+  }
+
+  listStores() {
+    return this.stores.filter((store) => !store.deletedAt);
+  }
+
+  listAllStores() {
+    return [...this.stores];
+  }
+    async createStore(data) {
+    const result = await apiRequest("/api/admin/stores", {
+      method: "POST",
+      body: {
+        name: data.name.trim(),
+        owner_name: data.ownerName.trim(),
+        owner_email: data.ownerEmail.trim(),
+        amount_iqd: Number(data.amountIqd)
+      }
+    });
+    await this.load();
+const store = this.stores.find((item) => item.id === result.id);
+if (!store) throw new Error("Store was created but could not be loaded.");
+return { ok: true, store };  }
+
+  async deleteStore(storeId) {
+    await apiRequest(`/api/admin/stores/${encodeURIComponent(storeId)}`, {
+      method: "DELETE"
+    });
+    await this.load();
+  }
+    async createAccount(store, data) {
+    await apiRequest(
+      `/api/admin/stores/${encodeURIComponent(store.id)}/accounts`,
+      {
+        method: "POST",
+        body: {
+          name: data.name.trim(),
+          email: data.email.trim(),
+          role: data.role
+        }
+      }
+    );
+    return { ok: true };
+  }
+
+  async changeRole(store, account, newRole) {
+    await apiRequest(
+      `/api/admin/stores/${encodeURIComponent(store.id)}/accounts/${encodeURIComponent(account.email)}`,
+      {
+        method: "PATCH",
+        body: { role: newRole }
+      }
+    );
+    return { ok: true };
+  }
+    async toggleBlocked(store, account) {
+    await apiRequest(
+      `/api/admin/stores/${encodeURIComponent(store.id)}/accounts/${encodeURIComponent(account.email)}`,
+      {
+        method: "PATCH",
+        body: { blocked: !account.blocked }
+      }
+    );
+    return { ok: true };
+  }
+
+  async deleteAccount(store, account) {
+    await apiRequest(
+      `/api/admin/stores/${encodeURIComponent(store.id)}/accounts/${encodeURIComponent(account.email)}`,
+      { method: "DELETE" }
+    );
+    return { ok: true };
+  }
+
+  async restoreAccount(store, account) {
+  await apiRequest(
+    `/api/admin/stores/${encodeURIComponent(store.id)}/accounts/${encodeURIComponent(account.email)}/restore`,
+    { method: "POST" }
+  );
+  await this.load();
+  return { ok: true };
+}
+
+  async setSubscriptionPaid(store, paid) {
+    await apiRequest(
+      `/api/admin/stores/${encodeURIComponent(store.id)}/subscription`,
+      {
+        method: "PATCH",
+        body: { paid }
+      }
+    );
+    await this.load();
+  }
+}

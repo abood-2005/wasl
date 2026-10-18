@@ -22,48 +22,64 @@ export class StoreDetailsView {
     this.accountList = new AccountListView(
       panel.querySelector("#account-table-body"),
 
-      (account, newRole) => {
-        const previousRole = account.role;
-        const result = this.accountService.changeRole(
-          this.currentStore,
-          account,
-          newRole
-        );
+      async (account, newRole) => {
+  const previousRole = account.role;
 
-        this.refreshAccounts(
-          result,
-          "Account role changed",
-          `${account.email}: ${previousRole} to ${newRole}.`
-        );
-      },
+  try {
+    const result = await this.accountService.changeRole(
+      this.currentStore,
+      account,
+      newRole
+    );
 
-      (account) => {
-        const wasBlocked = account.blocked;
-        const result = this.accountService.toggleBlocked(
-          this.currentStore,
-          account
-        );
+    await this.refreshAccounts(
+      result,
+      "Account role changed",
+      `${account.email}: ${previousRole} to ${newRole}.`
+    );
+  } catch (error) {
+    window.alert(error.message || "Could not change the account role.");
+    this.accountList.render(this.activeAccounts());
+  }
+},
 
-        this.refreshAccounts(
-          result,
-          wasBlocked ? "Account unblocked" : "Account blocked",
-          account.email
-        );
-      },
+     async (account) => {
+  const wasBlocked = account.blocked;
 
-      (account) => {
-        const confirmed = window.confirm(
-          `Delete the account ${account.email}?`
-        );
-        if (!confirmed) return;
+  try {
+    const result = await this.accountService.toggleBlocked(
+      this.currentStore,
+      account
+    );
 
-        const result = this.accountService.deleteAccount(
-          this.currentStore,
-          account
-        );
+    await this.refreshAccounts(
+      result,
+      wasBlocked ? "Account unblocked" : "Account blocked",
+      account.email
+    );
+  } catch (error) {
+    window.alert(error.message || "Could not change the account status.");
+    this.accountList.render(this.activeAccounts());
+  }
+},
 
-        this.refreshAccounts(result, "Account deleted", account.email);
-      }
+      async (account) => {
+  const confirmed = window.confirm(
+    `Delete the account ${account.email}?`
+  );
+  if (!confirmed) return;
+
+  try {
+    const result = await this.accountService.deleteAccount(
+      this.currentStore,
+      account
+    );
+    await this.refreshAccounts(result, "Account deleted", account.email);
+  } catch (error) {
+    window.alert(error.message || "Could not delete the account.");
+    this.accountList.render(this.activeAccounts());
+  }
+}
     );
 
     panel.querySelector("#show-account-form").addEventListener(
@@ -81,26 +97,34 @@ export class StoreDetailsView {
       }
     );
 
-    this.accountForm.addEventListener("submit", (event) => {
-      event.preventDefault();
+    this.accountForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const button = this.accountForm.querySelector('button[type="submit"]');
+  if (button) button.disabled = true;
 
-      const data = Object.fromEntries(new FormData(this.accountForm));
-      const result = this.accountService.createAccount(
-        this.currentStore,
-        data
-      );
+  try {
+    const data = Object.fromEntries(new FormData(this.accountForm));
+    const result = await this.accountService.createAccount(
+      this.currentStore,
+      data
+    );
 
-      this.refreshAccounts(
-        result,
-        "Account created",
-        `${data.email} (${data.role}).`
-      );
+   await this.refreshAccounts(
+      result,
+      "Account created",
+      `${data.email} (${data.role}).`
+    );
 
-      if (result.ok) {
-        this.accountForm.reset();
-        this.accountForm.hidden = true;
-      }
-    });
+    if (result.ok) {
+      this.accountForm.reset();
+      this.accountForm.hidden = true;
+    }
+  } catch (error) {
+    window.alert(error.message || "Could not create account.");
+  } finally {
+    if (button) button.disabled = false;
+  }
+});
 
     panel.querySelector("#close-store-details").addEventListener(
       "click",
@@ -113,19 +137,27 @@ export class StoreDetailsView {
     );
   }
 
-  refreshAccounts(result, action, details) {
-    if (!result.ok) {
-      window.alert(result.message);
-      this.accountList.render(this.activeAccounts());
-      return;
-    }
-
+  async refreshAccounts(result, action, details) {
+  if (!result.ok) {
+    window.alert(result.message);
     this.accountList.render(this.activeAccounts());
-    this.accounts.textContent =
-      `Accounts: ${this.activeAccounts().length}`;
-
-    this.onAccountsChanged(this.currentStore, action, details);
+    return;
   }
+
+  if (typeof this.accountService.load === "function") {
+    await this.accountService.load();
+    const updatedStore = this.accountService
+      .listAllStores()
+      .find((store) => store.id === this.currentStore.id);
+
+    if (!updatedStore) throw new Error("Store is no longer available.");
+    this.currentStore = updatedStore;
+  }
+
+  this.accountList.render(this.activeAccounts());
+  this.accounts.textContent = `Accounts: ${this.activeAccounts().length}`;
+  await this.onAccountsChanged(this.currentStore, action, details);
+}
 
   activeAccounts() {
     return this.currentStore.accounts.filter((account) => !account.deletedAt);

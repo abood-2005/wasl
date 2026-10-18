@@ -1,7 +1,17 @@
+import { apiRequest } from "../api.js";
+
 export class ActivityService {
   constructor() {
     this.events = [];
   }
+
+  async load() {
+  const events = await apiRequest("/api/admin/activity?limit=500");
+  if (!Array.isArray(events)) {
+    throw new Error("Invalid activity response.");
+  }
+  this.events = events;
+}
 
   record(store, actor, action, details) {
     const event = {

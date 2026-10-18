@@ -6,14 +6,23 @@ export class SubscriptionService {
   }
 
   todayNumber() {
-    const now = new Date();
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Asia/Baghdad",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit"
+  }).formatToParts(new Date());
 
-    return Date.UTC(
-      now.getFullYear(),
-      now.getMonth(),
-      now.getDate()
-    ) / MS_PER_DAY;
-  }
+  const values = Object.fromEntries(
+    parts.map(({ type, value }) => [type, value])
+  );
+
+  return Date.UTC(
+    Number(values.year),
+    Number(values.month) - 1,
+    Number(values.day)
+  ) / MS_PER_DAY;
+}
 
   currentCycle(subscription) {
     const start = this.dayNumber(subscription.startedAt);

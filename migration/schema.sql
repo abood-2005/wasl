@@ -76,3 +76,15 @@ CREATE TABLE IF NOT EXISTS wasl_sessions (
         OR (subject_type = 'store' AND store_id IS NOT NULL)
     )
 );
+CREATE TABLE IF NOT EXISTS wasl_admin_activity (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    store_id text NOT NULL REFERENCES wasl_stores(id),
+    store_name text NOT NULL,
+    actor_email text NOT NULL,
+    action text NOT NULL,
+    details text NOT NULL,
+    at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS wasl_admin_activity_store_at_idx
+    ON wasl_admin_activity (store_id, at DESC);

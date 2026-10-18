@@ -4,11 +4,10 @@ from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from backend.database import open_database
-from backend.security import verify_password
-
+from backend.security import hash_password, verify_password
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 bearer = HTTPBearer(auto_error=False)
@@ -16,6 +15,10 @@ bearer = HTTPBearer(auto_error=False)
 class AdminLoginRequest(BaseModel):
   email: str
   password: str
+
+class ChangeAdminPasswordRequest(BaseModel):
+   current_password: str = Field(min_length=1, max_length=1024)
+   new_password: str = Field(min_length=12, max_length=128)
 
 
 class LoginResponse(BaseModel):
@@ -93,7 +96,38 @@ def require_admin(
 
     return row[0]
 
+@router.post("/admin/password", status_code=status.HTTP_204_NO_CONTENT)
+def change_admin_password(
+    request: ChangeAdminPasswordRequest,
+    email: str = Depends(require_admin),
+):
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT password_hash
+                FROM wasl_platform_admins
+                WHERE email = %s
+                FOR UPDATE
+                """,
+                (email,),
+            )
+            row = cursor.fetchone()
 
+            if row is None or not verify_password(request.current_password, row[0]):
+                raise HTTPException(status_code=403, detail="Current password is incorrect.")
+
+            if verify_password(request.new_password, row[0]):
+                raise HTTPException(status_code=400, detail="Choose a different password.")
+
+            cursor.execute(
+                "UPDATE wasl_platform_admins SET password_hash = %s WHERE email = %s",
+                (hash_password(request.new_password), email),
+            )
+            cursor.execute(
+                "DELETE FROM wasl_sessions WHERE subject_type = 'admin' AND email = %s",
+                (email,),
+            )
 @router.get("/me")
 def current_admin(email: str = Depends(require_admin)):
     return {"email": email, "role": "admin"}

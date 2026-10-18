@@ -258,6 +258,7 @@
         <option value="Seller">Seller</option>
         <option value="Accountant">Accountant</option>
         <option value="Owner">Owner</option>
+        <option value="Admin">Admin</option>
       </select>
     </label>
   </div>
@@ -468,6 +469,7 @@
           <th scope="col">Email</th>
           <th scope="col">Role</th>
           <th scope="col">Status</th>
+          <th scope="col">Action</th>
         </tr>
       </thead>
       <tbody id="database-account-body"></tbody>
@@ -514,16 +516,20 @@
   </div>
 </div>
   <form id="profile-password-form" class="profile-password-card">
-    <h3>Change an account password</h3>
-    <p>Choose the platform admin or an account saved in the Seller portal on this browser.</p>
-    <label for="profile-password-account">Account
-      <select id="profile-password-account" name="account" required></select>
+<h3>Change platform admin password</h3>
+<p>Enter your current password. After changing it, sign in again with the new password.</p>
+<label for="profile-password-account" hidden>Account
+    <select id="profile-password-account" name="account" required></select>
     </label>
+    <label for="profile-current-password">Current admin password
+  <input id="profile-current-password" name="currentPassword"
+         type="password" autocomplete="current-password" required>
+</label>
     <label for="profile-new-password">New password
-      <input id="profile-new-password" name="password" type="password" autocomplete="new-password" minlength="8" required>
+      <input id="profile-new-password" name="password" type="password" autocomplete="new-password" minlength="12" required>
     </label>
     <label for="profile-confirm-password">Confirm new password
-      <input id="profile-confirm-password" name="confirmPassword" type="password" autocomplete="new-password" minlength="8" required>
+      <input id="profile-confirm-password" name="confirmPassword" type="password" autocomplete="new-password" minlength="12" required>
     </label>
     <button class="table-action" type="submit">Change password</button>
     <p id="profile-password-message" role="status" aria-live="polite"></p>

@@ -26,8 +26,8 @@ export class AccountListView {
       select.className = "role-select";
       select.setAttribute("aria-label", `Role for ${account.name}`);
 
-      for (const role of ["Owner", "Seller", "Accountant"]) {
-        const option = document.createElement("option");
+    for (const role of ["Owner", "Admin", "Seller", "Accountant"]) {
+          const option = document.createElement("option");
         option.value = role;
         option.textContent = role;
         select.append(option);

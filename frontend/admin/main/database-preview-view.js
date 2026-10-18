@@ -1,7 +1,8 @@
 export class DatabasePreviewView {
-  constructor(panel, getStores) {
+constructor(panel, getStores, onRestoreAccount) {
     this.panel = panel;
     this.getStores = getStores;
+    this.onRestoreAccount = onRestoreAccount;
     this.search = panel.querySelector("#database-search");
     this.filter = panel.querySelector("#database-search-filter");
     this.message = panel.querySelector("#database-message");
@@ -89,19 +90,54 @@ export class DatabasePreviewView {
   }
 
   renderAccounts(accounts, searched) {
-    this.accountBody.replaceChildren();
-    if (!accounts.length) {
-      this.emptyRow(this.accountBody, 5, searched ? "No accounts match this search." : "No accounts yet.");
-      return;
-    }
-    for (const { store, account } of accounts) {
-      const row = this.accountBody.insertRow();
-      const status = account.deletedAt ? "Deleted" : store.deletedAt ? "Store deleted" : account.blocked ? "Blocked" : "Active";
-      [store.name, account.name, account.email, account.role, status].forEach((value) => {
+  this.accountBody.replaceChildren();
+
+  if (!accounts.length) {
+    this.emptyRow(
+      this.accountBody,
+      6,
+      searched ? "No accounts match this search." : "No accounts yet."
+    );
+    return;
+  }
+
+  for (const { store, account } of accounts) {
+    const row = this.accountBody.insertRow();
+    const status = account.deletedAt
+      ? "Deleted"
+      : store.deletedAt
+        ? "Store deleted"
+        : account.blocked
+          ? "Blocked"
+          : "Active";
+
+    [store.name, account.name, account.email, account.role, status].forEach(
+      (value) => {
         row.insertCell().textContent = value;
+      }
+    );
+
+    const actionCell = row.insertCell();
+    if (account.deletedAt && !store.deletedAt) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "table-action";
+      button.textContent = "Restore";
+      button.addEventListener("click", async () => {
+        if (!window.confirm(`Restore ${account.email} in ${store.name}?`)) return;
+
+        button.disabled = true;
+        try {
+          await this.onRestoreAccount(store, account);
+        } catch (error) {
+          window.alert(error.message || "Could not restore account.");
+          button.disabled = false;
+        }
       });
+      actionCell.append(button);
     }
   }
+}
 
   emptyRow(body, columns, text) {
     const cell = body.insertRow().insertCell();

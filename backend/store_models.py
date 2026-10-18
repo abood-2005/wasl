@@ -1,4 +1,4 @@
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, StringConstraints
 
@@ -16,3 +16,24 @@ class CreateStoreRequest(BaseModel):
     owner_name: StoreName
     owner_email: EmailStr
     amount_iqd: int = Field(strict=True, gt=0)
+
+AccountRole = Literal["Owner", "Admin", "Seller", "Accountant"]
+
+
+class CreateAccountRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: StoreName
+    email: EmailStr
+    role: AccountRole
+
+
+class UpdateAccountRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    role: AccountRole | None = None
+    blocked: bool | None = None
+class SetSubscriptionPaymentRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    paid: bool = Field(strict=True)

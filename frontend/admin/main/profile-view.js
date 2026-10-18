@@ -1,7 +1,6 @@
-import { adminCredentialKey, ownerCredentialKey, adminSessionKey, newDemoCredential } from "./demo-passwords.js";
 
-const sellerStorageKey = "wasl-seller-demo-back-office-v1";
-const demoOwnerEmail = "owner@demo.test";
+import { apiRequest, clearAdminToken } from "../api.js";
+
 
 export class AdminProfileView {
   constructor(section, profile, headerProfile) {
@@ -48,66 +47,60 @@ export class AdminProfileView {
     this.renderPasswordTargets();
   }
 
-  sellerData() {
-    try {
-      return JSON.parse(localStorage.getItem(sellerStorageKey));
-    } catch {
-      return null;
-    }
-  }
 
   renderPasswordTargets() {
-    const previous = this.passwordAccount.value;
-    this.passwordAccount.replaceChildren(new Option(`${this.profile.name} (${this.profile.email})`, "admin"));
-    const savedAccounts = this.sellerData()?.accounts;
-    const accounts = Array.isArray(savedAccounts) ? savedAccounts : [];
-    const owner = accounts.find((account) => account.email?.toLowerCase() === demoOwnerEmail);
-    this.passwordAccount.add(new Option(`${owner?.name ?? "Demo Owner"} (${demoOwnerEmail})`, `seller:${demoOwnerEmail}`));
-    for (const account of accounts) {
-      const email = account.email?.toLowerCase();
-      if (!email || email === demoOwnerEmail) continue;
-      this.passwordAccount.add(new Option(`${account.name} (${email})${account.blocked ? " — blocked" : ""}`, `seller:${email}`));
-    }
-    if ([...this.passwordAccount.options].some((option) => option.value === previous)) this.passwordAccount.value = previous;
-  }
+  this.passwordAccount.replaceChildren(
+    new Option(`${this.profile.name} (${this.profile.email})`, "admin")
+  );
+}
 
   async changePassword() {
-    const data = new FormData(this.passwordForm);
-    const target = String(data.get("account") ?? "");
-    const password = String(data.get("password") ?? "");
-    const confirmation = String(data.get("confirmPassword") ?? "");
-    const show = (text, error = false) => {
-      this.passwordMessage.textContent = text;
-      this.passwordMessage.classList.toggle("error", error);
-    };
-    if (password.length < 8) return show("Use at least 8 characters.", true);
-    if (password !== confirmation) return show("The passwords do not match.", true);
+  const data = new FormData(this.passwordForm);
+  const target = String(data.get("account") ?? "");
+  const currentPassword = String(data.get("currentPassword") ?? "");
+  const newPassword = String(data.get("password") ?? "");
+  const confirmation = String(data.get("confirmPassword") ?? "");
 
-    try {
-      const credential = await newDemoCredential(password);
-      if (target === "admin") {
-        localStorage.setItem(adminCredentialKey, JSON.stringify(credential));
-        sessionStorage.setItem(adminSessionKey, credential.salt);
-      } else if (target === `seller:${demoOwnerEmail}`) {
-        localStorage.setItem(ownerCredentialKey, JSON.stringify(credential));
-      } else if (target.startsWith("seller:")) {
-        const sellerData = this.sellerData();
-        const account = sellerData?.accounts?.find((item) => item.email?.toLowerCase() === target.slice(7));
-        if (!account) return show("This Seller account is no longer available. Refresh the list.", true);
-        account.salt = credential.salt;
-        account.passwordHash = credential.passwordHash;
-        localStorage.setItem(sellerStorageKey, JSON.stringify(sellerData));
-      } else {
-        return show("Choose an account.", true);
-      }
-      const label = this.passwordAccount.selectedOptions[0]?.textContent ?? "account";
-      this.passwordForm.reset();
-      this.renderPasswordTargets();
-      show(`Password changed for ${label}. Use the new password at the next sign-in.`);
-    } catch {
-      show("Could not save the password in this browser.", true);
-    }
+  const show = (text, error = false) => {
+    this.passwordMessage.textContent = text;
+    this.passwordMessage.classList.toggle("error", error);
+  };
+
+  if (target !== "admin") {
+    return show("Seller account passwords are not connected here yet.", true);
   }
+  if (!currentPassword) return show("Enter your current password.", true);
+  if (newPassword.length < 12) return show("Use at least 12 characters.", true);
+  if (newPassword !== confirmation) {
+    return show("The passwords do not match.", true);
+  }
+
+  const button = this.passwordForm.querySelector('button[type="submit"]');
+  button.disabled = true;
+
+  try {
+    await apiRequest("/api/auth/admin/password", {
+      method: "POST",
+      body: {
+        current_password: currentPassword,
+        new_password: newPassword
+      }
+    });
+
+    this.passwordForm.reset();
+    try {
+      clearAdminToken();
+    } catch {
+      // The server has already invalidated the session.
+    }
+    window.alert("Password changed. Sign in again.");
+    window.location.replace("../sign_in/sign_in.html");
+  } catch (error) {
+    show(error.message || "Could not change the password.", true);
+  } finally {
+    button.disabled = false;
+  }
+}
 
   previewPhoto() {
     const file = this.photoInput.files[0];
