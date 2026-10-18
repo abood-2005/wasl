@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Wasl browser backup</title>
+  <style>
+    body { max-width: 660px; margin: 48px auto; padding: 0 20px; font: 17px/1.5 system-ui, sans-serif; color: #173029; }
+    h1 { margin-bottom: 8px; }
+    button { padding: 12px 18px; border: 0; border-radius: 8px; color: white; background: #116d58; font: inherit; cursor: pointer; }
+    button:disabled { opacity: .5; cursor: not-allowed; }
+    code { overflow-wrap: anywhere; }
+    #message { margin-top: 18px; }
+  </style>
+</head>
+<body>
+  <h1>Back up Wasl browser data</h1>
+  <p>This page downloads the Wasl records saved in this browser. It does not send them to a server.</p>
+  <p>Current browser address: <code id="origin"></code></p>
+  <p id="count"></p>
+  <button id="download" type="button">Download Wasl backup</button>
+  <p id="message" role="status"></p>
+
+  <script>
+    const origin = document.querySelector("#origin");
+    const count = document.querySelector("#count");
+    const button = document.querySelector("#download");
+    const message = document.querySelector("#message");
+    origin.textContent = location.origin;
+
+    function waslItems() {
+      const items = [];
+      for (let index = 0; index < localStorage.length; index += 1) {
+        const key = localStorage.key(index);
+        if (key?.startsWith("wasl-")) items.push({ key, value: localStorage.getItem(key) });
+      }
+      return items.sort((a, b) => a.key.localeCompare(b.key));
+    }
+
+    function refresh() {
+      try {
+        const items = waslItems();
+        count.textContent = `${items.length} saved Wasl data item(s) found on this browser address.`;
+        button.disabled = items.length === 0 || !location.origin.startsWith("http");
+        if (!items.length) message.textContent = "If you expected records, open this page with the same browser, address, and port as your Wasl portals.";
+      } catch {
+        button.disabled = true;
+        message.textContent = "Browser storage could not be read. Open this page through the same local web server as Wasl.";
+      }
+    }
+
+    button.addEventListener("click", () => {
+      try {
+        const items = waslItems();
+        if (!items.length) return refresh();
+        const backup = { format: "wasl-browser-backup-v1", exportedAt: new Date().toISOString(), origin: location.origin, items };
+        const blob = new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = `wasl-browser-backup-${new Date().toISOString().slice(0, 10)}.json`;
+        document.body.append(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 30_000);
+        message.textContent = "Backup downloaded. Keep the JSON file private: it contains account and order data.";
+      } catch {
+        message.textContent = "Backup failed. Check that this page is open through your local Wasl web server.";
+      }
+    });
+
+    refresh();
+  </script>
+</body>
+</html>

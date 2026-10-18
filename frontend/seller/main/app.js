@@ -1,0 +1,1079 @@
+import { SellerReceiptView } from "./seller-receipt-view.js";
+import { buildSettlementReport } from "./settlement-report-exporter.js";
+const money = new Intl.NumberFormat("en-US");
+const statusOptions = ["New", "Confirmed", "With courier", "Delivered", "Cancelled"];
+const settlementStatuses = new Set(["Confirmed", "With courier", "Delivered"]);
+const storageKey = "wasl-seller-demo-back-office-v1";
+const sessionKey = "wasl-seller-demo-session-v1";
+const accountRoles = ["Owner", "Admin", "Seller", "Accountant"];
+const demoOwnerEmail = "owner@demo.test";
+const dayInMilliseconds = 24 * 60 * 60 * 1000;
+const allPages = ["overview", "orders", "products", "settlements", "back-office", "accounts", "profile", "settings"];
+const roleAccess = {
+  Owner: { pages: allPages, orderWrite: true, productWrite: true, productDelete: true, settlementWrite: true, accountManage: true, editStore: true, viewSettlements: true },
+  Admin: { pages: allPages, orderWrite: true, productWrite: true, productDelete: true, settlementWrite: true, accountManage: false, editStore: true, viewSettlements: true },
+  Seller: { pages: ["overview", "orders", "products", "back-office", "profile"], orderWrite: true, productWrite: true, productDelete: false, settlementWrite: false, accountManage: false, editStore: false, viewSettlements: false },
+  Accountant: { pages: ["overview", "orders", "products", "settlements", "back-office", "profile"], orderWrite: false, productWrite: false, productDelete: false, settlementWrite: true, accountManage: false, editStore: false, viewSettlements: true }
+};
+const unknownRoleAccess = { pages: ["profile"] };
+
+async function demoPasswordHash(salt, password) {
+  const data = new TextEncoder().encode(`${salt}:${password}`);
+  const digest = await crypto.subtle.digest("SHA-256", data);
+  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+function inLast24Hours(value) {
+  const age = Date.now() - new Date(value).getTime();
+  return age >= 0 && age < dayInMilliseconds;
+}
+
+function formatIqd(value) {
+  return `${money.format(value)} IQD`;
+}
+
+function localDate(value) {
+  const date = new Date(value);
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function showMessage(selector, message, error = false) {
+  const element = document.querySelector(selector);
+  element.textContent = message;
+  element.classList.toggle("error", error);
+}
+
+class SellerNavigation {
+  constructor() {
+    this.buttons = [...document.querySelectorAll(".nav-button")];
+    this.pages = [...document.querySelectorAll("[data-view]")];
+  }
+
+  start(allowedPages) {
+    this.allowedPages = new Set(allowedPages);
+    this.buttons.forEach((button) => {
+      button.hidden = !this.allowedPages.has(button.dataset.page);
+      button.addEventListener("click", () => this.showPage(button.dataset.page));
+    });
+    this.showPage(this.allowedPages.has("overview") ? "overview" : allowedPages[0]);
+  }
+
+  showPage(pageName) {
+    if (!this.allowedPages.has(pageName)) return;
+    this.buttons.forEach((button) => {
+      const active = button.dataset.page === pageName;
+      button.classList.toggle("is-active", active);
+      if (active) button.setAttribute("aria-current", "page");
+      else button.removeAttribute("aria-current");
+    });
+    this.pages.forEach((page) => {
+      page.hidden = page.dataset.view !== pageName;
+    });
+  }
+}
+
+class SellerDemoPortal {
+  constructor(navigation) {
+    this.navigation = navigation;
+    this.store = { name: "Demo Store", deliveryFeeIqd: 5000, photoUrl: null };
+    this.account = {
+      name: "Demo Owner",
+      email: "owner@demo.test",
+      role: "Owner",
+      createdAt: "2026-10-14",
+      blocked: false
+    };
+    this.accounts = [this.account];
+    this.products = [
+      { id: "ear-001", name: "Wireless Earbuds", sku: "EAR-001", priceIqd: 35000, stock: 18, description: "Compact wireless earbuds with a charging case.", imageUrl: null },
+      { id: "std-002", name: "Phone Stand", sku: "STD-002", priceIqd: 20000, stock: 26, description: "Adjustable desk stand for phones.", imageUrl: null },
+      { id: "chg-003", name: "USB-C Charger", sku: "CHG-003", priceIqd: 30000, stock: 14, description: "Fast USB-C wall charger.", imageUrl: null },
+      { id: "cas-004", name: "Phone Case", sku: "CAS-004", priceIqd: 15000, stock: 32, description: "Protective phone case.", imageUrl: null },
+      { id: "pwb-005", name: "Power Bank", sku: "PWB-005", priceIqd: 45000, stock: 9, description: "Portable power bank for daily use.", imageUrl: null }
+    ];
+    this.orders = [
+      { reference: "W-1001", customer: "Ali", phone: "07700000001", address: "Baghdad", productId: "ear-001", quantity: 2, productValueIqd: 70000, deliveryFeeIqd: 5000, status: "New", createdAt: "2026-10-16T09:30:00+03:00" },
+      { reference: "W-1002", customer: "Sara", phone: "07700000002", address: "Baghdad", productId: "std-002", quantity: 1, productValueIqd: 20000, deliveryFeeIqd: 5000, status: "With courier", createdAt: "2026-10-16T10:45:00+03:00" },
+      { reference: "W-1003", customer: "Omar", phone: "07700000003", address: "Basra", productId: "chg-003", quantity: 1, productValueIqd: 30000, deliveryFeeIqd: 5000, status: "Delivered", createdAt: "2026-10-15T14:00:00+03:00" },
+      { reference: "W-1004", customer: "Huda", phone: "07700000004", address: "Najaf", productId: "cas-004", quantity: 3, productValueIqd: 45000, deliveryFeeIqd: 5000, status: "Confirmed", createdAt: "2026-10-15T11:00:00+03:00" },
+      { reference: "W-1005", customer: "Mustafa", phone: "07700000005", address: "Erbil", productId: "pwb-005", quantity: 1, productValueIqd: 45000, deliveryFeeIqd: 5000, status: "Delivered", createdAt: "2026-10-14T16:00:00+03:00" }
+    ];
+    this.receipts = [];
+    this.backOfficeView = null;
+    this.editingProductId = null;
+    this.load();
+  }
+
+  get permissions() {
+    return roleAccess[this.account.role] ?? unknownRoleAccess;
+  }
+
+  can(action) {
+    return Boolean(this.permissions[action]);
+  }
+
+  load() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(storageKey));
+      if (!saved || !Array.isArray(saved.products) || !Array.isArray(saved.orders) || !Array.isArray(saved.receipts)) return;
+      this.products = saved.products.map((product) => ({ ...product, imageUrl: product.imageUrl?.startsWith("blob:") ? null : product.imageUrl }));
+      this.orders = saved.orders;
+      this.receipts = saved.receipts;
+      if (saved.store) this.store = { ...this.store, ...saved.store, photoUrl: null };
+      if (Array.isArray(saved.accounts) && saved.accounts.length) this.accounts = saved.accounts;
+      const demoOwner = this.accounts.find((account) => account.email === demoOwnerEmail);
+      if (demoOwner) {
+        demoOwner.role = "Owner";
+        demoOwner.blocked = false;
+      } else {
+        this.accounts.unshift(this.account);
+      }
+      const signedInEmail = sessionStorage.getItem(sessionKey)?.toLowerCase();
+      this.account = this.accounts.find((account) => account.email.toLowerCase() === signedInEmail) ?? this.accounts[0];
+      this.receipts.forEach((receipt) => {
+        if (!receipt.reference) receipt.reference = this.nextReference("SET", this.receipts);
+      });
+    } catch {
+      // The page still works for this session if browser storage is unavailable.
+    }
+  }
+
+  save() {
+    try {
+      localStorage.setItem(storageKey, JSON.stringify({
+        store: { ...this.store, photoUrl: null },
+        products: this.products.map((product) => ({ ...product, imageUrl: product.imageUrl?.startsWith("blob:") ? null : product.imageUrl })),
+        orders: this.orders,
+        receipts: this.receipts,
+        accounts: this.accounts
+      }));
+      return true;
+    } catch {
+      document.querySelector("#back-office-storage-message").textContent = "Browser storage is unavailable. Changes will disappear when this page closes.";
+      return false;
+    }
+  }
+
+  nextReference(prefix, entries) {
+    const pattern = new RegExp(`^${prefix}-(\\d+)$`);
+    const highest = entries.reduce((max, entry) => {
+      const number = Number(pattern.exec(entry.reference)?.[1] ?? 0);
+      return Math.max(max, number);
+    }, 1000);
+    return `${prefix}-${highest + 1}`;
+  }
+
+  product(id) {
+    return this.products.find((item) => item.id === id);
+  }
+
+  order(reference) {
+    return this.orders.find((item) => item.reference === reference);
+  }
+
+  addImage(container, url, fallback) {
+    if (url) {
+      const image = document.createElement("img");
+      image.src = url;
+      image.alt = "";
+      container.append(image);
+    } else {
+      container.textContent = fallback;
+    }
+  }
+
+  renderHeaderAndProfile() {
+    document.querySelector("#header-store-name").textContent = this.store.name;
+    document.querySelector("#header-workspace-role").textContent = `${this.account.name} · ${this.account.role}`;
+    document.querySelector("#profile-store-name").textContent = this.store.name;
+    document.querySelector("#profile-name").textContent = this.account.name;
+    document.querySelector("#profile-email").textContent = this.account.email;
+    document.querySelector("#profile-role").textContent = this.account.role;
+    document.querySelector("#profile-created").textContent = this.account.createdAt;
+    document.querySelector("#profile-created").dateTime = this.account.createdAt;
+    document.querySelector(".photo-card").hidden = !this.can("editStore");
+
+    const initials = this.store.name.split(/\s+/).slice(0, 2).map((word) => word[0]?.toUpperCase() ?? "").join("");
+    document.querySelector(".store-initials").textContent = initials;
+    document.querySelector("#profile-photo-initials").textContent = initials;
+    for (const selector of ["#header-store-photo", "#profile-store-photo"]) {
+      const image = document.querySelector(selector);
+      image.hidden = !this.store.photoUrl;
+      if (this.store.photoUrl) image.src = this.store.photoUrl;
+    }
+    document.querySelector(".store-initials").hidden = Boolean(this.store.photoUrl);
+    document.querySelector("#profile-photo-initials").hidden = Boolean(this.store.photoUrl);
+  }
+
+  renderAccounts() {
+    if (!this.permissions.pages.includes("accounts")) return;
+    const canManage = this.can("accountManage");
+    document.querySelector("#account-form").hidden = !canManage;
+
+    const body = document.querySelector("#accounts-body");
+    body.replaceChildren();
+    this.accounts.forEach((account) => {
+      const row = body.insertRow();
+      row.insertCell().textContent = account.name;
+      row.insertCell().textContent = account.email;
+      const select = document.createElement("select");
+      select.setAttribute("aria-label", `Role for ${account.name}`);
+      accountRoles.forEach((role) => select.add(new Option(role, role)));
+      select.value = account.role;
+      select.disabled = !canManage || account.email === this.account.email || account.email === demoOwnerEmail;
+      select.addEventListener("change", () => this.changeAccountRole(account, select.value));
+      row.insertCell().append(select);
+      row.insertCell().textContent = account.blocked ? "Blocked" : "Active";
+      row.insertCell().textContent = new Date(account.createdAt).toLocaleDateString("en-GB");
+      const actions = row.insertCell();
+      if (!canManage || account.email === this.account.email || account.email === demoOwnerEmail) {
+        actions.textContent = "—";
+        return;
+      }
+      const blockButton = document.createElement("button");
+      blockButton.type = "button";
+      blockButton.className = "table-action";
+      blockButton.textContent = account.blocked ? "Unblock" : "Block";
+      blockButton.addEventListener("click", () => this.setAccountBlocked(account, !account.blocked));
+      const deleteButton = document.createElement("button");
+      deleteButton.type = "button";
+      deleteButton.className = "table-action account-delete";
+      deleteButton.textContent = "Delete";
+      deleteButton.addEventListener("click", () => this.deleteAccount(account));
+      const actionList = document.createElement("div");
+      actionList.className = "account-actions";
+      actionList.append(blockButton, deleteButton);
+      actions.append(actionList);
+    });
+  }
+
+  renderOverview() {
+    const today = localDate(new Date());
+    const todaysOrders = this.orders.filter((order) => localDate(order.createdAt) === today);
+    const showReceipts = this.can("viewSettlements");
+    document.querySelector("#overview-receipts-card").hidden = !showReceipts;
+    document.querySelector("#overview-metrics").classList.toggle("without-receipts", !showReceipts);
+    document.querySelector("#orders-today").textContent = todaysOrders.length;
+    document.querySelector("#products-count").textContent = this.products.filter((product) => !product.deletedAt && product.stock >= 0).length;
+    if (showReceipts) {
+      const receiptsToday = this.receipts
+        .filter((receipt) => localDate(receipt.confirmedAt) === today)
+        .reduce((sum, receipt) => sum + receipt.amountIqd, 0);
+      document.querySelector("#receipts-today").textContent = formatIqd(receiptsToday);
+    }
+
+    const counts = new Map();
+    for (const order of this.orders) {
+      if (order.status !== "Cancelled") {
+        counts.set(order.productId, (counts.get(order.productId) ?? 0) + order.quantity);
+      }
+    }
+    const topFive = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5);
+    const trendList = document.querySelector("#top-products-list");
+    trendList.replaceChildren();
+    if (!topFive.length) {
+      const item = document.createElement("li");
+      item.textContent = "No products purchased yet.";
+      trendList.append(item);
+    }
+    topFive.forEach(([productId, count], index) => {
+      const product = this.product(productId);
+      if (!product) return;
+      const item = document.createElement("li");
+      const rank = document.createElement("span");
+      rank.className = "trend-rank";
+      rank.textContent = String(index + 1);
+      const picture = document.createElement("span");
+      picture.className = "trend-image";
+      this.addImage(picture, product.imageUrl, product.name[0].toUpperCase());
+      const name = document.createElement("span");
+      name.className = "trend-name";
+      name.textContent = product.name;
+      const purchased = document.createElement("span");
+      purchased.className = "trend-count";
+      purchased.textContent = `${count} sold`;
+      item.append(rank, picture, name, purchased);
+      trendList.append(item);
+    });
+    this.renderReview();
+  }
+
+  renderReview() {
+    const list = document.querySelector("#review-list");
+    list.replaceChildren();
+    const newOrders = this.orders.filter((order) => order.status === "New" && inLast24Hours(order.createdAt));
+
+    if (!newOrders.length) {
+      const item = document.createElement("li");
+      item.textContent = "Nothing needs review right now.";
+      list.append(item);
+      return;
+    }
+
+    newOrders.forEach((order) => {
+      const item = document.createElement("li");
+      const label = document.createElement("span");
+      label.textContent = `${order.reference}: new order awaiting confirmation.`;
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = "Open";
+      button.addEventListener("click", () => this.navigation.showPage("orders"));
+      item.append(label, button);
+      list.append(item);
+    });
+  }
+
+  renderOrderFilterOptions() {
+  const select = document.querySelector("#orders-product-filter");
+  const selectedProduct = select.value;
+
+  select.replaceChildren(new Option("All products", ""));
+  this.products.forEach((product) => {
+    select.add(new Option(product.name, product.id));
+  });
+
+  select.value = this.products.some(
+    (product) => product.id === selectedProduct
+  ) ? selectedProduct : "";
+}
+
+  renderOrders() {
+  document.querySelector("#show-order-form").hidden = !this.can("orderWrite");
+  if (!this.can("orderWrite")) document.querySelector("#order-form").hidden = true;
+  const selectedStatus =
+    document.querySelector("#orders-status-filter").value;
+  const selectedProduct =
+    document.querySelector("#orders-product-filter").value;
+
+  const visibleOrders = this.orders.filter((order) =>
+    inLast24Hours(order.createdAt) &&
+    (!selectedStatus || order.status === selectedStatus) &&
+    (!selectedProduct || order.productId === selectedProduct)
+  );
+
+  const body = document.querySelector("#orders-body");
+  body.replaceChildren();
+
+  visibleOrders.forEach((order) => {
+    const row = body.insertRow();
+    row.insertCell().textContent = order.reference;
+    row.insertCell().textContent = order.customer;
+    row.insertCell().textContent =
+      `${this.product(order.productId)?.name ?? "Unknown product"} x ${order.quantity}`;
+
+    const statusCell = row.insertCell();
+    const select = document.createElement("select");
+    select.setAttribute("aria-label", `Status for ${order.reference}`);
+    statusOptions.forEach((status) => {
+      select.add(new Option(status, status));
+    });
+    select.value = order.status;
+    select.disabled = !this.can("orderWrite");
+    select.addEventListener("change", () => {
+      this.changeOrderStatus(order, select.value);
+    });
+    statusCell.append(select);
+
+    row.insertCell().textContent = formatIqd(order.productValueIqd);
+    row.insertCell().textContent = formatIqd(order.deliveryFeeIqd);
+  });
+
+  if (!visibleOrders.length) {
+    this.emptyRow(body, 6, "No orders from the last 24 hours match these filters. Older orders are in Back office.");
+  }
+}
+  
+
+ renderProducts() {
+  document.querySelector("#show-product-form").hidden = !this.can("productWrite");
+  if (!this.can("productWrite")) document.querySelector("#product-form").hidden = true;
+  document.querySelector("#products-description").textContent = this.can("productWrite")
+    ? "Manage product details, pictures, and stock."
+    : "Browse products and stock.";
+  const searchText = document.querySelector("#product-search")
+    .value.trim().toLocaleLowerCase();
+
+   const visibleProducts = this.products.filter((product) =>
+     !product.deletedAt && product.stock >= 0 && (
+       product.name.toLocaleLowerCase().includes(searchText) ||
+       product.sku.toLocaleLowerCase().includes(searchText)
+     )
+   );
+
+  const grid = document.querySelector("#products-grid");
+  grid.replaceChildren();
+
+  if (!visibleProducts.length) {
+    const message = document.createElement("p");
+    message.className = "muted";
+    message.textContent = searchText
+      ? "No products match your search."
+      : "No products yet.";
+    grid.append(message);
+    return;
+  }
+
+  visibleProducts.forEach((product) => {
+    const card = document.createElement("article");
+    card.className = "product-card";
+
+    const picture = document.createElement("div");
+    picture.className = "product-image";
+    this.addImage(
+      picture,
+      product.imageUrl,
+      product.name[0].toUpperCase()
+    );
+
+    const copy = document.createElement("div");
+    copy.className = "product-copy";
+
+    const title = document.createElement("h2");
+    title.textContent = product.name;
+
+    const sku = document.createElement("small");
+    sku.textContent = `SKU: ${product.sku}`;
+
+    const description = document.createElement("p");
+    description.textContent = product.description;
+
+    const facts = document.createElement("div");
+    facts.className = "product-facts";
+
+    const stock = document.createElement("span");
+    stock.textContent = `${product.stock} in stock`;
+
+    const price = document.createElement("strong");
+    price.textContent = formatIqd(product.priceIqd);
+
+    facts.append(stock, price);
+    copy.append(title, sku, description, facts);
+    if (this.can("productWrite")) {
+      const editButton = document.createElement("button");
+      editButton.type = "button";
+      editButton.className = "table-action";
+      editButton.textContent = "Edit product";
+      editButton.addEventListener("click", () => this.startProductForm(product));
+      copy.append(editButton);
+    }
+    if (this.can("productDelete")) {
+      const deleteButton = document.createElement("button");
+      deleteButton.type = "button";
+      deleteButton.className = "table-action";
+      deleteButton.textContent = "Delete product";
+      deleteButton.addEventListener("click", () => this.deleteProduct(product));
+      copy.append(deleteButton);
+    }
+    card.append(picture, copy);
+    grid.append(card);
+  });
+}
+
+  renderOrderChoices() {
+    const productSelect = document.querySelector("#order-product");
+    const previousProduct = productSelect.value;
+    productSelect.replaceChildren(new Option("Choose a product", ""));
+    this.products.filter((product) => !product.deletedAt && product.stock > 0).forEach((product) => {
+      productSelect.add(new Option(`${product.name} (${product.stock} in stock)`, product.id));
+    });
+    productSelect.value = this.products.some((product) => product.id === previousProduct && !product.deletedAt && product.stock > 0) ? previousProduct : "";
+
+    const receiptOrderSelect = document.querySelector('#receipt-form [name="orderRef"]');
+    const previousOrder = receiptOrderSelect.value;
+    receiptOrderSelect.replaceChildren(new Option("Choose an order", ""));
+    this.orders.filter((order) => settlementStatuses.has(order.status)).forEach((order) => {
+      receiptOrderSelect.add(new Option(order.reference, order.reference));
+    });
+    receiptOrderSelect.value = this.orders.some(
+      (order) => order.reference === previousOrder && settlementStatuses.has(order.status)
+    ) ? previousOrder : "";
+    this.renderOrderPricePreview();
+  }
+
+  renderOrderPricePreview() {
+    const product = this.product(document.querySelector("#order-product").value);
+    const quantity = Number(document.querySelector("#order-quantity").value);
+    document.querySelector("#order-price-preview").textContent = product && quantity > 0
+      ? `Product value: ${formatIqd(product.priceIqd * quantity)} · Delivery fee (separate): ${formatIqd(this.store.deliveryFeeIqd)}`
+      : `Current delivery fee for a new order: ${formatIqd(this.store.deliveryFeeIqd)} (shown separately).`;
+  }
+
+  renderSettlements() {
+    document.querySelector("#settlement-fee").textContent = formatIqd(this.store.deliveryFeeIqd);
+    const recentReceipts = this.receipts.filter((receipt) => inLast24Hours(receipt.confirmedAt));
+    document.querySelector("#receipt-total").textContent = formatIqd(recentReceipts.reduce((sum, receipt) => sum + receipt.amountIqd, 0));
+
+    const settlementOrders = this.orders.filter((order) => settlementStatuses.has(order.status));
+    const ordersBody = document.querySelector("#settlement-orders-body");
+    ordersBody.replaceChildren();
+    settlementOrders.forEach((order) => {
+      const row = ordersBody.insertRow();
+      row.insertCell().textContent = order.reference;
+      row.insertCell().textContent = order.customer;
+      row.insertCell().textContent = `${this.product(order.productId)?.name ?? "Unknown product"} x ${order.quantity}`;
+      row.insertCell().textContent = order.status;
+      row.insertCell().textContent = formatIqd(order.productValueIqd);
+      row.insertCell().textContent = formatIqd(order.deliveryFeeIqd);
+    });
+    if (!settlementOrders.length) {
+      this.emptyRow(ordersBody, 6, "No confirmed orders yet.");
+    }
+
+    const receiptsBody = document.querySelector("#receipts-body");
+    receiptsBody.replaceChildren();
+    recentReceipts.forEach((receipt) => {
+      const order = this.order(receipt.orderRef);
+      const row = receiptsBody.insertRow();
+      row.insertCell().textContent = receipt.reference;
+      row.insertCell().textContent = receipt.orderRef;
+      row.insertCell().textContent = receipt.storeName;
+      row.insertCell().textContent = formatIqd(order.productValueIqd);
+      row.insertCell().textContent = formatIqd(order.deliveryFeeIqd);
+      row.insertCell().textContent = formatIqd(receipt.amountIqd);
+      row.insertCell().textContent = new Date(receipt.confirmedAt).toLocaleString("en-GB");
+      const viewButton = document.createElement("button");
+      viewButton.type = "button";
+      viewButton.className = "table-action";
+      viewButton.textContent = "View receipt";
+      viewButton.addEventListener("click", () => receiptView.show(receipt, order));
+      row.insertCell().append(viewButton);
+    });
+    if (!recentReceipts.length) this.emptyRow(receiptsBody, 8, "No confirmed receipts in the last 24 hours. Older settlements are in Back office.");
+  }
+
+  renderBackOffice() {
+    document.querySelector('[data-back-office-view="receipts"]').hidden = !this.can("viewSettlements");
+    const settlementFilter = document.querySelector('#back-office-search-filter option[value="receipts"]');
+    settlementFilter.hidden = !this.can("viewSettlements");
+    settlementFilter.disabled = !this.can("viewSettlements");
+    const searchFilter = document.querySelector("#back-office-search-filter");
+    if (!this.can("viewSettlements") && searchFilter.value === "receipts") searchFilter.value = "all";
+    const query = document.querySelector("#back-office-search").value.trim().toLowerCase();
+    const searching = query.length > 0;
+    const showOrders = searching ? (searchFilter.value === "all" || searchFilter.value === "orders") : this.backOfficeView === "orders";
+    const showProducts = searching ? (searchFilter.value === "all" || searchFilter.value === "products") : this.backOfficeView === "products";
+    const showReceipts = this.can("viewSettlements") && (searching ? (searchFilter.value === "all" || searchFilter.value === "receipts") : this.backOfficeView === "receipts");
+    const matches = (...values) => values.some((value) => String(value ?? "").toLowerCase().includes(query));
+
+    const ordersBody = document.querySelector("#back-office-orders-body");
+    ordersBody.replaceChildren();
+    const orders = showOrders ? this.orders
+      .filter((order) => matches(order.reference, this.product(order.productId)?.sku))
+      .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)) : [];
+    orders.forEach((order) => {
+      const row = ordersBody.insertRow();
+      row.insertCell().textContent = order.reference;
+      row.insertCell().textContent = new Date(order.createdAt).toLocaleString("en-GB");
+      row.insertCell().textContent = order.customer;
+      row.insertCell().textContent = this.product(order.productId)?.sku ?? "Unknown product";
+      const statusCell = row.insertCell();
+      const select = document.createElement("select");
+      select.setAttribute("aria-label", `Status for ${order.reference}`);
+      statusOptions.forEach((status) => select.add(new Option(status, status)));
+      select.value = order.status;
+      select.disabled = !this.can("orderWrite");
+      select.addEventListener("change", () => this.changeOrderStatus(order, select.value));
+      statusCell.append(select);
+      row.insertCell().textContent = formatIqd(order.productValueIqd);
+      row.insertCell().textContent = formatIqd(order.deliveryFeeIqd);
+    });
+    if (showOrders && !orders.length) this.emptyRow(ordersBody, 7, "No orders found.");
+
+    const productsBody = document.querySelector("#back-office-products-body");
+    productsBody.replaceChildren();
+    const products = showProducts ? [...this.products].reverse()
+      .filter((product) => matches(product.sku, product.id, product.name))
+      .sort((a, b) => new Date(b.createdAt ?? 0) - new Date(a.createdAt ?? 0)) : [];
+    products.forEach((product) => {
+      const row = productsBody.insertRow();
+      row.insertCell().textContent = product.sku;
+      row.insertCell().textContent = product.name;
+      row.insertCell().textContent = product.stock;
+      row.insertCell().textContent = product.deletedAt ? "Deleted" : "Active";
+      const actionCell = row.insertCell();
+      if (product.deletedAt && this.can("productDelete")) {
+        const restoreButton = document.createElement("button");
+        restoreButton.type = "button";
+        restoreButton.className = "table-action";
+        restoreButton.textContent = "Restore";
+        restoreButton.addEventListener("click", () => this.restoreProduct(product));
+        actionCell.append(restoreButton);
+      }
+    });
+    if (showProducts && !products.length) this.emptyRow(productsBody, 5, "No products found.");
+
+    const receiptsBody = document.querySelector("#back-office-receipts-body");
+    receiptsBody.replaceChildren();
+    const receipts = showReceipts ? this.receipts.filter((receipt) => {
+      const order = this.order(receipt.orderRef);
+      return matches(receipt.reference, receipt.orderRef, this.product(order?.productId)?.sku);
+    }).sort((a, b) => new Date(b.confirmedAt) - new Date(a.confirmedAt)) : [];
+    receipts.forEach((receipt) => {
+      const order = this.order(receipt.orderRef);
+      const row = receiptsBody.insertRow();
+      row.insertCell().textContent = receipt.reference;
+      row.insertCell().textContent = receipt.orderRef;
+      row.insertCell().textContent = formatIqd(receipt.amountIqd);
+      row.insertCell().textContent = new Date(receipt.confirmedAt).toLocaleString("en-GB");
+      const viewButton = document.createElement("button");
+      viewButton.type = "button";
+      viewButton.className = "table-action";
+      viewButton.textContent = "View receipt";
+      viewButton.addEventListener("click", () => {
+        this.navigation.showPage("settlements");
+        receiptView.show(receipt, order);
+      });
+      row.insertCell().append(viewButton);
+    });
+    if (showReceipts && !receipts.length) this.emptyRow(receiptsBody, 5, "No settlements found.");
+
+    document.querySelector("#back-office-orders-card").hidden = !showOrders || (searching && !orders.length);
+    document.querySelector("#back-office-products-card").hidden = !showProducts || (searching && !products.length);
+    document.querySelector("#back-office-receipts-card").hidden = !showReceipts || (searching && !receipts.length);
+    document.querySelector("#back-office-intro").hidden = searching || Boolean(this.backOfficeView);
+    document.querySelector("#back-office-no-results").hidden = !searching || Boolean(orders.length + products.length + receipts.length);
+    document.querySelectorAll("[data-back-office-view]").forEach((button) => {
+      const active = !searching && button.dataset.backOfficeView === this.backOfficeView;
+      button.classList.toggle("is-active", active);
+      button.setAttribute("aria-pressed", String(active));
+    });
+  }
+
+  emptyRow(body, columns, message) {
+    const cell = body.insertRow().insertCell();
+    cell.colSpan = columns;
+    cell.textContent = message;
+  }
+
+  render() {
+    this.renderHeaderAndProfile();
+    this.renderAccounts();
+    if (this.permissions.pages.includes("overview")) this.renderOverview();
+    this.renderOrderFilterOptions();
+    this.renderOrders();
+    this.renderProducts();
+    this.renderOrderChoices();
+    if (this.can("viewSettlements")) this.renderSettlements();
+    this.renderBackOffice();
+  }
+
+  changeOrderStatus(order, nextStatus) {
+    if (!this.can("orderWrite") || !statusOptions.includes(nextStatus)) return;
+    const product = this.product(order.productId);
+    if (nextStatus === "Cancelled" && this.receipts.some((entry) => entry.orderRef === order.reference)) {
+      window.alert("This order has a confirmed receipt and cannot be cancelled.");
+      this.render();
+      return;
+    }
+    if (order.status === "Cancelled" && nextStatus !== "Cancelled") {
+      if (product.stock < order.quantity) {
+        window.alert(`Only ${product.stock} items are in stock.`);
+        this.render();
+        return;
+      }
+      product.stock -= order.quantity;
+    } else if (order.status !== "Cancelled" && nextStatus === "Cancelled") {
+      product.stock += order.quantity;
+    }
+    order.status = nextStatus;
+    this.save();
+    this.render();
+  }
+
+  createOrder(form) {
+    if (!this.can("orderWrite")) return;
+    const data = new FormData(form);
+    const product = this.product(String(data.get("productId")));
+    const quantity = Number(data.get("quantity"));
+    if (!String(data.get("customer")).trim() || !String(data.get("phone")).trim() || !String(data.get("address")).trim()) {
+      return showMessage("#order-message", "Complete every order field.", true);
+    }
+    if (!product || product.deletedAt || !Number.isInteger(quantity) || quantity < 1 || quantity > product.stock) {
+      return showMessage("#order-message", "Choose a product and a quantity within its available stock.", true);
+    }
+    const reference = this.nextReference("W", this.orders);
+    this.orders.unshift({
+      reference,
+      customer: String(data.get("customer")).trim(),
+      phone: String(data.get("phone")).trim(),
+      address: String(data.get("address")).trim(),
+      productId: product.id,
+      quantity,
+      productValueIqd: product.priceIqd * quantity,
+      deliveryFeeIqd: this.store.deliveryFeeIqd,
+      status: "New",
+      createdAt: new Date().toISOString()
+    });
+    product.stock -= quantity;
+    this.save();
+    form.reset();
+    form.hidden = true;
+    showMessage("#order-message", "");
+    this.render();
+  }
+
+  startProductForm(product = null) {
+    if (!this.can("productWrite")) return;
+    this.closeProductForm();
+    const form = document.querySelector("#product-form");
+    form.reset();
+    this.editingProductId = product?.id ?? null;
+    if (product) {
+      for (const field of ["name", "sku", "priceIqd", "stock", "description"]) {
+        form.elements.namedItem(field).value = product[field];
+      }
+    }
+    document.querySelector("#product-form-title").textContent = product ? "Edit product" : "New product";
+    document.querySelector("#product-form-submit").textContent = product ? "Save changes" : "Save product";
+    document.querySelector("#product-image-filename").textContent = product ? "Keep current photo unless you choose another" : "No photo selected";
+    showMessage("#product-message", "");
+    if (product) {
+      const dialog = document.querySelector("#product-edit-dialog");
+      dialog.append(form);
+      dialog.showModal();
+    }
+    form.hidden = false;
+    form.elements.namedItem("name").focus();
+  }
+
+  closeProductForm() {
+    const form = document.querySelector("#product-form");
+    const dialog = document.querySelector("#product-edit-dialog");
+    if (dialog.open) dialog.close();
+    document.querySelector("#product-form-home").append(form);
+    form.reset();
+    form.hidden = true;
+    this.editingProductId = null;
+    document.querySelector("#product-image-filename").textContent = "No photo selected";
+    showMessage("#product-message", "");
+  }
+
+  saveProduct(form) {
+    if (!this.can("productWrite")) return;
+    const existing = this.editingProductId ? this.product(this.editingProductId) : null;
+    if (this.editingProductId && (!existing || existing.deletedAt)) return;
+    const data = new FormData(form);
+    const name = String(data.get("name")).trim();
+    const sku = String(data.get("sku")).trim();
+    const priceIqd = Number(data.get("priceIqd"));
+    const stock = Number(data.get("stock"));
+    const file = data.get("image");
+    if (!name || !sku || !String(data.get("description")).trim()) {
+      return showMessage("#product-message", "Complete the product name, SKU, and description.", true);
+    }
+    if (this.products.some((product) => product !== existing && product.sku.toLowerCase() === sku.toLowerCase())) {
+      return showMessage("#product-message", "This SKU already exists.", true);
+    }
+    if (!Number.isInteger(priceIqd) || priceIqd < 0 || !Number.isInteger(stock) || stock < 0) {
+      return showMessage("#product-message", "Enter a valid whole-number price and stock quantity.", true);
+    }
+    if (file instanceof File && file.size && (!file.type.startsWith("image/") || file.size > 5_000_000)) {
+      return showMessage("#product-message", "Choose an image smaller than 5 MB.", true);
+    }
+    const newImage = file instanceof File && file.size ? URL.createObjectURL(file) : null;
+    const previous = existing ? { ...existing } : null;
+    if (existing) {
+      Object.assign(existing, { name, sku, priceIqd, stock, description: String(data.get("description")).trim(), imageUrl: newImage ?? existing.imageUrl });
+    } else {
+      this.products.push({
+        id: `product-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        name, sku, priceIqd, stock,
+        description: String(data.get("description")).trim(),
+        imageUrl: newImage,
+        createdAt: new Date().toISOString(),
+        deletedAt: null
+      });
+    }
+    if (!this.save()) {
+      if (existing) Object.assign(existing, previous);
+      else this.products.pop();
+      if (newImage) URL.revokeObjectURL(newImage);
+      return showMessage("#product-message", "Could not save the product.", true);
+    }
+    if (newImage && previous?.imageUrl?.startsWith("blob:")) URL.revokeObjectURL(previous.imageUrl);
+    this.closeProductForm();
+    this.render();
+  }
+
+  async createAccount(form) {
+    if (this.account.role !== "Owner") return;
+    const data = new FormData(form);
+    const name = String(data.get("name") ?? "").trim();
+    const email = String(data.get("email") ?? "").trim().toLowerCase();
+    const password = String(data.get("password") ?? "");
+    const role = String(data.get("role") ?? "");
+    if (!name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length < 8 || !accountRoles.includes(role)) {
+      return showMessage("#account-message", "Enter a name, valid email, demo password of at least 8 characters, and role.", true);
+    }
+    if (this.accounts.some((account) => account.email.toLowerCase() === email)) {
+      return showMessage("#account-message", "This email already has an account in the store.", true);
+    }
+
+    try {
+      const salt = [...crypto.getRandomValues(new Uint8Array(16))]
+        .map((byte) => byte.toString(16).padStart(2, "0")).join("");
+      const passwordHash = await demoPasswordHash(salt, password);
+      this.accounts.push({ name, email, role, salt, passwordHash, blocked: false, createdAt: new Date().toISOString().slice(0, 10) });
+      if (!this.save()) {
+        this.accounts.pop();
+        return showMessage("#account-message", "Could not save this account in the browser.", true);
+      }
+      form.reset();
+      this.renderAccounts();
+      showMessage("#account-message", `Account created for ${email}.`, false);
+    } catch {
+      showMessage("#account-message", "Could not create this demo account in this browser.", true);
+    }
+  }
+
+  changeAccountRole(account, nextRole) {
+    if (this.account.role !== "Owner" || account.email === this.account.email || account.email === demoOwnerEmail || !accountRoles.includes(nextRole)) {
+      this.renderAccounts();
+      return;
+    }
+    const previousRole = account.role;
+    account.role = nextRole;
+    if (!this.save()) {
+      account.role = previousRole;
+      this.renderAccounts();
+      return showMessage("#account-message", "Could not save the role change.", true);
+    }
+    this.renderAccounts();
+    showMessage("#account-message", `${account.name} is now ${nextRole}.`);
+  }
+
+  setAccountBlocked(account, blocked) {
+    if (this.account.role !== "Owner" || account.email === this.account.email || account.email === demoOwnerEmail) return;
+    const previous = Boolean(account.blocked);
+    account.blocked = blocked;
+    if (!this.save()) {
+      account.blocked = previous;
+      return showMessage("#account-message", "Could not save the account status.", true);
+    }
+    this.renderAccounts();
+    showMessage("#account-message", `${account.name} is now ${blocked ? "blocked" : "active"}.`);
+  }
+
+  deleteAccount(account) {
+    if (this.account.role !== "Owner" || account.email === this.account.email || account.email === demoOwnerEmail) return;
+    if (!window.confirm(`Delete ${account.name}'s account? They will lose access. This cannot be undone.`)) return;
+    const index = this.accounts.indexOf(account);
+    if (index < 0) return;
+    this.accounts.splice(index, 1);
+    if (!this.save()) {
+      this.accounts.splice(index, 0, account);
+      return showMessage("#account-message", "Could not delete the account.", true);
+    }
+    this.renderAccounts();
+    showMessage("#account-message", `${account.name}'s account was deleted.`);
+  }
+
+  deleteProduct(product) {
+    if (!this.can("productDelete")) return;
+    if (!window.confirm(`Delete ${product.name}? It will remain in Back office.`)) return;
+    product.deletedAt = new Date().toISOString();
+    this.save();
+    this.render();
+  }
+
+  restoreProduct(product) {
+    if (!this.can("productDelete") || !product.deletedAt) return;
+    product.deletedAt = null;
+    this.save();
+    this.render();
+  }
+
+  recordReceipt(form) {
+    if (!this.can("settlementWrite")) return;
+    const data = new FormData(form);
+    const orderRef = String(data.get("orderRef"));
+    const amountIqd = Number(data.get("amountIqd"));
+    const order = this.order(orderRef);
+    if (!order || !settlementStatuses.has(order.status) || !Number.isInteger(amountIqd) || amountIqd < 1) return;
+
+    this.receipts.unshift({
+      reference: this.nextReference("SET", this.receipts),
+      orderRef,
+      amountIqd,
+      storeName: this.store.name,
+      confirmedAt: new Date().toISOString()
+    });
+    this.save();
+    form.reset();
+    this.render();
+  }
+
+  saveSettings(form) {
+    if (!this.can("editStore")) return;
+    const data = new FormData(form);
+    const name = String(data.get("storeName")).trim();
+    const deliveryFeeIqd = Number(data.get("deliveryFeeIqd"));
+    if (!name || !Number.isInteger(deliveryFeeIqd) || deliveryFeeIqd < 0) {
+      return showMessage("#settings-message", "Enter a store name and a valid delivery fee.", true);
+    }
+    this.store.name = name;
+    this.store.deliveryFeeIqd = deliveryFeeIqd;
+    this.save();
+    this.render();
+    showMessage("#settings-message", "Settings updated for new orders. Existing orders keep their recorded fee.");
+  }
+
+  setStorePhoto(file) {
+    if (!this.can("editStore")) return;
+    if (!file) return;
+    if (!file.type.startsWith("image/") || file.size > 5_000_000) {
+      showMessage("#photo-message", "Choose an image smaller than 5 MB.", true);
+      return;
+    }
+    if (this.store.photoUrl) URL.revokeObjectURL(this.store.photoUrl);
+    this.store.photoUrl = URL.createObjectURL(file);
+    document.querySelector("#store-photo-filename").textContent = file.name;
+    showMessage("#photo-message", "Store photo updated for this demo session.");
+    this.renderHeaderAndProfile();
+  }
+}
+
+const navigation = new SellerNavigation();
+const receiptView = new SellerReceiptView(document.querySelector("#seller-receipt-panel"));
+const portal = new SellerDemoPortal(navigation);
+navigation.start(portal.permissions.pages);
+portal.render();
+document.querySelector("#settlement-report-date").value = localDate(new Date());
+document.querySelector('[data-page="back-office"]').addEventListener("click", () => {
+  portal.backOfficeView = null;
+  document.querySelector("#back-office-search").value = "";
+  document.querySelector("#back-office-search-filter").value = "all";
+  portal.renderBackOffice();
+});
+
+document.querySelector("#show-order-form").addEventListener("click", () => {
+  document.querySelector("#order-form").hidden = false;
+  document.querySelector('#order-form [name="customer"]').focus();
+});
+document.querySelector("#cancel-order-form").addEventListener("click", () => {
+  document.querySelector("#order-form").hidden = true;
+});
+document.querySelector("#order-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  portal.createOrder(event.currentTarget);
+});
+document.querySelector("#order-product").addEventListener("change", () => portal.renderOrderPricePreview());
+document.querySelector("#order-quantity").addEventListener("input", () => portal.renderOrderPricePreview());
+
+document.querySelector("#orders-status-filter").addEventListener(
+  "change",
+  () => portal.renderOrders()
+);
+
+document.querySelector("#orders-product-filter").addEventListener(
+  "change",
+  () => portal.renderOrders()
+);
+
+document.querySelector("#show-product-form").addEventListener("click", () => {
+  portal.startProductForm();
+});
+document.querySelector("#cancel-product-form").addEventListener("click", () => {
+  portal.closeProductForm();
+});
+const productEditDialog = document.querySelector("#product-edit-dialog");
+productEditDialog.addEventListener("close", () => {
+  if (!productEditDialog.open && document.querySelector("#product-form").parentElement === productEditDialog) {
+    portal.closeProductForm();
+  }
+});
+document.querySelector("#product-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  portal.saveProduct(event.currentTarget);
+});
+document.querySelector("#product-search").addEventListener(
+  "input",
+  () => portal.renderProducts()
+);
+document.querySelector("#account-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  portal.createAccount(event.currentTarget);
+});
+document.querySelector("#back-office-search").addEventListener("input", (event) => {
+  if (event.currentTarget.value.trim()) portal.backOfficeView = null;
+  portal.renderBackOffice();
+});
+document.querySelector("#back-office-search-filter").addEventListener("change", () => portal.renderBackOffice());
+document.querySelectorAll("[data-back-office-view]").forEach((button) => {
+  button.addEventListener("click", () => {
+    portal.backOfficeView = button.dataset.backOfficeView;
+    document.querySelector("#back-office-search").value = "";
+    document.querySelector("#back-office-search-filter").value = "all";
+    portal.renderBackOffice();
+  });
+});
+document.querySelector("#choose-product-image").addEventListener("click", () => {
+  document.querySelector("#product-image-input").click();
+});
+document.querySelector("#product-image-input").addEventListener("change", (event) => {
+  document.querySelector("#product-image-filename").textContent = event.currentTarget.files[0]?.name ?? "No photo selected";
+});
+
+document.querySelector("#receipt-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  portal.recordReceipt(event.currentTarget);
+});
+
+document.querySelectorAll("[data-settlement-report]").forEach((button) => {
+  button.addEventListener("click", () => {
+    if (!portal.can("viewSettlements")) return;
+    const dateValue = document.querySelector("#settlement-report-date").value;
+    try {
+      const report = buildSettlementReport({
+        kind: button.dataset.settlementReport,
+        dateValue,
+        storeName: portal.store.name,
+        receipts: portal.receipts,
+        orders: portal.orders,
+        products: portal.products
+      });
+      const url = URL.createObjectURL(new Blob([report.bytes], { type: report.type }));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = report.filename;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 30000);
+      showMessage("#settlement-report-message", `Downloaded ${report.filename} with ${report.count} settlement${report.count === 1 ? "" : "s"}.`);
+    } catch (error) {
+      showMessage("#settlement-report-message", error.message || "Could not create the Excel report.", true);
+    }
+  });
+});
+
+const settingsForm = document.querySelector("#settings-form");
+settingsForm.elements.namedItem("storeName").value = portal.store.name;
+settingsForm.elements.namedItem("deliveryFeeIqd").value = portal.store.deliveryFeeIqd;
+settingsForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  portal.saveSettings(event.currentTarget);
+});
+document.querySelector("#store-photo-input").addEventListener("change", (event) => {
+  portal.setStorePhoto(event.currentTarget.files[0]);
+});
+document.querySelector("#choose-store-photo").addEventListener("click", () => {
+  document.querySelector("#store-photo-input").click();
+});
+
+function scheduleMidnightRefresh() {
+  const now = new Date();
+  const nextMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  window.setTimeout(() => {
+    if (portal.permissions.pages.includes("overview")) portal.renderOverview();
+    scheduleMidnightRefresh();
+  }, nextMidnight.getTime() - now.getTime() + 50);
+}
+scheduleMidnightRefresh();
+window.setInterval(() => portal.render(), 60_000);
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) portal.render();
+});

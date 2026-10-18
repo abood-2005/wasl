@@ -1,0 +1,56 @@
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, HTTPException, status
+from fastapi.middleware.cors import CORSMiddleware
+
+from backend.admin_stores import router as admin_stores_router
+from backend.auth import router as auth_router
+from backend.database import database_is_available
+from backend.order_models import OrderPreviewResponse, OrderRequest
+from backend.schema import ensure_schema
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    ensure_schema()
+    yield
+
+
+app = FastAPI(title="Wasl Admin API", lifespan=lifespan)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "http://127.0.0.1:3000",
+        "http://localhost:3000",
+    ],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
+    allow_headers=["Authorization", "Content-Type"],
+)
+
+app.include_router(auth_router)
+app.include_router(admin_stores_router)
+@app.get("/health")
+def health():
+    return {"status": "ok"}
+
+
+@app.get("/health/database")
+def database_health():
+    if not database_is_available():
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Database unavailable",
+        )
+    return {"status": "ok"}
+
+
+@app.post("/api/orders/preview")
+def preview_order(order: OrderRequest) -> OrderPreviewResponse:
+    return OrderPreviewResponse(
+        valid=True,
+        external_reference=order.external_reference,
+        item_count=len(order.items),
+        total_quantity=sum(item.quantity for item in order.items),
+        saved=False,
+    )

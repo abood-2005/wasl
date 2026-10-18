@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Wasl Seller</title>
+  <link rel="stylesheet" href="./style.css">
+  <script src="./auth-guard.js"></script>
+</head>
+<body>
+  <svg class="icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="icon-overview" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></symbol>
+    <symbol id="icon-orders" viewBox="0 0 24 24"><path d="M5 4h14v17l-3-2-4 2-4-2-3 2z"/><path d="M9 9h6M9 13h6"/></symbol>
+    <symbol id="icon-products" viewBox="0 0 24 24"><path d="m3 8 9-5 9 5v9l-9 5-9-5z"/><path d="m3 8 9 5 9-5M12 13v9"/></symbol>
+    <symbol id="icon-settlements" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M16 15h2"/></symbol>
+    <symbol id="icon-profile" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.5-7 8-7s8 3 8 7"/></symbol>
+    <symbol id="icon-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M4.9 4.9 7 7m10 10 2.1 2.1M19.1 4.9 17 7M7 17l-2.1 2.1"/></symbol>
+  </svg>
+
+  <header class="top-bar">
+    <div class="brand">
+      <img src="../../admin/wasl_logo.svg" alt="" class="brand-logo">
+      <span>Wasl Seller</span>
+    </div>
+    <div class="header-actions">
+      <div class="store-identity">
+        <span class="store-avatar"><span class="store-initials">DS</span><img id="header-store-photo" alt="" hidden></span>
+        <span><strong id="header-store-name">Demo Store</strong><small id="header-workspace-role">Owner workspace</small></span>
+      </div>
+<button id="seller-sign-out" class="sign-out-button" type="button">
+        <svg class="sign-out-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5"/><path d="m14 8 4 4-4 4M9 12h9"/></svg>
+        <span>Sign out</span>
+      </button>
+    </div>
+  </header>
+
+  <div class="seller-shell">
+    <aside class="sidebar">
+      <h2>Store menu</h2>
+      <nav aria-label="Seller navigation">
+        <button class="nav-button" type="button" data-page="overview"><svg class="nav-icon" aria-hidden="true"><use href="#icon-overview"/></svg><span>Overview</span></button>
+        <button class="nav-button" type="button" data-page="orders"><svg class="nav-icon" aria-hidden="true"><use href="#icon-orders"/></svg><span>Orders</span></button>
+        <button class="nav-button" type="button" data-page="products"><svg class="nav-icon" aria-hidden="true"><use href="#icon-products"/></svg><span>Products</span></button>
+        <button class="nav-button" type="button" data-page="settlements"><svg class="nav-icon" aria-hidden="true"><use href="#icon-settlements"/></svg><span>Settlements</span></button>
+        <button class="nav-button" type="button" data-page="back-office"><svg class="nav-icon" aria-hidden="true"><use href="#icon-orders"/></svg><span>Back office</span></button>
+        <button id="accounts-nav" class="nav-button" type="button" data-page="accounts" hidden><svg class="nav-icon" aria-hidden="true"><use href="#icon-profile"/></svg><span>Accounts</span></button>
+        <button class="nav-button" type="button" data-page="profile"><svg class="nav-icon" aria-hidden="true"><use href="#icon-profile"/></svg><span>Profile</span></button>
+        <button class="nav-button" type="button" data-page="settings"><svg class="nav-icon" aria-hidden="true"><use href="#icon-settings"/></svg><span>Settings</span></button>
+      </nav>
+    </aside>
+
+    <main class="page-content">
+      <section data-view="overview">
+        <h1>Overview</h1>
+        <p class="page-description">A quick view of your store today.</p>
+        <div id="overview-metrics" class="metric-grid">
+          <div class="metric-card"><span>Orders today</span><strong id="orders-today">0</strong><small>Resets at midnight</small></div>
+          <div class="metric-card"><span>Active products</span><strong id="products-count">0</strong></div>
+          <div id="overview-receipts-card" class="metric-card" hidden><span>Confirmed receipts today</span><strong id="receipts-today">0 IQD</strong><small>Money confirmed received today</small></div>
+        </div>
+        <div class="overview-panels">
+          <div class="content-card trend-card">
+            <h2>Five most purchased products</h2>
+            <ol id="top-products-list" class="trend-list"></ol>
+          </div>
+          <div class="content-card review-card">
+            <h2 class="review-heading"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 21h20L12 3Z"/><path d="M12 9v5"/><circle cx="12" cy="17" r="1"/></svg>Needs review</h2>
+            <p class="muted">New orders from the last 24 hours awaiting confirmation.</p>
+            <ul id="review-list" class="review-list"></ul>
+          </div>
+        </div>
+      </section>
+
+      <section data-view="orders" hidden>
+        <div class="section-heading"><div><h1>Orders</h1><p class="page-description">Orders from the last 24 hours. Older orders remain in Back office.</p></div><button id="show-order-form" class="action-button" type="button">Create order</button></div>
+        <form id="order-form" class="content-card editor-form" hidden>
+          <div class="form-heading"><h2>New order</h2><button class="text-button" id="cancel-order-form" type="button">Cancel</button></div>
+          <div class="form-grid">
+            <p class="muted full-width">An order reference is assigned automatically when you save.</p>
+            <label>Customer name<input name="customer" maxlength="100" required></label>
+            <label>Customer phone<input name="phone" type="tel" maxlength="30" required></label>
+            <label>Delivery address<input name="address" maxlength="250" required></label>
+            <label>Product<select name="productId" id="order-product" required></select></label>
+            <label>Quantity<input name="quantity" id="order-quantity" type="number" min="1" step="1" value="1" required></label>
+          </div>
+          <p id="order-price-preview" class="price-preview"></p>
+          <button class="action-button" type="submit">Save order</button>
+          <p id="order-message" class="form-message" role="status"></p>
+        </form>
+        <div class="content-card editor-form form-grid"
+     role="group"
+     aria-label="Filter orders">
+  <label>Status
+    <select id="orders-status-filter">
+      <option value="">All statuses</option>
+      <option value="New">New</option>
+      <option value="Confirmed">Confirmed</option>
+      <option value="With courier">With courier</option>
+      <option value="Delivered">Delivered</option>
+      <option value="Cancelled">Cancelled</option>
+    </select>
+  </label>
+
+  <label>Product
+    <select id="orders-product-filter">
+      <option value="">All products</option>
+    </select>
+  </label>
+</div>
+        <div class="content-card table-scroll">
+          <table><thead><tr><th scope="col">Reference</th><th scope="col">Customer</th><th scope="col">Product</th><th scope="col">Status</th><th scope="col">Product value</th><th scope="col">Delivery fee</th></tr></thead><tbody id="orders-body"></tbody></table>
+        </div>
+      </section>
+
+      <section data-view="products" hidden>
+        <div class="section-heading"><div><h1>Products</h1><p id="products-description" class="page-description">Manage product details, pictures, and stock.</p></div><button id="show-product-form" class="action-button" type="button">Add product</button></div>
+        <div id="product-form-home">
+        <form id="product-form" class="content-card editor-form" hidden>
+          <div class="form-heading"><h2 id="product-form-title">New product</h2><button class="text-button" id="cancel-product-form" type="button">Cancel</button></div>
+          <div class="form-grid">
+            <label>Product name<input name="name" maxlength="100" required></label>
+            <label>SKU<input name="sku" maxlength="60" required></label>
+            <label>Price (IQD)<input name="priceIqd" type="number" min="0" step="1" required></label>
+            <label>Items in stock<input name="stock" type="number" min="0" step="1" required></label>
+            <label class="full-width">Description<textarea name="description" rows="3" maxlength="500" required></textarea></label>
+            <div class="full-width image-picker"><span>Product picture</span><button id="choose-product-image" class="file-button" type="button">Choose photo</button><input id="product-image-input" name="image" type="file" accept="image/*" hidden><span id="product-image-filename" class="muted">No photo selected</span></div>
+          </div>
+          <button id="product-form-submit" class="action-button" type="submit">Save product</button>
+          <p id="product-message" class="form-message" role="status"></p>
+        </form>
+        </div>
+        <dialog id="product-edit-dialog" class="product-edit-dialog" aria-labelledby="product-form-title"></dialog>
+        <div class="content-card editor-form form-grid">
+  <label class="full-width" for="product-search">Search products
+    <input
+      id="product-search"
+      type="search"
+      placeholder="Search by product name or SKU"
+      autocomplete="off">
+  </label>
+</div>
+        <div id="products-grid" class="product-grid"></div>
+      </section>
+
+      <section data-view="settlements" hidden>
+        <h1>Settlements</h1>
+        <p class="page-description">Record money you have confirmed receiving. Recent receipts appear here for 24 hours; all settlements remain in Back office.</p>
+        <div class="settlement-grid">
+          <div class="metric-card"><span>Current delivery fee for new orders</span><strong id="settlement-fee">0 IQD</strong></div>
+          <div class="metric-card"><span>Confirmed receipts, last 24 hours</span><strong id="receipt-total">0 IQD</strong></div>
+        </div>
+        <div class="content-card settlement-card">
+          <h2>Excel settlement reports</h2>
+          <p class="muted">Choose a date, then download that day, its Saturday–Friday week, or its calendar month. Reports include older settlements from Back office.</p>
+          <div class="settlement-report-controls">
+            <label for="settlement-report-date">Report date <input id="settlement-report-date" type="date" required></label>
+            <button class="table-action" type="button" data-settlement-report="daily">Daily Excel</button>
+            <button class="table-action" type="button" data-settlement-report="weekly">Weekly Excel</button>
+            <button class="table-action" type="button" data-settlement-report="monthly">Monthly Excel</button>
+          </div>
+          <p id="settlement-report-message" class="form-message" role="status"></p>
+        </div>
+        <div class="content-card settlement-card">
+          <h2>Orders ready for settlement</h2>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th scope="col">Order</th><th scope="col">Customer</th><th scope="col">Product</th><th scope="col">Status</th><th scope="col">Product value</th><th scope="col">Delivery fee</th></tr></thead>
+              <tbody id="settlement-orders-body"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="content-card settlement-card">
+          <h2>Confirmed receipts, last 24 hours</h2>
+          <form id="receipt-form" class="inline-form">
+            <label>Order<select name="orderRef" class="settlement-order-select" required></select></label>
+            <label>Amount received (IQD)<input name="amountIqd" type="number" min="1" step="1" required></label>
+            <button class="action-button" type="submit">Confirm receipt</button>
+          </form>
+          <div class="table-scroll"><table><thead><tr><th scope="col">Settlement ref</th><th scope="col">Order</th><th scope="col">Store</th><th scope="col">Product value</th><th scope="col">Delivery fee</th><th scope="col">Amount received</th><th scope="col">Confirmed</th><th scope="col">View</th></tr></thead><tbody id="receipts-body"></tbody></table></div>
+        </div>
+        <div id="seller-receipt-panel" class="content-card seller-receipt-panel" hidden>
+          <div class="seller-receipt-actions">
+            <button id="close-seller-receipt" class="table-action" type="button">Back to settlements</button>
+            <button id="download-seller-receipt-png" class="table-action" type="button">Download PNG</button>
+            <button id="save-seller-receipt-pdf" class="table-action" type="button">Save PDF</button>
+          </div>
+          <div class="seller-receipt-brand">
+            <span class="seller-receipt-logo" aria-hidden="true">W</span>
+            <h3>Wasl</h3>
+          </div>
+          <h4>Confirmed receipt (demo)</h4>
+          <p>Settlement reference: <strong id="seller-receipt-reference"></strong></p>
+          <p>Store: <strong id="seller-receipt-store"></strong></p>
+          <p>Order: <strong id="seller-receipt-order"></strong></p>
+          <p>Customer: <strong id="seller-receipt-customer"></strong></p>
+          <p>Product value: <strong id="seller-receipt-product-value"></strong></p>
+          <p>Delivery fee: <strong id="seller-receipt-delivery-fee"></strong></p>
+          <p>Amount received: <strong id="seller-receipt-amount"></strong></p>
+          <p>Confirmed: <strong id="seller-receipt-confirmed"></strong></p>
+          <p class="muted">Delivery fee is shown separately from the amount received.</p>
+        </div>
+      </section>
+
+      <section data-view="back-office" hidden>
+        <h1>Back office</h1>
+        <p class="page-description">Choose a full list, or search by order reference, product name or SKU, or settlement reference. Filter search results by record type.</p>
+        <div class="content-card editor-form form-grid">
+          <label for="back-office-search">Search Back office
+            <input id="back-office-search" type="search" placeholder="W-1001, EAR-001, or SET-1001" autocomplete="off">
+          </label>
+          <label for="back-office-search-filter">Search in
+            <select id="back-office-search-filter">
+              <option value="all">All records</option>
+              <option value="orders">Orders</option>
+              <option value="products">Products</option>
+              <option value="receipts">Settlements</option>
+            </select>
+          </label>
+          <p id="back-office-storage-message" class="form-message full-width" role="status"></p>
+        </div>
+        <div class="back-office-actions" role="group" aria-label="Back office lists">
+          <button class="table-action" type="button" data-back-office-view="orders" aria-pressed="false">All orders</button>
+          <button class="table-action" type="button" data-back-office-view="products" aria-pressed="false">All products</button>
+          <button class="table-action" type="button" data-back-office-view="receipts" aria-pressed="false">All settlements</button>
+        </div>
+        <p id="back-office-intro" class="muted">Choose a list above or type a reference to search.</p>
+        <p id="back-office-no-results" class="muted" role="status" hidden>No matching records found.</p>
+        <div id="back-office-orders-card" class="content-card settlement-card" hidden>
+          <h2>All orders</h2>
+          <div class="table-scroll"><table><thead><tr><th scope="col">Order ref</th><th scope="col">Created</th><th scope="col">Customer</th><th scope="col">Product SKU</th><th scope="col">Status</th><th scope="col">Product value</th><th scope="col">Delivery fee</th></tr></thead><tbody id="back-office-orders-body"></tbody></table></div>
+        </div>
+        <div id="back-office-products-card" class="content-card settlement-card" hidden>
+          <h2>All products, including deleted</h2>
+          <div class="table-scroll"><table><thead><tr><th scope="col">Product SKU</th><th scope="col">Name</th><th scope="col">Stock</th><th scope="col">Status</th><th scope="col">Action</th></tr></thead><tbody id="back-office-products-body"></tbody></table></div>
+        </div>
+        <div id="back-office-receipts-card" class="content-card settlement-card" hidden>
+          <h2>All settlements</h2>
+          <div class="table-scroll"><table><thead><tr><th scope="col">Settlement ref</th><th scope="col">Order ref</th><th scope="col">Amount received</th><th scope="col">Confirmed</th><th scope="col">View</th></tr></thead><tbody id="back-office-receipts-body"></tbody></table></div>
+        </div>
+      </section>
+
+      <section data-view="accounts" hidden>
+        <h1>Store accounts</h1>
+        <p class="page-description">Owners manage store accounts. Admins can view this list.</p>
+        <form id="account-form" class="content-card editor-form">
+          <h2>Add account</h2>
+          <div class="form-grid">
+            <label>Name<input name="name" maxlength="100" required></label>
+            <label>Email address<input name="email" type="email" autocomplete="off" maxlength="150" required></label>
+            <label>Demo password<input name="password" type="password" autocomplete="new-password" minlength="8" required></label>
+            <label>Role
+              <select name="role" required>
+                <option value="Seller">Seller</option>
+                <option value="Accountant">Accountant</option>
+                <option value="Admin">Admin</option>
+                <option value="Owner">Owner</option>
+              </select>
+            </label>
+          </div>
+          <p class="muted">Use a new demo password, not a password you use elsewhere. Give it to the account holder so they can sign in.</p>
+          <button class="action-button" type="submit">Add account</button>
+          <p id="account-message" class="form-message" role="status"></p>
+        </form>
+        <div class="content-card table-scroll">
+          <table>
+            <thead><tr><th scope="col">Name</th><th scope="col">Email</th><th scope="col">Role</th><th scope="col">Status</th><th scope="col">Created</th><th scope="col">Actions</th></tr></thead>
+            <tbody id="accounts-body"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section data-view="profile" hidden>
+        <h1>Profile</h1>
+        <p class="page-description">Your account and store identity.</p>
+        <div class="content-card profile-card">
+          <div class="profile-photo"><span id="profile-photo-initials">DS</span><img id="profile-store-photo" alt="Store photo" hidden></div>
+          <div class="profile-details"><h2 id="profile-store-name">Demo Store</h2><p><strong>Name:</strong> <span id="profile-name">Demo Owner</span></p><p><strong>Email:</strong> <span id="profile-email">owner@demo.test</span></p><p><strong>Role:</strong> <span id="profile-role">Owner</span></p><p><strong>Account created:</strong> <time id="profile-created">2026-10-14</time></p></div>
+        </div>
+        <div class="content-card photo-card"><h2>Store photo</h2><p class="muted">Shown here and beside your store name at the top of the page.</p><button id="choose-store-photo" class="file-button" type="button">Choose photo</button><input id="store-photo-input" type="file" accept="image/*" hidden><span id="store-photo-filename" class="muted">No photo selected</span><p id="photo-message" class="form-message" role="status"></p></div>
+      </section>
+
+      <section data-view="settings" hidden>
+        <h1>Settings</h1>
+        <p class="page-description">Update your store name and the delivery fee used for new orders.</p>
+        <form id="settings-form" class="content-card editor-form settings-form">
+          <div class="form-grid">
+            <label>Store name<input name="storeName" maxlength="100" required></label>
+            <label>Default delivery fee (IQD)<input name="deliveryFeeIqd" type="number" min="0" step="1" required></label>
+          </div>
+          <p class="muted">Existing orders keep the delivery fee recorded when they were created.</p>
+          <button class="action-button" type="submit">Save settings</button>
+          <p id="settings-message" class="form-message" role="status"></p>
+        </form>
+      </section>
+    </main>
+  </div>
+</body>
+</html>

@@ -1,0 +1,10 @@
+.venv/
+.railway/
+frontend/
+admin/
+tests/
+backup.html
+__pycache__/
+*.pyc
+.env
+.env.*

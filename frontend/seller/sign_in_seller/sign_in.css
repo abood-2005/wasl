@@ -1,0 +1,209 @@
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  color: #152720;
+  background: #f5f7f4;
+  font-family: Georgia, "Times New Roman", serif;
+}
+
+button,
+input {
+  font: inherit;
+}
+
+.sign-in-layout {
+  display: grid;
+  grid-template-columns: minmax(320px, 44%) 1fr;
+  min-height: 100vh;
+}
+
+.welcome-panel {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: clamp(28px, 5vw, 72px);
+  color: white;
+  background: #116e54;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 25px;
+  font-weight: bold;
+}
+
+.brand-logo {
+  width: 44px;
+  height: 44px;
+  object-fit: contain;
+}
+
+.welcome-copy {
+  max-width: 460px;
+  margin: auto 0;
+}
+
+.eyebrow {
+  margin-bottom: 16px;
+  font-size: 13px;
+  font-weight: bold;
+  letter-spacing: 0.16em;
+}
+
+.welcome-copy h1 {
+  margin: 0 0 20px;
+  font-size: clamp(34px, 4vw, 56px);
+  line-height: 1.12;
+}
+
+.welcome-copy > p:last-child {
+  font-size: 18px;
+  line-height: 1.6;
+}
+
+.form-panel {
+  display: grid;
+  place-items: center;
+  padding: 32px;
+}
+
+.sign-in-card {
+  width: min(100%, 430px);
+  padding: 40px;
+  background: white;
+  border: 1px solid #d6e2da;
+  border-radius: 16px;
+  box-shadow: 0 18px 48px rgba(15, 58, 44, 0.08);
+}
+
+.sign-in-card h2 {
+  margin: 0 0 10px;
+  font-size: 32px;
+}
+
+.form-description {
+  margin: 0 0 32px;
+  color: #576a5e;
+}
+
+label {
+  display: block;
+  margin: 0 0 9px;
+  font-weight: bold;
+}
+
+input {
+  width: 100%;
+  min-height: 48px;
+  padding: 11px 14px;
+  color: #152720;
+  background: white;
+  border: 1px solid #b9cdc1;
+  border-radius: 8px;
+}
+
+#seller-email {
+  margin-bottom: 24px;
+}
+
+input:focus-visible,
+button:focus-visible {
+  outline: 3px solid #f0a400;
+  outline-offset: 2px;
+}
+
+.password-field {
+  position: relative;
+}
+
+.password-field input {
+  padding-right: 70px;
+}
+
+.show-password {
+  position: absolute;
+  top: 50%;
+  right: 8px;
+  transform: translateY(-50%);
+  padding: 8px;
+  color: #116e54;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
+.sign-in-button {
+  width: 100%;
+  min-height: 48px;
+  margin-top: 28px;
+  color: white;
+  background: #116e54;
+  border: 1px solid #116e54;
+  border-radius: 8px;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+.sign-in-button:hover {
+  background: #0d5843;
+}
+
+.message {
+  margin: 16px 0 0;
+  color: #116e54;
+  line-height: 1.5;
+}
+
+.message:empty {
+  display: none;
+}
+
+.preview-note {
+  margin: 26px 0 0;
+  padding-top: 18px;
+  color: #576a5e;
+  border-top: 1px solid #e2eae4;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+@media (max-width: 760px) {
+  .sign-in-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .welcome-panel {
+    min-height: 230px;
+    padding: 28px;
+  }
+
+  .welcome-copy {
+    margin: 28px 0 0;
+  }
+
+  .welcome-copy h1 {
+    font-size: 30px;
+  }
+
+  .welcome-copy > p:last-child {
+    margin-bottom: 0;
+    font-size: 15px;
+  }
+
+  .form-panel {
+    align-items: start;
+    padding: 24px;
+  }
+
+  .sign-in-card {
+    padding: 28px;
+  }
+}
+.message.error {
+  color: #a12d2d;
+}

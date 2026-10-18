@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sign in | Wasl Admin</title>
+  <link rel="stylesheet" href="./sign_in.css">
+</head>
+<body>
+  <main class="sign-in-layout">
+    <section class="welcome-panel" aria-labelledby="welcome-title">
+      <div class="brand">
+        <img src="../wasl_logo.svg" alt="" class="brand-logo">
+        <span>Wasl Admin</span>
+      </div>
+
+      <div class="welcome-copy">
+        <p class="eyebrow">ADMIN PORTAL</p>
+        <h1 id="welcome-title">Welcome back to Wasl.</h1>
+        <p>Manage stores, accounts, subscriptions, and activity from one place.</p>
+      </div>
+    </section>
+
+    <section class="form-panel" aria-labelledby="sign-in-title">
+      <div class="sign-in-card">
+        <h2 id="sign-in-title">Sign in</h2>
+        <p class="form-description">Enter your admin account details.</p>
+
+        <form id="admin-sign-in-form">
+          <label for="admin-email">Email address</label>
+          <input
+            id="admin-email"
+            name="email"
+            type="email"
+            autocomplete="username"
+            placeholder="admin@example.com"
+            required
+          >
+
+          <label for="admin-password">Password</label>
+          <div class="password-field">
+            <input
+              id="admin-password"
+              name="password"
+              type="password"
+              autocomplete="current-password"
+              placeholder="Enter your password"
+              required
+            >
+            <button
+              id="toggle-password"
+              class="show-password"
+              type="button"
+              aria-label="Show password"
+              aria-pressed="false"
+            >Show</button>
+          </div>
+
+          <button class="sign-in-button" type="submit">Sign in</button>
+          <p id="sign-in-message" class="message" role="status" aria-live="polite"></p>
+        </form>
+
+         <p id="demo-admin-access" class="preview-note">Use your Wasl admin email and password.</p>
+         </div>
+    </section>
+  </main>
+
+  <script type="module" src="./sign_in.js"></script>
+</body>
+</html>
