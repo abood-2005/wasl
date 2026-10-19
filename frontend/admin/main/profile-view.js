@@ -6,15 +6,11 @@ export class AdminProfileView {
   constructor(section, profile, headerProfile) {
     this.section = section;
     this.profile = profile;
-    this.photoUrl = null;
 
     this.name = section.querySelector("#profile-name");
     this.email = section.querySelector("#profile-email");
     this.role = section.querySelector("#profile-role");
     this.initials = section.querySelector("#profile-initials");
-    this.photo = section.querySelector("#profile-photo");
-    this.photoInput = section.querySelector("#profile-photo-input");
-    this.fileName = section.querySelector("#profile-file-name");
     this.passwordForm = section.querySelector("#profile-password-form");
     this.passwordAccount = section.querySelector("#profile-password-account");
     this.passwordMessage = section.querySelector("#profile-password-message");
@@ -23,16 +19,10 @@ export class AdminProfileView {
     this.headerInitials = headerProfile.querySelector(
       "#header-profile-initials"
     );
-    this.headerPhoto = headerProfile.querySelector("#header-profile-photo");
 
-    this.photoInput.addEventListener("change", () => this.previewPhoto());
     this.passwordForm.addEventListener("submit", (event) => {
       event.preventDefault();
       this.changePassword();
-    });
-
-    window.addEventListener("beforeunload", () => {
-      if (this.photoUrl) URL.revokeObjectURL(this.photoUrl);
     });
   }
 
@@ -101,32 +91,4 @@ export class AdminProfileView {
     button.disabled = false;
   }
 }
-
-  previewPhoto() {
-    const file = this.photoInput.files[0];
-    if (!file) return;
-
-    const allowedTypes = ["image/png", "image/jpeg"];
-    const maximumSize = 2 * 1024 * 1024;
-
-    if (!allowedTypes.includes(file.type) || file.size > maximumSize) {
-      window.alert("Choose a PNG or JPEG image smaller than 2 MB.");
-      this.photoInput.value = "";
-      return;
-    }
-
-    if (this.photoUrl) URL.revokeObjectURL(this.photoUrl);
-
-    this.photoUrl = URL.createObjectURL(file);
-
-    this.photo.src = this.photoUrl;
-    this.photo.hidden = false;
-    this.initials.hidden = true;
-
-    this.headerPhoto.src = this.photoUrl;
-    this.headerPhoto.hidden = false;
-    this.headerInitials.hidden = true;
-
-    this.fileName.textContent = file.name;
-  }
 }

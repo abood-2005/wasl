@@ -19,7 +19,6 @@
     <div id="header-profile" class="header-profile">
       <div class="header-avatar">
         <span id="header-profile-initials">WA</span>
-        <img id="header-profile-photo" alt="" hidden>
       </div>
       <span id="header-profile-name" class="header-profile-name"></span>
     </div>
@@ -79,15 +78,6 @@
       <circle cx="4" cy="19" r="1"></circle>
     </svg>
     <span>Activity log</span>
-  </button>
-
-  <button type="button" class="nav-button" data-page="api">
-    <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
-      <path d="m8 7-5 5 5 5"></path>
-      <path d="m16 7 5 5-5 5"></path>
-      <path d="m14 4-4 16"></path>
-    </svg>
-    <span>Storefront API</span>
   </button>
 
   <button type="button" class="nav-button" data-page="database">
@@ -383,52 +373,6 @@
   </div>
 </section>
 
-<section data-view="api" hidden>
-  <h2>Storefront API</h2>
-  <p>Prepare a sample order request for the future customer website.</p>
-
-  <form id="api-order-form" class="details-panel">
-    <div class="store-form-grid">
-      <label>
-        Order reference
-        <input name="reference" type="text" value="SIM-001" required>
-      </label>
-
-      <label>
-        Customer name
-        <input name="customerName" type="text" required>
-      </label>
-
-      <label>
-        Customer phone
-        <input name="customerPhone" type="tel" required>
-      </label>
-
-      <label>
-        Delivery address
-        <input name="address" type="text" required>
-      </label>
-
-      <label>
-        Product SKU
-        <input name="sku" type="text" required>
-      </label>
-
-      <label>
-        Quantity
-        <input name="quantity" type="number" min="1" step="1" value="1" required>
-      </label>
-    </div>
-
-    <button class="table-action" type="submit">Preview request</button>
-  </form>
-
-  <h3>Request body</h3>
-  <pre id="api-request-preview" class="code-preview">Complete the form to preview the JSON.</pre>
-  <button id="copy-api-request" class="table-action" type="button" disabled>
-    Copy JSON
-  </button>
-</section>
 
 <section data-view="database" hidden>
   <h2>Database</h2>
@@ -498,7 +442,6 @@
   <div class="profile-card">
     <div class="profile-avatar">
       <span id="profile-initials">WA</span>
-      <img id="profile-photo" alt="Admin profile photo" hidden>
     </div>
 
     <div>
@@ -508,26 +451,6 @@
     </div>
   </div>
 
-  <div class="profile-upload">
-  <h3>Profile photo</h3>
- 
-
-  <div class="profile-upload-actions">
-    <label class="profile-upload-button">
-      <input id="profile-photo-input" type="file" accept="image/png,image/jpeg">
-      <svg class="profile-upload-icon" viewBox="0 0 24 24" aria-hidden="true">
-        <path d="M12 16V3"></path>
-        <path d="m8 7 4-4 4 4"></path>
-        <path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"></path>
-      </svg>
-      <span>Choose photo</span>
-    </label>
-
-    <span id="profile-file-name" class="profile-file-name" aria-live="polite">
-      
-    </span>
-  </div>
-</div>
   <form id="profile-password-form" class="profile-password-card">
 <h3>Change platform admin password</h3>
 <p>Enter your current password. After changing it, sign in again with the new password.</p>
@@ -550,6 +473,5 @@
 </section>
 </main>
 </div>
-
 </body>
 </html>

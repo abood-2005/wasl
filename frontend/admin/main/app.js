@@ -10,7 +10,6 @@ import { OverviewView } from "./overview-view.js";
 import { StoreFormView } from "./store-form-view.js";
 import { AdminProfileView } from "./profile-view.js";
 import { DatabasePreviewView } from "./database-preview-view.js";
-import { ApiOrderPreviewView } from "./api-order-preview-view.js";
 import { apiRequest } from "../api.js";
 import { CloudStoreService } from "./cloud-store-service.js";
 class AdminNavigation {
@@ -241,6 +240,8 @@ const storeFormView = new StoreFormView(
     return result;
   }
 );
+
+
 const adminProfileView = new AdminProfileView(
   document.querySelector('[data-view="profile"]'),
   {
@@ -317,11 +318,7 @@ document.querySelector('[data-page="database"]').addEventListener(
 databasePreviewView.render();
 
 databasePreviewView.render();
-const apiOrderPreviewView = new ApiOrderPreviewView(
-  document.querySelector("#api-order-form"),
-  document.querySelector("#api-request-preview"),
-  document.querySelector("#copy-api-request")
-);
+
 
 async function loadStoresFromCloud() {
   if (typeof storeService.load !== "function") return;

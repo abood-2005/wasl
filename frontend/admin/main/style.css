@@ -258,17 +258,15 @@ h2 {
   margin: 0 0 12px;
 }
 
-.profile-avatar,
-.profile-avatar img {
-  width: 80px;
-  height: 80px;
-  border-radius: 50%;
-}
+
 
 .profile-avatar {
   display: grid;
   place-items: center;
+  width: 80px;
+  height: 80px;
   flex-shrink: 0;
+  border-radius: 50%;
   background-color: #116b52;
   color: white;
   font-size: 26px;
@@ -276,24 +274,6 @@ h2 {
   overflow: hidden;
 }
 
-.profile-avatar img {
-  display: block;
-  object-fit: cover;
-}
-
-.profile-avatar img[hidden],
-.profile-avatar span[hidden] {
-  display: none;
-}
-
-.profile-upload {
-  max-width: 415px;
-  margin-top: 24px;
-  padding: 20px;
-  border: 1px solid #d9e3dc;
-  border-radius: 12px;
-  background-color: #f5f7f4;
-}
 .profile-password-card { display: grid; gap: 14px; max-width: 560px; margin-top: 24px; padding: 20px; border: 1px solid #d9e3dc; border-radius: 12px; background: #f5f7f4; }
 .profile-password-card h3, .profile-password-card p { margin: 0; }
 .profile-password-card label { display: grid; gap: 6px; font-weight: bold; }
@@ -302,65 +282,6 @@ h2 {
 #profile-password-message { color: #116b52; }
 #profile-password-message.error { color: #a12d2d; }
 
-.profile-upload h3 {
-  margin: 0 0 6px;
-}
-
-.profile-upload p {
-  margin: 0 0 16px;
-  color: #53645c;
-}
-
-.profile-upload-actions {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-.profile-upload-button {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 14px;
-  border-radius: 8px;
-  background-color: #116b52;
-  color: white;
-  font-weight: 5;
-  cursor: pointer;
-}
-
-.profile-upload-button:hover {
-  background-color: #0d5843;
-}
-
-.profile-upload-button:focus-within {
-  outline: 3px solid #9bd2bd;
-  outline-offset: 2px;
-}
-
-.profile-upload-button input {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  opacity: 0;
-}
-
-.profile-upload-icon {
-  width: 18px;
-  height: 18px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.profile-file-name {
-  color: #53645c;
-  overflow-wrap: anywhere;
-}
 .code-preview {
   padding: 20px;
   overflow-x: auto;
@@ -573,18 +494,6 @@ textarea {
   color: #116b52;
   font-size: 13px;
   font-weight: 700;
-}
-
-.header-avatar img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.header-avatar img[hidden],
-.header-avatar span[hidden] {
-  display: none;
 }
 
 .header-profile-name {
