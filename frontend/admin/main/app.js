@@ -60,20 +60,64 @@ const activityLogView = new ActivityLogView(
   activityService
 );
 
+const activityStoreFilter = document.querySelector("#activity-store-filter");
+const activityFromInput = document.querySelector("#activity-from");
+const activityToInput = document.querySelector("#activity-to");
+const activityApplyButton = document.querySelector("#activity-apply");
+const activityClearButton = document.querySelector("#activity-clear");
+const activityMessage = document.querySelector("#activity-filter-message");
+
+async function loadActivityLog() {
+  const fromAt = activityFromInput.value;
+  const toAt = activityToInput.value;
+
+  if (fromAt && toAt && fromAt > toAt) {
+    activityMessage.textContent = "From must be before Through.";
+    return;
+  }
+
+  const controls = [
+    activityStoreFilter,
+    activityFromInput,
+    activityToInput,
+    activityApplyButton,
+    activityClearButton
+  ];
+  controls.forEach((control) => { control.disabled = true; });
+  activityMessage.textContent = "Loading activity...";
+
+  try {
+    await activityService.load({
+      storeId: activityStoreFilter.value,
+      fromAt,
+      toAt
+    });
+    activityLogView.render(storeService.listAllStores());
+
+    const count = activityService.list().length;
+    activityMessage.textContent = count === 500
+      ? "Showing the newest 500 matches. Narrow the dates to see older activity."
+      : `${count} matching entries.`;
+  } catch (error) {
+    activityMessage.textContent = error.message || "Could not load activity.";
+  } finally {
+    controls.forEach((control) => { control.disabled = false; });
+  }
+}
+
 activityLogView.render(storeService.listStores());
+
 document.querySelector('[data-page="activity"]').addEventListener(
   "click",
-  async () => {
-    if (typeof storeService.load !== "function") return;
-
-    try {
-      await activityService.load();
-      activityLogView.render(storeService.listAllStores());
-    } catch (error) {
-      window.alert(error.message || "Could not load activity.");
-    }
-  }
+  loadActivityLog
 );
+activityStoreFilter.addEventListener("change", loadActivityLog);
+activityApplyButton.addEventListener("click", loadActivityLog);
+activityClearButton.addEventListener("click", () => {
+  activityFromInput.value = "";
+  activityToInput.value = "";
+  loadActivityLog();
+});
 const storeDetailsView = new StoreDetailsView(
   document.querySelector("#store-details"),
   accountService,

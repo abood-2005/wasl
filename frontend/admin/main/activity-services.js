@@ -5,8 +5,14 @@ export class ActivityService {
     this.events = [];
   }
 
-  async load() {
-  const events = await apiRequest("/api/admin/activity?limit=500");
+ async load({ storeId = "all", fromAt = "", toAt = "" } = {}) {
+  const params = new URLSearchParams({ limit: "500" });
+
+  if (storeId !== "all") params.set("store_id", storeId);
+  if (fromAt) params.set("from_at", fromAt);
+  if (toAt) params.set("to_at", toAt);
+
+  const events = await apiRequest(`/api/admin/activity?${params.toString()}`);
   if (!Array.isArray(events)) {
     throw new Error("Invalid activity response.");
   }

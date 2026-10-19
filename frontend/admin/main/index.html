@@ -357,7 +357,21 @@
   <select id="activity-store-filter" class="role-select">
     <option value="all">All stores</option>
   </select>
-
+<div class="activity-time-filters">
+  <label for="activity-from">
+    From (Baghdad time)
+    <input id="activity-from" type="datetime-local">
+  </label>
+  <label for="activity-to">
+    Through (Baghdad time)
+    <input id="activity-to" type="datetime-local">
+  </label>
+</div>
+<div class="activity-time-actions">
+  <button id="activity-apply" class="table-action" type="button">Apply filter</button>
+  <button id="activity-clear" class="table-action" type="button">Clear dates</button>
+</div>
+<p id="activity-filter-message" role="status" aria-live="polite"></p>
   <div class="table-scroll">
     <table class="data-table">
       <thead>

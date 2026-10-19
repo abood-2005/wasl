@@ -232,6 +232,40 @@ h2 {
   gap: 6px;
 }
 
+.activity-time-filters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(180px, 320px));
+  gap: 16px;
+  margin: 20px 0 14px;
+}
+
+.activity-time-filters label {
+  display: grid;
+  gap: 6px;
+  font-weight: bold;
+}
+
+.activity-time-filters input {
+  width: 100%;
+  min-height: 42px;
+  padding: 9px 11px;
+  border: 1px solid #bdd0c2;
+  border-radius: 8px;
+  background: white;
+  font: inherit;
+}
+
+.activity-time-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+@media (max-width: 600px) {
+  .activity-time-filters { grid-template-columns: 1fr; }
+}
+
 .store-form-grid input {
   padding: 10px;
   border: 1px solid #d9e3dc;

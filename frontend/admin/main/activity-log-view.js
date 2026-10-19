@@ -50,7 +50,7 @@ export class ActivityLogView {
       const row = this.tableBody.insertRow();
       const cell = row.insertCell();
       cell.colSpan = 5;
-      cell.textContent = "No activity for this store yet.";
+      cell.textContent = "No activity matches these filters.";
       return;
     }
 
