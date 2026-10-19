@@ -18,12 +18,16 @@ export class StoreDetailsView {
     this.owner = panel.querySelector("#store-owner");
     this.accounts = panel.querySelector("#store-accounts");
     this.accountForm = panel.querySelector("#account-form");
-
-    this.accountList = new AccountListView(
+  this.passwordPanel = panel.querySelector("#temporary-password-panel");
+  this.passwordAccount = panel.querySelector("#temporary-password-account");
+  this.passwordValue = panel.querySelector("#temporary-password-value");
+  this.passwordMessage = panel.querySelector("#temporary-password-message");
+  this.passwordRequestPending = false;
+  this.accountList = new AccountListView(
       panel.querySelector("#account-table-body"),
 
       async (account, newRole) => {
-  const previousRole = account.role;
+     const previousRole = account.role;
 
   try {
     const result = await this.accountService.changeRole(
@@ -77,10 +81,66 @@ export class StoreDetailsView {
     await this.refreshAccounts(result, "Account deleted", account.email);
   } catch (error) {
     window.alert(error.message || "Could not delete the account.");
-    this.accountList.render(this.activeAccounts());
+       this.accountList.render(this.activeAccounts());
+  }
+},
+async (account) => {
+  if (this.passwordRequestPending) return;
+
+  const confirmed = window.confirm(
+    `Issue a new temporary password for ${account.email}? This replaces their current password and signs them out.`
+  );
+  if (!confirmed) return;
+
+  this.passwordRequestPending = true;
+  try {
+    const result = await this.accountService.issueTemporaryPassword(
+      this.currentStore,
+      account
+    );
+    if (!result?.temporaryPassword) {
+      throw new Error("The API did not return a temporary password.");
+    }
+
+    this.passwordAccount.textContent = `Account: ${account.email}`;
+    this.passwordValue.value = result.temporaryPassword;
+    this.passwordMessage.textContent = "";
+    this.passwordPanel.hidden = false;
+    this.passwordValue.focus();
+    this.passwordValue.select();
+  } catch (error) {
+    window.alert(error.message || "Could not issue a temporary password.");
+  } finally {
+    this.passwordRequestPending = false;
   }
 }
     );
+
+    panel.querySelector("#copy-temporary-password").addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(this.passwordValue.value);
+    this.passwordMessage.textContent = "Password copied.";
+  } catch {
+    this.passwordValue.focus();
+    this.passwordValue.select();
+    this.passwordMessage.textContent =
+      "Copy was blocked. Press Ctrl+C to copy the selected password.";
+  }
+});
+
+document.querySelectorAll(".nav-button").forEach((button) => {
+  button.addEventListener("click", () => {
+    if (button.dataset.page !== "stores") {
+      this.clearTemporaryPassword();
+    }
+  });
+});
+
+window.addEventListener("pagehide", () => this.clearTemporaryPassword());
+
+panel.querySelector("#close-temporary-password").addEventListener("click", () => {
+  this.clearTemporaryPassword();
+});
 
     panel.querySelector("#show-account-form").addEventListener(
       "click",
@@ -137,6 +197,13 @@ export class StoreDetailsView {
     );
   }
 
+  clearTemporaryPassword() {
+    this.passwordValue.value = "";
+    this.passwordAccount.textContent = "";
+    this.passwordMessage.textContent = "";
+    this.passwordPanel.hidden = true;
+  }
+
   async refreshAccounts(result, action, details) {
   if (!result.ok) {
     window.alert(result.message);
@@ -164,6 +231,7 @@ export class StoreDetailsView {
   }
 
   show(store) {
+    this.clearTemporaryPassword();
     this.currentStore = store;
     this.name.textContent = store.name;
     this.owner.textContent = `Owner: ${store.owner}`;
@@ -180,6 +248,7 @@ export class StoreDetailsView {
   }
 
   hide() {
+    this.clearTemporaryPassword();
     this.accountForm.hidden = true;
     this.panel.hidden = true;
     this.addStoreButton.hidden = false;

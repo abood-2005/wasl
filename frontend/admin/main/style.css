@@ -610,3 +610,22 @@ textarea {
     height: 44px;
   }
 }
+#temporary-password-panel {
+  background-color: #eef7f2;
+}
+
+#temporary-password-panel h4 {
+  margin-top: 0;
+}
+
+#temporary-password-value {
+  display: block;
+  box-sizing: border-box;
+  width: min(100%, 36rem);
+  min-height: 42px;
+  margin: 12px 0;
+  padding: 8px 10px;
+  border: 1px solid #bdd0c2;
+  border-radius: 8px;
+  font-family: Consolas, monospace;
+}

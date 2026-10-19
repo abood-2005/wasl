@@ -1,9 +1,10 @@
 export class AccountListView {
-  constructor(tableBody, onRoleChange, onToggleBlocked, onDelete) {
+constructor(tableBody, onRoleChange, onToggleBlocked, onDelete, onTemporaryPassword) {
   this.tableBody = tableBody;
   this.onRoleChange = onRoleChange;
   this.onToggleBlocked = onToggleBlocked;
   this.onDelete = onDelete;
+  this.onTemporaryPassword = onTemporaryPassword;
 }
 
   render(accounts) {
@@ -53,6 +54,16 @@ export class AccountListView {
         this.onToggleBlocked(account);
       });
       actionCell.append(button);
+const passwordButton = document.createElement("button");
+passwordButton.type = "button";
+passwordButton.className = "table-action";
+passwordButton.textContent = "Set temporary password";
+passwordButton.disabled = account.blocked;
+passwordButton.addEventListener("click", () => {
+  this.onTemporaryPassword(account);
+});
+actionCell.append(passwordButton);
+
       const deleteButton = document.createElement("button");
 deleteButton.type = "button";
 deleteButton.className = "table-action danger";

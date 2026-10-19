@@ -66,6 +66,13 @@ return { ok: true, store };  }
     return { ok: true };
   }
 
+    async issueTemporaryPassword(store, account) {
+    return apiRequest(
+      `/api/admin/stores/${encodeURIComponent(store.id)}/accounts/${encodeURIComponent(account.email)}/temporary-password`,
+      { method: "POST" }
+    );
+  }
+
   async changeRole(store, account, newRole) {
     await apiRequest(
       `/api/admin/stores/${encodeURIComponent(store.id)}/accounts/${encodeURIComponent(account.email)}`,

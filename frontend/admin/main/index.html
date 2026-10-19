@@ -270,6 +270,18 @@
     </button>
   </div>
 </form>
+
+<div id="temporary-password-panel" class="details-panel" hidden>
+  <h4>Temporary password</h4>
+  <p id="temporary-password-account"></p>
+  <p>Copy this password now. It expires in 24 hours, and the account holder must change it at first sign-in. Their existing sessions will be signed out.</p>
+  <input id="temporary-password-value" type="text" readonly autocomplete="off"
+         aria-label="Temporary password">
+  <button id="copy-temporary-password" class="table-action" type="button">Copy password</button>
+  <button id="close-temporary-password" class="table-action" type="button">Close</button>
+  <p id="temporary-password-message" role="status" aria-live="polite"></p>
+</div>
+
 <div class="table-scroll">
   <table class="data-table">
     <thead>
