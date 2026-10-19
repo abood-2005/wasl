@@ -110,7 +110,7 @@ def delete_admin_activity(
 
             cursor.execute(
                 """
-                SELECT id, store_id, action
+                SELECT id
                 FROM wasl_admin_activity
                 WHERE id = ANY(%s)
                 FOR UPDATE
@@ -118,33 +118,17 @@ def delete_admin_activity(
                 (request.ids,),
             )
             selected = cursor.fetchall()
-
             if len(selected) != len(request.ids):
                 raise HTTPException(status_code=404, detail="One or more logs no longer exist.")
-            if any(action == "Activity logs deleted" for _, _, action in selected):
-                raise HTTPException(status_code=403, detail="Deletion records cannot be deleted.")
 
             cursor.execute(
                 """
                 DELETE FROM wasl_admin_activity
                 WHERE id = ANY(%s)
-                RETURNING id, store_id
+                RETURNING id
                 """,
                 (request.ids,),
             )
             deleted = cursor.fetchall()
-
-            ids_by_store = {}
-            for log_id, store_id in deleted:
-                ids_by_store.setdefault(store_id, []).append(log_id)
-
-            for store_id, log_ids in ids_by_store.items():
-                record_admin_activity(
-                    cursor,
-                    store_id,
-                    actor_email,
-                    "Activity logs deleted",
-                    f"Deleted {len(log_ids)} log(s). IDs: {', '.join(str(log_id) for log_id in log_ids)}.",
-                )
 
     return {"deleted": len(deleted)}

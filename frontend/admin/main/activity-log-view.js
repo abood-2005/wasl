@@ -95,8 +95,7 @@ export class ActivityLogView {
     for (const event of events) {
       const row = this.tableBody.insertRow();
       const checkbox = document.createElement("input");
-      const canDelete = Number.isSafeInteger(event.id)
-        && event.action !== "Activity logs deleted";
+      const canDelete = Number.isSafeInteger(event.id);
 
       checkbox.type = "checkbox";
       checkbox.className = "activity-row-select";
