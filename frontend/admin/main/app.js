@@ -277,6 +277,14 @@ const databasePreviewView = new DatabasePreviewView(
     storeListView.render(storeService.listStores());
     subscriptionListView.render(storeService.listStores());
     refreshOverview();
+  },
+  async (store) => {
+    await storeService.restoreStore(store.id);
+    databaseStores = storeService.listAllStores();
+    databasePreviewView.render();
+    storeListView.render(storeService.listStores());
+    subscriptionListView.render(storeService.listStores());
+    refreshOverview();
   }
 );
 

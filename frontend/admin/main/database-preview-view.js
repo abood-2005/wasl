@@ -1,8 +1,9 @@
 export class DatabasePreviewView {
-constructor(panel, getStores, onRestoreAccount) {
+constructor(panel, getStores, onRestoreAccount, onRestoreStore) {
     this.panel = panel;
     this.getStores = getStores;
     this.onRestoreAccount = onRestoreAccount;
+    this.onRestoreStore = onRestoreStore;
     this.search = panel.querySelector("#database-search");
     this.filter = panel.querySelector("#database-search-filter");
     this.message = panel.querySelector("#database-message");
@@ -69,25 +70,56 @@ constructor(panel, getStores, onRestoreAccount) {
   }
 
   renderStores(stores, searched) {
-    this.storeBody.replaceChildren();
-    if (!stores.length) {
-      this.emptyRow(this.storeBody, 7, searched ? "No stores match this search." : "No stores yet.");
-      return;
-    }
-    for (const store of stores) {
-      const row = this.storeBody.insertRow();
-      const values = [
-        store.id,
-        store.name,
-        store.owner,
-        store.createdAt,
-        String(store.accounts.filter((account) => !account.deletedAt).length),
-        store.subscription.amountIqd.toLocaleString("en-US"),
-        store.deletedAt ? "Deleted" : "Active"
-      ];
-      values.forEach((value) => { row.insertCell().textContent = value; });
+  this.storeBody.replaceChildren();
+
+  if (!stores.length) {
+    this.emptyRow(
+      this.storeBody,
+      8,
+      searched ? "No stores match this search." : "No stores yet."
+    );
+    return;
+  }
+
+  for (const store of stores) {
+    const row = this.storeBody.insertRow();
+    const values = [
+      store.id,
+      store.name,
+      store.owner,
+      store.createdAt,
+      String(store.accounts.filter((account) => !account.deletedAt).length),
+      store.subscription.amountIqd.toLocaleString("en-US"),
+      store.deletedAt ? "Deleted" : "Active"
+    ];
+    values.forEach((value) => {
+      row.insertCell().textContent = value;
+    });
+
+    const actionCell = row.insertCell();
+    if (store.deletedAt) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "table-action";
+      button.textContent = "Restore";
+      button.addEventListener("click", async () => {
+        const confirmed = window.confirm(
+          `Restore "${store.name}" and its retained records? Items deleted separately will stay deleted.`
+        );
+        if (!confirmed) return;
+
+        button.disabled = true;
+        try {
+          await this.onRestoreStore(store);
+        } catch (error) {
+          window.alert(error.message || "Could not restore store.");
+          button.disabled = false;
+        }
+      });
+      actionCell.append(button);
     }
   }
+}
 
   renderAccounts(accounts, searched) {
   this.accountBody.replaceChildren();

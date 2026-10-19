@@ -41,6 +41,16 @@ return { ok: true, store };  }
     });
     await this.load();
   }
+
+  async restoreStore(storeId) {
+  await apiRequest(
+    `/api/admin/stores/${encodeURIComponent(storeId)}/restore`,
+    { method: "POST" }
+  );
+  await this.load();
+  return { ok: true };
+}
+
     async createAccount(store, data) {
     await apiRequest(
       `/api/admin/stores/${encodeURIComponent(store.id)}/accounts`,

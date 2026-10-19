@@ -16,6 +16,10 @@ CREATE TABLE IF NOT EXISTS wasl_stores (
     deleted_at timestamptz
 );
 
+ALTER TABLE wasl_stores
+    ADD COLUMN IF NOT EXISTS photo_bytes bytea,
+    ADD COLUMN IF NOT EXISTS photo_content_type text;
+
 CREATE TABLE IF NOT EXISTS wasl_store_accounts (
     store_id text NOT NULL REFERENCES wasl_stores(id),
     email text NOT NULL,
@@ -57,6 +61,9 @@ CREATE TABLE IF NOT EXISTS wasl_receipts (
 );
 ALTER TABLE wasl_store_accounts
     ADD COLUMN IF NOT EXISTS password_hash text;
+
+ALTER TABLE wasl_store_accounts
+    ADD COLUMN IF NOT EXISTS temporary_password_expires_at timestamptz;
 
 CREATE TABLE IF NOT EXISTS wasl_platform_admins (
     email text PRIMARY KEY,

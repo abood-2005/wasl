@@ -9,6 +9,7 @@ from backend.database import database_is_available
 from backend.order_models import OrderPreviewResponse, OrderRequest
 from backend.schema import ensure_schema
 from backend.admin_activity import router as admin_activity_router
+from backend.store_photo import router as store_photo_router
 
 
 @asynccontextmanager
@@ -32,6 +33,7 @@ app.add_middleware(
 app.include_router(auth_router)
 app.include_router(admin_stores_router)
 app.include_router(admin_activity_router)
+app.include_router(store_photo_router)
 @app.get("/health")
 def health():
     return {"status": "ok"}

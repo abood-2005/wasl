@@ -4,6 +4,8 @@ const storageKey = "wasl-seller-demo-back-office-v1";
 const ownerCredentialKey = "wasl-seller-demo-owner-credential-v1";
 const demoOwnerEmail = "owner@demo.test";
 const signInUrl = "../sign_in_seller/sign_in.html";
+const apiBaseUrl = "https://waslapi-production.up.railway.app";
+const cloudTokenKey = "wasl-store-api-token-v1";
 
 function currentAccount() {
   try {
@@ -24,11 +26,44 @@ function currentAccount() {
 function signOut() {
   sessionStorage.removeItem(sessionKey);
   sessionStorage.removeItem(sessionAccountKey);
+  sessionStorage.removeItem(cloudTokenKey);
   window.location.replace(signInUrl);
 }
 
+async function startCloudSession() {
+  try {
+    const token = sessionStorage.getItem(cloudTokenKey);
+    const response = await fetch(`${apiBaseUrl}/api/auth/store/me`, {
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    if (!response.ok) throw new Error("Store session expired.");
+
+    const profile = await response.json();
+    if (!profile?.storeId || profile.passwordResetRequired) {
+      throw new Error("Store sign-in required.");
+    }
+
+    window.waslCloudProfile = profile;
+    document.querySelector("#seller-sign-out").addEventListener("click", signOut);
+
+    const app = document.createElement("script");
+    app.type = "module";
+    app.src = "./app.js";
+    app.addEventListener("load", () => {
+      document.documentElement.style.visibility = "";
+    });
+    app.addEventListener("error", signOut);
+    document.head.append(app);
+  } catch {
+    signOut();
+  }
+}
+
 const accountAtLoad = currentAccount();
-if (!accountAtLoad) {
+if (sessionStorage.getItem(cloudTokenKey)) {
+  document.documentElement.style.visibility = "hidden";
+  document.addEventListener("DOMContentLoaded", startCloudSession);
+} else if (!accountAtLoad) {
   signOut();
 } else {
   function recheckAccess() {

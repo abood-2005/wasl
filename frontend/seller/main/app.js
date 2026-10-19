@@ -5,6 +5,8 @@ const statusOptions = ["New", "Confirmed", "With courier", "Delivered", "Cancell
 const settlementStatuses = new Set(["Confirmed", "With courier", "Delivered"]);
 const storageKey = "wasl-seller-demo-back-office-v1";
 const sessionKey = "wasl-seller-demo-session-v1";
+const apiBaseUrl = "https://waslapi-production.up.railway.app";
+const cloudTokenKey = "wasl-store-api-token-v1";
 const accountRoles = ["Owner", "Admin", "Seller", "Accountant"];
 const demoOwnerEmail = "owner@demo.test";
 const dayInMilliseconds = 24 * 60 * 60 * 1000;
@@ -104,12 +106,37 @@ class SellerDemoPortal {
     this.receipts = [];
     this.backOfficeView = null;
     this.editingProductId = null;
-    this.load();
-  }
+this.cloudProfile = window.waslCloudProfile ?? null;
+if (this.cloudProfile) {
+  this.store = {
+    name: this.cloudProfile.storeName,
+    deliveryFeeIqd: 0,
+    photoUrl: null
+  };
+  this.account = {
+    name: this.cloudProfile.accountName,
+    email: this.cloudProfile.email,
+    role: this.cloudProfile.role,
+    createdAt: this.cloudProfile.createdAt ?? "",
+    blocked: false
+  };
+  this.accounts = [this.account];
+  this.products = [];
+  this.orders = [];
+  this.receipts = [];
+} else {
+  this.load();
+}  }
 
-  get permissions() {
-    return roleAccess[this.account.role] ?? unknownRoleAccess;
+ get permissions() {
+  if (this.cloudProfile) {
+    return {
+      pages: ["profile"],
+      editStore: ["Owner", "Admin"].includes(this.account.role)
+    };
   }
+  return roleAccess[this.account.role] ?? unknownRoleAccess;
+}
 
   can(action) {
     return Boolean(this.permissions[action]);
@@ -206,6 +233,30 @@ class SellerDemoPortal {
     }
     document.querySelector(".store-initials").hidden = Boolean(this.store.photoUrl);
     document.querySelector("#profile-photo-initials").hidden = Boolean(this.store.photoUrl);
+  }
+
+  async loadCloudPhoto() {
+    if (!this.cloudProfile) return;
+
+    try {
+      const response = await fetch(`${apiBaseUrl}/api/store/photo`, {
+        headers: {
+          Authorization: `Bearer ${sessionStorage.getItem(cloudTokenKey)}`
+        }
+      });
+
+      if (response.status === 404) return;
+      if (!response.ok) throw new Error("Could not load store photo.");
+
+      const photo = await response.blob();
+      if (this.store.photoUrl?.startsWith("blob:")) {
+        URL.revokeObjectURL(this.store.photoUrl);
+      }
+      this.store.photoUrl = URL.createObjectURL(photo);
+      this.renderHeaderAndProfile();
+    } catch {
+      showMessage("#photo-message", "Could not load the store photo.", true);
+    }
   }
 
   renderAccounts() {
@@ -650,6 +701,7 @@ class SellerDemoPortal {
 
   render() {
     this.renderHeaderAndProfile();
+    if (this.cloudProfile) return;
     this.renderAccounts();
     if (this.permissions.pages.includes("overview")) this.renderOverview();
     this.renderOrderFilterOptions();
@@ -921,9 +973,46 @@ class SellerDemoPortal {
     showMessage("#settings-message", "Settings updated for new orders. Existing orders keep their recorded fee.");
   }
 
-  setStorePhoto(file) {
-    if (!this.can("editStore")) return;
-    if (!file) return;
+    async setStorePhoto(file) {
+    if (!this.can("editStore") || !file) return;
+
+    if (this.cloudProfile) {
+      if (!["image/png", "image/jpeg"].includes(file.type) ||
+          file.size === 0 || file.size > 2 * 1024 * 1024) {
+        showMessage("#photo-message", "Choose a PNG or JPEG photo under 2 MB.", true);
+        return;
+      }
+
+      const button = document.querySelector("#choose-store-photo");
+      button.disabled = true;
+      showMessage("#photo-message", "Saving photo...");
+
+      try {
+        const response = await fetch(`${apiBaseUrl}/api/store/photo`, {
+          method: "PUT",
+          headers: {
+            Authorization: `Bearer ${sessionStorage.getItem(cloudTokenKey)}`,
+            "Content-Type": file.type
+          },
+          body: file
+        });
+        if (!response.ok) throw new Error("Photo upload failed.");
+
+        if (this.store.photoUrl?.startsWith("blob:")) {
+          URL.revokeObjectURL(this.store.photoUrl);
+        }
+        this.store.photoUrl = URL.createObjectURL(file);
+        document.querySelector("#store-photo-filename").textContent = file.name;
+        this.renderHeaderAndProfile();
+        showMessage("#photo-message", "Store photo saved.");
+      } catch {
+        showMessage("#photo-message", "Could not save the store photo.", true);
+      } finally {
+        button.disabled = false;
+      }
+      return;
+    }
+
     if (!file.type.startsWith("image/") || file.size > 5_000_000) {
       showMessage("#photo-message", "Choose an image smaller than 5 MB.", true);
       return;
@@ -941,6 +1030,7 @@ const receiptView = new SellerReceiptView(document.querySelector("#seller-receip
 const portal = new SellerDemoPortal(navigation);
 navigation.start(portal.permissions.pages);
 portal.render();
+if (portal.cloudProfile) portal.loadCloudPhoto();
 document.querySelector("#settlement-report-date").value = localDate(new Date());
 document.querySelector('[data-page="back-office"]').addEventListener("click", () => {
   portal.backOfficeView = null;

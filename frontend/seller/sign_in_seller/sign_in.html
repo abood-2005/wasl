@@ -28,6 +28,9 @@
         <p class="form-description">Enter your seller account details.</p>
 
         <form id="seller-sign-in-form">
+          <label for="seller-store-id">Store ID (Railway accounts)</label>
+          <input id="seller-store-id" name="storeId" autocomplete="off"
+           placeholder="Leave blank for the local demo">
           <label for="seller-email">Email address</label>
           <input id="seller-email" name="email" type="email"
                  autocomplete="username" placeholder="owner@demo.test" required>
@@ -43,6 +46,20 @@
           <button class="sign-in-button" type="submit">Sign in</button>
           <p id="sign-in-message" class="message" role="status" aria-live="polite"></p>
         </form>
+
+        <form id="store-password-form" hidden>
+  <label for="store-current-password">Temporary password</label>
+  <input id="store-current-password" type="password"
+         autocomplete="current-password" required>
+
+  <label for="store-new-password">New password (at least 12 characters)</label>
+  <input id="store-new-password" type="password"
+         autocomplete="new-password" minlength="12" required>
+
+  <button class="sign-in-button" type="submit">Set private password</button>
+  <p id="store-password-message" class="message"
+     role="status" aria-live="polite"></p>
+</form>
 
         <p class="preview-note">
           Demo access: <strong>owner@demo.test</strong> /

@@ -16,10 +16,18 @@ class AdminLoginRequest(BaseModel):
   email: str
   password: str
 
+class StoreLoginRequest(BaseModel):
+    store_id: str = Field(min_length=1, max_length=128)
+    email: str = Field(min_length=3, max_length=320)
+    password: str = Field(min_length=1, max_length=1024)
+
 class ChangeAdminPasswordRequest(BaseModel):
    current_password: str = Field(min_length=1, max_length=1024)
    new_password: str = Field(min_length=12, max_length=128)
 
+class ChangeStorePasswordRequest(BaseModel):
+    current_password: str = Field(min_length=1, max_length=1024)
+    new_password: str = Field(min_length=12, max_length=128)
 
 class LoginResponse(BaseModel):
     access_token: str
@@ -58,6 +66,201 @@ def admin_login(request: AdminLoginRequest) -> LoginResponse:
             )
 
     return LoginResponse(access_token=token)
+
+@router.post("/store/login", response_model=LoginResponse)
+def store_login(request: StoreLoginRequest) -> LoginResponse:
+    email = request.email.strip().lower()
+
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT a.email, a.password_hash
+                FROM wasl_store_accounts AS a
+                JOIN wasl_stores AS s ON s.id = a.store_id
+                WHERE a.store_id = %s
+                  AND lower(a.email) = %s
+                  AND a.deleted_at IS NULL
+                  AND a.blocked = false
+                  AND s.deleted_at IS NULL
+                  AND (
+                       a.password_reset_required = false
+                       OR a.temporary_password_expires_at > now()
+                       )
+                """,
+                (request.store_id, email),
+            )
+            account = cursor.fetchone()
+
+            if account is None or not verify_password(
+                request.password, account[1]
+            ):
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="Invalid store, email, or password",
+                )
+
+            token = secrets.token_urlsafe(32)
+            token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
+            expires_at = datetime.now(timezone.utc) + timedelta(hours=8)
+
+            cursor.execute(
+                """
+                INSERT INTO wasl_sessions
+                    (token_hash, subject_type, store_id, email, expires_at)
+                VALUES (%s, 'store', %s, %s, %s)
+                """,
+                (token_hash, request.store_id, account[0], expires_at),
+            )
+
+    return LoginResponse(access_token=token)
+
+def require_store(
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
+) -> dict:
+    if credentials is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Store sign-in required",
+        )
+
+    token_hash = hashlib.sha256(
+        credentials.credentials.encode("utf-8")
+    ).hexdigest()
+
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT a.store_id, a.email, a.role,
+                       a.password_reset_required
+                FROM wasl_sessions AS sessions
+                JOIN wasl_store_accounts AS a
+                  ON a.store_id = sessions.store_id
+                 AND a.email = sessions.email
+                JOIN wasl_stores AS s ON s.id = a.store_id
+                WHERE sessions.token_hash = %s
+                  AND sessions.subject_type = 'store'
+                  AND sessions.expires_at > now()
+                  AND a.deleted_at IS NULL
+                  AND a.blocked = false
+                  AND s.deleted_at IS NULL
+                  AND (
+                        a.password_reset_required = false
+                        OR a.temporary_password_expires_at > now()
+                        )
+                """,
+                (token_hash,),
+            )
+            account = cursor.fetchone()
+
+    if account is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Store session expired or invalid",
+        )
+
+    return {
+        "store_id": account[0],
+        "email": account[1],
+        "role": account[2],
+        "password_reset_required": account[3],
+    }
+
+@router.post("/store/password", status_code=status.HTTP_204_NO_CONTENT)
+def change_store_password(
+    request: ChangeStorePasswordRequest,
+    identity: dict = Depends(require_store),
+):
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT password_hash
+                FROM wasl_store_accounts
+                WHERE store_id = %s AND email = %s
+                FOR UPDATE
+                """,
+                (identity["store_id"], identity["email"]),
+            )
+            account = cursor.fetchone()
+
+            if account is None or not verify_password(
+                request.current_password, account[0]
+            ):
+                raise HTTPException(
+                    status_code=403,
+                    detail="Current password is incorrect.",
+                )
+
+            if verify_password(request.new_password, account[0]):
+                raise HTTPException(
+                    status_code=400,
+                    detail="Choose a different password.",
+                )
+
+            cursor.execute(
+                """
+                UPDATE wasl_store_accounts
+                SET password_hash = %s,
+                    password_reset_required = false,
+                    temporary_password_expires_at = NULL
+                WHERE store_id = %s AND email = %s
+                """,
+                (
+                    hash_password(request.new_password),
+                    identity["store_id"],
+                    identity["email"],
+                ),
+            )
+            cursor.execute(
+                """
+                DELETE FROM wasl_sessions
+                WHERE subject_type = 'store'
+                  AND store_id = %s AND email = %s
+                """,
+                (identity["store_id"], identity["email"]),
+            )
+
+@router.get("/store/me")
+def current_store(identity: dict = Depends(require_store)):
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT s.name, a.name, a.created_at,
+                       s.photo_bytes IS NOT NULL
+                FROM wasl_stores AS s
+                JOIN wasl_store_accounts AS a
+                  ON a.store_id = s.id
+                WHERE s.id = %s AND a.email = %s
+                """,
+                (identity["store_id"], identity["email"]),
+            )
+            row = cursor.fetchone()
+
+    if row is None:
+        raise HTTPException(status_code=404, detail="Store account not found.")
+
+    return {
+        "storeId": identity["store_id"],
+        "storeName": row[0],
+        "accountName": row[1],
+        "createdAt": row[2],
+        "email": identity["email"],
+        "role": identity["role"],
+        "passwordResetRequired": identity["password_reset_required"],
+        "hasPhoto": row[3],
+    }
+
+def require_ready_store(identity: dict = Depends(require_store)) -> dict:
+    if identity["password_reset_required"]:
+        raise HTTPException(
+            status_code=403,
+            detail="Change your temporary password first.",
+        )
+    return identity
+
 
 def require_admin(
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
@@ -128,6 +331,7 @@ def change_admin_password(
                 "DELETE FROM wasl_sessions WHERE subject_type = 'admin' AND email = %s",
                 (email,),
             )
+
 @router.get("/me")
 def current_admin(email: str = Depends(require_admin)):
     return {"email": email, "role": "admin"}

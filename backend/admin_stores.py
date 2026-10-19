@@ -14,6 +14,8 @@ from backend.store_models import (
 from backend.auth import require_admin
 from backend.database import open_database
 from backend.admin_activity import record_admin_activity
+import secrets
+from backend.security import hash_password
 
 
 router = APIRouter(
@@ -172,6 +174,63 @@ def delete_store(
                 "Store deleted",
                 "Removed from active views; records retained in Database.",
             )
+
+@router.post("/stores/{store_id}/restore")
+def restore_store(
+    store_id: str,
+    actor_email: str = Depends(require_admin),
+):
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT name FROM wasl_stores
+                WHERE id = %s AND deleted_at IS NOT NULL
+                FOR UPDATE
+                """,
+                (store_id,),
+            )
+            row = cursor.fetchone()
+            if row is None:
+                raise HTTPException(
+                    status_code=404,
+                    detail="Deleted store not found.",
+                )
+
+            store_name = row[0]
+            cursor.execute(
+                """
+                SELECT 1 FROM wasl_stores
+                WHERE lower(name) = lower(%s)
+                  AND deleted_at IS NULL
+                  AND id <> %s
+                """,
+                (store_name, store_id),
+            )
+            if cursor.fetchone() is not None:
+                raise HTTPException(
+                    status_code=409,
+                    detail="An active store with this name already exists.",
+                )
+
+            cursor.execute(
+                """
+                UPDATE wasl_stores
+                SET deleted_at = NULL
+                WHERE id = %s
+                """,
+                (store_id,),
+            )
+            record_admin_activity(
+                cursor,
+                store_id,
+                actor_email,
+                "Store restored",
+                "Store and its retained records are active again.",
+            )
+
+    return {"id": store_id}
+
 @router.post("/stores/{store_id}/accounts", status_code=status.HTTP_201_CREATED)
 def create_account(
     store_id: str,
@@ -423,6 +482,63 @@ def restore_account(
             )
 
     return {"email": saved_email, "blocked": False}
+
+@router.post("/stores/{store_id}/accounts/{email}/temporary-password")
+def issue_store_temporary_password(
+    store_id: str,
+    email: str,
+    actor_email: str = Depends(require_admin),
+):
+    temporary_password = secrets.token_urlsafe(24)
+
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT a.email
+                FROM wasl_store_accounts AS a
+                JOIN wasl_stores AS s ON s.id = a.store_id
+                WHERE a.store_id = %s
+                  AND lower(a.email) = lower(%s)
+                  AND a.deleted_at IS NULL
+                  AND a.blocked = false
+                  AND s.deleted_at IS NULL
+                FOR UPDATE OF a
+                """,
+                (store_id, email),
+            )
+            account = cursor.fetchone()
+            if account is None:
+                raise HTTPException(status_code=404, detail="Active account not found.")
+
+            saved_email = account[0]
+            cursor.execute(
+                """
+                UPDATE wasl_store_accounts
+                SET password_hash = %s,
+                    password_reset_required = true,
+                    temporary_password_expires_at = now() + interval '24 hours'
+                WHERE store_id = %s AND email = %s
+                """,
+                (hash_password(temporary_password), store_id, saved_email),
+            )
+            cursor.execute(
+                """
+                DELETE FROM wasl_sessions
+                WHERE subject_type = 'store'
+                  AND store_id = %s AND email = %s
+                """,
+                (store_id, saved_email),
+            )
+            record_admin_activity(
+                cursor,
+                store_id,
+                actor_email,
+                "Temporary store password issued",
+                f"{saved_email}: password must be changed at first sign-in.",
+            )
+
+    return {"temporaryPassword": temporary_password, "expiresInHours": 24}
 
 @router.patch("/stores/{store_id}/subscription")
 def set_subscription_payment(
