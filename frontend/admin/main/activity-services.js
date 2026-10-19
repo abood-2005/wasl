@@ -19,6 +19,16 @@ export class ActivityService {
   this.events = events;
 }
 
+  async deleteSelected(ids, currentPassword) {
+    return apiRequest("/api/admin/activity/delete", {
+      method: "POST",
+      body: {
+        ids,
+        current_password: currentPassword
+      }
+    });
+  }
+
   record(store, actor, action, details) {
     const event = {
       storeId: store.id,

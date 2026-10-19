@@ -3,10 +3,46 @@ export class ActivityLogView {
     this.storeFilter = storeFilter;
     this.tableBody = tableBody;
     this.activityService = activityService;
+    this.selectAll = document.querySelector("#activity-select-all");
+    this.deleteButton = document.querySelector("#activity-delete-selected");
+    this.selected = new Set();
 
-    this.storeFilter.addEventListener("change", () => {
-      this.renderRows();
+    this.storeFilter.addEventListener("change", () => this.renderRows());
+
+    this.selectAll.addEventListener("change", () => {
+      const checkboxes = this.tableBody.querySelectorAll(
+        ".activity-row-select:not(:disabled)"
+      );
+
+      for (const checkbox of checkboxes) {
+        checkbox.checked = this.selectAll.checked;
+        const id = Number(checkbox.value);
+        if (checkbox.checked) this.selected.add(id);
+        else this.selected.delete(id);
+      }
+
+      this.updateSelection();
     });
+  }
+
+  selectedIds() {
+    return [...this.selected];
+  }
+
+  updateSelection() {
+    const checkboxes = [
+      ...this.tableBody.querySelectorAll(".activity-row-select:not(:disabled)")
+    ];
+    const checked = checkboxes.filter((checkbox) => checkbox.checked).length;
+
+    this.selectAll.disabled = checkboxes.length === 0;
+    this.selectAll.checked = checkboxes.length > 0 && checked === checkboxes.length;
+    this.selectAll.indeterminate = checked > 0 && checked < checkboxes.length;
+
+    this.deleteButton.disabled = this.selected.size === 0;
+    this.deleteButton.textContent = this.selected.size
+      ? `Delete selected (${this.selected.size})`
+      : "Delete selected";
   }
 
   render(stores) {
@@ -44,19 +80,40 @@ export class ActivityLogView {
 
   renderRows() {
     const events = this.activityService.list(this.storeFilter.value);
+    this.selected.clear();
     this.tableBody.replaceChildren();
 
     if (events.length === 0) {
       const row = this.tableBody.insertRow();
       const cell = row.insertCell();
-      cell.colSpan = 5;
+      cell.colSpan = 6;
       cell.textContent = "No activity matches these filters.";
+      this.updateSelection();
       return;
     }
 
     for (const event of events) {
       const row = this.tableBody.insertRow();
+      const checkbox = document.createElement("input");
+      const canDelete = Number.isSafeInteger(event.id)
+        && event.action !== "Activity logs deleted";
 
+      checkbox.type = "checkbox";
+      checkbox.className = "activity-row-select";
+      checkbox.value = String(event.id ?? "");
+      checkbox.disabled = !canDelete;
+      checkbox.setAttribute(
+        "aria-label",
+        canDelete ? `Select log ${event.id}` : "This log cannot be deleted"
+      );
+
+      checkbox.addEventListener("change", () => {
+        if (checkbox.checked) this.selected.add(event.id);
+        else this.selected.delete(event.id);
+        this.updateSelection();
+      });
+
+      row.insertCell().append(checkbox);
       row.insertCell().textContent = new Date(event.at).toLocaleString(
         "en-IQ",
         { timeZone: "Asia/Baghdad" }
@@ -66,5 +123,7 @@ export class ActivityLogView {
       row.insertCell().textContent = event.action;
       row.insertCell().textContent = event.details;
     }
+
+    this.updateSelection();
   }
 }

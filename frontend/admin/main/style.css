@@ -572,3 +572,73 @@ textarea {
   border-radius: 8px;
   font-family: Consolas, monospace;
 }
+
+#activity-delete-selected {
+  margin-bottom: 14px;
+}
+
+#activity-select-all,
+.activity-row-select {
+  width: 18px;
+  height: 18px;
+  accent-color: #116b52;
+  cursor: pointer;
+}
+
+.activity-row-select:disabled {
+  cursor: not-allowed;
+}
+
+.table-action:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+#activity-delete-dialog {
+  width: min(440px, calc(100vw - 32px));
+  padding: 24px;
+  border: 1px solid #d9e3dc;
+  border-radius: 12px;
+  background: white;
+  color: inherit;
+  font: inherit;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.2);
+}
+
+#activity-delete-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.45);
+}
+
+#activity-delete-form {
+  display: grid;
+  gap: 12px;
+}
+
+#activity-delete-form h3,
+#activity-delete-form p {
+  margin: 0;
+}
+
+#activity-delete-form label {
+  font-weight: bold;
+}
+
+#activity-delete-password {
+  min-height: 42px;
+  padding: 9px 11px;
+  border: 1px solid #bdd0c2;
+  border-radius: 8px;
+  font: inherit;
+}
+
+#activity-delete-error {
+  color: #a12d2d;
+}
+
+#activity-delete-error:empty {
+  display: none;
+}
+
+#activity-delete-form button {
+  justify-self: start;
+}

@@ -72,9 +72,11 @@ async function loadActivityLog() {
   const toAt = activityToInput.value;
 
   if (fromAt && toAt && fromAt > toAt) {
-    activityMessage.textContent = "From must be before Through.";
-    return;
+    activityMessage.textContent = "From must be before To.";
+    return false;
   }
+
+  activityLogView.renderRows();
 
   const controls = [
     activityStoreFilter,
@@ -98,8 +100,10 @@ async function loadActivityLog() {
     activityMessage.textContent = count === 500
       ? "Showing the newest 500 matches. Narrow the dates to see older activity."
       : `${count} matching entries.`;
+    return true;
   } catch (error) {
     activityMessage.textContent = error.message || "Could not load activity.";
+    return false;
   } finally {
     controls.forEach((control) => { control.disabled = false; });
   }
@@ -118,6 +122,77 @@ activityClearButton.addEventListener("click", () => {
   activityToInput.value = "";
   loadActivityLog();
 });
+
+const activityDeleteButton = document.querySelector("#activity-delete-selected");
+const activityDeleteDialog = document.querySelector("#activity-delete-dialog");
+const activityDeleteForm = document.querySelector("#activity-delete-form");
+const activityDeleteCount = document.querySelector("#activity-delete-count");
+const activityDeletePassword = document.querySelector("#activity-delete-password");
+const activityDeleteError = document.querySelector("#activity-delete-error");
+const activityDeleteCancel = document.querySelector("#activity-delete-cancel");
+const activityDeleteConfirm = document.querySelector("#activity-delete-confirm");
+
+let activityDeleteIds = [];
+let activityDeleting = false;
+
+activityDeleteButton.addEventListener("click", () => {
+  activityDeleteIds = activityLogView.selectedIds();
+  if (activityDeleteIds.length === 0) return;
+
+  activityDeleteCount.textContent = String(activityDeleteIds.length);
+  activityDeleteError.textContent = "";
+  activityDeletePassword.value = "";
+  activityDeleteDialog.showModal();
+  activityDeletePassword.focus();
+});
+
+activityDeleteCancel.addEventListener("click", () => {
+  activityDeleteDialog.close();
+});
+
+activityDeleteDialog.addEventListener("cancel", (event) => {
+  if (activityDeleting) event.preventDefault();
+});
+
+activityDeleteDialog.addEventListener("close", () => {
+  activityDeletePassword.value = "";
+  activityDeleteError.textContent = "";
+  activityDeleteIds = [];
+});
+
+activityDeleteForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (activityDeleting || activityDeleteIds.length === 0) return;
+
+  activityDeleting = true;
+  activityDeleteCancel.disabled = true;
+  activityDeleteConfirm.disabled = true;
+
+  try {
+    const result = await activityService.deleteSelected(
+      activityDeleteIds,
+      activityDeletePassword.value
+    );
+
+    activityDeleteDialog.close();
+    activityDeleteButton.disabled = true;
+
+    if (await loadActivityLog()) {
+      activityMessage.textContent =
+        `Permanently deleted ${result.deleted} activity log(s).`;
+    }
+  } catch (error) {
+    activityDeleteError.textContent =
+      error.message || "Could not delete the selected logs.";
+    activityDeletePassword.value = "";
+    activityDeletePassword.focus();
+  } finally {
+    activityDeleting = false;
+    activityDeleteCancel.disabled = false;
+    activityDeleteConfirm.disabled = false;
+  }
+});
+
 const storeDetailsView = new StoreDetailsView(
   document.querySelector("#store-details"),
   accountService,

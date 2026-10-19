@@ -349,7 +349,7 @@
   <p>Next payment date: <strong id="receipt-next-date"></strong></p>
 </div>
 </section>
-  <section data-view="activity" hidden>
+<section data-view="activity" hidden>
   <h2>Activity log</h2>
   <p>See what happened in each Wasl store.</p>
 
@@ -357,25 +357,35 @@
   <select id="activity-store-filter" class="role-select">
     <option value="all">All stores</option>
   </select>
-<div class="activity-time-filters">
-  <label for="activity-from">
-    From (Baghdad time)
-    <input id="activity-from" type="datetime-local">
-  </label>
-  <label for="activity-to">
-    Through (Baghdad time)
-    <input id="activity-to" type="datetime-local">
-  </label>
-</div>
-<div class="activity-time-actions">
-  <button id="activity-apply" class="table-action" type="button">Apply filter</button>
-  <button id="activity-clear" class="table-action" type="button">Clear dates</button>
-</div>
-<p id="activity-filter-message" role="status" aria-live="polite"></p>
+
+  <div class="activity-time-filters">
+    <label for="activity-from">
+      From
+      <input id="activity-from" type="datetime-local">
+    </label>
+    <label for="activity-to">
+      To
+      <input id="activity-to" type="datetime-local">
+    </label>
+  </div>
+
+  <div class="activity-time-actions">
+    <button id="activity-apply" class="table-action" type="button">Apply filter</button>
+    <button id="activity-clear" class="table-action" type="button">Clear dates</button>
+  </div>
+  <p id="activity-filter-message" role="status" aria-live="polite"></p>
+
+  <button id="activity-delete-selected" class="table-action danger" type="button" disabled>
+    Delete selected
+  </button>
+
   <div class="table-scroll">
     <table class="data-table">
       <thead>
         <tr>
+          <th scope="col">
+            <input id="activity-select-all" type="checkbox" aria-label="Select all shown activity logs">
+          </th>
           <th scope="col">Date and time</th>
           <th scope="col">Store</th>
           <th scope="col">Actor</th>
@@ -386,6 +396,23 @@
       <tbody id="activity-table-body"></tbody>
     </table>
   </div>
+
+  <dialog id="activity-delete-dialog">
+    <form id="activity-delete-form">
+      <h3>Delete activity logs</h3>
+      <p>
+        Permanently delete <strong id="activity-delete-count">0</strong> selected log(s)?
+        A deletion summary will remain in the activity log.
+      </p>
+      <label for="activity-delete-password">Current admin password</label>
+      <input id="activity-delete-password" type="password" autocomplete="current-password" required>
+      <p id="activity-delete-error" role="alert"></p>
+      <button id="activity-delete-cancel" class="table-action" type="button">Cancel</button>
+      <button id="activity-delete-confirm" class="table-action danger" type="submit">
+        Permanently delete
+      </button>
+    </form>
+  </dialog>
 </section>
 
 
