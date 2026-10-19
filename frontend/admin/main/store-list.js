@@ -17,7 +17,7 @@ export class StoreListView {
     if (visibleStores.length === 0) {
       const row = this.tableBody.insertRow();
       const cell = row.insertCell();
-      cell.colSpan = 5;
+      cell.colSpan = 6;
       cell.textContent = query ? "No stores match this search." : "No stores yet.";
       return;
     }
@@ -29,6 +29,7 @@ export class StoreListView {
         store.name,
         store.owner,
         String(store.accounts.filter((account) => !account.deletedAt).length),
+        store.subscription.amountIqd.toLocaleString("en-US"),
         store.createdAt
       ];
 
