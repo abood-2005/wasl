@@ -164,7 +164,7 @@ this.cloudProfile = window.waslCloudProfile ?? null;
 if (this.cloudProfile) {
   this.store = {
     name: this.cloudProfile.storeName,
-    deliveryFeeIqd: 0,
+    deliveryFeeIqd: null,
     photoUrl: null
   };
   this.account = {
@@ -185,12 +185,14 @@ if (this.cloudProfile) {
   get permissions() {
     if (this.cloudProfile) {
       return {
-        pages: [
-  "profile",
-  "products",
-  "back-office",
-  ...(["Owner", "Admin"].includes(this.account.role) ? ["settings"] : [])
-],
+                pages: [
+          "profile",
+          "orders",
+          "products",
+          "back-office",
+          ...(["Owner", "Admin"].includes(this.account.role) ? ["settings"] : [])
+        ],
+        orderWrite: ["Owner", "Admin", "Seller"].includes(this.account.role),
         productWrite: ["Owner", "Admin", "Seller"].includes(this.account.role),
         productDelete: ["Owner", "Admin"].includes(this.account.role),
         editStore: ["Owner", "Admin"].includes(this.account.role)
@@ -336,6 +338,7 @@ if (this.cloudProfile) {
         settings.deliveryFeeIqd ?? "";
 
       this.renderHeaderAndProfile();
+      this.renderOrderPricePreview();
     } catch (error) {
       if (this.can("editStore")) {
         showMessage(
@@ -363,6 +366,10 @@ if (this.cloudProfile) {
       this.products = products;
       this.renderProducts();
       this.renderBackOffice();
+      this.renderOrderFilterOptions();
+      this.renderOrderChoices();
+      this.renderOrders();
+
 
       const withPhotos = products.filter(
         (product) => product.hasPhoto && !product.deletedAt
@@ -383,6 +390,68 @@ if (this.cloudProfile) {
     } catch (error) {
       document.querySelector("#products-grid").textContent =
         error.message || "Could not load products.";
+    }
+  }
+
+        async loadCloudOrders({ append = false } = {}) {
+    if (!this.cloudProfile) return;
+
+    const offset = append ? this.nextOrdersOffset : 0;
+    if (offset == null) return;
+
+    const params = new URLSearchParams({ offset: String(offset) });
+    const status = document.querySelector("#orders-status-filter").value;
+    const productId = document.querySelector("#orders-product-filter").value;
+    if (status) params.set("status", status);
+    if (productId) params.set("productId", productId);
+
+    const requestId = (this.ordersRequestId ?? 0) + 1;
+    this.ordersRequestId = requestId;
+    this.ordersLoading = true;
+    this.ordersLoadError = "";
+
+    if (!append) {
+      this.orders = [];
+      this.nextOrdersOffset = null;
+      const body = document.querySelector("#orders-body");
+      body.replaceChildren();
+      this.emptyRow(body, 6, "Loading orders...");
+      document.querySelector("#load-more-orders").hidden = true;
+    }
+
+    showMessage(
+      "#orders-list-message",
+      append ? "Loading next 40 orders..." : "Loading orders..."
+    );
+
+    try {
+      const page = await cloudProductRequest(`/api/store/orders?${params}`);
+      if (requestId !== this.ordersRequestId) return;
+      if (
+        !Array.isArray(page?.items) ||
+        (page.nextOffset !== null && !Number.isInteger(page.nextOffset))
+      ) {
+        throw new Error("Invalid orders response.");
+      }
+
+      this.orders = append
+        ? [...this.orders, ...page.items]
+        : page.items;
+      this.nextOrdersOffset = page.nextOffset;
+      this.ordersLoading = false;
+      showMessage("#orders-list-message", "");
+      this.renderOrderFilterOptions();
+      this.renderOrders();
+    } catch (error) {
+      if (requestId !== this.ordersRequestId) return;
+      this.ordersLoading = false;
+      this.ordersLoadError = error.message || "Could not load orders.";
+      showMessage("#orders-list-message", this.ordersLoadError, true);
+      if (!append) {
+        const body = document.querySelector("#orders-body");
+        body.replaceChildren();
+        this.emptyRow(body, 6, this.ordersLoadError);
+      }
     }
   }
 
@@ -521,16 +590,24 @@ if (this.cloudProfile) {
   renderOrders() {
   document.querySelector("#show-order-form").hidden = !this.can("orderWrite");
   if (!this.can("orderWrite")) document.querySelector("#order-form").hidden = true;
+
+   document.querySelector('[data-view="orders"] .page-description').textContent =
+    this.cloudProfile
+      ? "Filters search all Railway orders. Matching orders load 40 at a time."
+      : "Orders from the last 24 hours. Older orders remain in Back office.";
+
   const selectedStatus =
     document.querySelector("#orders-status-filter").value;
   const selectedProduct =
     document.querySelector("#orders-product-filter").value;
 
-  const visibleOrders = this.orders.filter((order) =>
-    inLast24Hours(order.createdAt) &&
-    (!selectedStatus || order.status === selectedStatus) &&
-    (!selectedProduct || order.productId === selectedProduct)
-  );
+    const visibleOrders = this.cloudProfile
+    ? this.orders
+    : this.orders.filter((order) =>
+        inLast24Hours(order.createdAt) &&
+        (!selectedStatus || order.status === selectedStatus) &&
+        (!selectedProduct || order.productId === selectedProduct)
+      );
 
   const body = document.querySelector("#orders-body");
   body.replaceChildren();
@@ -559,9 +636,19 @@ if (this.cloudProfile) {
     row.insertCell().textContent = formatIqd(order.deliveryFeeIqd);
   });
 
-  if (!visibleOrders.length) {
-    this.emptyRow(body, 6, "No orders from the last 24 hours match these filters. Older orders are in Back office.");
+      if (!visibleOrders.length) {
+    let emptyMessage =
+      "No orders from the last 24 hours match these filters. Older orders are in Back office.";
+    if (this.cloudProfile) {
+      emptyMessage = this.ordersLoading
+        ? "Loading orders..."
+        : this.ordersLoadError || "No orders match these filters.";
+    }
+    this.emptyRow(body, 6, emptyMessage);
   }
+
+  document.querySelector("#load-more-orders").hidden =
+    !this.cloudProfile || this.ordersLoading || this.nextOrdersOffset == null;
 }
   
 
@@ -671,12 +758,21 @@ if (this.cloudProfile) {
     this.renderOrderPricePreview();
   }
 
-  renderOrderPricePreview() {
+    renderOrderPricePreview() {
+    const preview = document.querySelector("#order-price-preview");
+    const fee = this.store.deliveryFeeIqd;
+
+    if (this.cloudProfile && (!Number.isInteger(fee) || fee < 0)) {
+      preview.textContent =
+        "Delivery fee unavailable. Ask an Owner or Admin to check Store Settings.";
+      return;
+    }
+
     const product = this.product(document.querySelector("#order-product").value);
     const quantity = Number(document.querySelector("#order-quantity").value);
-    document.querySelector("#order-price-preview").textContent = product && quantity > 0
-      ? `Product value: ${formatIqd(product.priceIqd * quantity)} · Delivery fee (separate): ${formatIqd(this.store.deliveryFeeIqd)}`
-      : `Current delivery fee for a new order: ${formatIqd(this.store.deliveryFeeIqd)} (shown separately).`;
+    preview.textContent = product && quantity > 0
+      ? `Product value: ${formatIqd(product.priceIqd * quantity)} · Delivery fee (separate): ${formatIqd(fee)}`
+      : `Current delivery fee for a new order: ${formatIqd(fee)} (shown separately).`;
   }
 
   renderSettlements() {
@@ -843,7 +939,9 @@ if (this.cloudProfile) {
     render() {
     this.renderHeaderAndProfile();
 
-    if (this.cloudProfile) {
+        if (this.cloudProfile) {
+      this.renderOrderFilterOptions();
+      this.renderOrders();
       this.renderProducts();
       this.renderBackOffice();
       return;
@@ -859,8 +957,29 @@ if (this.cloudProfile) {
     this.renderBackOffice();
   }
 
-  changeOrderStatus(order, nextStatus) {
+  async changeOrderStatus(order, nextStatus) {
     if (!this.can("orderWrite") || !statusOptions.includes(nextStatus)) return;
+
+        if (this.cloudProfile) {
+      try {
+        await cloudProductRequest(
+          `/api/store/orders/${encodeURIComponent(order.reference)}/status`,
+          {
+            method: "PATCH",
+            body: { status: nextStatus }
+          }
+        );
+
+        await this.loadCloudProducts();
+        await this.loadCloudOrders();
+        this.renderOrderChoices();
+      } catch (error) {
+        window.alert(error.message || "Could not change order status.");
+        this.renderOrders();
+      }
+      return;
+    }
+
     const product = this.product(order.productId);
     if (nextStatus === "Cancelled" && this.receipts.some((entry) => entry.orderRef === order.reference)) {
       window.alert("This order has a confirmed receipt and cannot be cancelled.");
@@ -882,7 +1001,7 @@ if (this.cloudProfile) {
     this.render();
   }
 
-  createOrder(form) {
+  async createOrder(form) {
     if (!this.can("orderWrite")) return;
     const data = new FormData(form);
     const product = this.product(String(data.get("productId")));
@@ -893,6 +1012,40 @@ if (this.cloudProfile) {
     if (!product || product.deletedAt || !Number.isInteger(quantity) || quantity < 1 || quantity > product.stock) {
       return showMessage("#order-message", "Choose a product and a quantity within its available stock.", true);
     }
+    if (this.cloudProfile) {
+      const saveButton = form.querySelector('button[type="submit"]');
+      saveButton.disabled = true;
+
+      try {
+        await cloudProductRequest("/api/store/orders", {
+          method: "POST",
+          body: {
+            customer: String(data.get("customer")).trim(),
+            phone: String(data.get("phone")).trim(),
+            address: String(data.get("address")).trim(),
+            productId: product.id,
+            quantity
+          }
+        });
+
+        form.reset();
+        form.hidden = true;
+        showMessage("#order-message", "");
+        await this.loadCloudProducts();
+        await this.loadCloudOrders();
+        this.renderOrderChoices();
+      } catch (error) {
+        showMessage(
+          "#order-message",
+          error.message || "Could not save order.",
+          true
+        );
+      } finally {
+        saveButton.disabled = false;
+      }
+      return;
+    }
+
     const reference = this.nextReference("W", this.orders);
     this.orders.unshift({
       reference,
@@ -1241,6 +1394,7 @@ if (this.cloudProfile) {
         this.store.name = settings.storeName;
         this.store.deliveryFeeIqd = settings.deliveryFeeIqd;
         this.renderHeaderAndProfile();
+        this.renderOrderPricePreview();
         showMessage("#settings-message", "Store settings saved.");
       } catch (error) {
         showMessage(
@@ -1324,6 +1478,7 @@ portal.render();
 if (portal.cloudProfile) portal.loadCloudPhoto();
 if (portal.cloudProfile) portal.loadCloudSettings();
 if (portal.cloudProfile) portal.loadCloudProducts();
+if (portal.cloudProfile) portal.loadCloudOrders();
 document.querySelector("#settlement-report-date").value = localDate(new Date());
 document.querySelector('[data-page="back-office"]').addEventListener("click", () => {
   portal.backOfficeView = null;
@@ -1346,15 +1501,22 @@ document.querySelector("#order-form").addEventListener("submit", (event) => {
 document.querySelector("#order-product").addEventListener("change", () => portal.renderOrderPricePreview());
 document.querySelector("#order-quantity").addEventListener("input", () => portal.renderOrderPricePreview());
 
-document.querySelector("#orders-status-filter").addEventListener(
-  "change",
-  () => portal.renderOrders()
-);
+for (const selector of ["#orders-status-filter", "#orders-product-filter"]) {
+  document.querySelector(selector).addEventListener("change", () => {
+    if (portal.cloudProfile) portal.loadCloudOrders();
+    else portal.renderOrders();
+  });
+}
 
-document.querySelector("#orders-product-filter").addEventListener(
-  "change",
-  () => portal.renderOrders()
-);
+const loadMoreOrdersButton = document.querySelector("#load-more-orders");
+loadMoreOrdersButton.addEventListener("click", async () => {
+  loadMoreOrdersButton.disabled = true;
+  try {
+    await portal.loadCloudOrders({ append: true });
+  } finally {
+    loadMoreOrdersButton.disabled = false;
+  }
+});
 
 document.querySelector("#show-product-form").addEventListener("click", () => {
   portal.startProductForm();

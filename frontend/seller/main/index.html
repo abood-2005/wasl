@@ -110,8 +110,11 @@
         <div class="content-card table-scroll">
           <table><thead><tr><th scope="col">Reference</th><th scope="col">Customer</th><th scope="col">Product</th><th scope="col">Status</th><th scope="col">Product value</th><th scope="col">Delivery fee</th></tr></thead><tbody id="orders-body"></tbody></table>
         </div>
+        <button id="load-more-orders" class="table-action" type="button" hidden>
+          Load next 40 orders
+        </button>
+        <p id="orders-list-message" class="form-message" role="status"></p>
       </section>
-
       <section data-view="products" hidden>
         <div class="section-heading"><div><h1>Products</h1><p id="products-description" class="page-description">Manage product details, pictures, and stock.</p></div><button id="show-product-form" class="action-button" type="button">Add product</button></div>
         <div id="product-form-home">
@@ -149,6 +152,7 @@
           <div class="metric-card"><span>Current delivery fee for new orders</span><strong id="settlement-fee">0 IQD</strong></div>
           <div class="metric-card"><span>Confirmed receipts, last 24 hours</span><strong id="receipt-total">0 IQD</strong></div>
         </div>
+
         <div class="content-card settlement-card">
           <h2>Excel settlement reports</h2>
           <p class="muted">Choose a date, then download that day, its Saturday–Friday week, or its calendar month. Reports include older settlements from Back office.</p>
