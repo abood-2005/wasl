@@ -185,7 +185,12 @@ if (this.cloudProfile) {
   get permissions() {
     if (this.cloudProfile) {
       return {
-        pages: ["profile", "products", "back-office"],
+        pages: [
+  "profile",
+  "products",
+  "back-office",
+  ...(["Owner", "Admin"].includes(this.account.role) ? ["settings"] : [])
+],
         productWrite: ["Owner", "Admin", "Seller"].includes(this.account.role),
         productDelete: ["Owner", "Admin"].includes(this.account.role),
         editStore: ["Owner", "Admin"].includes(this.account.role)
@@ -313,6 +318,32 @@ if (this.cloudProfile) {
       this.renderHeaderAndProfile();
     } catch {
       showMessage("#photo-message", "Could not load the store photo.", true);
+    }
+  }
+
+
+    async loadCloudSettings() {
+    if (!this.cloudProfile) return;
+
+    try {
+      const settings = await cloudProductRequest("/api/store/settings");
+      this.store.name = settings.storeName;
+      this.store.deliveryFeeIqd = settings.deliveryFeeIqd;
+
+      const form = document.querySelector("#settings-form");
+      form.elements.namedItem("storeName").value = settings.storeName;
+      form.elements.namedItem("deliveryFeeIqd").value =
+        settings.deliveryFeeIqd ?? "";
+
+      this.renderHeaderAndProfile();
+    } catch (error) {
+      if (this.can("editStore")) {
+        showMessage(
+          "#settings-message",
+          error.message || "Could not load store settings.",
+          true
+        );
+      }
     }
   }
 
@@ -1182,19 +1213,55 @@ if (this.cloudProfile) {
     this.render();
   }
 
-  saveSettings(form) {
+    async saveSettings(form) {
     if (!this.can("editStore")) return;
+
     const data = new FormData(form);
     const name = String(data.get("storeName")).trim();
     const deliveryFeeIqd = Number(data.get("deliveryFeeIqd"));
+
     if (!name || !Number.isInteger(deliveryFeeIqd) || deliveryFeeIqd < 0) {
-      return showMessage("#settings-message", "Enter a store name and a valid delivery fee.", true);
+      return showMessage(
+        "#settings-message",
+        "Enter a store name and a valid delivery fee.",
+        true
+      );
     }
+
+    if (this.cloudProfile) {
+      const saveButton = form.querySelector('button[type="submit"]');
+      saveButton.disabled = true;
+
+      try {
+        const settings = await cloudProductRequest("/api/store/settings", {
+          method: "PUT",
+          body: { storeName: name, deliveryFeeIqd }
+        });
+
+        this.store.name = settings.storeName;
+        this.store.deliveryFeeIqd = settings.deliveryFeeIqd;
+        this.renderHeaderAndProfile();
+        showMessage("#settings-message", "Store settings saved.");
+      } catch (error) {
+        showMessage(
+          "#settings-message",
+          error.message || "Could not save store settings.",
+          true
+        );
+      } finally {
+        saveButton.disabled = false;
+      }
+      return;
+    }
+
     this.store.name = name;
     this.store.deliveryFeeIqd = deliveryFeeIqd;
     this.save();
     this.render();
-    showMessage("#settings-message", "Settings updated for new orders. Existing orders keep their recorded fee.");
+    showMessage(
+      "#settings-message",
+      "Settings updated for new orders. Existing orders keep their recorded fee."
+    );
   }
 
     async setStorePhoto(file) {
@@ -1255,6 +1322,7 @@ const portal = new SellerDemoPortal(navigation);
 navigation.start(portal.permissions.pages);
 portal.render();
 if (portal.cloudProfile) portal.loadCloudPhoto();
+if (portal.cloudProfile) portal.loadCloudSettings();
 if (portal.cloudProfile) portal.loadCloudProducts();
 document.querySelector("#settlement-report-date").value = localDate(new Date());
 document.querySelector('[data-page="back-office"]').addEventListener("click", () => {
