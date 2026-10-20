@@ -7,6 +7,60 @@ const storageKey = "wasl-seller-demo-back-office-v1";
 const sessionKey = "wasl-seller-demo-session-v1";
 const apiBaseUrl = "https://waslapi-production.up.railway.app";
 const cloudTokenKey = "wasl-store-api-token-v1";
+
+async function cloudProductRequest(path, { method = "GET", body } = {}) {
+  const token = sessionStorage.getItem(cloudTokenKey);
+  if (!token) throw new Error("Sign in again.");
+
+  const response = await fetch(`${apiBaseUrl}${path}`, {
+    method,
+    headers: {
+      Authorization: `Bearer ${token}`,
+      ...(body === undefined ? {} : { "Content-Type": "application/json" })
+    },
+    body: body === undefined ? undefined : JSON.stringify(body)
+  });
+
+  const result = await response.json().catch(() => null);
+  if (!response.ok) {
+    throw new Error(
+      typeof result?.detail === "string"
+        ? result.detail
+        : `Product request failed (${response.status}).`
+    );
+  }
+  return result;
+}
+
+
+async function cloudProductPhotoRequest(productId, { method = "GET", file } = {}) {
+  const token = sessionStorage.getItem(cloudTokenKey);
+  if (!token) throw new Error("Sign in again.");
+
+  const response = await fetch(
+    `${apiBaseUrl}/api/store/products/${encodeURIComponent(productId)}/photo`,
+    {
+      method,
+      headers: {
+        Authorization: `Bearer ${token}`,
+        ...(file ? { "Content-Type": file.type } : {})
+      },
+      body: file
+    }
+  );
+
+  if (!response.ok) {
+    const result = await response.json().catch(() => null);
+    throw new Error(
+      typeof result?.detail === "string"
+        ? result.detail
+        : `Product photo request failed (${response.status}).`
+    );
+  }
+
+  return method === "GET" ? response.blob() : null;
+}
+
 const accountRoles = ["Owner", "Admin", "Seller", "Accountant"];
 const demoOwnerEmail = "owner@demo.test";
 const dayInMilliseconds = 24 * 60 * 60 * 1000;
@@ -128,15 +182,18 @@ if (this.cloudProfile) {
   this.load();
 }  }
 
- get permissions() {
-  if (this.cloudProfile) {
-    return {
-      pages: ["profile"],
-      editStore: ["Owner", "Admin"].includes(this.account.role)
-    };
+  get permissions() {
+    if (this.cloudProfile) {
+      return {
+        pages: ["profile", "products", "back-office"],
+        productWrite: ["Owner", "Admin", "Seller"].includes(this.account.role),
+        productDelete: ["Owner", "Admin"].includes(this.account.role),
+        editStore: ["Owner", "Admin"].includes(this.account.role)
+      };
+    }
+
+    return roleAccess[this.account.role] ?? unknownRoleAccess;
   }
-  return roleAccess[this.account.role] ?? unknownRoleAccess;
-}
 
   can(action) {
     return Boolean(this.permissions[action]);
@@ -256,6 +313,45 @@ if (this.cloudProfile) {
       this.renderHeaderAndProfile();
     } catch {
       showMessage("#photo-message", "Could not load the store photo.", true);
+    }
+  }
+
+    async loadCloudProducts() {
+    if (!this.cloudProfile) return;
+
+    try {
+      const products = await cloudProductRequest("/api/store/products");
+      if (!Array.isArray(products)) throw new Error("Invalid products response.");
+
+      for (const oldProduct of this.products) {
+        if (oldProduct.imageUrl?.startsWith("blob:")) {
+          URL.revokeObjectURL(oldProduct.imageUrl);
+        }
+      }
+
+      this.products = products;
+      this.renderProducts();
+      this.renderBackOffice();
+
+      const withPhotos = products.filter(
+        (product) => product.hasPhoto && !product.deletedAt
+      );
+      for (let index = 0; index < withPhotos.length; index += 4) {
+        await Promise.all(
+          withPhotos.slice(index, index + 4).map(async (product) => {
+            try {
+              const photo = await cloudProductPhotoRequest(product.id);
+              product.imageUrl = URL.createObjectURL(photo);
+            } catch {
+              // Keep the product initials if its photo cannot be loaded.
+            }
+          })
+        );
+        this.renderProducts();
+      }
+    } catch (error) {
+      document.querySelector("#products-grid").textContent =
+        error.message || "Could not load products.";
     }
   }
 
@@ -596,6 +692,20 @@ if (this.cloudProfile) {
   }
 
   renderBackOffice() {
+
+    if (this.cloudProfile) {
+      this.backOfficeView = "products";
+      document.querySelector('[data-back-office-view="orders"]').hidden = true;
+
+      const searchFilter = document.querySelector("#back-office-search-filter");
+      searchFilter.value = "products";
+      searchFilter.parentElement.hidden = true;
+
+      document.querySelector("#back-office-search").placeholder = "Product name or SKU";
+      document.querySelector('[data-view="back-office"] .page-description').textContent =
+        "Search all products, including deleted ones. Owners and Admins can restore deleted products.";
+    }
+
     document.querySelector('[data-back-office-view="receipts"]').hidden = !this.can("viewSettlements");
     const settlementFilter = document.querySelector('#back-office-search-filter option[value="receipts"]');
     settlementFilter.hidden = !this.can("viewSettlements");
@@ -699,9 +809,15 @@ if (this.cloudProfile) {
     cell.textContent = message;
   }
 
-  render() {
+    render() {
     this.renderHeaderAndProfile();
-    if (this.cloudProfile) return;
+
+    if (this.cloudProfile) {
+      this.renderProducts();
+      this.renderBackOffice();
+      return;
+    }
+
     this.renderAccounts();
     if (this.permissions.pages.includes("overview")) this.renderOverview();
     this.renderOrderFilterOptions();
@@ -803,7 +919,7 @@ if (this.cloudProfile) {
     showMessage("#product-message", "");
   }
 
-  saveProduct(form) {
+  async saveProduct(form) {
     if (!this.can("productWrite")) return;
     const existing = this.editingProductId ? this.product(this.editingProductId) : null;
     if (this.editingProductId && (!existing || existing.deletedAt)) return;
@@ -825,6 +941,73 @@ if (this.cloudProfile) {
     if (file instanceof File && file.size && (!file.type.startsWith("image/") || file.size > 5_000_000)) {
       return showMessage("#product-message", "Choose an image smaller than 5 MB.", true);
     }
+
+        if (this.cloudProfile) {
+      const hasNewPhoto = file instanceof File && file.size > 0;
+      if (
+        hasNewPhoto &&
+        (!["image/png", "image/jpeg"].includes(file.type) ||
+          file.size > 2 * 1024 * 1024)
+      ) {
+        return showMessage("#product-message", "Choose a PNG or JPEG photo under 2 MB.", true);
+      }
+
+      const button = document.querySelector("#product-form-submit");
+      button.disabled = true;
+
+      try {
+        const product = await cloudProductRequest(
+          existing
+            ? `/api/store/products/${encodeURIComponent(existing.id)}`
+            : "/api/store/products",
+          {
+            method: existing ? "PUT" : "POST",
+            body: {
+              name,
+              sku,
+              priceIqd,
+              stock,
+              description: String(data.get("description")).trim()
+            }
+          }
+        );
+
+        if (existing) {
+  const currentPhotoUrl = existing.imageUrl;
+  Object.assign(existing, product);
+  existing.imageUrl = currentPhotoUrl;
+} else {
+  this.products.push(product);
+}
+        const savedProduct = existing ?? product;
+
+        let photoError = null;
+        if (hasNewPhoto) {
+          try {
+            await cloudProductPhotoRequest(savedProduct.id, { method: "PUT", file });
+            if (savedProduct.imageUrl?.startsWith("blob:")) {
+              URL.revokeObjectURL(savedProduct.imageUrl);
+            }
+            savedProduct.imageUrl = URL.createObjectURL(file);
+            savedProduct.hasPhoto = true;
+          } catch (error) {
+            photoError = error.message || "Photo upload failed.";
+          }
+        }
+
+        this.closeProductForm();
+        this.renderProducts();
+        if (photoError) {
+          window.alert(`Product details were saved, but the photo was not: ${photoError}`);
+        }
+      } catch (error) {
+        showMessage("#product-message", error.message || "Could not save product.", true);
+      } finally {
+        button.disabled = false;
+      }
+      return;
+    }
+
     const newImage = file instanceof File && file.size ? URL.createObjectURL(file) : null;
     const previous = existing ? { ...existing } : null;
     if (existing) {
@@ -923,16 +1106,57 @@ if (this.cloudProfile) {
     showMessage("#account-message", `${account.name}'s account was deleted.`);
   }
 
-  deleteProduct(product) {
+    async deleteProduct(product) {
     if (!this.can("productDelete")) return;
-    if (!window.confirm(`Delete ${product.name}? It will remain in Back office.`)) return;
+    if (!window.confirm(`Delete ${product.name}? It can be restored later.`)) return;
+
+    if (this.cloudProfile) {
+      try {
+        await cloudProductRequest(
+          `/api/store/products/${encodeURIComponent(product.id)}`,
+          { method: "DELETE" }
+        );
+        product.deletedAt = new Date().toISOString();
+        this.renderProducts();
+      } catch (error) {
+        window.alert(error.message || "Could not delete product.");
+      }
+      return;
+    }
+
     product.deletedAt = new Date().toISOString();
     this.save();
     this.render();
   }
 
-  restoreProduct(product) {
+  async restoreProduct(product) {
     if (!this.can("productDelete") || !product.deletedAt) return;
+
+    if (this.cloudProfile) {
+      try {
+                const restored = await cloudProductRequest(
+          `/api/store/products/${encodeURIComponent(product.id)}/restore`,
+          { method: "POST" }
+        );
+        Object.assign(product, restored);
+
+        if (product.hasPhoto && !product.imageUrl) {
+          try {
+            const photo = await cloudProductPhotoRequest(product.id);
+            product.imageUrl = URL.createObjectURL(photo);
+          } catch {
+            // The product is restored even if its photo cannot be displayed.
+          }
+        }
+
+        this.renderProducts();
+        this.renderBackOffice();
+      } catch (error) {
+        window.alert(error.message || "Could not restore product.");
+      }
+      return;
+    }
+
     product.deletedAt = null;
     this.save();
     this.render();
@@ -1031,6 +1255,7 @@ const portal = new SellerDemoPortal(navigation);
 navigation.start(portal.permissions.pages);
 portal.render();
 if (portal.cloudProfile) portal.loadCloudPhoto();
+if (portal.cloudProfile) portal.loadCloudProducts();
 document.querySelector("#settlement-report-date").value = localDate(new Date());
 document.querySelector('[data-page="back-office"]').addEventListener("click", () => {
   portal.backOfficeView = null;

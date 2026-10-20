@@ -123,7 +123,7 @@
             <label>Price (IQD)<input name="priceIqd" type="number" min="0" step="1" required></label>
             <label>Items in stock<input name="stock" type="number" min="0" step="1" required></label>
             <label class="full-width">Description<textarea name="description" rows="3" maxlength="500" required></textarea></label>
-            <div class="full-width image-picker"><span>Product picture</span><button id="choose-product-image" class="file-button" type="button">Choose photo</button><input id="product-image-input" name="image" type="file" accept="image/*" hidden><span id="product-image-filename" class="muted">No photo selected</span></div>
+            <div class="full-width image-picker"><span>Product picture</span><button id="choose-product-image" class="file-button" type="button">Choose photo</button><input id="product-image-input" name="image" type="file" accept="image/png,image/jpeg" hidden><span id="product-image-filename" class="muted">No photo selected</span></div>
           </div>
           <button id="product-form-submit" class="action-button" type="submit">Save product</button>
           <p id="product-message" class="form-message" role="status"></p>

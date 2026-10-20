@@ -41,6 +41,10 @@ CREATE TABLE IF NOT EXISTS wasl_products (
     PRIMARY KEY (store_id, id)
 );
 
+ALTER TABLE wasl_products
+    ADD COLUMN IF NOT EXISTS photo_bytes bytea,
+    ADD COLUMN IF NOT EXISTS photo_content_type text;
+
 CREATE TABLE IF NOT EXISTS wasl_orders (
     store_id text NOT NULL REFERENCES wasl_stores(id),
     reference text NOT NULL,

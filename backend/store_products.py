@@ -1,0 +1,312 @@
+from datetime import datetime, timezone
+from typing import Annotated
+from uuid import uuid4
+
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from psycopg.types.json import Jsonb
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from backend.auth import require_ready_store
+from backend.database import open_database
+
+
+router = APIRouter(prefix="/api/store", tags=["store"])
+
+
+@router.get("/products")
+def list_products(identity: dict = Depends(require_ready_store)):
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT id, data, deleted_at, photo_bytes IS NOT NULL AS has_photo
+                FROM wasl_products
+                WHERE store_id = %s
+                ORDER BY id
+                """,
+                (identity["store_id"],),
+            )
+            rows = cursor.fetchall()
+
+            return [
+            {
+                **data,
+                "id": product_id,
+                "deletedAt": deleted_at.isoformat() if deleted_at else None,
+                "hasPhoto": has_photo,
+            }
+            for product_id, data, deleted_at, has_photo in rows
+        ]
+ProductName = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)
+]
+ProductSku = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)
+]
+ProductDescription = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)
+]
+
+
+class CreateProductRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: ProductName
+    sku: ProductSku
+    priceIqd: int = Field(strict=True, ge=0)
+    stock: int = Field(strict=True, ge=0)
+    description: ProductDescription
+
+
+@router.post("/products", status_code=status.HTTP_201_CREATED)
+def create_product(
+    request: CreateProductRequest,
+    identity: dict = Depends(require_ready_store),
+):
+    if identity["role"] not in ("Owner", "Admin", "Seller"):
+        raise HTTPException(status_code=403, detail="Product editing is not allowed.")
+
+    product_id = str(uuid4())
+    product_data = {
+        "name": request.name,
+        "sku": request.sku,
+        "priceIqd": request.priceIqd,
+        "stock": request.stock,
+        "description": request.description,
+        "imageUrl": None,
+        "createdAt": datetime.now(timezone.utc).isoformat(),
+    }
+
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT id FROM wasl_stores
+                WHERE id = %s AND deleted_at IS NULL
+                FOR UPDATE
+                """,
+                (identity["store_id"],),
+            )
+            if cursor.fetchone() is None:
+                raise HTTPException(status_code=404, detail="Store not found.")
+
+            cursor.execute(
+                """
+                SELECT 1 FROM wasl_products
+                WHERE store_id = %s
+                  AND lower(data->>'sku') = lower(%s)
+                """,
+                (identity["store_id"], request.sku),
+            )
+            if cursor.fetchone():
+                raise HTTPException(status_code=409, detail="This SKU already exists.")
+
+            cursor.execute(
+                """
+                INSERT INTO wasl_products (store_id, id, data)
+                VALUES (%s, %s, %s)
+                """,
+                (identity["store_id"], product_id, Jsonb(product_data)),
+            )
+
+    return {"id": product_id, **product_data, "deletedAt": None}
+
+@router.put("/products/{product_id}")
+def update_product(
+    product_id: str,
+    request: CreateProductRequest,
+    identity: dict = Depends(require_ready_store),
+):
+    if identity["role"] not in ("Owner", "Admin", "Seller"):
+        raise HTTPException(status_code=403, detail="Product editing is not allowed.")
+
+    changes = {
+        "name": request.name,
+        "sku": request.sku,
+        "priceIqd": request.priceIqd,
+        "stock": request.stock,
+        "description": request.description,
+    }
+
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT id FROM wasl_stores
+                WHERE id = %s AND deleted_at IS NULL
+                FOR UPDATE
+                """,
+                (identity["store_id"],),
+            )
+            if cursor.fetchone() is None:
+                raise HTTPException(status_code=404, detail="Store not found.")
+
+            cursor.execute(
+                """
+                SELECT 1 FROM wasl_products
+                WHERE store_id = %s AND id = %s AND deleted_at IS NULL
+                """,
+                (identity["store_id"], product_id),
+            )
+            if cursor.fetchone() is None:
+                raise HTTPException(status_code=404, detail="Product not found.")
+
+            cursor.execute(
+                """
+                SELECT 1 FROM wasl_products
+                WHERE store_id = %s AND id <> %s
+                  AND lower(data->>'sku') = lower(%s)
+                """,
+                (identity["store_id"], product_id, request.sku),
+            )
+            if cursor.fetchone():
+                raise HTTPException(status_code=409, detail="This SKU already exists.")
+
+            cursor.execute(
+                """
+                UPDATE wasl_products
+                SET data = data || %s
+                WHERE store_id = %s AND id = %s AND deleted_at IS NULL
+                RETURNING data
+                """,
+                (Jsonb(changes), identity["store_id"], product_id),
+            )
+            data = cursor.fetchone()[0]
+
+    return {"id": product_id, **data, "deletedAt": None}
+@router.delete("/products/{product_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_product(
+    product_id: str,
+    identity: dict = Depends(require_ready_store),
+):
+    if identity["role"] not in ("Owner", "Admin"):
+        raise HTTPException(status_code=403, detail="Owner or Admin required.")
+
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                UPDATE wasl_products AS p
+                SET deleted_at = now()
+                FROM wasl_stores AS s
+                WHERE p.store_id = s.id
+                  AND s.deleted_at IS NULL
+                  AND p.store_id = %s
+                  AND p.id = %s
+                  AND p.deleted_at IS NULL
+                RETURNING p.id
+                """,
+                (identity["store_id"], product_id),
+            )
+            if cursor.fetchone() is None:
+                raise HTTPException(status_code=404, detail="Product not found.")
+
+
+@router.post("/products/{product_id}/restore")
+def restore_product(
+    product_id: str,
+    identity: dict = Depends(require_ready_store),
+):
+    if identity["role"] not in ("Owner", "Admin"):
+        raise HTTPException(status_code=403, detail="Owner or Admin required.")
+
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                UPDATE wasl_products AS p
+                SET deleted_at = NULL
+                FROM wasl_stores AS s
+                WHERE p.store_id = s.id
+                  AND s.deleted_at IS NULL
+                  AND p.store_id = %s
+                  AND p.id = %s
+                  AND p.deleted_at IS NOT NULL
+                RETURNING p.id, p.data
+                """,
+                (identity["store_id"], product_id),
+            )
+            row = cursor.fetchone()
+            if row is None:
+                raise HTTPException(status_code=404, detail="Deleted product not found.")
+
+    return {"id": row[0], **row[1], "deletedAt": None}
+
+@router.get("/products/{product_id}/photo")
+def get_product_photo(
+    product_id: str,
+    identity: dict = Depends(require_ready_store),
+):
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT photo_bytes, photo_content_type
+                FROM wasl_products
+                WHERE store_id = %s
+                  AND id = %s
+                  AND deleted_at IS NULL
+                """,
+                (identity["store_id"], product_id),
+            )
+            photo = cursor.fetchone()
+
+    if (
+        photo is None
+        or photo[0] is None
+        or photo[1] not in ("image/png", "image/jpeg")
+    ):
+        raise HTTPException(status_code=404, detail="Product photo not found.")
+
+    return Response(
+        content=bytes(photo[0]),
+        media_type=photo[1],
+        headers={
+            "Cache-Control": "private, no-store",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+@router.put("/products/{product_id}/photo", status_code=204)
+async def update_product_photo(
+    product_id: str,
+    request: Request,
+    identity: dict = Depends(require_ready_store),
+):
+    if identity["role"] not in ("Owner", "Admin", "Seller"):
+        raise HTTPException(status_code=403, detail="Product editing is not allowed.")
+
+    content_type = request.headers.get("content-type", "").split(";", 1)[0].lower()
+    if content_type not in ("image/png", "image/jpeg"):
+        raise HTTPException(status_code=415, detail="Choose a PNG or JPEG image.")
+
+    photo_data = bytearray()
+    async for chunk in request.stream():
+        if len(photo_data) + len(chunk) > 2 * 1024 * 1024:
+            raise HTTPException(status_code=413, detail="Photo must be under 2 MB.")
+        photo_data.extend(chunk)
+
+    image = bytes(photo_data)
+    if not image:
+        raise HTTPException(status_code=400, detail="Photo is empty.")
+    if content_type == "image/png" and not image.startswith(b"\x89PNG\r\n\x1a\n"):
+        raise HTTPException(status_code=415, detail="Invalid PNG image.")
+    if content_type == "image/jpeg" and not image.startswith(b"\xff\xd8\xff"):
+        raise HTTPException(status_code=415, detail="Invalid JPEG image.")
+
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                UPDATE wasl_products AS p
+                SET photo_bytes = %s, photo_content_type = %s
+                FROM wasl_stores AS s
+                WHERE p.store_id = s.id
+                  AND s.deleted_at IS NULL
+                  AND p.store_id = %s
+                  AND p.id = %s
+                  AND p.deleted_at IS NULL
+                RETURNING p.id
+                """,
+                (image, content_type, identity["store_id"], product_id),
+            )
+            if cursor.fetchone() is None:
+                raise HTTPException(status_code=404, detail="Product not found.")
