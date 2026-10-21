@@ -148,7 +148,7 @@ export function buildSettlementReport({ kind, dateValue, storeName, receipts, or
     const time = new Date(receipt.confirmedAt).getTime();
     return Number.isFinite(time) && time >= period.start.getTime() && time < period.end.getTime();
   }).sort((a, b) => new Date(b.confirmedAt) - new Date(a.confirmedAt)).map((receipt) => {
-    const order = ordersByRef.get(receipt.orderRef);
+    const order = receipt.order ?? ordersByRef.get(receipt.orderRef);
     return { receipt, order, product: productsById.get(order?.productId) };
   });
   const total = rows.reduce((sum, entry) => sum + (Number(entry.receipt.amountIqd) || 0), 0);

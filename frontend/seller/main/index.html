@@ -147,7 +147,7 @@
 
       <section data-view="settlements" hidden>
         <h1>Settlements</h1>
-        <p class="page-description">Record money you have confirmed receiving. Recent receipts appear here for 24 hours; all settlements remain in Back office.</p>
+        <p class="page-description">Record money you have confirmed receiving. Recent receipts appear here for 24 hours; use Excel reports to review older receipts.</p>
         <div class="settlement-grid">
           <div class="metric-card"><span>Current delivery fee for new orders</span><strong id="settlement-fee">0 IQD</strong></div>
           <div class="metric-card"><span>Confirmed receipts, last 24 hours</span><strong id="receipt-total">0 IQD</strong></div>
@@ -155,7 +155,7 @@
 
         <div class="content-card settlement-card">
           <h2>Excel settlement reports</h2>
-          <p class="muted">Choose a date, then download that day, its Saturday–Friday week, or its calendar month. Reports include older settlements from Back office.</p>
+          <p class="muted">Choose a date, then download that day, its Saturday–Friday week, or its calendar month. Reports include every receipt in the chosen period.</p>
           <div class="settlement-report-controls">
             <label for="settlement-report-date">Report date <input id="settlement-report-date" type="date" required></label>
             <button class="table-action" type="button" data-settlement-report="daily">Daily Excel</button>
@@ -175,11 +175,26 @@
         </div>
         <div class="content-card settlement-card">
           <h2>Confirmed receipts, last 24 hours</h2>
+
+<div id="cloud-settlement-order-search" class="settlement-report-controls" hidden>
+  <label for="settlement-order-search">
+    Find order
+    <input id="settlement-order-search" type="search" placeholder="Search by order reference">
+  </label>
+  <button id="search-settlement-orders" class="table-action" type="button">Search orders</button>
+  <button id="load-more-settlement-orders" class="table-action" type="button" hidden>
+    Load next 40 orders
+  </button>
+  <p id="settlement-order-message" class="form-message" role="status"></p>
+</div>
+
           <form id="receipt-form" class="inline-form">
             <label>Order<select name="orderRef" class="settlement-order-select" required></select></label>
             <label>Amount received (IQD)<input name="amountIqd" type="number" min="1" step="1" required></label>
             <button class="action-button" type="submit">Confirm receipt</button>
+
           </form>
+          <p id="receipt-message" class="form-message" role="status"></p>
           <div class="table-scroll"><table><thead><tr><th scope="col">Settlement ref</th><th scope="col">Order</th><th scope="col">Store</th><th scope="col">Product value</th><th scope="col">Delivery fee</th><th scope="col">Amount received</th><th scope="col">Confirmed</th><th scope="col">View</th></tr></thead><tbody id="receipts-body"></tbody></table></div>
         </div>
         <div id="seller-receipt-panel" class="content-card seller-receipt-panel" hidden>
@@ -192,7 +207,7 @@
             <span class="seller-receipt-logo" aria-hidden="true">W</span>
             <h3>Wasl</h3>
           </div>
-          <h4>Confirmed receipt (demo)</h4>
+          <h4>Confirmed receipt</h4>
           <p>Settlement reference: <strong id="seller-receipt-reference"></strong></p>
           <p>Store: <strong id="seller-receipt-store"></strong></p>
           <p>Order: <strong id="seller-receipt-order"></strong></p>

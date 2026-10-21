@@ -1,5 +1,5 @@
 import { SellerReceiptView } from "./seller-receipt-view.js";
-import { buildSettlementReport } from "./settlement-report-exporter.js";
+import { buildSettlementReport, reportPeriod } from "./settlement-report-exporter.js";
 const money = new Intl.NumberFormat("en-US");
 const statusOptions = ["New", "Confirmed", "With courier", "Delivered", "Cancelled"];
 const settlementStatuses = new Set(["Confirmed", "With courier", "Delivered"]);
@@ -178,6 +178,10 @@ if (this.cloudProfile) {
   this.products = [];
   this.orders = [];
   this.receipts = [];
+  this.settlementOrders = [];
+  this.nextSettlementOrdersOffset = null;
+  this.cloudSettlementOrdersState = "loading";
+  this.cloudReceiptsState = "loading";
 } else {
   this.load();
 }  }
@@ -189,13 +193,16 @@ if (this.cloudProfile) {
           "profile",
           "orders",
           "products",
+          ...(["Owner", "Admin", "Accountant"].includes(this.account.role) ? ["settlements"] : []),
           "back-office",
           ...(["Owner", "Admin"].includes(this.account.role) ? ["settings"] : [])
         ],
         orderWrite: ["Owner", "Admin", "Seller"].includes(this.account.role),
         productWrite: ["Owner", "Admin", "Seller"].includes(this.account.role),
         productDelete: ["Owner", "Admin"].includes(this.account.role),
-        editStore: ["Owner", "Admin"].includes(this.account.role)
+        editStore: ["Owner", "Admin"].includes(this.account.role),
+        settlementWrite: ["Owner", "Admin", "Accountant"].includes(this.account.role),
+        viewSettlements: ["Owner", "Admin", "Accountant"].includes(this.account.role)
       };
     }
 
@@ -339,6 +346,12 @@ if (this.cloudProfile) {
 
       this.renderHeaderAndProfile();
       this.renderOrderPricePreview();
+
+      document.querySelector("#settlement-fee").textContent =
+        settings.deliveryFeeIqd == null
+          ? "Unavailable"
+          : formatIqd(settings.deliveryFeeIqd);
+
     } catch (error) {
       if (this.can("editStore")) {
         showMessage(
@@ -452,6 +465,147 @@ if (this.cloudProfile) {
         body.replaceChildren();
         this.emptyRow(body, 6, this.ordersLoadError);
       }
+    }
+  }
+
+    async loadCloudSettlementOrders({ append = false } = {}) {
+    if (!this.cloudProfile) return;
+
+    const offset = append ? this.nextSettlementOrdersOffset : 0;
+    if (offset == null) return;
+
+    if (!append) {
+  this.activeSettlementOrderSearch =
+    document.querySelector("#settlement-order-search").value.trim();
+}
+const search = this.activeSettlementOrderSearch ?? "";
+    const params = new URLSearchParams({
+      offset: String(offset),
+      search
+    });
+
+    const requestId = (this.settlementOrderRequestId ?? 0) + 1;
+    this.settlementOrderRequestId = requestId;
+    if (!append) this.cloudSettlementOrdersState = "loading";
+
+    if (!append) {
+      this.settlementOrders = [];
+      this.nextSettlementOrdersOffset = null;
+      this.renderOrderChoices();
+      this.renderSettlements();
+      document.querySelector("#load-more-settlement-orders").hidden = true;
+    }
+
+    showMessage("#settlement-order-message", "Loading eligible orders...");
+
+    try {
+      const page = await cloudProductRequest(
+        `/api/store/settlement-orders?${params}`
+      );
+      if (requestId !== this.settlementOrderRequestId) return;
+
+      if (
+        !Array.isArray(page?.items) ||
+        !(page.nextOffset === null || Number.isInteger(page.nextOffset))
+      ) {
+        throw new Error("Invalid settlement orders response.");
+      }
+
+      this.settlementOrders = append
+        ? [...this.settlementOrders, ...page.items]
+        : page.items;
+      this.nextSettlementOrdersOffset = page.nextOffset;
+      this.cloudSettlementOrdersState = "ready";
+      this.renderOrderChoices();
+      this.renderSettlements();
+
+
+      document.querySelector("#load-more-settlement-orders").hidden =
+        this.nextSettlementOrdersOffset == null;
+      showMessage(
+        "#settlement-order-message",
+        this.settlementOrders.length ? "" : "No eligible orders found."
+      );
+    } catch (error) {
+      if (requestId !== this.settlementOrderRequestId) return;
+      if (!append) this.cloudSettlementOrdersState = "error";
+      this.renderSettlements();
+      showMessage(
+        "#settlement-order-message",
+        error.message || "Could not load eligible orders.",
+        true
+      );
+    }
+  }
+
+    async fetchCloudReceipts(start, end) {
+    const receipts = [];
+    let offset = 0;
+
+    while (true) {
+      const params = new URLSearchParams({
+        offset: String(offset),
+        start: start.toISOString(),
+        end: end.toISOString()
+      });
+      const page = await cloudProductRequest(`/api/store/receipts?${params}`);
+
+      if (!Array.isArray(page?.items)) {
+        throw new Error("Invalid receipts response.");
+      }
+      receipts.push(...page.items);
+
+      if (page.nextOffset === null) return receipts;
+      if (
+        !Number.isInteger(page.nextOffset) ||
+        page.nextOffset <= offset ||
+        page.items.length === 0
+      ) {
+        throw new Error("Invalid receipts pagination.");
+      }
+      offset = page.nextOffset;
+    }
+  }
+
+
+  async loadCloudRecentReceipts() {
+    if (!this.cloudProfile || !this.can("viewSettlements")) return;
+
+    const end = new Date();
+    const start = new Date(end.getTime() - dayInMilliseconds);
+    const requestId = (this.recentReceiptsRequestId ?? 0) + 1;
+    this.recentReceiptsRequestId = requestId;
+    this.cloudReceiptsState = "loading";
+    this.renderSettlements();
+
+    document.querySelector("#receipt-total").textContent = "Loading...";
+    showMessage("#receipt-message", "Loading recent receipts...");
+
+    try {
+      const receipts = await this.fetchCloudReceipts(start, end);
+      if (requestId !== this.recentReceiptsRequestId) return;
+
+      this.receipts = receipts;
+      this.cloudReceiptsState = "ready";
+      this.renderSettlements();
+      showMessage("#receipt-message", "");
+      return true;
+    } catch (error) {
+      if (requestId !== this.recentReceiptsRequestId) return;
+
+      this.receipts = [];
+      this.cloudReceiptsState = "error";
+      document.querySelector("#receipt-total").textContent = "Unavailable";
+      const body = document.querySelector("#receipts-body");
+      body.replaceChildren();
+      this.emptyRow(body, 8, "Could not load recent receipts.");
+      showMessage(
+        "#receipt-message",
+        error.message || "Could not load recent receipts.",
+        true
+      );
+
+      return false;
     }
   }
 
@@ -749,12 +903,16 @@ if (this.cloudProfile) {
     const receiptOrderSelect = document.querySelector('#receipt-form [name="orderRef"]');
     const previousOrder = receiptOrderSelect.value;
     receiptOrderSelect.replaceChildren(new Option("Choose an order", ""));
-    this.orders.filter((order) => settlementStatuses.has(order.status)).forEach((order) => {
-      receiptOrderSelect.add(new Option(order.reference, order.reference));
-    });
-    receiptOrderSelect.value = this.orders.some(
-      (order) => order.reference === previousOrder && settlementStatuses.has(order.status)
-    ) ? previousOrder : "";
+    const eligibleOrders = this.cloudProfile
+  ? this.settlementOrders
+  : this.orders.filter((order) => settlementStatuses.has(order.status));
+
+eligibleOrders.forEach((order) => {
+  receiptOrderSelect.add(new Option(order.reference, order.reference));
+});
+receiptOrderSelect.value = eligibleOrders.some(
+  (order) => order.reference === previousOrder
+) ? previousOrder : "";
     this.renderOrderPricePreview();
   }
 
@@ -776,11 +934,21 @@ if (this.cloudProfile) {
   }
 
   renderSettlements() {
-    document.querySelector("#settlement-fee").textContent = formatIqd(this.store.deliveryFeeIqd);
+    document.querySelector("#settlement-fee").textContent =
+  this.cloudProfile && this.store.deliveryFeeIqd == null
+    ? "Unavailable"
+    : formatIqd(this.store.deliveryFeeIqd);
     const recentReceipts = this.receipts.filter((receipt) => inLast24Hours(receipt.confirmedAt));
-    document.querySelector("#receipt-total").textContent = formatIqd(recentReceipts.reduce((sum, receipt) => sum + receipt.amountIqd, 0));
+const receiptsReady = !this.cloudProfile || this.cloudReceiptsState === "ready";
+document.querySelector("#receipt-total").textContent = receiptsReady
+  ? formatIqd(recentReceipts.reduce((sum, receipt) => sum + receipt.amountIqd, 0))
+  : this.cloudReceiptsState === "error"
+    ? "Unavailable"
+    : "Loading...";
 
-    const settlementOrders = this.orders.filter((order) => settlementStatuses.has(order.status));
+    const settlementOrders = this.cloudProfile
+  ? this.settlementOrders
+  : this.orders.filter((order) => settlementStatuses.has(order.status));
     const ordersBody = document.querySelector("#settlement-orders-body");
     ordersBody.replaceChildren();
     settlementOrders.forEach((order) => {
@@ -792,14 +960,30 @@ if (this.cloudProfile) {
       row.insertCell().textContent = formatIqd(order.productValueIqd);
       row.insertCell().textContent = formatIqd(order.deliveryFeeIqd);
     });
-    if (!settlementOrders.length) {
-      this.emptyRow(ordersBody, 6, "No confirmed orders yet.");
-    }
-
+     if (!settlementOrders.length) {
+  const message = !this.cloudProfile || this.cloudSettlementOrdersState === "ready"
+    ? "No confirmed orders yet."
+    : this.cloudSettlementOrdersState === "error"
+      ? "Could not load eligible orders."
+      : "Loading eligible orders...";
+  this.emptyRow(ordersBody, 6, message);
+}
     const receiptsBody = document.querySelector("#receipts-body");
     receiptsBody.replaceChildren();
+
+if (!receiptsReady) {
+  this.emptyRow(
+    receiptsBody,
+    8,
+    this.cloudReceiptsState === "error"
+      ? "Could not load recent receipts."
+      : "Loading recent receipts..."
+  );
+  return;
+}
+
     recentReceipts.forEach((receipt) => {
-      const order = this.order(receipt.orderRef);
+      const order = receipt.order ?? this.order(receipt.orderRef);
       const row = receiptsBody.insertRow();
       row.insertCell().textContent = receipt.reference;
       row.insertCell().textContent = receipt.orderRef;
@@ -815,7 +999,7 @@ if (this.cloudProfile) {
       viewButton.addEventListener("click", () => receiptView.show(receipt, order));
       row.insertCell().append(viewButton);
     });
-    if (!recentReceipts.length) this.emptyRow(receiptsBody, 8, "No confirmed receipts in the last 24 hours. Older settlements are in Back office.");
+      if (!recentReceipts.length) this.emptyRow(receiptsBody, 8, "No confirmed receipts in the last 24 hours.");
   }
 
   renderBackOffice() {
@@ -833,10 +1017,11 @@ if (this.cloudProfile) {
         "Search all products, including deleted ones. Owners and Admins can restore deleted products.";
     }
 
-    document.querySelector('[data-back-office-view="receipts"]').hidden = !this.can("viewSettlements");
-    const settlementFilter = document.querySelector('#back-office-search-filter option[value="receipts"]');
-    settlementFilter.hidden = !this.can("viewSettlements");
-    settlementFilter.disabled = !this.can("viewSettlements");
+    document.querySelector('[data-back-office-view="receipts"]').hidden =
+  this.cloudProfile || !this.can("viewSettlements");
+const settlementFilter = document.querySelector('#back-office-search-filter option[value="receipts"]');
+settlementFilter.hidden = this.cloudProfile || !this.can("viewSettlements");
+settlementFilter.disabled = this.cloudProfile || !this.can("viewSettlements");
     const searchFilter = document.querySelector("#back-office-search-filter");
     if (!this.can("viewSettlements") && searchFilter.value === "receipts") searchFilter.value = "all";
     const query = document.querySelector("#back-office-search").value.trim().toLowerCase();
@@ -943,6 +1128,8 @@ if (this.cloudProfile) {
       this.renderOrderFilterOptions();
       this.renderOrders();
       this.renderProducts();
+      this.renderOrderChoices();
+      if (this.can("viewSettlements")) this.renderSettlements();
       this.renderBackOffice();
       return;
     }
@@ -1346,13 +1533,69 @@ if (this.cloudProfile) {
     this.render();
   }
 
-  recordReceipt(form) {
+    async recordReceipt(form) {
     if (!this.can("settlementWrite")) return;
+
     const data = new FormData(form);
     const orderRef = String(data.get("orderRef"));
     const amountIqd = Number(data.get("amountIqd"));
-    const order = this.order(orderRef);
-    if (!order || !settlementStatuses.has(order.status) || !Number.isInteger(amountIqd) || amountIqd < 1) return;
+    const order = this.cloudProfile
+      ? this.settlementOrders.find((item) => item.reference === orderRef)
+      : this.order(orderRef);
+
+    if (
+      !order ||
+      !settlementStatuses.has(order.status) ||
+      !Number.isInteger(amountIqd) ||
+      amountIqd < 1
+    ) {
+      showMessage("#receipt-message", "Choose an eligible order and a valid amount.", true);
+      return;
+    }
+
+    if (this.cloudProfile) {
+      const button = form.querySelector('button[type="submit"]');
+      const key = `${orderRef}:${amountIqd}`;
+
+      if (this.pendingReceipt?.key !== key) {
+        this.pendingReceipt = { key, requestId: crypto.randomUUID() };
+      }
+
+      button.disabled = true;
+      showMessage("#receipt-message", "Saving receipt...");
+
+      try {
+        const receipt = await cloudProductRequest("/api/store/receipts", {
+          method: "POST",
+          body: {
+            requestId: this.pendingReceipt.requestId,
+            orderRef,
+            amountIqd
+          }
+        });
+
+        this.pendingReceipt = null;
+        form.reset();
+        const refreshed = await this.loadCloudRecentReceipts();
+
+        showMessage(
+          "#receipt-message",
+          refreshed
+            ? `Receipt ${receipt.reference} saved.`
+            : `Receipt ${receipt.reference} saved, but the list could not refresh.`,
+          !refreshed
+        );
+      } catch (error) {
+        showMessage(
+          "#receipt-message",
+          error.message || "Could not save receipt. You can retry.",
+          true
+        );
+      } finally {
+        button.disabled = false;
+      }
+      return;
+    }
 
     this.receipts.unshift({
       reference: this.nextReference("SET", this.receipts),
@@ -1395,6 +1638,10 @@ if (this.cloudProfile) {
         this.store.deliveryFeeIqd = settings.deliveryFeeIqd;
         this.renderHeaderAndProfile();
         this.renderOrderPricePreview();
+
+        document.querySelector("#settlement-fee").textContent =
+          formatIqd(settings.deliveryFeeIqd);
+
         showMessage("#settings-message", "Store settings saved.");
       } catch (error) {
         showMessage(
@@ -1479,7 +1726,15 @@ if (portal.cloudProfile) portal.loadCloudPhoto();
 if (portal.cloudProfile) portal.loadCloudSettings();
 if (portal.cloudProfile) portal.loadCloudProducts();
 if (portal.cloudProfile) portal.loadCloudOrders();
+if (portal.cloudProfile && portal.can("viewSettlements")) {
+  document.querySelector("#cloud-settlement-order-search").hidden = false;
+}
 document.querySelector("#settlement-report-date").value = localDate(new Date());
+document.querySelector('[data-page="settlements"]').addEventListener("click", () => {
+  if (!portal.cloudProfile || !portal.can("viewSettlements")) return;
+  portal.loadCloudSettlementOrders();
+  portal.loadCloudRecentReceipts();
+});
 document.querySelector('[data-page="back-office"]').addEventListener("click", () => {
   portal.backOfficeView = null;
   document.querySelector("#back-office-search").value = "";
@@ -1515,6 +1770,29 @@ loadMoreOrdersButton.addEventListener("click", async () => {
     await portal.loadCloudOrders({ append: true });
   } finally {
     loadMoreOrdersButton.disabled = false;
+  }
+});
+
+document.querySelector("#search-settlement-orders").addEventListener("click", () => {
+  portal.loadCloudSettlementOrders();
+});
+
+document.querySelector("#settlement-order-search").addEventListener("keydown", (event) => {
+  if (event.key === "Enter") {
+    event.preventDefault();
+    portal.loadCloudSettlementOrders();
+  }
+});
+
+const loadMoreSettlementOrdersButton =
+  document.querySelector("#load-more-settlement-orders");
+
+loadMoreSettlementOrdersButton.addEventListener("click", async () => {
+  loadMoreSettlementOrdersButton.disabled = true;
+  try {
+    await portal.loadCloudSettlementOrders({ append: true });
+  } finally {
+    loadMoreSettlementOrdersButton.disabled = false;
   }
 });
 
@@ -1567,20 +1845,48 @@ document.querySelector("#receipt-form").addEventListener("submit", (event) => {
   portal.recordReceipt(event.currentTarget);
 });
 
-document.querySelectorAll("[data-settlement-report]").forEach((button) => {
-  button.addEventListener("click", () => {
+const reportButtons = [...document.querySelectorAll("[data-settlement-report]")];
+
+reportButtons.forEach((button) => {
+  button.addEventListener("click", async () => {
     if (!portal.can("viewSettlements")) return;
+
+    const kind = button.dataset.settlementReport;
     const dateValue = document.querySelector("#settlement-report-date").value;
+    reportButtons.forEach((item) => { item.disabled = true; });
+
     try {
+      let receipts = portal.receipts;
+      let products = portal.products;
+
+      if (portal.cloudProfile) {
+        const period = reportPeriod(kind, dateValue);
+        const now = new Date();
+        const queryEnd = new Date(Math.min(period.end.getTime(), now.getTime()));
+
+        showMessage("#settlement-report-message", "Loading report data...");
+        receipts = period.start < queryEnd
+          ? await portal.fetchCloudReceipts(period.start, queryEnd)
+          : [];
+
+        products = await cloudProductRequest("/api/store/products");
+        if (!Array.isArray(products)) {
+          throw new Error("Could not load products for the report.");
+        }
+      }
+
       const report = buildSettlementReport({
-        kind: button.dataset.settlementReport,
+        kind,
         dateValue,
         storeName: portal.store.name,
-        receipts: portal.receipts,
+        receipts,
         orders: portal.orders,
-        products: portal.products
+        products
       });
-      const url = URL.createObjectURL(new Blob([report.bytes], { type: report.type }));
+
+      const url = URL.createObjectURL(
+        new Blob([report.bytes], { type: report.type })
+      );
       const link = document.createElement("a");
       link.href = url;
       link.download = report.filename;
@@ -1588,9 +1894,19 @@ document.querySelectorAll("[data-settlement-report]").forEach((button) => {
       link.click();
       link.remove();
       window.setTimeout(() => URL.revokeObjectURL(url), 30000);
-      showMessage("#settlement-report-message", `Downloaded ${report.filename} with ${report.count} settlement${report.count === 1 ? "" : "s"}.`);
+
+      showMessage(
+        "#settlement-report-message",
+        `Downloaded ${report.filename} with ${report.count} settlement${report.count === 1 ? "" : "s"}.`
+      );
     } catch (error) {
-      showMessage("#settlement-report-message", error.message || "Could not create the Excel report.", true);
+      showMessage(
+        "#settlement-report-message",
+        error.message || "Could not create the Excel report.",
+        true
+      );
+    } finally {
+      reportButtons.forEach((item) => { item.disabled = false; });
     }
   });
 });
