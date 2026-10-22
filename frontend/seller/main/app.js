@@ -182,6 +182,9 @@ if (this.cloudProfile) {
   this.nextSettlementOrdersOffset = null;
   this.cloudSettlementOrdersState = "loading";
   this.cloudReceiptsState = "loading";
+  this.cloudOverview = null;
+  this.cloudOverviewState = "loading";
+  this.cloudOverviewError = "";
 } else {
   this.load();
 }  }
@@ -190,6 +193,7 @@ if (this.cloudProfile) {
     if (this.cloudProfile) {
       return {
                 pages: [
+          "overview",
           "profile",
           "orders",
           "products",
@@ -382,6 +386,7 @@ if (this.cloudProfile) {
       this.renderOrderFilterOptions();
       this.renderOrderChoices();
       this.renderOrders();
+      this.renderCloudOverview();
 
 
       const withPhotos = products.filter(
@@ -399,6 +404,7 @@ if (this.cloudProfile) {
           })
         );
         this.renderProducts();
+        this.renderCloudOverview();
       }
     } catch (error) {
       document.querySelector("#products-grid").textContent =
@@ -649,6 +655,144 @@ const search = this.activeSettlementOrderSearch ?? "";
       actionList.append(blockButton, deleteButton);
       actions.append(actionList);
     });
+  }
+
+    async loadCloudOverview() {
+    if (!this.cloudProfile) return;
+
+    const requestId = (this.overviewRequestId ?? 0) + 1;
+    this.overviewRequestId = requestId;
+    this.cloudOverview = null;
+    this.cloudOverviewState = "loading";
+    this.cloudOverviewError = "";
+    this.renderCloudOverview();
+
+    try {
+      const overview = await cloudProductRequest("/api/store/overview");
+      if (
+        !Number.isInteger(overview?.ordersToday) ||
+        !Number.isInteger(overview?.activeProducts) ||
+        !Array.isArray(overview?.topProducts) ||
+        !Array.isArray(overview?.needsReview) ||
+        (this.can("viewSettlements") &&
+          !Number.isInteger(overview?.receiptsTodayIqd))
+      ) {
+        throw new Error("Invalid overview response.");
+      }
+
+      if (requestId !== this.overviewRequestId) return;
+      this.cloudOverview = overview;
+      this.cloudOverviewState = "ready";
+    } catch (error) {
+      if (requestId !== this.overviewRequestId) return;
+      this.cloudOverviewState = "error";
+      this.cloudOverviewError = error.message || "Could not load overview.";
+    }
+
+    this.renderCloudOverview();
+  }
+
+    renderCloudOverview() {
+    if (!this.cloudProfile) return;
+
+    const status = document.querySelector("#overview-status");
+    status.hidden = this.cloudOverviewState === "ready";
+    status.textContent = this.cloudOverviewState === "loading"
+      ? "Loading overview..."
+      : this.cloudOverviewError || "Could not load overview.";
+    status.classList.toggle("error", this.cloudOverviewState === "error");
+
+    document.querySelector('[data-view="overview"] .page-description').textContent =
+      "Today uses Baghdad time. Store records come from Railway.";
+
+    const showReceipts = this.can("viewSettlements");
+    document.querySelector("#overview-receipts-card").hidden = !showReceipts;
+    document.querySelector("#overview-metrics").classList.toggle(
+      "without-receipts",
+      !showReceipts
+    );
+
+    const overview = this.cloudOverview;
+    document.querySelector("#orders-today").textContent =
+      overview?.ordersToday ?? "—";
+    document.querySelector("#products-count").textContent =
+      overview?.activeProducts ?? "—";
+
+    if (showReceipts) {
+      document.querySelector("#receipts-today").textContent =
+        overview ? formatIqd(overview.receiptsTodayIqd) : "—";
+    }
+
+    const trendList = document.querySelector("#top-products-list");
+    trendList.replaceChildren();
+
+    if (!overview?.topProducts.length) {
+      const item = document.createElement("li");
+      item.textContent = overview
+        ? "No products purchased yet."
+        : "Overview unavailable.";
+      trendList.append(item);
+    }
+
+    overview?.topProducts.forEach((entry, index) => {
+      const item = document.createElement("li");
+
+      const rank = document.createElement("span");
+      rank.className = "trend-rank";
+      rank.textContent = String(index + 1);
+
+      const picture = document.createElement("span");
+      picture.className = "trend-image";
+      const product = this.product(entry.productId);
+      this.addImage(
+        picture,
+        product?.imageUrl,
+        (entry.name || "Product")[0].toUpperCase()
+      );
+
+      const name = document.createElement("span");
+      name.className = "trend-name";
+      name.textContent = entry.name || entry.productId || "Product";
+
+      const purchased = document.createElement("span");
+      purchased.className = "trend-count";
+      purchased.textContent = `${entry.quantitySold} sold`;
+
+      item.append(rank, picture, name, purchased);
+      trendList.append(item);
+    });
+
+        const reviewList = document.querySelector("#review-list");
+    reviewList.replaceChildren();
+
+    if (!overview?.needsReview.length) {
+      const item = document.createElement("li");
+      item.textContent = overview
+        ? "Nothing needs review right now."
+        : "Overview unavailable.";
+      reviewList.append(item);
+    }
+
+    overview?.needsReview.forEach((reference) => {
+      const item = document.createElement("li");
+
+      const label = document.createElement("span");
+      label.textContent = `${reference}: new order awaiting confirmation.`;
+
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = "Open";
+      button.addEventListener("click", () => {
+        document.querySelector("#orders-status-filter").value = "New";
+        document.querySelector("#orders-product-filter").value = "";
+        this.navigation.showPage("orders");
+        this.loadCloudOrders();
+      });
+
+      item.append(label, button);
+      reviewList.append(item);
+    });
+
   }
 
   renderOverview() {
@@ -1125,6 +1269,7 @@ settlementFilter.disabled = this.cloudProfile || !this.can("viewSettlements");
     this.renderHeaderAndProfile();
 
         if (this.cloudProfile) {
+      this.renderCloudOverview();
       this.renderOrderFilterOptions();
       this.renderOrders();
       this.renderProducts();
@@ -1726,6 +1871,7 @@ if (portal.cloudProfile) portal.loadCloudPhoto();
 if (portal.cloudProfile) portal.loadCloudSettings();
 if (portal.cloudProfile) portal.loadCloudProducts();
 if (portal.cloudProfile) portal.loadCloudOrders();
+if (portal.cloudProfile) portal.loadCloudOverview();
 if (portal.cloudProfile && portal.can("viewSettlements")) {
   document.querySelector("#cloud-settlement-order-search").hidden = false;
 }
@@ -1734,6 +1880,9 @@ document.querySelector('[data-page="settlements"]').addEventListener("click", ()
   if (!portal.cloudProfile || !portal.can("viewSettlements")) return;
   portal.loadCloudSettlementOrders();
   portal.loadCloudRecentReceipts();
+});
+document.querySelector('[data-page="overview"]').addEventListener("click", () => {
+  if (portal.cloudProfile) portal.loadCloudOverview();
 });
 document.querySelector('[data-page="back-office"]').addEventListener("click", () => {
   portal.backOfficeView = null;
@@ -1927,9 +2076,18 @@ document.querySelector("#choose-store-photo").addEventListener("click", () => {
 
 function scheduleMidnightRefresh() {
   const now = new Date();
-  const nextMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  const nextMidnight = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate() + 1
+  );
+
   window.setTimeout(() => {
-    if (portal.permissions.pages.includes("overview")) portal.renderOverview();
+    if (portal.cloudProfile) {
+      portal.loadCloudOverview();
+    } else if (portal.permissions.pages.includes("overview")) {
+      portal.renderOverview();
+    }
     scheduleMidnightRefresh();
   }, nextMidnight.getTime() - now.getTime() + 50);
 }
