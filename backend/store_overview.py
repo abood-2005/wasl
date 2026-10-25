@@ -116,22 +116,44 @@ def get_store_overview(
             receipt_mismatches = []
 
             if can_view_settlements:
+                # An order may be paid in several receipts (partial payments),
+                # so compare the total received with the order value, and
+                # show the latest receipt for each order that does not match.
                 cursor.execute(
                     """
-                    SELECT r.reference, r.order_reference, r.data, o.data
-                    FROM wasl_receipts AS r
+                    WITH receipts AS (
+                        SELECT reference, order_reference, data,
+                               (data->>'amountIqd')::bigint AS amount,
+                               (data->>'confirmedAt')::timestamptz AS confirmed_at
+                        FROM wasl_receipts
+                        WHERE store_id = %s AND deleted_at IS NULL
+                    ),
+                    totals AS (
+                        SELECT order_reference,
+                               sum(amount)::bigint AS received,
+                               count(*)::int AS receipt_count,
+                               max(confirmed_at) AS last_confirmed_at
+                        FROM receipts
+                        GROUP BY order_reference
+                    ),
+                    latest AS (
+                        SELECT DISTINCT ON (order_reference)
+                               order_reference, reference, data
+                        FROM receipts
+                        ORDER BY order_reference, confirmed_at DESC, reference DESC
+                    )
+                    SELECT l.reference, t.order_reference, l.data, o.data,
+                           t.received, t.receipt_count
+                    FROM totals AS t
+                    JOIN latest AS l ON l.order_reference = t.order_reference
                     JOIN wasl_orders AS o
-                      ON o.store_id = r.store_id
-                     AND o.reference = r.order_reference
-                    WHERE r.store_id = %s
-                      AND r.deleted_at IS NULL
-                      AND o.deleted_at IS NULL
-                      AND (r.data->>'amountIqd')::bigint
-                          <> (o.data->>'productValueIqd')::bigint
-                    ORDER BY (r.data->>'confirmedAt')::timestamptz DESC,
-                             r.reference DESC
+                      ON o.store_id = %s
+                     AND o.reference = t.order_reference
+                     AND o.deleted_at IS NULL
+                    WHERE t.received <> (o.data->>'productValueIqd')::bigint
+                    ORDER BY t.last_confirmed_at DESC, t.order_reference DESC
                     """,
-                    (store_id,),
+                    (store_id, store_id),
                 )
 
                 receipt_mismatches = [
@@ -145,8 +167,11 @@ def get_store_overview(
                             **order_data,
                             "reference": order_ref,
                         },
+                        "receivedIqd": received,
+                        "receiptCount": receipt_count,
                     }
-                    for receipt_ref, order_ref, receipt_data, order_data
+                    for receipt_ref, order_ref, receipt_data, order_data,
+                        received, receipt_count
                     in cursor.fetchall()
                 ]
 

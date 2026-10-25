@@ -88,6 +88,16 @@ function formatIqd(value) {
   return `${money.format(value)} IQD`;
 }
 
+function paymentMismatchText(order, receivedIqd, receiptCount) {
+  const difference = order.productValueIqd - receivedIqd;
+  const where = receiptCount > 1 ? ` in ${receiptCount} receipts` : "";
+  const gap = difference > 0
+    ? `${formatIqd(difference)} still due`
+    : `${formatIqd(-difference)} more than the order value`;
+  return `${order.reference}: received ${formatIqd(receivedIqd)}${where}, ` +
+    `but the order value is ${formatIqd(order.productValueIqd)} (${gap}).`;
+}
+
 function localDate(value) {
   const date = new Date(value);
   const year = date.getFullYear();
@@ -895,17 +905,16 @@ const search = this.activeSettlementOrderSearch ?? "";
       reviewList.append(item);
     });
 
-    overview?.receiptMismatches.forEach(({ receipt, order }) => {
+        overview?.receiptMismatches.forEach(({ receipt, order, receivedIqd, receiptCount }) => {
       const item = document.createElement("li");
       const label = document.createElement("span");
-      label.textContent =
-        `${order.reference}: receipt ${receipt.reference} is ` +
-        `${formatIqd(receipt.amountIqd)}, but the order value is ` +
-        `${formatIqd(order.productValueIqd)}.`;
+      label.textContent = paymentMismatchText(
+        order, receivedIqd ?? receipt.amountIqd, receiptCount ?? 1
+      );
 
       const button = document.createElement("button");
       button.type = "button";
-      button.textContent = "View receipt";
+      button.textContent = (receiptCount ?? 1) > 1 ? "View latest receipt" : "View receipt";
       button.addEventListener("click", () => {
         this.navigation.showPage("settlements");
         receiptView.show(receipt, order);
@@ -968,19 +977,20 @@ const search = this.activeSettlementOrderSearch ?? "";
   }
 
   renderReview() {
-    const list = document.querySelector("#review-list");
-    list.replaceChildren();
-
-    const newOrders = this.orders.filter(
-      (order) => order.status === "New" && inLast24Hours(order.createdAt)
-    );
-
-    const mismatches = this.can("viewSettlements")
-      ? this.receipts.filter((receipt) => {
-          const order = this.order(receipt.orderRef);
-          return order && receipt.amountIqd !== order.productValueIqd;
-        })
-      : [];
+        // Partial payments are allowed, so compare each order's total received.
+    const paymentsByOrder = new Map();
+    if (this.can("viewSettlements")) {
+      this.receipts.forEach((receipt) => {
+        const entry = paymentsByOrder.get(receipt.orderRef) ?? { received: 0, count: 0, latest: receipt };
+        entry.received += receipt.amountIqd;
+        entry.count += 1;
+        if (new Date(receipt.confirmedAt) >= new Date(entry.latest.confirmedAt)) entry.latest = receipt;
+        paymentsByOrder.set(receipt.orderRef, entry);
+      });
+    }
+    const mismatches = [...paymentsByOrder.entries()]
+      .map(([orderRef, entry]) => ({ ...entry, order: this.order(orderRef) }))
+      .filter(({ order, received }) => order && received !== order.productValueIqd);
 
     if (!newOrders.length && !mismatches.length) {
       const item = document.createElement("li");
@@ -1004,21 +1014,17 @@ const search = this.activeSettlementOrderSearch ?? "";
       list.append(item);
     });
 
-    mismatches.forEach((receipt) => {
-      const order = this.order(receipt.orderRef);
+        mismatches.forEach(({ order, received, count, latest }) => {
       const item = document.createElement("li");
       const label = document.createElement("span");
-      label.textContent =
-        `${order.reference}: receipt ${receipt.reference} is ` +
-        `${formatIqd(receipt.amountIqd)}, but the order value is ` +
-        `${formatIqd(order.productValueIqd)}.`;
+      label.textContent = paymentMismatchText(order, received, count);
 
       const button = document.createElement("button");
       button.type = "button";
-      button.textContent = "View receipt";
+      button.textContent = count > 1 ? "View latest receipt" : "View receipt";
       button.addEventListener("click", () => {
         this.navigation.showPage("settlements");
-        receiptView.show(receipt, order);
+        receiptView.show(latest, order);
       });
 
       item.append(label, button);
