@@ -16,17 +16,26 @@ from backend.store_orders import router as store_orders_router
 from backend.store_receipts import router as store_receipts_router
 from backend.store_overview import router as store_overview_router
 from backend.store_accounts import router as store_accounts_router
+from backend.observability import RequestContextMiddleware, configure_logging, logger
+
+configure_logging()
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     open_pool()
     ensure_schema()
+    logger.info("Startup complete: database pool open, schema checked")
     yield
     close_pool()
+    logger.info("Shutdown complete: database pool closed")
 
 
 app = FastAPI(title="Wasl Admin API", lifespan=lifespan)
 
+# Added first so CORS wraps it: error responses it creates still get CORS
+# headers, and the browser shows the message instead of a network error.
+app.add_middleware(RequestContextMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
@@ -34,7 +43,8 @@ app.add_middleware(
         "http://localhost:3000",
     ],
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
-    allow_headers=["Authorization", "Content-Type"],
+    allow_headers=["Authorization", "Content-Type", "X-Request-ID"],
+    expose_headers=["X-Request-ID"],
 )
 
 app.include_router(auth_router)
