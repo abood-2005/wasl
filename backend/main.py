@@ -15,6 +15,7 @@ from backend.store_settings import router as store_settings_router
 from backend.store_orders import router as store_orders_router
 from backend.store_receipts import router as store_receipts_router
 from backend.store_overview import router as store_overview_router
+from backend.store_accounts import router as store_accounts_router
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -43,6 +44,7 @@ app.include_router(store_settings_router)
 app.include_router(store_orders_router)
 app.include_router(store_receipts_router)
 app.include_router(store_overview_router)
+app.include_router(store_accounts_router)
 @app.get("/health")
 def health():
     return {"status": "ok"}

@@ -58,6 +58,7 @@ def list_store_orders(
     product_id: str | None = Query(
         default=None, alias="productId", min_length=1, max_length=128
     ),
+    search: str = Query(default="", max_length=128),
     identity: dict = Depends(require_permission(Permission.VIEW_ORDERS)),
 ):
     response.headers["Cache-Control"] = "private, no-store"
@@ -72,6 +73,7 @@ def list_store_orders(
                   AND deleted_at IS NULL
                   AND (%s::text IS NULL OR data->>'status' = %s)
                   AND (%s::text IS NULL OR data->>'productId' = %s)
+                  AND (%s = '' OR strpos(lower(reference), lower(%s)) > 0)
                   AND (
                     %s = 'all'
                     OR (
@@ -93,6 +95,7 @@ def list_store_orders(
                     identity["store_id"],
                     status, status,
                     product_id, product_id,
+                    search.strip(), search.strip(),
                     period, period, period,
                     offset,
                 ),

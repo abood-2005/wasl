@@ -33,6 +33,7 @@ class StorePermissionPolicyTests(unittest.TestCase):
     def test_seller_cannot_delete_products_or_touch_money_or_settings(self):
         for permission in (
             Permission.DELETE_PRODUCTS,
+            Permission.RESET_ACCOUNT_PASSWORDS,
             Permission.VIEW_SETTLEMENTS,
             Permission.RECORD_RECEIPTS,
             Permission.RECORD_COURIER_STATEMENTS,
@@ -51,6 +52,7 @@ class StorePermissionPolicyTests(unittest.TestCase):
             Permission.CREATE_ORDERS,
             Permission.UPDATE_ORDER_STATUS,
             Permission.MANAGE_SETTINGS,
+            Permission.RESET_ACCOUNT_PASSWORDS,
         ):
             with self.subTest(permission=permission):
                 self.assertFalse(

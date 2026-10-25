@@ -185,6 +185,10 @@ if (this.cloudProfile) {
   this.cloudOverview = null;
   this.cloudOverviewState = "loading";
   this.cloudOverviewError = "";
+  this.cloudAccountsState = "loading";
+  this.backOfficeOrders = [];
+  this.nextBackOfficeOrdersOffset = null;
+  this.backOfficeOrdersState = null;
 } else {
   this.load();
 }  }
@@ -199,14 +203,15 @@ if (this.cloudProfile) {
           "products",
           ...(["Owner", "Admin", "Accountant"].includes(this.account.role) ? ["settlements"] : []),
           "back-office",
-          ...(["Owner", "Admin"].includes(this.account.role) ? ["settings"] : [])
+          ...(["Owner", "Admin"].includes(this.account.role) ? ["accounts", "settings"] : [])
         ],
         orderWrite: ["Owner", "Admin", "Seller"].includes(this.account.role),
         productWrite: ["Owner", "Admin", "Seller"].includes(this.account.role),
         productDelete: ["Owner", "Admin"].includes(this.account.role),
         editStore: ["Owner", "Admin"].includes(this.account.role),
         settlementWrite: ["Owner", "Admin", "Accountant"].includes(this.account.role),
-        viewSettlements: ["Owner", "Admin", "Accountant"].includes(this.account.role)
+        viewSettlements: ["Owner", "Admin", "Accountant"].includes(this.account.role),
+        passwordReset: ["Owner", "Admin"].includes(this.account.role)
       };
     }
 
@@ -418,7 +423,7 @@ if (this.cloudProfile) {
     const offset = append ? this.nextOrdersOffset : 0;
     if (offset == null) return;
 
-    const params = new URLSearchParams({ offset: String(offset) });
+    const params = new URLSearchParams({ offset: String(offset), period: "recent" });
     const status = document.querySelector("#orders-status-filter").value;
     const productId = document.querySelector("#orders-product-filter").value;
     if (status) params.set("status", status);
@@ -615,8 +620,102 @@ const search = this.activeSettlementOrderSearch ?? "";
     }
   }
 
+  async loadCloudAccounts() {
+    if (!this.cloudProfile || !this.can("passwordReset")) return;
+    this.cloudAccountsState = "loading";
+    this.renderAccounts();
+    try {
+      const page = await cloudProductRequest("/api/store/accounts");
+      if (!Array.isArray(page?.items)) throw new Error("Invalid accounts response.");
+      this.accounts = page.items;
+      this.cloudAccountsState = "ready";
+    } catch (error) {
+      this.cloudAccountsState = "error";
+      showMessage("#account-message", error.message || "Could not load accounts.", true);
+    }
+    this.renderAccounts();
+  }
+
+  canResetPassword(account) {
+    return this.can("passwordReset") &&
+      account.email !== this.account.email &&
+      !account.blocked &&
+      (account.role !== "Owner" || this.account.role === "Owner");
+  }
+
+  renderCloudAccounts() {
+    document.querySelector("#account-form").hidden = true;
+    document.querySelector('[data-view="accounts"] .page-description').textContent =
+      "Owners and Admins can give an account a temporary password. Only an Owner can reset an Owner's password.";
+
+    const body = document.querySelector("#accounts-body");
+    body.replaceChildren();
+    if (this.cloudAccountsState !== "ready") {
+      this.emptyRow(body, 6, this.cloudAccountsState === "error"
+        ? "Could not load accounts."
+        : "Loading accounts...");
+      return;
+    }
+
+    this.accounts.forEach((account) => {
+      const row = body.insertRow();
+      row.insertCell().textContent = account.name;
+      row.insertCell().textContent = account.email;
+      row.insertCell().textContent = account.role;
+      row.insertCell().textContent = account.blocked
+        ? "Blocked"
+        : account.passwordResetRequired ? "Must set a new password" : "Active";
+      row.insertCell().textContent = account.createdAt
+        ? new Date(account.createdAt).toLocaleDateString("en-GB")
+        : "—";
+      const actions = row.insertCell();
+      if (!this.canResetPassword(account)) {
+        actions.textContent = "—";
+        return;
+      }
+      const resetButton = document.createElement("button");
+      resetButton.type = "button";
+      resetButton.className = "table-action";
+      resetButton.textContent = "Reset password";
+      resetButton.setAttribute("aria-label", `Reset password for ${account.name}`);
+      resetButton.addEventListener("click", () => this.resetAccountPassword(account, resetButton));
+      actions.append(resetButton);
+    });
+  }
+
+  async resetAccountPassword(account, button) {
+    if (!this.canResetPassword(account)) return;
+    if (!window.confirm(`Give ${account.name} a new temporary password? They will be signed out and must choose a new password when they sign in.`)) return;
+
+    button.disabled = true;
+    showMessage("#account-message", "Creating a temporary password...");
+    try {
+      const result = await cloudProductRequest(
+        `/api/store/accounts/${encodeURIComponent(account.email)}/temporary-password`,
+        { method: "POST" }
+      );
+      if (typeof result?.temporaryPassword !== "string") {
+        throw new Error("Invalid password response.");
+      }
+      await this.loadCloudAccounts();
+      showMessage(
+        "#account-message",
+        `Temporary password for ${account.email}: ${result.temporaryPassword} — ` +
+        `give it to them privately. It works for ${result.expiresInHours} hours, ` +
+        "and they must choose a new password when they sign in."
+      );
+    } catch (error) {
+      button.disabled = false;
+      showMessage("#account-message", error.message || "Could not reset the password.", true);
+    }
+  }
+
   renderAccounts() {
     if (!this.permissions.pages.includes("accounts")) return;
+    if (this.cloudProfile) {
+      this.renderCloudAccounts();
+      return;
+    }
     const canManage = this.can("accountManage");
     document.querySelector("#account-form").hidden = !canManage;
 
@@ -947,7 +1046,7 @@ const search = this.activeSettlementOrderSearch ?? "";
 
    document.querySelector('[data-view="orders"] .page-description').textContent =
     this.cloudProfile
-      ? "Filters search all Railway orders. Matching orders load 40 at a time."
+      ? "Orders from the last 24 hours. Older orders are in Back office. Matching orders load 40 at a time."
       : "Orders from the last 24 hours. Older orders remain in Back office.";
 
   const selectedStatus =
@@ -1209,16 +1308,10 @@ if (!receiptsReady) {
   renderBackOffice() {
 
     if (this.cloudProfile) {
-      this.backOfficeView = "products";
-      document.querySelector('[data-back-office-view="orders"]').hidden = true;
-
-      const searchFilter = document.querySelector("#back-office-search-filter");
-      searchFilter.value = "products";
-      searchFilter.parentElement.hidden = true;
-
-      document.querySelector("#back-office-search").placeholder = "Product name or SKU";
+      document.querySelector("#back-office-search").placeholder = "Order reference, product name or SKU";
       document.querySelector('[data-view="back-office"] .page-description').textContent =
-        "Search all products, including deleted ones. Owners and Admins can restore deleted products.";
+        "All orders, including those older than 24 hours, and all products, including deleted ones. " +
+        "Search orders by reference. Owners and Admins can restore deleted products.";
     }
 
     document.querySelector('[data-back-office-view="receipts"]').hidden =
@@ -1237,9 +1330,11 @@ settlementFilter.disabled = this.cloudProfile || !this.can("viewSettlements");
 
     const ordersBody = document.querySelector("#back-office-orders-body");
     ordersBody.replaceChildren();
-    const orders = showOrders ? this.orders
-      .filter((order) => matches(order.reference, this.product(order.productId)?.sku))
-      .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)) : [];
+    const orders = !showOrders ? [] : this.cloudProfile
+      ? this.backOfficeOrders
+      : this.orders
+        .filter((order) => matches(order.reference, this.product(order.productId)?.sku))
+        .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
     orders.forEach((order) => {
       const row = ordersBody.insertRow();
       row.insertCell().textContent = order.reference;
@@ -1257,7 +1352,13 @@ settlementFilter.disabled = this.cloudProfile || !this.can("viewSettlements");
       row.insertCell().textContent = formatIqd(order.productValueIqd);
       row.insertCell().textContent = formatIqd(order.deliveryFeeIqd);
     });
-    if (showOrders && !orders.length) this.emptyRow(ordersBody, 7, "No orders found.");
+    if (showOrders && !orders.length) {
+      this.emptyRow(ordersBody, 7, this.backOfficeOrdersState === "loading"
+        ? "Loading orders..."
+        : this.backOfficeOrdersState === "error" ? "Could not load orders." : "No orders found.");
+    }
+    document.querySelector("#load-more-back-office-orders").hidden =
+      !this.cloudProfile || !showOrders || this.nextBackOfficeOrdersOffset == null;
 
     const productsBody = document.querySelector("#back-office-products-body");
     productsBody.replaceChildren();
@@ -1307,7 +1408,8 @@ settlementFilter.disabled = this.cloudProfile || !this.can("viewSettlements");
     });
     if (showReceipts && !receipts.length) this.emptyRow(receiptsBody, 5, "No settlements found.");
 
-    document.querySelector("#back-office-orders-card").hidden = !showOrders || (searching && !orders.length);
+    document.querySelector("#back-office-orders-card").hidden = !showOrders ||
+      (searching && !orders.length && this.backOfficeOrdersState !== "loading");
     document.querySelector("#back-office-products-card").hidden = !showProducts || (searching && !products.length);
     document.querySelector("#back-office-receipts-card").hidden = !showReceipts || (searching && !receipts.length);
     document.querySelector("#back-office-intro").hidden = searching || Boolean(this.backOfficeView);
@@ -1317,6 +1419,46 @@ settlementFilter.disabled = this.cloudProfile || !this.can("viewSettlements");
       button.classList.toggle("is-active", active);
       button.setAttribute("aria-pressed", String(active));
     });
+  }
+
+  backOfficeShowsOrders() {
+    const query = document.querySelector("#back-office-search").value.trim();
+    const filter = document.querySelector("#back-office-search-filter").value;
+    return query ? filter === "all" || filter === "orders" : this.backOfficeView === "orders";
+  }
+
+  async loadCloudBackOfficeOrders({ append = false } = {}) {
+    if (!this.cloudProfile || !this.backOfficeShowsOrders()) return;
+
+    const offset = append ? this.nextBackOfficeOrdersOffset : 0;
+    if (offset == null) return;
+    const params = new URLSearchParams({
+      offset: String(offset),
+      period: "all",
+      search: document.querySelector("#back-office-search").value.trim()
+    });
+
+    const requestId = (this.backOfficeOrdersRequestId ?? 0) + 1;
+    this.backOfficeOrdersRequestId = requestId;
+    this.backOfficeOrdersState = "loading";
+    if (!append) {
+      this.backOfficeOrders = [];
+      this.nextBackOfficeOrdersOffset = null;
+    }
+    this.renderBackOffice();
+
+    try {
+      const page = await cloudProductRequest(`/api/store/orders?${params}`);
+      if (requestId !== this.backOfficeOrdersRequestId) return;
+      if (!Array.isArray(page?.items)) throw new Error("Invalid orders response.");
+      this.backOfficeOrders = append ? [...this.backOfficeOrders, ...page.items] : page.items;
+      this.nextBackOfficeOrdersOffset = page.nextOffset;
+      this.backOfficeOrdersState = "ready";
+    } catch {
+      if (requestId !== this.backOfficeOrdersRequestId) return;
+      this.backOfficeOrdersState = "error";
+    }
+    this.renderBackOffice();
   }
 
   emptyRow(body, columns, message) {
@@ -1329,6 +1471,7 @@ settlementFilter.disabled = this.cloudProfile || !this.can("viewSettlements");
     this.renderHeaderAndProfile();
 
         if (this.cloudProfile) {
+      this.renderAccounts();
       this.renderCloudOverview();
       this.renderOrderFilterOptions();
       this.renderOrders();
@@ -1364,6 +1507,7 @@ settlementFilter.disabled = this.cloudProfile || !this.can("viewSettlements");
 
         await this.loadCloudProducts();
         await this.loadCloudOrders();
+        await this.loadCloudBackOfficeOrders();
         this.renderOrderChoices();
       } catch (error) {
         window.alert(error.message || "Could not change order status.");
@@ -1932,6 +2076,10 @@ if (portal.cloudProfile) portal.loadCloudSettings();
 if (portal.cloudProfile) portal.loadCloudProducts();
 if (portal.cloudProfile) portal.loadCloudOrders();
 if (portal.cloudProfile) portal.loadCloudOverview();
+if (portal.cloudProfile) portal.loadCloudAccounts();
+document.querySelector('[data-page="accounts"]').addEventListener("click", () => {
+  if (portal.cloudProfile) portal.loadCloudAccounts();
+});
 
 document.querySelector("#settlement-report-date").value = localDate(new Date());
 document.querySelector('[data-page="settlements"]').addEventListener("click", () => {
@@ -2037,18 +2185,28 @@ document.querySelector("#account-form").addEventListener("submit", (event) => {
   event.preventDefault();
   portal.createAccount(event.currentTarget);
 });
+let backOfficeSearchTimer = null;
 document.querySelector("#back-office-search").addEventListener("input", (event) => {
   if (event.currentTarget.value.trim()) portal.backOfficeView = null;
   portal.renderBackOffice();
+  clearTimeout(backOfficeSearchTimer);
+  backOfficeSearchTimer = setTimeout(() => portal.loadCloudBackOfficeOrders(), 300);
 });
-document.querySelector("#back-office-search-filter").addEventListener("change", () => portal.renderBackOffice());
+document.querySelector("#back-office-search-filter").addEventListener("change", () => {
+  portal.renderBackOffice();
+  portal.loadCloudBackOfficeOrders();
+});
 document.querySelectorAll("[data-back-office-view]").forEach((button) => {
   button.addEventListener("click", () => {
     portal.backOfficeView = button.dataset.backOfficeView;
     document.querySelector("#back-office-search").value = "";
     document.querySelector("#back-office-search-filter").value = "all";
     portal.renderBackOffice();
+    portal.loadCloudBackOfficeOrders();
   });
+});
+document.querySelector("#load-more-back-office-orders").addEventListener("click", () => {
+  portal.loadCloudBackOfficeOrders({ append: true });
 });
 document.querySelector("#choose-product-image").addEventListener("click", () => {
   document.querySelector("#product-image-input").click();
