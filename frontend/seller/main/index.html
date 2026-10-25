@@ -66,7 +66,7 @@
           </div>
           <div class="content-card review-card">
             <h2 class="review-heading"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 21h20L12 3Z"/><path d="M12 9v5"/><circle cx="12" cy="17" r="1"/></svg>Needs review</h2>
-            <p class="muted">New orders from the last 24 hours awaiting confirmation.</p>
+            <p class="muted">New orders awaiting confirmation and receipts whose amount differs from the order value.</p>
             <ul id="review-list" class="review-list"></ul>
           </div>
         </div>
@@ -167,17 +167,8 @@
         </div>
         <div class="content-card settlement-card">
           <h2>Orders ready for settlement</h2>
-          <div class="table-scroll">
-            <table>
-              <thead><tr><th scope="col">Order</th><th scope="col">Customer</th><th scope="col">Product</th><th scope="col">Status</th><th scope="col">Product value</th><th scope="col">Delivery fee</th></tr></thead>
-              <tbody id="settlement-orders-body"></tbody>
-            </table>
-          </div>
-        </div>
-        <div class="content-card settlement-card">
-          <h2>Confirmed receipts, last 24 hours</h2>
 
-<div id="cloud-settlement-order-search" class="settlement-report-controls" hidden>
+<div id="cloud-settlement-order-search" class="settlement-report-controls">
   <label for="settlement-order-search">
     Find order
     <input id="settlement-order-search" type="search" placeholder="Search by order reference">
@@ -189,14 +180,55 @@
   <p id="settlement-order-message" class="form-message" role="status"></p>
 </div>
 
-          <form id="receipt-form" class="inline-form">
-            <label>Order<select name="orderRef" class="settlement-order-select" required></select></label>
-            <label>Amount received (IQD)<input name="amountIqd" type="number" min="1" step="1" required></label>
-            <button class="action-button" type="submit">Confirm receipt</button>
+          <div class="table-scroll">
+            <table>
+              <thead><tr>
+                <th scope="col">Order</th>
+                <th scope="col">Customer</th>
+                <th scope="col">Product</th>
+                <th scope="col">Status</th>
+                <th scope="col">Product value</th>
+                <th scope="col">Delivery fee</th>
+                <th scope="col">Select</th>
+              </tr>
+              </thead>
+              <tbody id="settlement-orders-body"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="content-card settlement-card">
+          <h2>Confirmed receipts, last 24 hours</h2>
 
-          </form>
+          <form id="receipt-form" class="inline-form">
+  <label>
+    Selected order
+    <input name="orderRef" type="text"
+           placeholder="Search above, then select an order"
+           readonly>
+  </label>
+  <label>
+    Amount received (IQD)
+    <input name="amountIqd" type="number" min="1" step="1" required>
+  </label>
+  <button class="action-button" type="submit">Confirm receipt</button>
+</form>
           <p id="receipt-message" class="form-message" role="status"></p>
-          <div class="table-scroll"><table><thead><tr><th scope="col">Settlement ref</th><th scope="col">Order</th><th scope="col">Store</th><th scope="col">Product value</th><th scope="col">Delivery fee</th><th scope="col">Amount received</th><th scope="col">Confirmed</th><th scope="col">View</th></tr></thead><tbody id="receipts-body"></tbody></table></div>
+          <div class="table-scroll"><table>
+            <thead>
+              <tr>
+                <th scope="col">Settlement ref</th>
+                <th scope="col">Order</th>
+                <th scope="col">Store</th>
+                <th scope="col">Product value</th>
+                <th scope="col">Delivery fee</th>
+                <th scope="col">Amount received</th>
+                <th scope="col">Confirmed</th>
+                <th scope="col">View</th>
+              </tr>
+             </thead><tbody id="receipts-body">
+             </tbody>
+            </table>
+          </div>
         </div>
         <div id="seller-receipt-panel" class="content-card seller-receipt-panel" hidden>
           <div class="seller-receipt-actions">

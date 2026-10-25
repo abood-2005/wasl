@@ -3,7 +3,8 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
-from backend.auth import require_ready_store
+from backend.auth import require_permission, require_ready_store
+from backend.permissions import Permission
 from backend.database import open_database
 
 
@@ -50,11 +51,8 @@ def get_store_settings(identity: dict = Depends(require_ready_store)):
 @router.put("/settings")
 def update_store_settings(
     request: UpdateStoreSettingsRequest,
-    identity: dict = Depends(require_ready_store),
+    identity: dict = Depends(require_permission(Permission.MANAGE_SETTINGS)),
 ):
-    if identity["role"] not in ("Owner", "Admin"):
-        raise HTTPException(status_code=403, detail="Owner or Admin required.")
-
     with open_database() as connection:
         with connection.cursor() as cursor:
             cursor.execute(

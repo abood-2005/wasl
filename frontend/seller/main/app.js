@@ -674,6 +674,7 @@ const search = this.activeSettlementOrderSearch ?? "";
         !Number.isInteger(overview?.activeProducts) ||
         !Array.isArray(overview?.topProducts) ||
         !Array.isArray(overview?.needsReview) ||
+        !Array.isArray(overview?.receiptMismatches) ||
         (this.can("viewSettlements") &&
           !Number.isInteger(overview?.receiptsTodayIqd))
       ) {
@@ -762,10 +763,13 @@ const search = this.activeSettlementOrderSearch ?? "";
       trendList.append(item);
     });
 
-        const reviewList = document.querySelector("#review-list");
+    const reviewList = document.querySelector("#review-list");
     reviewList.replaceChildren();
 
-    if (!overview?.needsReview.length) {
+    if (
+      !overview ||
+      (!overview.needsReview.length && !overview.receiptMismatches.length)
+    ) {
       const item = document.createElement("li");
       item.textContent = overview
         ? "Nothing needs review right now."
@@ -775,7 +779,6 @@ const search = this.activeSettlementOrderSearch ?? "";
 
     overview?.needsReview.forEach((reference) => {
       const item = document.createElement("li");
-
       const label = document.createElement("span");
       label.textContent = `${reference}: new order awaiting confirmation.`;
 
@@ -793,6 +796,25 @@ const search = this.activeSettlementOrderSearch ?? "";
       reviewList.append(item);
     });
 
+    overview?.receiptMismatches.forEach(({ receipt, order }) => {
+      const item = document.createElement("li");
+      const label = document.createElement("span");
+      label.textContent =
+        `${order.reference}: receipt ${receipt.reference} is ` +
+        `${formatIqd(receipt.amountIqd)}, but the order value is ` +
+        `${formatIqd(order.productValueIqd)}.`;
+
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = "View receipt";
+      button.addEventListener("click", () => {
+        this.navigation.showPage("settlements");
+        receiptView.show(receipt, order);
+      });
+
+      item.append(label, button);
+      reviewList.append(item);
+    });
   }
 
   renderOverview() {
@@ -849,9 +871,19 @@ const search = this.activeSettlementOrderSearch ?? "";
   renderReview() {
     const list = document.querySelector("#review-list");
     list.replaceChildren();
-    const newOrders = this.orders.filter((order) => order.status === "New" && inLast24Hours(order.createdAt));
 
-    if (!newOrders.length) {
+    const newOrders = this.orders.filter(
+      (order) => order.status === "New" && inLast24Hours(order.createdAt)
+    );
+
+    const mismatches = this.can("viewSettlements")
+      ? this.receipts.filter((receipt) => {
+          const order = this.order(receipt.orderRef);
+          return order && receipt.amountIqd !== order.productValueIqd;
+        })
+      : [];
+
+    if (!newOrders.length && !mismatches.length) {
       const item = document.createElement("li");
       item.textContent = "Nothing needs review right now.";
       list.append(item);
@@ -861,11 +893,35 @@ const search = this.activeSettlementOrderSearch ?? "";
     newOrders.forEach((order) => {
       const item = document.createElement("li");
       const label = document.createElement("span");
-      label.textContent = `${order.reference}: new order awaiting confirmation.`;
+      label.textContent =
+        `${order.reference}: new order awaiting confirmation.`;
+
       const button = document.createElement("button");
       button.type = "button";
       button.textContent = "Open";
       button.addEventListener("click", () => this.navigation.showPage("orders"));
+
+      item.append(label, button);
+      list.append(item);
+    });
+
+    mismatches.forEach((receipt) => {
+      const order = this.order(receipt.orderRef);
+      const item = document.createElement("li");
+      const label = document.createElement("span");
+      label.textContent =
+        `${order.reference}: receipt ${receipt.reference} is ` +
+        `${formatIqd(receipt.amountIqd)}, but the order value is ` +
+        `${formatIqd(order.productValueIqd)}.`;
+
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = "View receipt";
+      button.addEventListener("click", () => {
+        this.navigation.showPage("settlements");
+        receiptView.show(receipt, order);
+      });
+
       item.append(label, button);
       list.append(item);
     });
@@ -1043,20 +1099,6 @@ const search = this.activeSettlementOrderSearch ?? "";
       productSelect.add(new Option(`${product.name} (${product.stock} in stock)`, product.id));
     });
     productSelect.value = this.products.some((product) => product.id === previousProduct && !product.deletedAt && product.stock > 0) ? previousProduct : "";
-
-    const receiptOrderSelect = document.querySelector('#receipt-form [name="orderRef"]');
-    const previousOrder = receiptOrderSelect.value;
-    receiptOrderSelect.replaceChildren(new Option("Choose an order", ""));
-    const eligibleOrders = this.cloudProfile
-  ? this.settlementOrders
-  : this.orders.filter((order) => settlementStatuses.has(order.status));
-
-eligibleOrders.forEach((order) => {
-  receiptOrderSelect.add(new Option(order.reference, order.reference));
-});
-receiptOrderSelect.value = eligibleOrders.some(
-  (order) => order.reference === previousOrder
-) ? previousOrder : "";
     this.renderOrderPricePreview();
   }
 
@@ -1090,9 +1132,16 @@ document.querySelector("#receipt-total").textContent = receiptsReady
     ? "Unavailable"
     : "Loading...";
 
-    const settlementOrders = this.cloudProfile
+    const search = document.querySelector("#settlement-order-search")
+  .value.trim().toLowerCase();
+
+const settlementOrders = this.cloudProfile
   ? this.settlementOrders
-  : this.orders.filter((order) => settlementStatuses.has(order.status));
+  : this.orders.filter(
+      (order) =>
+        settlementStatuses.has(order.status) &&
+        order.reference.toLowerCase().includes(search)
+    );
     const ordersBody = document.querySelector("#settlement-orders-body");
     ordersBody.replaceChildren();
     settlementOrders.forEach((order) => {
@@ -1103,6 +1152,17 @@ document.querySelector("#receipt-total").textContent = receiptsReady
       row.insertCell().textContent = order.status;
       row.insertCell().textContent = formatIqd(order.productValueIqd);
       row.insertCell().textContent = formatIqd(order.deliveryFeeIqd);
+      const selectButton = document.createElement("button");
+      selectButton.type = "button";
+      selectButton.className = "table-action";
+      selectButton.textContent = "Select";
+      selectButton.setAttribute("aria-label", `Select order ${order.reference}`);
+      selectButton.addEventListener("click", () => {
+       document.querySelector('#receipt-form [name="orderRef"]').value =
+         order.reference;
+       document.querySelector('#receipt-form [name="amountIqd"]').focus();
+      });
+row.insertCell().append(selectButton);
     });
      if (!settlementOrders.length) {
   const message = !this.cloudProfile || this.cloudSettlementOrdersState === "ready"
@@ -1110,7 +1170,7 @@ document.querySelector("#receipt-total").textContent = receiptsReady
     : this.cloudSettlementOrdersState === "error"
       ? "Could not load eligible orders."
       : "Loading eligible orders...";
-  this.emptyRow(ordersBody, 6, message);
+  this.emptyRow(ordersBody, 7, message);
 }
     const receiptsBody = document.querySelector("#receipts-body");
     receiptsBody.replaceChildren();
@@ -1722,7 +1782,7 @@ settlementFilter.disabled = this.cloudProfile || !this.can("viewSettlements");
         this.pendingReceipt = null;
         form.reset();
         const refreshed = await this.loadCloudRecentReceipts();
-
+        this.loadCloudOverview();
         showMessage(
           "#receipt-message",
           refreshed
@@ -1872,9 +1932,7 @@ if (portal.cloudProfile) portal.loadCloudSettings();
 if (portal.cloudProfile) portal.loadCloudProducts();
 if (portal.cloudProfile) portal.loadCloudOrders();
 if (portal.cloudProfile) portal.loadCloudOverview();
-if (portal.cloudProfile && portal.can("viewSettlements")) {
-  document.querySelector("#cloud-settlement-order-search").hidden = false;
-}
+
 document.querySelector("#settlement-report-date").value = localDate(new Date());
 document.querySelector('[data-page="settlements"]').addEventListener("click", () => {
   if (!portal.cloudProfile || !portal.can("viewSettlements")) return;
@@ -1922,16 +1980,26 @@ loadMoreOrdersButton.addEventListener("click", async () => {
   }
 });
 
-document.querySelector("#search-settlement-orders").addEventListener("click", () => {
-  portal.loadCloudSettlementOrders();
-});
+function searchSettlementOrders() {
+  document.querySelector('#receipt-form [name="orderRef"]').value = "";
 
-document.querySelector("#settlement-order-search").addEventListener("keydown", (event) => {
-  if (event.key === "Enter") {
-    event.preventDefault();
+  if (portal.cloudProfile) {
     portal.loadCloudSettlementOrders();
+  } else {
+    portal.renderSettlements();
   }
-});
+}
+
+document.querySelector("#search-settlement-orders")
+  .addEventListener("click", searchSettlementOrders);
+
+document.querySelector("#settlement-order-search")
+  .addEventListener("keydown", (event) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      searchSettlementOrders();
+    }
+  });
 
 const loadMoreSettlementOrdersButton =
   document.querySelector("#load-more-settlement-orders");

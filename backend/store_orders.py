@@ -6,7 +6,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
-from backend.auth import require_ready_store
+from backend.auth import require_permission
+from backend.permissions import Permission
 from backend.database import open_database
 
 
@@ -50,13 +51,14 @@ class UpdateStoreOrderStatusRequest(BaseModel):
 def list_store_orders(
     response: Response,
     offset: int = Query(default=0, ge=0),
+    period: Literal["all", "recent", "older"] = Query(default="all"),
     status: Literal[
         "New", "Confirmed", "With courier", "Delivered", "Cancelled"
     ] | None = Query(default=None),
     product_id: str | None = Query(
         default=None, alias="productId", min_length=1, max_length=128
     ),
-    identity: dict = Depends(require_ready_store),
+    identity: dict = Depends(require_permission(Permission.VIEW_ORDERS)),
 ):
     response.headers["Cache-Control"] = "private, no-store"
 
@@ -70,13 +72,28 @@ def list_store_orders(
                   AND deleted_at IS NULL
                   AND (%s::text IS NULL OR data->>'status' = %s)
                   AND (%s::text IS NULL OR data->>'productId' = %s)
-                ORDER BY (data->>'createdAt') DESC NULLS LAST, reference DESC
+                  AND (
+                    %s = 'all'
+                    OR (
+                      %s = 'recent'
+                      AND (data->>'createdAt')::timestamptz
+                          >= now() - interval '24 hours'
+                    )
+                    OR (
+                      %s = 'older'
+                      AND (data->>'createdAt')::timestamptz
+                          < now() - interval '24 hours'
+                    )
+                  )
+                ORDER BY (data->>'createdAt')::timestamptz DESC NULLS LAST,
+                         reference DESC
                 LIMIT 41 OFFSET %s
                 """,
                 (
                     identity["store_id"],
                     status, status,
                     product_id, product_id,
+                    period, period, period,
                     offset,
                 ),
             )
@@ -91,11 +108,8 @@ def list_store_orders(
 @router.post("/orders", status_code=201)
 def create_store_order(
     request: CreateStoreOrderRequest,
-    identity: dict = Depends(require_ready_store),
+    identity: dict = Depends(require_permission(Permission.CREATE_ORDERS)),
 ):
-    if identity["role"] not in ("Owner", "Admin", "Seller"):
-        raise HTTPException(status_code=403, detail="Order creation is not allowed.")
-
     with open_database() as connection:
         with connection.cursor() as cursor:
             cursor.execute(
@@ -189,11 +203,8 @@ def create_store_order(
 def update_store_order_status(
     reference: str,
     request: UpdateStoreOrderStatusRequest,
-    identity: dict = Depends(require_ready_store),
+    identity: dict = Depends(require_permission(Permission.UPDATE_ORDER_STATUS)),
 ):
-    if identity["role"] not in ("Owner", "Admin", "Seller"):
-        raise HTTPException(status_code=403, detail="Order updates are not allowed.")
-
     with open_database() as connection:
         with connection.cursor() as cursor:
             cursor.execute(

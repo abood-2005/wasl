@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, Response
 
 from backend.auth import require_ready_store
 from backend.database import open_database
+from backend.permissions import Permission, policy
 
 
 router = APIRouter(prefix="/api/store", tags=["store"])
@@ -25,6 +26,9 @@ def get_store_overview(
     review_end = datetime.now(timezone.utc)
     review_start = review_end - timedelta(hours=24)
     store_id = identity["store_id"]
+    can_view_settlements = policy.allows(
+        identity["role"], Permission.VIEW_SETTLEMENTS
+    )
 
     with open_database() as connection:
         with connection.cursor() as cursor:
@@ -53,7 +57,7 @@ def get_store_overview(
             active_products = cursor.fetchone()[0]
 
             receipts_today = None
-            if identity["role"] in ("Owner", "Admin", "Accountant"):
+            if can_view_settlements:
                 cursor.execute(
                     """
                     SELECT coalesce(sum((data->>'amountIqd')::bigint), 0)
@@ -109,7 +113,42 @@ def get_store_overview(
                 (store_id, review_start, review_end),
             )
             needs_review = [row[0] for row in cursor.fetchall()]
-        
+            receipt_mismatches = []
+
+            if can_view_settlements:
+                cursor.execute(
+                    """
+                    SELECT r.reference, r.order_reference, r.data, o.data
+                    FROM wasl_receipts AS r
+                    JOIN wasl_orders AS o
+                      ON o.store_id = r.store_id
+                     AND o.reference = r.order_reference
+                    WHERE r.store_id = %s
+                      AND r.deleted_at IS NULL
+                      AND o.deleted_at IS NULL
+                      AND (r.data->>'amountIqd')::bigint
+                          <> (o.data->>'productValueIqd')::bigint
+                    ORDER BY (r.data->>'confirmedAt')::timestamptz DESC,
+                             r.reference DESC
+                    """,
+                    (store_id,),
+                )
+
+                receipt_mismatches = [
+                    {
+                        "receipt": {
+                            **receipt_data,
+                            "reference": receipt_ref,
+                            "orderRef": order_ref,
+                        },
+                        "order": {
+                            **order_data,
+                            "reference": order_ref,
+                        },
+                    }
+                    for receipt_ref, order_ref, receipt_data, order_data
+                    in cursor.fetchall()
+                ]
 
     return {
         "ordersToday": orders_today,
@@ -117,4 +156,5 @@ def get_store_overview(
         "receiptsTodayIqd": receipts_today,
         "topProducts": top_products,
         "needsReview": needs_review,
+        "receiptMismatches": receipt_mismatches,
     }

@@ -5,7 +5,8 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
-from backend.auth import require_ready_store
+from backend.auth import require_permission
+from backend.permissions import Permission
 from backend.database import open_database
 
 
@@ -30,11 +31,8 @@ def list_store_receipts(
     offset: int = Query(default=0, ge=0),
     start: datetime | None = Query(default=None),
     end: datetime | None = Query(default=None),
-    identity: dict = Depends(require_ready_store),
+    identity: dict = Depends(require_permission(Permission.VIEW_SETTLEMENTS)),
 ):
-    if identity["role"] not in ("Owner", "Admin", "Accountant"):
-        raise HTTPException(status_code=403, detail="Receipt access is not allowed.")
-
     if (start is None) != (end is None):
         raise HTTPException(status_code=422, detail="Provide both start and end.")
     if start is not None and (
@@ -93,11 +91,8 @@ def list_settlement_orders(
     response: Response,
     offset: int = Query(default=0, ge=0),
     search: str = Query(default="", max_length=128),
-    identity: dict = Depends(require_ready_store),
+    identity: dict = Depends(require_permission(Permission.VIEW_SETTLEMENTS)),
 ):
-    if identity["role"] not in ("Owner", "Admin", "Accountant"):
-        raise HTTPException(status_code=403, detail="Settlement access is not allowed.")
-
     response.headers["Cache-Control"] = "private, no-store"
     search = search.strip()
 
@@ -137,11 +132,8 @@ def list_settlement_orders(
 @router.post("/receipts", status_code=201)
 def create_store_receipt(
     request: CreateStoreReceiptRequest,
-    identity: dict = Depends(require_ready_store),
+    identity: dict = Depends(require_permission(Permission.RECORD_RECEIPTS)),
 ):
-    if identity["role"] not in ("Owner", "Admin", "Accountant"):
-        raise HTTPException(status_code=403, detail="Receipt recording is not allowed.")
-
     reference = f"SET-{request.requestId.hex}"
 
     with open_database() as connection:

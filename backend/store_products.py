@@ -5,7 +5,8 @@ from uuid import uuid4
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
-from backend.auth import require_ready_store
+from backend.auth import require_permission
+from backend.permissions import Permission
 from backend.database import open_database
 
 
@@ -13,7 +14,7 @@ router = APIRouter(prefix="/api/store", tags=["store"])
 
 
 @router.get("/products")
-def list_products(identity: dict = Depends(require_ready_store)):
+def list_products(identity: dict = Depends(require_permission(Permission.VIEW_PRODUCTS))):
     with open_database() as connection:
         with connection.cursor() as cursor:
             cursor.execute(
@@ -60,11 +61,8 @@ class CreateProductRequest(BaseModel):
 @router.post("/products", status_code=status.HTTP_201_CREATED)
 def create_product(
     request: CreateProductRequest,
-    identity: dict = Depends(require_ready_store),
+    identity: dict = Depends(require_permission(Permission.MANAGE_PRODUCTS)),
 ):
-    if identity["role"] not in ("Owner", "Admin", "Seller"):
-        raise HTTPException(status_code=403, detail="Product editing is not allowed.")
-
     product_id = str(uuid4())
     product_data = {
         "name": request.name,
@@ -114,11 +112,8 @@ def create_product(
 def update_product(
     product_id: str,
     request: CreateProductRequest,
-    identity: dict = Depends(require_ready_store),
+    identity: dict = Depends(require_permission(Permission.MANAGE_PRODUCTS)),
 ):
-    if identity["role"] not in ("Owner", "Admin", "Seller"):
-        raise HTTPException(status_code=403, detail="Product editing is not allowed.")
-
     changes = {
         "name": request.name,
         "sku": request.sku,
@@ -176,11 +171,8 @@ def update_product(
 @router.delete("/products/{product_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_product(
     product_id: str,
-    identity: dict = Depends(require_ready_store),
+    identity: dict = Depends(require_permission(Permission.DELETE_PRODUCTS)),
 ):
-    if identity["role"] not in ("Owner", "Admin"):
-        raise HTTPException(status_code=403, detail="Owner or Admin required.")
-
     with open_database() as connection:
         with connection.cursor() as cursor:
             cursor.execute(
@@ -204,11 +196,8 @@ def delete_product(
 @router.post("/products/{product_id}/restore")
 def restore_product(
     product_id: str,
-    identity: dict = Depends(require_ready_store),
+    identity: dict = Depends(require_permission(Permission.DELETE_PRODUCTS)),
 ):
-    if identity["role"] not in ("Owner", "Admin"):
-        raise HTTPException(status_code=403, detail="Owner or Admin required.")
-
     with open_database() as connection:
         with connection.cursor() as cursor:
             cursor.execute(
@@ -234,7 +223,7 @@ def restore_product(
 @router.get("/products/{product_id}/photo")
 def get_product_photo(
     product_id: str,
-    identity: dict = Depends(require_ready_store),
+    identity: dict = Depends(require_permission(Permission.VIEW_PRODUCTS)),
 ):
     with open_database() as connection:
         with connection.cursor() as cursor:
@@ -269,11 +258,8 @@ def get_product_photo(
 async def update_product_photo(
     product_id: str,
     request: Request,
-    identity: dict = Depends(require_ready_store),
+    identity: dict = Depends(require_permission(Permission.MANAGE_PRODUCTS)),
 ):
-    if identity["role"] not in ("Owner", "Admin", "Seller"):
-        raise HTTPException(status_code=403, detail="Product editing is not allowed.")
-
     content_type = request.headers.get("content-type", "").split(";", 1)[0].lower()
     if content_type not in ("image/png", "image/jpeg"):
         raise HTTPException(status_code=415, detail="Choose a PNG or JPEG image.")

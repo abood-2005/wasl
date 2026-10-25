@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from backend.auth import require_ready_store
+from backend.auth import require_permission, require_ready_store
+from backend.permissions import Permission
 from backend.database import open_database
 
 
@@ -39,11 +40,8 @@ def get_store_photo(identity: dict = Depends(require_ready_store)):
 @router.put("/photo", status_code=204)
 async def update_store_photo(
     request: Request,
-    identity: dict = Depends(require_ready_store),
+    identity: dict = Depends(require_permission(Permission.MANAGE_SETTINGS)),
 ):
-    if identity["role"] not in ("Owner", "Admin"):
-        raise HTTPException(status_code=403, detail="Owner or Admin required.")
-
     content_type = request.headers.get("content-type", "").split(";", 1)[0].lower()
     if content_type not in ("image/png", "image/jpeg"):
         raise HTTPException(status_code=415, detail="Choose a PNG or JPEG image.")

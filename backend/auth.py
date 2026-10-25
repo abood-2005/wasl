@@ -8,6 +8,8 @@ from pydantic import BaseModel, Field
 
 from backend.database import open_database
 from backend.security import hash_password, verify_password
+from backend.permissions import Permission, policy
+
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 bearer = HTTPBearer(auto_error=False)
@@ -260,6 +262,19 @@ def require_ready_store(identity: dict = Depends(require_store)) -> dict:
             detail="Change your temporary password first.",
         )
     return identity
+
+def require_permission(permission: Permission):
+    """Dependency: signed-in, password-changed store user who holds `permission`."""
+
+    def dependency(identity: dict = Depends(require_ready_store)) -> dict:
+        if not policy.allows(identity["role"], permission):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="You do not have permission to do this.",
+            )
+        return identity
+
+    return dependency
 
 
 def require_admin(
