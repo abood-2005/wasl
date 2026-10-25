@@ -13,6 +13,9 @@ import os
 import re
 import time
 import uuid
+import re
+import sys
+import time
 
 import psycopg
 from psycopg_pool import PoolTimeout
@@ -31,15 +34,28 @@ class _RequestIdFilter(logging.Filter):
         return True
 
 
+def _split_handlers(format: str) -> list[logging.Handler]:
+    """INFO and below to stdout, WARNING and above to stderr.
+
+    Railway shows stderr lines in red, so only real problems stand out.
+    No timestamp in the format: Railway already adds one to every line.
+    """
+    normal = logging.StreamHandler(sys.stdout)
+    normal.addFilter(lambda record: record.levelno < logging.WARNING)
+    problems = logging.StreamHandler(sys.stderr)
+    problems.setLevel(logging.WARNING)
+    for handler in (normal, problems):
+        handler.addFilter(_RequestIdFilter())
+        handler.setFormatter(logging.Formatter(format))
+    return [normal, problems]
+
+
 def configure_logging() -> None:
-    handler = logging.StreamHandler()
-    handler.addFilter(_RequestIdFilter())
-    handler.setFormatter(logging.Formatter(
-        "%(asctime)s %(levelname)s [%(request_id)s] %(name)s: %(message)s"
-    ))
-    logger.handlers[:] = [handler]
+    logger.handlers[:] = _split_handlers("%(levelname)s [%(request_id)s] %(name)s: %(message)s")
     logger.setLevel(os.getenv("LOG_LEVEL", "INFO").upper())
     logger.propagate = False
+    # uvicorn's startup and shutdown messages, on the same streams.
+    logging.getLogger("uvicorn").handlers[:] = _split_handlers("%(levelname)s: %(message)s")
     # Each request is logged once below, with its ID and duration, so
     # uvicorn's own access line would only repeat it.
     logging.getLogger("uvicorn.access").disabled = True
