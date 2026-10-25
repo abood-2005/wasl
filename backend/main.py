@@ -5,7 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from backend.admin_stores import router as admin_stores_router
 from backend.auth import router as auth_router
-from backend.database import database_is_available
+from backend.database import close_pool, database_is_available, open_pool
 from backend.order_models import OrderPreviewResponse, OrderRequest
 from backend.schema import ensure_schema
 from backend.admin_activity import router as admin_activity_router
@@ -19,8 +19,10 @@ from backend.store_accounts import router as store_accounts_router
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    open_pool()
     ensure_schema()
     yield
+    close_pool()
 
 
 app = FastAPI(title="Wasl Admin API", lifespan=lifespan)
