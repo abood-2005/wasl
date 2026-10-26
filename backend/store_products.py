@@ -57,6 +57,11 @@ class CreateProductRequest(BaseModel):
     stock: int = Field(strict=True, ge=0)
     description: ProductDescription
 
+class UpdateProductRequest(CreateProductRequest):
+    # The stock the edit form showed when it was opened. Orders change stock
+    # while the form is open, so `stock` alone cannot tell "the seller typed a
+    # new number" apart from "the form still holds an old one".
+    expectedStock: int = Field(strict=True, ge=0)
 
 @router.post("/products", status_code=status.HTTP_201_CREATED)
 def create_product(
@@ -111,14 +116,13 @@ def create_product(
 @router.put("/products/{product_id}")
 def update_product(
     product_id: str,
-    request: CreateProductRequest,
+    request: UpdateProductRequest,
     identity: dict = Depends(require_permission(Permission.MANAGE_PRODUCTS)),
 ):
     changes = {
         "name": request.name,
         "sku": request.sku,
         "priceIqd": request.priceIqd,
-        "stock": request.stock,
         "description": request.description,
     }
 
@@ -135,15 +139,34 @@ def update_product(
             if cursor.fetchone() is None:
                 raise HTTPException(status_code=404, detail="Store not found.")
 
+                        # Lock the product so an order cannot change its stock between this
+            # read and the update below (order creation locks the same row).
             cursor.execute(
                 """
-                SELECT 1 FROM wasl_products
+                SELECT data->'stock' FROM wasl_products
                 WHERE store_id = %s AND id = %s AND deleted_at IS NULL
+                FOR UPDATE
                 """,
                 (identity["store_id"], product_id),
             )
-            if cursor.fetchone() is None:
+            row = cursor.fetchone()
+            if row is None:
                 raise HTTPException(status_code=404, detail="Product not found.")
+
+            current_stock = row[0]
+            if request.stock != request.expectedStock:
+                # The seller typed a new stock number: apply it, unless stock
+                # moved since the form opened, which would undo those changes.
+                if current_stock != request.expectedStock:
+                    raise HTTPException(
+                        status_code=409,
+                        detail=(
+                            f"Stock changed from {request.expectedStock} to {current_stock} "
+                            "since you opened this product (an order or another edit). "
+                            "Close it, open it again, and enter the stock you want."
+                        ),
+                    )
+                changes["stock"] = request.stock
 
             cursor.execute(
                 """

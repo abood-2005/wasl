@@ -1615,6 +1615,9 @@ settlementFilter.disabled = this.cloudProfile || !this.can("viewSettlements");
     const form = document.querySelector("#product-form");
     form.reset();
     this.editingProductId = product?.id ?? null;
+    // The stock shown when the form opened, so the API can tell an edited
+    // stock number from one that orders have changed in the meantime.
+    this.editingProductStock = product?.stock ?? null;
     if (product) {
       for (const field of ["name", "sku", "priceIqd", "stock", "description"]) {
         form.elements.namedItem(field).value = product[field];
@@ -1641,6 +1644,7 @@ settlementFilter.disabled = this.cloudProfile || !this.can("viewSettlements");
     form.reset();
     form.hidden = true;
     this.editingProductId = null;
+    this.editingProductStock = null;
     document.querySelector("#product-image-filename").textContent = "No photo selected";
     showMessage("#product-message", "");
   }
@@ -1693,7 +1697,8 @@ settlementFilter.disabled = this.cloudProfile || !this.can("viewSettlements");
               sku,
               priceIqd,
               stock,
-              description: String(data.get("description")).trim()
+              description: String(data.get("description")).trim(),
+              ...(existing ? { expectedStock: this.editingProductStock } : {})
             }
           }
         );
