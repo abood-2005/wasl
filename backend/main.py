@@ -7,7 +7,6 @@ from backend.admin_stores import router as admin_stores_router
 from backend.auth import router as auth_router
 from backend.database import close_pool, database_is_available, open_pool
 from backend.order_models import OrderPreviewResponse, OrderRequest
-from backend.schema import ensure_schema
 from backend.admin_activity import router as admin_activity_router
 from backend.store_photo import router as store_photo_router
 from backend.store_products import router as store_products_router
@@ -23,9 +22,10 @@ configure_logging()
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    # The schema is managed by Alembic (`alembic upgrade head`), which Railway
+    # runs as the pre-deploy command before this process starts.
     open_pool()
-    ensure_schema()
-    logger.info("Startup complete: database pool open, schema checked")
+    logger.info("Startup complete: database pool open")
     yield
     close_pool()
     logger.info("Shutdown complete: database pool closed")
