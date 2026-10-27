@@ -104,19 +104,21 @@ def create_product(
             if cursor.fetchone():
                 raise HTTPException(status_code=409, detail="This SKU already exists.")
 
-        try:
+            try:
                 cursor.execute(
                     """
-                    INSERT INTO wasl_products (store_id, id, data)
-                    VALUES (%s, %s, %s)
+                    UPDATE wasl_products
+                    SET data = data || %s
+                    WHERE store_id = %s AND id = %s AND deleted_at IS NULL
+                    RETURNING data
                     """,
-                    (identity["store_id"], product_id, Jsonb(product_data)),
+                    (Jsonb(changes), identity["store_id"], product_id),
                 )
-        except UniqueViolation:
-                # The database's one-SKU-per-store rule, e.g. a product added by hand.
+            except UniqueViolation:
                 raise HTTPException(status_code=409, detail="This SKU already exists.") from None
+            data = cursor.fetchone()[0]
 
-    return {"id": product_id, **product_data, "deletedAt": None}
+    return {"id": product_id, **data, "deletedAt": None}
 
 @router.put("/products/{product_id}")
 def update_product(
@@ -184,21 +186,19 @@ def update_product(
             if cursor.fetchone():
                 raise HTTPException(status_code=409, detail="This SKU already exists.")
 
-        try:
+            try:
                 cursor.execute(
                     """
-                    UPDATE wasl_products
-                    SET data = data || %s
-                    WHERE store_id = %s AND id = %s AND deleted_at IS NULL
-                    RETURNING data
+                    INSERT INTO wasl_products (store_id, id, data)
+                    VALUES (%s, %s, %s)
                     """,
-                    (Jsonb(changes), identity["store_id"], product_id),
+                    (identity["store_id"], product_id, Jsonb(product_data)),
                 )
-        except UniqueViolation:
+            except UniqueViolation:
+                # The database's one-SKU-per-store rule, e.g. a product added by hand.
                 raise HTTPException(status_code=409, detail="This SKU already exists.") from None
-    data = cursor.fetchone()[0]
 
-    return {"id": product_id, **data, "deletedAt": None}
+    return {"id": product_id, **product_data, "deletedAt": None}
 @router.delete("/products/{product_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_product(
     product_id: str,
