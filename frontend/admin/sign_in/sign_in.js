@@ -57,7 +57,9 @@ form.addEventListener("submit", async (event) => {
   } catch (error) {
     message.textContent = error.status === 401
       ? "Incorrect admin email or password."
-      : "Could not sign in. Please try again.";
+      : error.status === 429
+        ? error.message
+        : "Could not sign in. Please try again.";
   } finally {
     submitButton.disabled = false;
   }

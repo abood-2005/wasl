@@ -1,0 +1,150 @@
+"""Stop password guessing on the store and admin sign-in.
+
+Store sign-in: the STORE_BLOCK_AFTER-th wrong password for an email (since its
+last correct one, within a day) blocks every store account with that email
+until someone unblocks it (see backend/store_accounts.py and admin_stores.py).
+
+Admin sign-in: ADMIN_EMAIL_LIMIT wrong passwords within WINDOW_MINUTES make
+that email wait instead, so the platform admins cannot be locked out for good.
+
+Both: IP_LIMIT wrong passwords from one internet address within WINDOW_MINUTES
+make that address wait.
+"""
+
+import math
+
+from fastapi import HTTPException, Request
+
+STORE_BLOCK_AFTER = 6
+ADMIN_EMAIL_LIMIT = 6
+IP_LIMIT = 20
+WINDOW_MINUTES = 15
+
+BLOCKED_MESSAGE = (
+    "This account is blocked after 6 wrong passwords. "
+    "Ask your store's Owner or Admin to unblock it (an Owner: ask Wasl)."
+)
+
+
+def client_ip(request: Request) -> str:
+    # Railway's edge sets X-Real-IP to the visitor's address.
+    return request.headers.get("x-real-ip") or (request.client.host if request.client else "unknown")
+
+
+def _too_many(seconds) -> HTTPException:
+    seconds = max(1, math.ceil(float(seconds)))
+    minutes = math.ceil(seconds / 60)
+    return HTTPException(
+        status_code=429,
+        detail=f"Too many sign-in attempts. Try again in {minutes} minute{'s' if minutes != 1 else ''}.",
+        headers={"Retry-After": str(seconds)},
+    )
+
+
+def refuse_if_limited(cursor, kind: str, email: str, ip: str) -> None:
+    """Raise 429 when this address (or, for admin sign-in, this email) must wait."""
+    cursor.execute(
+        """
+        SELECT
+            count(*) FILTER (WHERE email = %(email)s),
+            extract(epoch FROM min(at) FILTER (WHERE email = %(email)s)
+                    + make_interval(mins => %(window)s) - now()),
+            count(*) FILTER (WHERE ip = %(ip)s),
+            extract(epoch FROM min(at) FILTER (WHERE ip = %(ip)s)
+                    + make_interval(mins => %(window)s) - now())
+        FROM wasl_login_failures
+        WHERE kind = %(kind)s
+          AND at > now() - make_interval(mins => %(window)s)
+          AND (email = %(email)s OR ip = %(ip)s)
+        """,
+        {"kind": kind, "email": email, "ip": ip, "window": WINDOW_MINUTES},
+    )
+    email_count, email_wait, ip_count, ip_wait = cursor.fetchone()
+
+    waits = []
+    if kind == "admin" and email_count >= ADMIN_EMAIL_LIMIT:
+        waits.append(email_wait)
+    if ip_count >= IP_LIMIT:
+        waits.append(ip_wait)
+    if waits:
+        raise _too_many(max(waits))
+
+
+def record_failure(cursor, kind: str, email: str, ip: str) -> None:
+    """Save a wrong-password attempt. The caller's transaction must commit it."""
+    cursor.execute(
+        "INSERT INTO wasl_login_failures (kind, email, ip) VALUES (%s, %s, %s)",
+        (kind, email, ip),
+    )
+    cursor.execute("DELETE FROM wasl_login_failures WHERE at < now() - interval '1 day'")
+
+
+def clear_failures(cursor, kind: str, email: str) -> None:
+    cursor.execute(
+        "DELETE FROM wasl_login_failures WHERE kind = %s AND lower(email) = lower(%s)",
+        (kind, email),
+    )
+
+
+def is_blocked_after_failures(cursor, email: str) -> bool:
+    """Whether this email has store accounts blocked by wrong passwords."""
+    cursor.execute(
+        """
+        SELECT 1
+        FROM wasl_store_accounts AS a
+        JOIN wasl_stores AS s ON s.id = a.store_id
+        WHERE lower(a.email) = %s
+          AND a.blocked AND a.blocked_reason = 'failed_sign_ins'
+          AND a.deleted_at IS NULL AND s.deleted_at IS NULL
+        LIMIT 1
+        """,
+        (email,),
+    )
+    return cursor.fetchone() is not None
+
+
+def block_if_too_many(cursor, email: str) -> bool:
+    """After a recorded store failure: block the email's accounts at the limit.
+
+    Returns whether accounts were blocked. Their sessions end, and each store's
+    activity log notes it.
+    """
+    # Imported here: admin_activity imports auth, which imports this module.
+    from backend.admin_activity import record_activity
+
+    cursor.execute(
+        """
+        SELECT count(*) FROM wasl_login_failures
+        WHERE kind = 'store' AND email = %s AND at > now() - interval '1 day'
+        """,
+        (email,),
+    )
+    if cursor.fetchone()[0] < STORE_BLOCK_AFTER:
+        return False
+
+    cursor.execute(
+        """
+        UPDATE wasl_store_accounts AS a
+        SET blocked = true, blocked_reason = 'failed_sign_ins'
+        FROM wasl_stores AS s
+        WHERE s.id = a.store_id
+          AND lower(a.email) = %s
+          AND a.blocked = false
+          AND a.deleted_at IS NULL
+          AND s.deleted_at IS NULL
+        RETURNING a.store_id, a.email
+        """,
+        (email,),
+    )
+    blocked = cursor.fetchall()
+    for store_id, saved_email in blocked:
+        cursor.execute(
+            "DELETE FROM wasl_sessions WHERE subject_type = 'store' AND store_id = %s AND email = %s",
+            (store_id, saved_email),
+        )
+        record_activity(
+            cursor, store_id, saved_email, "Account blocked",
+            f"{saved_email}: {STORE_BLOCK_AFTER} wrong passwords at sign-in.",
+            actor_type="system",
+        )
+    return bool(blocked)

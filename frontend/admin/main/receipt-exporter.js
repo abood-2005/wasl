@@ -20,7 +20,7 @@ export class ReceiptExporter {
     context.fillText("Wasl", 180, 132);
 
     context.font = "bold 30px Arial";
-    context.fillText("Subscription receipt (demo)", 70, 220);
+    context.fillText("Subscription receipt", 70, 220);
 
     context.fillStyle = "#f5f7f4";
     context.fillRect(70, 260, 1060, 470);

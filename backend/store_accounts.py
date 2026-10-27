@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 
 from backend.auth import require_permission
 from backend.database import open_database
+from backend.login_limits import clear_failures
 from backend.permissions import Permission
 from backend.security import hash_password
 from backend.store_helpers import record_store_activity
@@ -23,7 +24,7 @@ def list_store_accounts(
         with connection.cursor() as cursor:
             cursor.execute(
                 """
-                SELECT email, name, role, blocked, password_reset_required, created_at
+                SELECT email, name, role, blocked, blocked_reason, password_reset_required, created_at
                 FROM wasl_store_accounts
                 WHERE store_id = %s AND deleted_at IS NULL
                 ORDER BY lower(name), email
@@ -39,10 +40,11 @@ def list_store_accounts(
                 "name": name,
                 "role": role,
                 "blocked": blocked,
+                "blockedReason": blocked_reason,
                 "passwordResetRequired": reset_required,
                 "createdAt": created_at,
             }
-            for email, name, role, blocked, reset_required, created_at in rows
+            for email, name, role, blocked, blocked_reason, reset_required, created_at in rows
         ]
     }
 
@@ -115,3 +117,54 @@ def issue_account_temporary_password(
             )
 
     return {"temporaryPassword": temporary_password, "expiresInHours": 24}
+
+
+@router.post("/accounts/{email}/unblock")
+def unblock_store_account(
+    email: str,
+    identity: dict = Depends(require_permission(Permission.RESET_ACCOUNT_PASSWORDS)),
+):
+    """Owners and Admins unblock a Seller, Accountant or Admin of their store
+    who was blocked by wrong passwords. Owners, and accounts Wasl blocked by
+    hand, can only be unblocked from the Wasl admin site."""
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT email, role, blocked, blocked_reason
+                FROM wasl_store_accounts
+                WHERE store_id = %s AND lower(email) = lower(%s) AND deleted_at IS NULL
+                FOR UPDATE
+                """,
+                (identity["store_id"], email),
+            )
+            account = cursor.fetchone()
+            if account is None:
+                raise HTTPException(status_code=404, detail="Account not found.")
+
+            saved_email, role, blocked, blocked_reason = account
+            if not blocked:
+                raise HTTPException(status_code=409, detail="This account is not blocked.")
+            if role == "Owner":
+                raise HTTPException(status_code=403, detail="Only Wasl can unblock an Owner.")
+            if blocked_reason != "failed_sign_ins":
+                raise HTTPException(
+                    status_code=403, detail="Wasl blocked this account. Ask Wasl to unblock it."
+                )
+
+            cursor.execute(
+                """
+                UPDATE wasl_store_accounts
+                SET blocked = false, blocked_reason = NULL
+                WHERE store_id = %s AND email = %s
+                """,
+                (identity["store_id"], saved_email),
+            )
+            # A fresh start: the next wrong passwords count from zero.
+            clear_failures(cursor, "store", saved_email)
+            record_store_activity(
+                cursor, identity, "Account unblocked",
+                f"{saved_email}: had been blocked after wrong passwords.",
+            )
+
+    return {"email": saved_email, "blocked": False}

@@ -2,11 +2,20 @@ import hashlib
 import secrets
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field
 
 from backend.database import open_database
+from backend.login_limits import (
+    BLOCKED_MESSAGE,
+    block_if_too_many,
+    clear_failures,
+    client_ip,
+    is_blocked_after_failures,
+    record_failure,
+    refuse_if_limited,
+)
 from backend.security import hash_password, verify_password
 from backend.permissions import Permission, policy
 
@@ -15,8 +24,8 @@ router = APIRouter(prefix="/api/auth", tags=["auth"])
 bearer = HTTPBearer(auto_error=False)
 
 class AdminLoginRequest(BaseModel):
-  email: str
-  password: str
+    email: str = Field(min_length=3, max_length=320)
+    password: str = Field(min_length=1, max_length=1024)
 
 class StoreLoginRequest(BaseModel):
     email: str = Field(min_length=3, max_length=320)
@@ -53,44 +62,54 @@ _unused_password_hash = hash_password(secrets.token_urlsafe(16))
 
 
 @router.post("/admin/login", response_model=LoginResponse)
-def admin_login(request: AdminLoginRequest) -> LoginResponse:
-    email = str(request.email).lower()
+def admin_login(request: AdminLoginRequest, http_request: Request) -> LoginResponse:
+    email = request.email.strip().lower()
+    ip = client_ip(http_request)
 
     with open_database() as connection:
         with connection.cursor() as cursor:
+            refuse_if_limited(cursor, "admin", email, ip)
             cursor.execute(
                 "SELECT password_hash FROM wasl_platform_admins WHERE email = %s",
                 (email,),
             )
             row = cursor.fetchone()
 
-            if row is None or not verify_password(request.password, row[0]):
-                raise HTTPException(
-                    status_code=status.HTTP_401_UNAUTHORIZED,
-                    detail="Invalid email or password",
+            password_ok = verify_password(
+                request.password, row[0] if row else _unused_password_hash
+            ) and row is not None
+            if not password_ok:
+                # Saved when the block ends normally; the 401 is raised after.
+                record_failure(cursor, "admin", email, ip)
+            else:
+                clear_failures(cursor, "admin", email)
+                token = secrets.token_urlsafe(32)
+                token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
+                expires_at = datetime.now(timezone.utc) + timedelta(hours=8)
+                cursor.execute(
+                    """
+                    INSERT INTO wasl_sessions
+                        (token_hash, subject_type, store_id, email, expires_at)
+                    VALUES (%s, 'admin', NULL, %s, %s)
+                    """,
+                    (token_hash, email, expires_at),
                 )
 
-            token = secrets.token_urlsafe(32)
-            token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
-            expires_at = datetime.now(timezone.utc) + timedelta(hours=8)
-
-            cursor.execute(
-                """
-                INSERT INTO wasl_sessions
-                    (token_hash, subject_type, store_id, email, expires_at)
-                VALUES (%s, 'admin', NULL, %s, %s)
-                """,
-                (token_hash, email, expires_at),
-            )
-
+    if not password_ok:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid email or password",
+        )
     return LoginResponse(access_token=token)
 
 @router.post("/store/login", response_model=StoreLoginResponse, response_model_exclude_none=True)
-def store_login(request: StoreLoginRequest) -> StoreLoginResponse:
+def store_login(request: StoreLoginRequest, http_request: Request) -> StoreLoginResponse:
     email = request.email.strip().lower()
+    ip = client_ip(http_request)
 
     with open_database() as connection:
         with connection.cursor() as cursor:
+            refuse_if_limited(cursor, "store", email, ip)
             cursor.execute(
                 """
                 SELECT a.store_id, s.name, a.email, a.password_hash
@@ -120,33 +139,42 @@ def store_login(request: StoreLoginRequest) -> StoreLoginResponse:
                 for store_id, store_name, saved_email, password_hash in candidates
                 if verify_password(request.password, password_hash)
             ]
-            if not matches:
-                raise HTTPException(
-                    status_code=status.HTTP_401_UNAUTHORIZED,
-                    detail="Invalid email or password",
+            blocked = not candidates and is_blocked_after_failures(cursor, email)
+            if not matches and not blocked:
+                # Saved when the block ends normally; the error is raised after.
+                record_failure(cursor, "store", email, ip)
+                blocked = block_if_too_many(cursor, email)
+            elif matches:
+                clear_failures(cursor, "store", email)
+
+            if len(matches) == 1:
+                store_id, _, saved_email = matches[0]
+                token = secrets.token_urlsafe(32)
+                token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
+                expires_at = datetime.now(timezone.utc) + timedelta(hours=8)
+                cursor.execute(
+                    """
+                    INSERT INTO wasl_sessions
+                        (token_hash, subject_type, store_id, email, expires_at)
+                    VALUES (%s, 'store', %s, %s, %s)
+                    """,
+                    (token_hash, store_id, saved_email, expires_at),
                 )
 
-            if len(matches) > 1:
-                return StoreLoginResponse(stores=[
-                    StoreChoice(storeId=store_id, storeName=store_name)
-                    for store_id, store_name, _ in matches
-                ])
-
-            store_id, _, saved_email = matches[0]
-            token = secrets.token_urlsafe(32)
-            token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
-            expires_at = datetime.now(timezone.utc) + timedelta(hours=8)
-
-            cursor.execute(
-                """
-                INSERT INTO wasl_sessions
-                    (token_hash, subject_type, store_id, email, expires_at)
-                VALUES (%s, 'store', %s, %s, %s)
-                """,
-                (token_hash, store_id, saved_email, expires_at),
-            )
-
+    if blocked:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=BLOCKED_MESSAGE)
+    if not matches:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid email or password",
+        )
+    if len(matches) > 1:
+        return StoreLoginResponse(stores=[
+            StoreChoice(storeId=store_id, storeName=store_name)
+            for store_id, store_name, _ in matches
+        ])
     return StoreLoginResponse(access_token=token)
+
 
 def require_store(
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer),

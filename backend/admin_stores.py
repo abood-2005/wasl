@@ -15,6 +15,7 @@ from backend.auth import require_admin
 from backend.database import open_database
 from backend.admin_activity import record_admin_activity
 from backend.store_helpers import lock_active_store
+from backend.login_limits import clear_failures
 import secrets
 from backend.security import hash_password
 
@@ -41,7 +42,7 @@ def list_stores():
 
             cursor.execute(
                 """
-                SELECT store_id, email, name, role, blocked,
+                SELECT store_id, email, name, role, blocked, blocked_reason,
                        created_at, deleted_at, password_reset_required
                 FROM wasl_store_accounts
                 ORDER BY store_id, email
@@ -61,12 +62,13 @@ def list_stores():
             "accounts": [],
         }
 
-    for store_id, email, name, role, blocked, created_at, deleted_at, reset_required in account_rows:
+    for store_id, email, name, role, blocked, blocked_reason, created_at, deleted_at, reset_required in account_rows:
         stores[store_id]["accounts"].append({
             "email": email,
             "name": name,
             "role": role,
             "blocked": blocked,
+            "blockedReason": blocked_reason,
             "createdAt": created_at,
             "deletedAt": deleted_at.isoformat() if deleted_at else None,
             "passwordResetRequired": reset_required,
@@ -327,11 +329,16 @@ def update_account(
             cursor.execute(
                 """
                 UPDATE wasl_store_accounts
-                SET role = %s, blocked = %s
+                SET role = %s, blocked = %s,
+                    -- A block or unblock by Wasl replaces any automatic block.
+                    blocked_reason = CASE WHEN %s THEN NULL ELSE blocked_reason END
                 WHERE store_id = %s AND email = %s
                 """,
-                (new_role, new_blocked, store_id, saved_email),
+                (new_role, new_blocked, new_blocked != old_blocked, store_id, saved_email),
             )
+            if old_blocked and not new_blocked:
+                # A fresh start: the next wrong passwords count from zero.
+                clear_failures(cursor, "store", saved_email)
             if new_role != old_role:
                 record_admin_activity(
                     cursor,
@@ -422,7 +429,7 @@ def restore_account(
             cursor.execute(
                 """
                 UPDATE wasl_store_accounts
-                SET deleted_at = NULL, blocked = FALSE
+                SET deleted_at = NULL, blocked = FALSE, blocked_reason = NULL
                 WHERE store_id = %s
                   AND lower(email) = lower(%s)
                   AND deleted_at IS NOT NULL

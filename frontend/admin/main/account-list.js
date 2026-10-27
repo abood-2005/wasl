@@ -40,8 +40,8 @@ constructor(tableBody, onRoleChange, onToggleBlocked, onDelete, onTemporaryPassw
       });
 
       row.insertCell().append(select);
-      row.insertCell().textContent =
-        account.blocked ? "Blocked" : "Active";
+      row.insertCell().textContent = !account.blocked ? "Active"
+        : account.blockedReason === "failed_sign_ins" ? "Blocked: 6 wrong passwords" : "Blocked";
 
       const actionCell = row.insertCell();
       const button = document.createElement("button");

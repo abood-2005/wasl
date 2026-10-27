@@ -26,6 +26,15 @@ export const accountMethods = {
       (account.role !== "Owner" || this.account.role === "Owner");
   },
 
+  // The API checks the same rules: only accounts blocked by wrong passwords,
+  // and never an Owner (only Wasl unblocks Owners).
+  canUnblock(account) {
+    return this.can("passwordReset") &&
+      account.blocked &&
+      account.blockedReason === "failed_sign_ins" &&
+      account.role !== "Owner";
+  },
+
   renderAccounts() {
     if (!this.permissions.pages.includes("accounts")) return;
 
@@ -42,15 +51,25 @@ export const accountMethods = {
       row.insertCell().textContent = account.email;
       row.insertCell().textContent = account.role;
       row.insertCell().textContent = account.blocked
-        ? "Blocked"
+        ? account.blockedReason === "failed_sign_ins" ? "Blocked: 6 wrong passwords" : "Blocked"
         : account.passwordResetRequired ? "Must set a new password" : "Active";
       row.insertCell().textContent = account.createdAt
         ? new Date(account.createdAt).toLocaleDateString("en-GB")
         : "—";
 
       const actions = row.insertCell();
+      if (this.canUnblock(account)) {
+        const unblockButton = document.createElement("button");
+        unblockButton.type = "button";
+        unblockButton.className = "table-action";
+        unblockButton.textContent = "Unblock";
+        unblockButton.setAttribute("aria-label", `Unblock ${account.name}`);
+        unblockButton.addEventListener("click", () => this.unblockAccount(account, unblockButton));
+        actions.append(unblockButton);
+        return;
+      }
       if (!this.canResetPassword(account)) {
-        actions.textContent = "—";
+        actions.textContent = account.blocked && account.role === "Owner" ? "Ask Wasl to unblock" : "—";
         return;
       }
       const resetButton = document.createElement("button");
@@ -61,6 +80,24 @@ export const accountMethods = {
       resetButton.addEventListener("click", () => this.resetAccountPassword(account, resetButton));
       actions.append(resetButton);
     });
+  },
+
+  async unblockAccount(account, button) {
+    if (!this.canUnblock(account)) return;
+    if (!window.confirm(`Unblock ${account.name}? They can sign in again with their password.`)) return;
+
+    button.disabled = true;
+    showMessage("#account-message", "Unblocking...");
+    try {
+      await sellerApi.request(`/api/store/accounts/${encodeURIComponent(account.email)}/unblock`, {
+        method: "POST"
+      });
+      await this.loadAccounts();
+      showMessage("#account-message", `${account.name} is unblocked and can sign in again.`);
+    } catch (error) {
+      button.disabled = false;
+      showMessage("#account-message", error.message || "Could not unblock the account.", true);
+    }
   },
 
   async resetAccountPassword(account, button) {

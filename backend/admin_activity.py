@@ -92,7 +92,9 @@ def list_admin_activity(
             "storeId": store_id,
             "storeName": store_name,
             # Store users show with their role, e.g. "seller@shop.iq (Seller)".
-            "actor": f"{actor_email} ({actor_role})" if actor_type == "store" and actor_role else actor_email,
+            "actor": "Wasl (automatic)" if actor_type == "system"
+            else f"{actor_email} ({actor_role})" if actor_type == "store" and actor_role
+            else actor_email,
             "actorType": actor_type,
             "action": action,
             "details": details,
