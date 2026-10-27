@@ -15,6 +15,7 @@ from backend.store_orders import router as store_orders_router
 from backend.store_receipts import router as store_receipts_router
 from backend.store_overview import router as store_overview_router
 from backend.store_accounts import router as store_accounts_router
+from backend.store_reports import router as store_reports_router
 from backend.observability import RequestContextMiddleware, configure_logging, logger
 
 configure_logging()
@@ -44,7 +45,7 @@ app.add_middleware(
     ],
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
     allow_headers=["Authorization", "Content-Type", "X-Request-ID"],
-    expose_headers=["X-Request-ID"],
+    expose_headers=["X-Request-ID", "Content-Disposition", "X-Settlement-Count"],
 )
 
 app.include_router(auth_router)
@@ -57,6 +58,7 @@ app.include_router(store_orders_router)
 app.include_router(store_receipts_router)
 app.include_router(store_overview_router)
 app.include_router(store_accounts_router)
+app.include_router(store_reports_router)
 @app.get("/health")
 def health():
     return {"status": "ok"}

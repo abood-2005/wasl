@@ -1,5 +1,4 @@
 import { sellerApi } from "../api.js";
-import { buildSettlementReport, reportPeriod } from "./settlement-report-exporter.js";
 import {
   dayInMilliseconds,
   emptyRow,
@@ -220,29 +219,29 @@ export const settlementMethods = {
     }
   },
 
+    // The API builds the Excel file from all receipts in the period at once.
+    // The API builds the Excel file from all receipts in the period at once.
   async downloadSettlementReport(kind) {
     const dateValue = document.querySelector("#settlement-report-date").value;
-    const period = reportPeriod(kind, dateValue);
-    const queryEnd = new Date(Math.min(period.end.getTime(), Date.now()));
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dateValue)) throw new Error("Choose a valid report date.");
 
-    showMessage("#settlement-report-message", "Loading report data...");
-    const receipts = period.start < queryEnd ? await this.fetchReceipts(period.start, queryEnd) : [];
-    const products = await sellerApi.request("/api/store/products");
-    if (!Array.isArray(products)) throw new Error("Could not load products for the report.");
-
-    const report = buildSettlementReport({
-      kind,
-      dateValue,
-      storeName: this.store.name,
-      receipts,
-      orders: this.orders,
-      products
+    showMessage("#settlement-report-message", "Preparing the Excel report...");
+    const params = new URLSearchParams({ period: kind, date: dateValue });
+    const response = await sellerApi.request(`/api/store/reports/settlements?${params}`, {
+      responseType: "response"
     });
+    // The file is named after the store; filename* keeps Arabic store names.
+    const disposition = response.headers.get("Content-Disposition") ?? "";
+    const encodedName = /filename\*=UTF-8''([^;]+)/i.exec(disposition)?.[1];
+    const filename = encodedName
+      ? decodeURIComponent(encodedName)
+      : /filename="([^"]+)"/.exec(disposition)?.[1] ?? `settlements-${kind}-${dateValue}.xlsx`;
+    const count = Number(response.headers.get("X-Settlement-Count") ?? 0);
 
-    const url = URL.createObjectURL(new Blob([report.bytes], { type: report.type }));
+    const url = URL.createObjectURL(await response.blob());
     const link = document.createElement("a");
     link.href = url;
-    link.download = report.filename;
+    link.download = filename;
     document.body.append(link);
     link.click();
     link.remove();
@@ -250,10 +249,12 @@ export const settlementMethods = {
 
     showMessage(
       "#settlement-report-message",
-      `Downloaded ${report.filename} with ${report.count} settlement${report.count === 1 ? "" : "s"}.`
+      `Downloaded ${filename} with ${count} settlement${count === 1 ? "" : "s"}.`
     );
   }
 };
+
+
 
 export function bindSettlements(portal) {
   document.querySelector('[data-page="settlements"]').addEventListener("click", () => {

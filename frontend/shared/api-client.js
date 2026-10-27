@@ -8,7 +8,8 @@ export function createApiClient({ tokenKey }) {
 
   // body: sent as JSON. file: a File or Blob sent as it is (photos).
   // token: use this token instead of the saved one (e.g. right after sign-in).
-  // responseType: "json" (default), "blob" (photos) or "none".
+    // responseType: "json" (default), "blob" (photos), "response" (the whole
+  // response, for downloads that need its headers) or "none".
   async function request(
     path,
     { method = "GET", body, file, token, authenticated = true, responseType = "json" } = {}
@@ -42,6 +43,7 @@ export function createApiClient({ tokenKey }) {
       throw error;
     }
 
+    if (responseType === "response") return response;
     if (responseType === "blob") return response.blob();
     if (responseType === "none") return null;
     return response.json().catch(() => null);
