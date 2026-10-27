@@ -16,6 +16,7 @@ from backend.store_receipts import router as store_receipts_router
 from backend.store_overview import router as store_overview_router
 from backend.store_accounts import router as store_accounts_router
 from backend.store_reports import router as store_reports_router
+from backend.store_activity import router as store_activity_router
 from backend.observability import RequestContextMiddleware, configure_logging, logger
 
 configure_logging()
@@ -59,6 +60,7 @@ app.include_router(store_receipts_router)
 app.include_router(store_overview_router)
 app.include_router(store_accounts_router)
 app.include_router(store_reports_router)
+app.include_router(store_activity_router)
 @app.get("/health")
 def health():
     return {"status": "ok"}

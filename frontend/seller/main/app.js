@@ -10,7 +10,7 @@ import { settlementMethods, bindSettlements } from "./settlements.js";
 import { backOfficeMethods, bindBackOffice } from "./back-office.js";
 import { accountMethods, bindAccounts } from "./accounts.js";
 import { settingsMethods, bindSettings } from "./settings.js";
-
+import { activityMethods, bindActivity } from "./activity.js";
 Object.assign(
   SellerPortal.prototype,
   overviewMethods,
@@ -19,7 +19,8 @@ Object.assign(
   settlementMethods,
   backOfficeMethods,
   accountMethods,
-  settingsMethods
+  settingsMethods,
+  activityMethods
 );
 
 const navigation = new SellerNavigation();
@@ -29,8 +30,8 @@ const portal = new SellerPortal({
   receiptView: new SellerReceiptView(document.querySelector("#seller-receipt-panel"))
 });
 
-for (const bind of [bindOverview, bindOrders, bindProducts, bindSettlements, bindBackOffice, bindAccounts, bindSettings]) {
-  bind(portal);
+for (const bind of [bindOverview, bindOrders, bindProducts, bindSettlements, bindBackOffice, bindAccounts, bindSettings, bindActivity]) {
+    bind(portal);
 }
 
 navigation.start(portal.permissions.pages);

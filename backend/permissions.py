@@ -20,7 +20,7 @@ class Permission(StrEnum):
     RECORD_COURIER_STATEMENTS = "record_courier_statements"
     MANAGE_SETTINGS = "manage_settings"
     RESET_ACCOUNT_PASSWORDS = "reset_account_passwords"
-
+    VIEW_ACTIVITY = "view_activity"
 
 class StorePermissionPolicy:
     def __init__(self):

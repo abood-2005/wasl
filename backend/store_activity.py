@@ -1,0 +1,68 @@
+"""The store's own activity log, for its Owners and Admins."""
+
+from fastapi import APIRouter, Depends, Query, Response
+
+from backend.auth import require_permission
+from backend.database import open_database
+from backend.permissions import Permission
+
+
+router = APIRouter(prefix="/api/store", tags=["store"])
+
+
+def who(actor_type: str, actor_email: str) -> str:
+    # Wasl's own staff are shown as "Wasl", not by their email.
+    if actor_type == "system":
+        return "Wasl (automatic)"
+    if actor_type == "admin":
+        return "Wasl"
+    return actor_email
+
+
+@router.get("/activity")
+def list_store_activity(
+    response: Response,
+    offset: int = Query(default=0, ge=0),
+    search: str = Query(default="", max_length=128),
+    identity: dict = Depends(require_permission(Permission.VIEW_ACTIVITY)),
+):
+    response.headers["Cache-Control"] = "private, no-store"
+
+    conditions = ["store_id = %s"]
+    params: list = [identity["store_id"]]
+    if search.strip():
+        # Wasl staff emails are not searchable either, only store users' emails.
+        conditions.append(
+            "strpos(lower(action || ' ' || coalesce(details, '') || ' '"
+            " || CASE WHEN actor_type = 'store' THEN actor_email ELSE '' END), lower(%s)) > 0"
+        )
+        params.append(search.strip())
+
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                f"""
+                SELECT id, actor_type, actor_email, actor_role, action, details, at
+                FROM wasl_admin_activity
+                WHERE {" AND ".join(conditions)}
+                ORDER BY at DESC, id DESC
+                LIMIT 41 OFFSET %s
+                """,
+                (*params, offset),
+            )
+            rows = cursor.fetchall()
+
+    return {
+        "items": [
+            {
+                "id": entry_id,
+                "who": who(actor_type, actor_email),
+                "role": actor_role if actor_type == "store" else None,
+                "action": action,
+                "details": details,
+                "at": at.isoformat(),
+            }
+            for entry_id, actor_type, actor_email, actor_role, action, details, at in rows[:40]
+        ],
+        "nextOffset": offset + 40 if len(rows) > 40 else None,
+    }

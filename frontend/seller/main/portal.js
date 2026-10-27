@@ -63,15 +63,16 @@ export class SellerPortal {
         "products",
         ...(canSettle.includes(role) ? ["settlements"] : []),
         "back-office",
-        ...(ownerAndAdmin.includes(role) ? ["accounts", "settings"] : [])
-      ],
+        ...(ownerAndAdmin.includes(role) ? ["accounts", "activity", "settings"] : [])
+            ],
       orderWrite: canSell.includes(role),
       productWrite: canSell.includes(role),
       productDelete: ownerAndAdmin.includes(role),
       editStore: ownerAndAdmin.includes(role),
       settlementWrite: canSettle.includes(role),
       viewSettlements: canSettle.includes(role),
-      passwordReset: ownerAndAdmin.includes(role)
+      passwordReset: ownerAndAdmin.includes(role),
+      viewActivity: ownerAndAdmin.includes(role)
     };
   }
 
