@@ -3,6 +3,7 @@ from typing import Annotated
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from psycopg.errors import UniqueViolation
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from backend.auth import require_permission
@@ -103,13 +104,17 @@ def create_product(
             if cursor.fetchone():
                 raise HTTPException(status_code=409, detail="This SKU already exists.")
 
-            cursor.execute(
-                """
-                INSERT INTO wasl_products (store_id, id, data)
-                VALUES (%s, %s, %s)
-                """,
-                (identity["store_id"], product_id, Jsonb(product_data)),
-            )
+        try:
+                cursor.execute(
+                    """
+                    INSERT INTO wasl_products (store_id, id, data)
+                    VALUES (%s, %s, %s)
+                    """,
+                    (identity["store_id"], product_id, Jsonb(product_data)),
+                )
+        except UniqueViolation:
+                # The database's one-SKU-per-store rule, e.g. a product added by hand.
+                raise HTTPException(status_code=409, detail="This SKU already exists.") from None
 
     return {"id": product_id, **product_data, "deletedAt": None}
 
@@ -179,16 +184,19 @@ def update_product(
             if cursor.fetchone():
                 raise HTTPException(status_code=409, detail="This SKU already exists.")
 
-            cursor.execute(
-                """
-                UPDATE wasl_products
-                SET data = data || %s
-                WHERE store_id = %s AND id = %s AND deleted_at IS NULL
-                RETURNING data
-                """,
-                (Jsonb(changes), identity["store_id"], product_id),
-            )
-            data = cursor.fetchone()[0]
+        try:
+                cursor.execute(
+                    """
+                    UPDATE wasl_products
+                    SET data = data || %s
+                    WHERE store_id = %s AND id = %s AND deleted_at IS NULL
+                    RETURNING data
+                    """,
+                    (Jsonb(changes), identity["store_id"], product_id),
+                )
+        except UniqueViolation:
+                raise HTTPException(status_code=409, detail="This SKU already exists.") from None
+    data = cursor.fetchone()[0]
 
     return {"id": product_id, **data, "deletedAt": None}
 @router.delete("/products/{product_id}", status_code=status.HTTP_204_NO_CONTENT)
