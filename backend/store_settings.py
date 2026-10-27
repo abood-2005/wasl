@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from backend.auth import require_permission, require_ready_store
 from backend.permissions import Permission
 from backend.database import open_database
+from backend.store_helpers import iqd, lock_active_store, record_store_activity
 
 
 router = APIRouter(prefix="/api/store", tags=["store"])
@@ -55,6 +56,11 @@ def update_store_settings(
 ):
     with open_database() as connection:
         with connection.cursor() as cursor:
+            old_name, old_profile = lock_active_store(
+                cursor, identity["store_id"], lock="update", columns="name, seller_profile"
+            )
+            old_fee = (old_profile or {}).get("deliveryFeeIqd")
+
             cursor.execute(
                 """
                 UPDATE wasl_stores
@@ -62,13 +68,21 @@ def update_store_settings(
                     seller_profile =
                         COALESCE(seller_profile, '{}'::jsonb)
                         || jsonb_build_object('deliveryFeeIqd', %s)
-                WHERE id = %s AND deleted_at IS NULL
-                RETURNING id
+                WHERE id = %s
                 """,
                 (request.storeName, request.deliveryFeeIqd, identity["store_id"]),
             )
-            if cursor.fetchone() is None:
-                raise HTTPException(status_code=404, detail="Store not found.")
+
+            what_changed = []
+            if old_name != request.storeName:
+                what_changed.append(f"name {old_name} → {request.storeName}")
+            if old_fee != request.deliveryFeeIqd:
+                before = iqd(old_fee) if isinstance(old_fee, int) else "not set"
+                what_changed.append(f"delivery fee {before} → {iqd(request.deliveryFeeIqd)}")
+            if what_changed:
+                record_store_activity(
+                    cursor, identity, "Store settings changed", "; ".join(what_changed) + "."
+                )
 
     return {
         "storeName": request.storeName,

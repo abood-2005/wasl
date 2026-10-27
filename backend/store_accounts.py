@@ -2,11 +2,11 @@ import secrets
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 
-from backend.admin_activity import record_admin_activity
 from backend.auth import require_permission
 from backend.database import open_database
 from backend.permissions import Permission
 from backend.security import hash_password
+from backend.store_helpers import record_store_activity
 
 
 router = APIRouter(prefix="/api/store", tags=["store"])
@@ -107,10 +107,9 @@ def issue_account_temporary_password(
                 """,
                 (identity["store_id"], saved_email),
             )
-            record_admin_activity(
+            record_store_activity(
                 cursor,
-                identity["store_id"],
-                identity["email"],
+                identity,
                 "Temporary store password issued",
                 f"{saved_email}: password must be changed at first sign-in.",
             )

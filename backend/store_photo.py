@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from backend.auth import require_permission, require_ready_store
 from backend.permissions import Permission
 from backend.database import open_database
+from backend.store_helpers import record_store_activity
 
 
 router = APIRouter(prefix="/api/store", tags=["store"])
@@ -83,3 +84,4 @@ async def update_store_photo(
             )
             if cursor.fetchone() is None:
                 raise HTTPException(status_code=403, detail="Photo update not allowed.")
+            record_store_activity(cursor, identity, "Store photo changed", "New store photo uploaded.")

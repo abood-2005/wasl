@@ -18,20 +18,29 @@ class DeleteActivityRequest(BaseModel):
     current_password: str = Field(min_length=1)
 
 
-def record_admin_activity(cursor, store_id, actor_email, action, details):
+def record_activity(cursor, store_id, actor_email, action, details, *, actor_type, actor_role=None):
+    """Add an activity log entry, in the caller's transaction.
+
+    actor_type is "admin" (a platform admin) or "store" (a store user, with
+    their role in actor_role).
+    """
     cursor.execute(
         """
         INSERT INTO wasl_admin_activity
-            (store_id, store_name, actor_email, action, details)
-        SELECT id, name, %s, %s, %s
+            (store_id, store_name, actor_email, action, details, actor_type, actor_role)
+        SELECT id, name, %s, %s, %s, %s, %s
         FROM wasl_stores
         WHERE id = %s
         RETURNING id
         """,
-        (actor_email, action, details, store_id),
+        (actor_email, action, details, actor_type, actor_role, store_id),
     )
     if cursor.fetchone() is None:
         raise RuntimeError("Cannot record activity for a missing store.")
+
+
+def record_admin_activity(cursor, store_id, actor_email, action, details):
+    record_activity(cursor, store_id, actor_email, action, details, actor_type="admin")
 
 @router.get("/activity")
 def list_admin_activity(
@@ -66,7 +75,8 @@ def list_admin_activity(
         with connection.cursor() as cursor:
             cursor.execute(
                 f"""
-                SELECT id, store_id, store_name, actor_email, action, details, at
+                SELECT id, store_id, store_name, actor_email, action, details, at,
+                       actor_type, actor_role
                 FROM wasl_admin_activity
                 {where_sql}
                 ORDER BY at DESC, id DESC
@@ -81,12 +91,14 @@ def list_admin_activity(
             "id": activity_id,
             "storeId": store_id,
             "storeName": store_name,
-            "actor": actor_email,
+            # Store users show with their role, e.g. "seller@shop.iq (Seller)".
+            "actor": f"{actor_email} ({actor_role})" if actor_type == "store" and actor_role else actor_email,
+            "actorType": actor_type,
             "action": action,
             "details": details,
             "at": at.isoformat(),
         }
-        for activity_id, store_id, store_name, actor_email, action, details, at in rows
+        for activity_id, store_id, store_name, actor_email, action, details, at, actor_type, actor_role in rows
     ]
 
 

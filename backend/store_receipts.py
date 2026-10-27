@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from backend.auth import require_permission
 from backend.permissions import Permission
 from backend.database import open_database
+from backend.store_helpers import iqd, lock_active_store, record_store_activity
 
 
 router = APIRouter(prefix="/api/store", tags=["store"])
@@ -44,7 +45,7 @@ def list_store_receipts(
 
     response.headers["Cache-Control"] = "private, no-store"
 
-        # Only the date range when one was given, so Postgres can use the index.
+    # Only the date range when one was given, so Postgres can use the index.
     date_range = ""
     params = [identity["store_id"]]
     if start is not None:
@@ -134,17 +135,7 @@ def create_store_receipt(
 
     with open_database() as connection:
         with connection.cursor() as cursor:
-            cursor.execute(
-                """
-                SELECT name FROM wasl_stores
-                WHERE id = %s AND deleted_at IS NULL
-                FOR SHARE
-                """,
-                (identity["store_id"],),
-            )
-            store = cursor.fetchone()
-            if store is None:
-                raise HTTPException(status_code=404, detail="Store not found.")
+            store = lock_active_store(cursor, identity["store_id"], lock="share", columns="name")
 
             cursor.execute(
                 """
@@ -247,6 +238,12 @@ def create_store_receipt(
                     "reference": reference,
                     "orderRef": existing[0],
                 }
+
+            # Only a receipt that was really added here; retries return above.
+            record_store_activity(
+                cursor, identity, "Receipt recorded",
+                f"{reference} for order {request.orderRef}: {iqd(request.amountIqd)}.",
+            )
 
     return {
         **receipt_data,

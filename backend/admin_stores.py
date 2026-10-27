@@ -14,6 +14,7 @@ from backend.store_models import (
 from backend.auth import require_admin
 from backend.database import open_database
 from backend.admin_activity import record_admin_activity
+from backend.store_helpers import lock_active_store
 import secrets
 from backend.security import hash_password
 
@@ -241,16 +242,7 @@ def create_account(
 
     with open_database() as connection:
         with connection.cursor() as cursor:
-            cursor.execute(
-                """
-                SELECT id FROM wasl_stores
-                WHERE id = %s AND deleted_at IS NULL
-                FOR UPDATE
-                """,
-                (store_id,),
-            )
-            if cursor.fetchone() is None:
-                raise HTTPException(status_code=404, detail="Store not found.")
+            lock_active_store(cursor, store_id, lock="update")
 
             record_admin_activity(
                 cursor,
@@ -296,16 +288,7 @@ def update_account(
 
     with open_database() as connection:
         with connection.cursor() as cursor:
-            cursor.execute(
-                """
-                SELECT id FROM wasl_stores
-                WHERE id = %s AND deleted_at IS NULL
-                FOR UPDATE
-                """,
-                (store_id,),
-            )
-            if cursor.fetchone() is None:
-                raise HTTPException(status_code=404, detail="Store not found.")
+            lock_active_store(cursor, store_id, lock="update")
 
             cursor.execute(
                 """
@@ -379,16 +362,7 @@ def delete_account(
 ):
     with open_database() as connection:
         with connection.cursor() as cursor:
-            cursor.execute(
-                """
-                SELECT id FROM wasl_stores
-                WHERE id = %s AND deleted_at IS NULL
-                FOR UPDATE
-                """,
-                (store_id,),
-            )
-            if cursor.fetchone() is None:
-                raise HTTPException(status_code=404, detail="Store not found.")
+            lock_active_store(cursor, store_id, lock="update")
 
             cursor.execute(
                 """
@@ -443,16 +417,7 @@ def restore_account(
 ):
     with open_database() as connection:
         with connection.cursor() as cursor:
-            cursor.execute(
-                """
-                SELECT id FROM wasl_stores
-                WHERE id = %s AND deleted_at IS NULL
-                FOR UPDATE
-                """,
-                (store_id,),
-            )
-            if cursor.fetchone() is None:
-                raise HTTPException(status_code=404, detail="Store not found.")
+            lock_active_store(cursor, store_id, lock="update")
 
             cursor.execute(
                 """

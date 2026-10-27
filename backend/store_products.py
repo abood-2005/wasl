@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from backend.auth import require_permission
 from backend.permissions import Permission
 from backend.database import open_database
+from backend.store_helpers import iqd, lock_active_store, record_store_activity
 
 
 router = APIRouter(prefix="/api/store", tags=["store"])
@@ -29,15 +30,17 @@ def list_products(identity: dict = Depends(require_permission(Permission.VIEW_PR
             )
             rows = cursor.fetchall()
 
-            return [
-            {
-                **data,
-                "id": product_id,
-                "deletedAt": deleted_at.isoformat() if deleted_at else None,
-                "hasPhoto": has_photo,
-            }
-            for product_id, data, deleted_at, has_photo in rows
-        ]
+    return [
+        {
+            **data,
+            "id": product_id,
+            "deletedAt": deleted_at.isoformat() if deleted_at else None,
+            "hasPhoto": has_photo,
+        }
+        for product_id, data, deleted_at, has_photo in rows
+    ]
+
+
 ProductName = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)
 ]
@@ -58,11 +61,29 @@ class CreateProductRequest(BaseModel):
     stock: int = Field(strict=True, ge=0)
     description: ProductDescription
 
+
 class UpdateProductRequest(CreateProductRequest):
     # The stock the edit form showed when it was opened. Orders change stock
     # while the form is open, so `stock` alone cannot tell "the seller typed a
     # new number" apart from "the form still holds an old one".
     expectedStock: int = Field(strict=True, ge=0)
+
+
+def describe_product_changes(old: dict, new: dict) -> list[str]:
+    """What an edit changed, e.g. ["price 15,000 IQD → 20,000 IQD", "stock 5 → 8"]."""
+    changes = []
+    if old.get("name") != new.get("name"):
+        changes.append(f"name {old.get('name')} → {new.get('name')}")
+    if old.get("sku") != new.get("sku"):
+        changes.append(f"SKU {old.get('sku')} → {new.get('sku')}")
+    if old.get("priceIqd") != new.get("priceIqd"):
+        changes.append(f"price {iqd(old.get('priceIqd') or 0)} → {iqd(new.get('priceIqd') or 0)}")
+    if old.get("stock") != new.get("stock"):
+        changes.append(f"stock {old.get('stock')} → {new.get('stock')}")
+    if old.get("description") != new.get("description"):
+        changes.append("description changed")
+    return changes
+
 
 @router.post("/products", status_code=status.HTTP_201_CREATED)
 def create_product(
@@ -82,16 +103,7 @@ def create_product(
 
     with open_database() as connection:
         with connection.cursor() as cursor:
-            cursor.execute(
-                """
-                SELECT id FROM wasl_stores
-                WHERE id = %s AND deleted_at IS NULL
-                FOR UPDATE
-                """,
-                (identity["store_id"],),
-            )
-            if cursor.fetchone() is None:
-                raise HTTPException(status_code=404, detail="Store not found.")
+            lock_active_store(cursor, identity["store_id"], lock="update")
 
             cursor.execute(
                 """
@@ -116,7 +128,13 @@ def create_product(
                 # The database's one-SKU-per-store rule, e.g. a product added by hand.
                 raise HTTPException(status_code=409, detail="This SKU already exists.") from None
 
+            record_store_activity(
+                cursor, identity, "Product added",
+                f"{request.name} ({request.sku}): price {iqd(request.priceIqd)}, stock {request.stock}.",
+            )
+
     return {"id": product_id, **product_data, "deletedAt": None}
+
 
 @router.put("/products/{product_id}")
 def update_product(
@@ -133,22 +151,13 @@ def update_product(
 
     with open_database() as connection:
         with connection.cursor() as cursor:
-            cursor.execute(
-                """
-                SELECT id FROM wasl_stores
-                WHERE id = %s AND deleted_at IS NULL
-                FOR UPDATE
-                """,
-                (identity["store_id"],),
-            )
-            if cursor.fetchone() is None:
-                raise HTTPException(status_code=404, detail="Store not found.")
+            lock_active_store(cursor, identity["store_id"], lock="update")
 
-                        # Lock the product so an order cannot change its stock between this
+            # Lock the product so an order cannot change its stock between this
             # read and the update below (order creation locks the same row).
             cursor.execute(
                 """
-                SELECT data->'stock' FROM wasl_products
+                SELECT data FROM wasl_products
                 WHERE store_id = %s AND id = %s AND deleted_at IS NULL
                 FOR UPDATE
                 """,
@@ -158,7 +167,8 @@ def update_product(
             if row is None:
                 raise HTTPException(status_code=404, detail="Product not found.")
 
-            current_stock = row[0]
+            old = row[0]
+            current_stock = old.get("stock")
             if request.stock != request.expectedStock:
                 # The seller typed a new stock number: apply it, unless stock
                 # moved since the form opened, which would undo those changes.
@@ -198,7 +208,16 @@ def update_product(
                 raise HTTPException(status_code=409, detail="This SKU already exists.") from None
             data = cursor.fetchone()[0]
 
+            what_changed = describe_product_changes(old, data)
+            if what_changed:
+                record_store_activity(
+                    cursor, identity, "Product edited",
+                    f"{data.get('name')} ({data.get('sku')}): {'; '.join(what_changed)}.",
+                )
+
     return {"id": product_id, **data, "deletedAt": None}
+
+
 @router.delete("/products/{product_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_product(
     product_id: str,
@@ -216,12 +235,14 @@ def delete_product(
                   AND p.store_id = %s
                   AND p.id = %s
                   AND p.deleted_at IS NULL
-                RETURNING p.id
+                RETURNING p.name, p.sku
                 """,
                 (identity["store_id"], product_id),
             )
-            if cursor.fetchone() is None:
+            row = cursor.fetchone()
+            if row is None:
                 raise HTTPException(status_code=404, detail="Product not found.")
+            record_store_activity(cursor, identity, "Product deleted", f"{row[0]} ({row[1]}).")
 
 
 @router.post("/products/{product_id}/restore")
@@ -248,8 +269,12 @@ def restore_product(
             row = cursor.fetchone()
             if row is None:
                 raise HTTPException(status_code=404, detail="Deleted product not found.")
+            record_store_activity(
+                cursor, identity, "Product restored", f"{row[1].get('name')} ({row[1].get('sku')})."
+            )
 
     return {"id": row[0], **row[1], "deletedAt": None}
+
 
 @router.get("/products/{product_id}/photo")
 def get_product_photo(
@@ -285,6 +310,8 @@ def get_product_photo(
             "X-Content-Type-Options": "nosniff",
         },
     )
+
+
 @router.put("/products/{product_id}/photo", status_code=204)
 async def update_product_photo(
     product_id: str,
@@ -321,9 +348,11 @@ async def update_product_photo(
                   AND p.store_id = %s
                   AND p.id = %s
                   AND p.deleted_at IS NULL
-                RETURNING p.id
+                RETURNING p.name, p.sku
                 """,
                 (image, content_type, identity["store_id"], product_id),
             )
-            if cursor.fetchone() is None:
+            row = cursor.fetchone()
+            if row is None:
                 raise HTTPException(status_code=404, detail="Product not found.")
+            record_store_activity(cursor, identity, "Product photo changed", f"{row[0]} ({row[1]}).")
