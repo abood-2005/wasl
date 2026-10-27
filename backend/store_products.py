@@ -96,7 +96,7 @@ def create_product(
                 """
                 SELECT 1 FROM wasl_products
                 WHERE store_id = %s
-                  AND lower(data->>'sku') = lower(%s)
+                  AND lower(sku) = lower(%s)
                 """,
                 (identity["store_id"], request.sku),
             )
@@ -172,7 +172,7 @@ def update_product(
                 """
                 SELECT 1 FROM wasl_products
                 WHERE store_id = %s AND id <> %s
-                  AND lower(data->>'sku') = lower(%s)
+                  AND lower(sku) = lower(%s)
                 """,
                 (identity["store_id"], product_id, request.sku),
             )

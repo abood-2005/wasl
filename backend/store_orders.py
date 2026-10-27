@@ -63,42 +63,34 @@ def list_store_orders(
 ):
     response.headers["Cache-Control"] = "private, no-store"
 
+        # Only the conditions that apply, so Postgres can use the order indexes.
+    conditions = ["store_id = %s", "deleted_at IS NULL"]
+    params = [identity["store_id"]]
+    if status is not None:
+        conditions.append("status = %s")
+        params.append(status)
+    if product_id is not None:
+        conditions.append("product_id = %s")
+        params.append(product_id)
+    if search.strip():
+        conditions.append("strpos(lower(reference), lower(%s)) > 0")
+        params.append(search.strip())
+    if period == "recent":
+        conditions.append("created_at >= now() - interval '24 hours'")
+    elif period == "older":
+        conditions.append("created_at < now() - interval '24 hours'")
+
     with open_database() as connection:
         with connection.cursor() as cursor:
             cursor.execute(
-                """
+                f"""
                 SELECT reference, data
                 FROM wasl_orders
-                WHERE store_id = %s
-                  AND deleted_at IS NULL
-                  AND (%s::text IS NULL OR data->>'status' = %s)
-                  AND (%s::text IS NULL OR data->>'productId' = %s)
-                  AND (%s = '' OR strpos(lower(reference), lower(%s)) > 0)
-                  AND (
-                    %s = 'all'
-                    OR (
-                      %s = 'recent'
-                      AND (data->>'createdAt')::timestamptz
-                          >= now() - interval '24 hours'
-                    )
-                    OR (
-                      %s = 'older'
-                      AND (data->>'createdAt')::timestamptz
-                          < now() - interval '24 hours'
-                    )
-                  )
-                ORDER BY (data->>'createdAt')::timestamptz DESC NULLS LAST,
-                         reference DESC
+                WHERE {" AND ".join(conditions)}
+                ORDER BY created_at DESC NULLS LAST, reference DESC
                 LIMIT 41 OFFSET %s
                 """,
-                (
-                    identity["store_id"],
-                    status, status,
-                    product_id, product_id,
-                    search.strip(), search.strip(),
-                    period, period, period,
-                    offset,
-                ),
+                (*params, offset),
             )
             rows = cursor.fetchall()
 

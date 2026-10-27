@@ -44,10 +44,17 @@ def list_store_receipts(
 
     response.headers["Cache-Control"] = "private, no-store"
 
+        # Only the date range when one was given, so Postgres can use the index.
+    date_range = ""
+    params = [identity["store_id"]]
+    if start is not None:
+        date_range = "AND r.confirmed_at >= %s AND r.confirmed_at < %s"
+        params += [start, end]
+
     with open_database() as connection:
         with connection.cursor() as cursor:
             cursor.execute(
-                """
+                f"""
                 SELECT r.reference, r.order_reference, r.data, o.data
                 FROM wasl_receipts AS r
                 JOIN wasl_orders AS o
@@ -55,19 +62,11 @@ def list_store_receipts(
                  AND o.reference = r.order_reference
                 WHERE r.store_id = %s
                   AND r.deleted_at IS NULL
-                  AND (
-                    %s::timestamptz IS NULL
-                    OR (r.data->>'confirmedAt')::timestamptz >= %s
-                  )
-                  AND (
-                    %s::timestamptz IS NULL
-                    OR (r.data->>'confirmedAt')::timestamptz < %s
-                  )
-                ORDER BY (r.data->>'confirmedAt')::timestamptz DESC NULLS LAST,
-                         r.reference DESC
+                  {date_range}
+                ORDER BY r.confirmed_at DESC NULLS LAST, r.reference DESC
                 LIMIT 41 OFFSET %s
                 """,
-                (identity["store_id"], start, start, end, end, offset),
+                (*params, offset),
             )
             rows = cursor.fetchall()
 
@@ -104,15 +103,12 @@ def list_settlement_orders(
                 FROM wasl_orders AS o
                 WHERE o.store_id = %s
                   AND o.deleted_at IS NULL
-                  AND o.data->>'status' IN (
-                      'Confirmed', 'With courier', 'Delivered'
-                  )
+                  AND o.status IN ('Confirmed', 'With courier', 'Delivered')
                   AND (
                       %s = ''
                       OR strpos(lower(o.reference), lower(%s)) > 0
                   )
-                ORDER BY (o.data->>'createdAt') DESC NULLS LAST,
-                         o.reference DESC
+                ORDER BY o.created_at DESC NULLS LAST, o.reference DESC
                 LIMIT 41 OFFSET %s
                 """,
                 (identity["store_id"], search, search, offset),

@@ -38,8 +38,8 @@ def get_store_overview(
                 FROM wasl_orders
                 WHERE store_id = %s
                   AND deleted_at IS NULL
-                  AND (data->>'createdAt')::timestamptz >= %s
-                  AND (data->>'createdAt')::timestamptz < %s
+                  AND created_at >= %s
+                  AND created_at < %s
                 """,
                 (store_id, start, end),
             )
@@ -60,31 +60,31 @@ def get_store_overview(
             if can_view_settlements:
                 cursor.execute(
                     """
-                    SELECT coalesce(sum((data->>'amountIqd')::bigint), 0)
+                    SELECT coalesce(sum(amount_iqd), 0)
                     FROM wasl_receipts
                     WHERE store_id = %s
                       AND deleted_at IS NULL
-                      AND (data->>'confirmedAt')::timestamptz >= %s
-                      AND (data->>'confirmedAt')::timestamptz < %s
+                      AND confirmed_at >= %s
+                      AND confirmed_at < %s
                     """,
                     (store_id, start, end),
                 )
                 receipts_today = cursor.fetchone()[0]
             cursor.execute(
                 """
-                SELECT o.data->>'productId' AS product_id,
-                       coalesce(p.data->>'name', o.data->>'productId') AS name,
-                       sum((o.data->>'quantity')::integer) AS quantity_sold
+                SELECT o.product_id,
+                    coalesce(p.name, o.product_id) AS name,
+                    sum(o.quantity) AS quantity_sold
                 FROM wasl_orders AS o
                 LEFT JOIN wasl_products AS p
                   ON p.store_id = o.store_id
-                 AND p.id = o.data->>'productId'
+                 AND p.id = o.product_id
                 WHERE o.store_id = %s
                   AND o.deleted_at IS NULL
-                  AND o.data->>'status' IS DISTINCT FROM 'Cancelled'
-                  AND o.data ? 'productId'
-                  AND o.data ? 'quantity'
-                GROUP BY o.data->>'productId', p.data->>'name'
+                  AND o.status IS DISTINCT FROM 'Cancelled'
+                  AND o.product_id IS NOT NULL
+                  AND o.quantity IS NOT NULL
+                GROUP BY o.product_id, p.name
                 ORDER BY quantity_sold DESC, product_id
                 LIMIT 5
                 """,
@@ -104,10 +104,10 @@ def get_store_overview(
                 FROM wasl_orders
                 WHERE store_id = %s
                   AND deleted_at IS NULL
-                  AND data->>'status' = 'New'
-                  AND (data->>'createdAt')::timestamptz >= %s
-                  AND (data->>'createdAt')::timestamptz <= %s
-                ORDER BY (data->>'createdAt')::timestamptz DESC, reference DESC
+                  AND status = 'New'
+                  AND created_at >= %s
+                  AND created_at <= %s
+                ORDER BY created_at DESC, reference DESC
                 LIMIT 10
                 """,
                 (store_id, review_start, review_end),
@@ -123,8 +123,7 @@ def get_store_overview(
                     """
                     WITH receipts AS (
                         SELECT reference, order_reference, data,
-                               (data->>'amountIqd')::bigint AS amount,
-                               (data->>'confirmedAt')::timestamptz AS confirmed_at
+                               amount_iqd AS amount, confirmed_at
                         FROM wasl_receipts
                         WHERE store_id = %s AND deleted_at IS NULL
                     ),
@@ -150,7 +149,7 @@ def get_store_overview(
                       ON o.store_id = %s
                      AND o.reference = t.order_reference
                      AND o.deleted_at IS NULL
-                    WHERE t.received <> (o.data->>'productValueIqd')::bigint
+                    WHERE t.received <> o.product_value_iqd
                     ORDER BY t.last_confirmed_at DESC, t.order_reference DESC
                     """,
                     (store_id, store_id),
