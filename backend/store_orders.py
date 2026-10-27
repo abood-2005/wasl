@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from backend.auth import require_permission
 from backend.permissions import Permission
 from backend.database import open_database
+from backend.store_helpers import iqd, lock_active_store, record_store_activity
 
 
 router = APIRouter(prefix="/api/store", tags=["store"])
@@ -63,7 +64,7 @@ def list_store_orders(
 ):
     response.headers["Cache-Control"] = "private, no-store"
 
-        # Only the conditions that apply, so Postgres can use the order indexes.
+    # Only the conditions that apply, so Postgres can use the order indexes.
     conditions = ["store_id = %s", "deleted_at IS NULL"]
     params = [identity["store_id"]]
     if status is not None:
@@ -107,18 +108,9 @@ def create_store_order(
 ):
     with open_database() as connection:
         with connection.cursor() as cursor:
-            cursor.execute(
-                """
-                SELECT seller_profile
-                FROM wasl_stores
-                WHERE id = %s AND deleted_at IS NULL
-                FOR SHARE
-                """,
-                (identity["store_id"],),
+            store = lock_active_store(
+                cursor, identity["store_id"], lock="share", columns="seller_profile"
             )
-            store = cursor.fetchone()
-            if store is None:
-                raise HTTPException(status_code=404, detail="Store not found.")
 
             profile = store[0] if isinstance(store[0], dict) else {}
             delivery_fee = profile.get("deliveryFeeIqd")
@@ -192,6 +184,11 @@ def create_store_order(
                 """,
                 (identity["store_id"], reference, Jsonb(order_data)),
             )
+            record_store_activity(
+                cursor, identity, "Order created",
+                f"{reference}: {request.quantity} × {product.get('name')} ({product.get('sku')}), "
+                f"{iqd(order_data['productValueIqd'])} + {iqd(delivery_fee)} delivery.",
+            )
 
     return {"reference": reference, **order_data}
 @router.patch("/orders/{reference}/status")
@@ -202,16 +199,7 @@ def update_store_order_status(
 ):
     with open_database() as connection:
         with connection.cursor() as cursor:
-            cursor.execute(
-                """
-                SELECT 1 FROM wasl_stores
-                WHERE id = %s AND deleted_at IS NULL
-                FOR SHARE
-                """,
-                (identity["store_id"],),
-            )
-            if cursor.fetchone() is None:
-                raise HTTPException(status_code=404, detail="Store not found.")
+            lock_active_store(cursor, identity["store_id"], lock="share")
 
             cursor.execute(
                 """
@@ -313,6 +301,16 @@ def update_store_order_status(
                     identity["store_id"],
                     reference,
                 ),
+            )
+
+            if cancelling:
+                action, stock_note = "Order cancelled", f"; {quantity} returned to stock"
+            elif reopening:
+                action, stock_note = "Order reopened", f"; {quantity} taken from stock again"
+            else:
+                action, stock_note = "Order status changed", ""
+            record_store_activity(
+                cursor, identity, action, f"{reference}: {old_status} → {request.status}{stock_note}."
             )
 
     return {"reference": reference, **order, "status": request.status}

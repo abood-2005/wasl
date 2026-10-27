@@ -19,9 +19,11 @@ class AdminLoginRequest(BaseModel):
   password: str
 
 class StoreLoginRequest(BaseModel):
-    store_id: str = Field(min_length=1, max_length=128)
     email: str = Field(min_length=3, max_length=320)
     password: str = Field(min_length=1, max_length=1024)
+    # Only needed when the same email and password open accounts in more than
+    # one store: the first answer lists those stores and the seller picks one.
+    store_id: str | None = Field(default=None, min_length=1, max_length=128)
 
 class ChangeAdminPasswordRequest(BaseModel):
    current_password: str = Field(min_length=1, max_length=1024)
@@ -34,6 +36,20 @@ class ChangeStorePasswordRequest(BaseModel):
 class LoginResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"
+
+class StoreChoice(BaseModel):
+    storeId: str
+    storeName: str
+
+class StoreLoginResponse(BaseModel):
+    # Either a session (access_token), or the stores to choose from (stores).
+    access_token: str | None = None
+    token_type: str = "bearer"
+    stores: list[StoreChoice] | None = None
+
+# Checked when no account has the email, so a wrong email takes as long as a
+# wrong password and the answer time does not tell which emails exist.
+_unused_password_hash = hash_password(secrets.token_urlsafe(16))
 
 
 @router.post("/admin/login", response_model=LoginResponse)
@@ -69,19 +85,19 @@ def admin_login(request: AdminLoginRequest) -> LoginResponse:
 
     return LoginResponse(access_token=token)
 
-@router.post("/store/login", response_model=LoginResponse)
-def store_login(request: StoreLoginRequest) -> LoginResponse:
+@router.post("/store/login", response_model=StoreLoginResponse, response_model_exclude_none=True)
+def store_login(request: StoreLoginRequest) -> StoreLoginResponse:
     email = request.email.strip().lower()
 
     with open_database() as connection:
         with connection.cursor() as cursor:
             cursor.execute(
                 """
-                SELECT a.email, a.password_hash
+                SELECT a.store_id, s.name, a.email, a.password_hash
                 FROM wasl_store_accounts AS a
                 JOIN wasl_stores AS s ON s.id = a.store_id
-                WHERE a.store_id = %s
-                  AND lower(a.email) = %s
+                WHERE lower(a.email) = %s
+                  AND (%s::text IS NULL OR a.store_id = %s)
                   AND a.deleted_at IS NULL
                   AND a.blocked = false
                   AND s.deleted_at IS NULL
@@ -89,19 +105,34 @@ def store_login(request: StoreLoginRequest) -> LoginResponse:
                        a.password_reset_required = false
                        OR a.temporary_password_expires_at > now()
                        )
+                ORDER BY lower(s.name), a.store_id
                 """,
-                (request.store_id, email),
+                (email, request.store_id, request.store_id),
             )
-            account = cursor.fetchone()
+            candidates = cursor.fetchall()
+            if not candidates:
+                verify_password(request.password, _unused_password_hash)
 
-            if account is None or not verify_password(
-                request.password, account[1]
-            ):
+            # Each store account has its own password, so only the stores where
+            # this password is right count.
+            matches = [
+                (store_id, store_name, saved_email)
+                for store_id, store_name, saved_email, password_hash in candidates
+                if verify_password(request.password, password_hash)
+            ]
+            if not matches:
                 raise HTTPException(
                     status_code=status.HTTP_401_UNAUTHORIZED,
-                    detail="Invalid store, email, or password",
+                    detail="Invalid email or password",
                 )
 
+            if len(matches) > 1:
+                return StoreLoginResponse(stores=[
+                    StoreChoice(storeId=store_id, storeName=store_name)
+                    for store_id, store_name, _ in matches
+                ])
+
+            store_id, _, saved_email = matches[0]
             token = secrets.token_urlsafe(32)
             token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
             expires_at = datetime.now(timezone.utc) + timedelta(hours=8)
@@ -112,10 +143,10 @@ def store_login(request: StoreLoginRequest) -> LoginResponse:
                     (token_hash, subject_type, store_id, email, expires_at)
                 VALUES (%s, 'store', %s, %s, %s)
                 """,
-                (token_hash, request.store_id, account[0], expires_at),
+                (token_hash, store_id, saved_email, expires_at),
             )
 
-    return LoginResponse(access_token=token)
+    return StoreLoginResponse(access_token=token)
 
 def require_store(
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer),

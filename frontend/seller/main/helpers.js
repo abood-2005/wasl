@@ -1,0 +1,68 @@
+// Small helpers shared by the seller pages.
+
+const money = new Intl.NumberFormat("en-US");
+
+export const statusOptions = ["New", "Confirmed", "With courier", "Delivered", "Cancelled"];
+export const settlementStatuses = new Set(["Confirmed", "With courier", "Delivered"]);
+export const dayInMilliseconds = 24 * 60 * 60 * 1000;
+
+export function inLast24Hours(value) {
+  const age = Date.now() - new Date(value).getTime();
+  return age >= 0 && age < dayInMilliseconds;
+}
+
+export function formatIqd(value) {
+  return `${money.format(value)} IQD`;
+}
+
+export function paymentMismatchText(order, receivedIqd, receiptCount) {
+  const difference = order.productValueIqd - receivedIqd;
+  const where = receiptCount > 1 ? ` in ${receiptCount} receipts` : "";
+  const gap = difference > 0
+    ? `${formatIqd(difference)} still due`
+    : `${formatIqd(-difference)} more than the order value`;
+  return `${order.reference}: received ${formatIqd(receivedIqd)}${where}, ` +
+    `but the order value is ${formatIqd(order.productValueIqd)} (${gap}).`;
+}
+
+export function localDate(value) {
+  const date = new Date(value);
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+export function showMessage(selector, message, error = false) {
+  const element = document.querySelector(selector);
+  element.textContent = message;
+  element.classList.toggle("error", error);
+}
+
+export function emptyRow(body, columns, message) {
+  const cell = body.insertRow().insertCell();
+  cell.colSpan = columns;
+  cell.textContent = message;
+}
+
+export function addImage(container, url, fallback) {
+  if (url) {
+    const image = document.createElement("img");
+    image.src = url;
+    image.alt = "";
+    container.append(image);
+  } else {
+    container.textContent = fallback;
+  }
+}
+
+// A status dropdown for an order row (Orders and Back office).
+export function orderStatusSelect(portal, order) {
+  const select = document.createElement("select");
+  select.setAttribute("aria-label", `Status for ${order.reference}`);
+  statusOptions.forEach((status) => select.add(new Option(status, status)));
+  select.value = order.status;
+  select.disabled = !portal.can("orderWrite");
+  select.addEventListener("change", () => portal.changeOrderStatus(order, select.value));
+  return select;
+}

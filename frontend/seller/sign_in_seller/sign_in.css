@@ -163,13 +163,45 @@ button:focus-visible {
   display: none;
 }
 
-.preview-note {
-  margin: 26px 0 0;
-  padding-top: 18px;
-  color: #576a5e;
-  border-top: 1px solid #e2eae4;
-  font-size: 13px;
-  line-height: 1.5;
+.store-choice-list {
+  display: grid;
+  gap: 10px;
+  margin-top: 20px;
+}
+
+.store-choice {
+  width: 100%;
+  min-height: 48px;
+  padding: 11px 14px;
+  color: #152720;
+  background: white;
+  border: 1px solid #b9cdc1;
+  border-radius: 8px;
+  font: inherit;
+  font-weight: bold;
+  text-align: left;
+  cursor: pointer;
+}
+
+.store-choice:hover {
+  background: #f1f7f3;
+  border-color: #116e54;
+}
+
+.store-choice:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+
+.text-button {
+  margin-top: 20px;
+  padding: 0;
+  color: #116e54;
+  background: transparent;
+  border: 0;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
 }
 
 @media (max-width: 760px) {

@@ -1,0 +1,152 @@
+import { sellerApi } from "../api.js";
+import { emptyRow, formatIqd, orderStatusSelect } from "./helpers.js";
+
+export const backOfficeMethods = {
+  backOfficeQuery() {
+    return document.querySelector("#back-office-search").value.trim();
+  },
+
+  backOfficeShows(kind) {
+    const filter = document.querySelector("#back-office-search-filter").value;
+    return this.backOfficeQuery() ? filter === "all" || filter === kind : this.backOfficeView === kind;
+  },
+
+  // All orders (older than 24 hours too), searched by the API, 40 at a time.
+  async loadBackOfficeOrders({ append = false } = {}) {
+    if (!this.backOfficeShows("orders")) return;
+
+    const offset = append ? this.nextBackOfficeOrdersOffset : 0;
+    if (offset == null) return;
+    const params = new URLSearchParams({
+      offset: String(offset),
+      period: "all",
+      search: this.backOfficeQuery()
+    });
+
+    const requestId = (this.backOfficeOrdersRequestId ?? 0) + 1;
+    this.backOfficeOrdersRequestId = requestId;
+    this.backOfficeOrdersState = "loading";
+    if (!append) {
+      this.backOfficeOrders = [];
+      this.nextBackOfficeOrdersOffset = null;
+    }
+    this.renderBackOffice();
+
+    try {
+      const page = await sellerApi.request(`/api/store/orders?${params}`);
+      if (requestId !== this.backOfficeOrdersRequestId) return;
+      if (!Array.isArray(page?.items)) throw new Error("Invalid orders response.");
+      this.backOfficeOrders = append ? [...this.backOfficeOrders, ...page.items] : page.items;
+      this.nextBackOfficeOrdersOffset = page.nextOffset;
+      this.backOfficeOrdersState = "ready";
+    } catch {
+      if (requestId !== this.backOfficeOrdersRequestId) return;
+      this.backOfficeOrdersState = "error";
+    }
+    this.renderBackOffice();
+  },
+
+  renderBackOffice() {
+    const query = this.backOfficeQuery().toLowerCase();
+    const searching = query.length > 0;
+    const showOrders = this.backOfficeShows("orders");
+    const showProducts = this.backOfficeShows("products");
+    const matches = (...values) => values.some((value) => String(value ?? "").toLowerCase().includes(query));
+
+    const ordersBody = document.querySelector("#back-office-orders-body");
+    ordersBody.replaceChildren();
+    const orders = showOrders ? this.backOfficeOrders : [];
+    orders.forEach((order) => {
+      const row = ordersBody.insertRow();
+      row.insertCell().textContent = order.reference;
+      row.insertCell().textContent = new Date(order.createdAt).toLocaleString("en-GB");
+      row.insertCell().textContent = order.customer;
+      row.insertCell().textContent = this.product(order.productId)?.sku ?? "Unknown product";
+      row.insertCell().append(orderStatusSelect(this, order));
+      row.insertCell().textContent = formatIqd(order.productValueIqd);
+      row.insertCell().textContent = formatIqd(order.deliveryFeeIqd);
+    });
+    if (showOrders && !orders.length) {
+      emptyRow(ordersBody, 7, this.backOfficeOrdersState === "loading"
+        ? "Loading orders..."
+        : this.backOfficeOrdersState === "error" ? "Could not load orders." : "No orders found.");
+    }
+    document.querySelector("#load-more-back-office-orders").hidden =
+      !showOrders || this.nextBackOfficeOrdersOffset == null;
+
+    const productsBody = document.querySelector("#back-office-products-body");
+    productsBody.replaceChildren();
+    const products = showProducts
+      ? this.products
+        .filter((product) => matches(product.sku, product.id, product.name))
+        .sort((a, b) => new Date(b.createdAt ?? 0) - new Date(a.createdAt ?? 0))
+      : [];
+    products.forEach((product) => {
+      const row = productsBody.insertRow();
+      row.insertCell().textContent = product.sku;
+      row.insertCell().textContent = product.name;
+      row.insertCell().textContent = product.stock;
+      row.insertCell().textContent = product.deletedAt ? "Deleted" : "Active";
+      const actionCell = row.insertCell();
+      if (product.deletedAt && this.can("productDelete")) {
+        const restoreButton = document.createElement("button");
+        restoreButton.type = "button";
+        restoreButton.className = "table-action";
+        restoreButton.textContent = "Restore";
+        restoreButton.addEventListener("click", () => this.restoreProduct(product));
+        actionCell.append(restoreButton);
+      }
+    });
+    if (showProducts && !products.length) emptyRow(productsBody, 5, "No products found.");
+
+    document.querySelector("#back-office-orders-card").hidden = !showOrders ||
+      (searching && !orders.length && this.backOfficeOrdersState !== "loading");
+    document.querySelector("#back-office-products-card").hidden = !showProducts || (searching && !products.length);
+    document.querySelector("#back-office-intro").hidden = searching || Boolean(this.backOfficeView);
+    document.querySelector("#back-office-no-results").hidden = !searching ||
+      Boolean(orders.length + products.length) || this.backOfficeOrdersState === "loading";
+    document.querySelectorAll("[data-back-office-view]").forEach((button) => {
+      const active = !searching && button.dataset.backOfficeView === this.backOfficeView;
+      button.classList.toggle("is-active", active);
+      button.setAttribute("aria-pressed", String(active));
+    });
+  }
+};
+
+export function bindBackOffice(portal) {
+  const search = document.querySelector("#back-office-search");
+  const filter = document.querySelector("#back-office-search-filter");
+
+  document.querySelector('[data-page="back-office"]').addEventListener("click", () => {
+    portal.backOfficeView = null;
+    search.value = "";
+    filter.value = "all";
+    portal.renderBackOffice();
+  });
+
+  let searchTimer = null;
+  search.addEventListener("input", () => {
+    if (search.value.trim()) portal.backOfficeView = null;
+    portal.renderBackOffice();
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => portal.loadBackOfficeOrders(), 300);
+  });
+  filter.addEventListener("change", () => {
+    portal.renderBackOffice();
+    portal.loadBackOfficeOrders();
+  });
+
+  document.querySelectorAll("[data-back-office-view]").forEach((button) => {
+    button.addEventListener("click", () => {
+      portal.backOfficeView = button.dataset.backOfficeView;
+      search.value = "";
+      filter.value = "all";
+      portal.renderBackOffice();
+      portal.loadBackOfficeOrders();
+    });
+  });
+
+  document.querySelector("#load-more-back-office-orders").addEventListener("click", () => {
+    portal.loadBackOfficeOrders({ append: true });
+  });
+}

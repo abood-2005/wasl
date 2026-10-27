@@ -1,43 +1,11 @@
-const apiBaseUrl = "https://waslapi-production.up.railway.app";
-const tokenKey = "wasl-admin-api-token-v1";
+import { createApiClient } from "../shared/api-client.js";
 
-export function getAdminToken() {
-  return sessionStorage.getItem(tokenKey);
-}
+const adminApi = createApiClient({ tokenKey: "wasl-admin-api-token-v1" });
 
-export function saveAdminToken(token) {
-  sessionStorage.setItem(tokenKey, token);
-}
+export const getAdminToken = adminApi.getToken;
+export const saveAdminToken = adminApi.saveToken;
+export const clearAdminToken = adminApi.clearToken;
 
-export function clearAdminToken() {
-  sessionStorage.removeItem(tokenKey);
-}
-
-export async function apiRequest(
-  path,
-  { method = "GET", body, authenticated = true } = {}
-) {
-  const token = authenticated ? getAdminToken() : null;
-
-  const response = await fetch(`${apiBaseUrl}${path}`, {
-    method,
-    headers: {
-      ...(body === undefined ? {} : { "Content-Type": "application/json" }),
-      ...(token ? { Authorization: `Bearer ${token}` } : {})
-    },
-    body: body === undefined ? undefined : JSON.stringify(body)
-  });
-
-  const result = await response.json().catch(() => null);
-
-  if (!response.ok) {
-    const message = typeof result?.detail === "string"
-      ? result.detail
-      : `Request failed (${response.status}).`;
-    const error = new Error(message);
-    error.status = response.status;
-    throw error;
-  }
-
-  return result;
+export function apiRequest(path, { method = "GET", body, authenticated = true } = {}) {
+  return adminApi.request(path, { method, body, authenticated });
 }

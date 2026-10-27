@@ -1,0 +1,203 @@
+import { sellerApi } from "../api.js";
+import { emptyRow, formatIqd, orderStatusSelect, showMessage, statusOptions } from "./helpers.js";
+
+export const orderMethods = {
+  // Orders from the last 24 hours, 40 at a time, filtered by the API.
+  async loadOrders({ append = false } = {}) {
+    const offset = append ? this.nextOrdersOffset : 0;
+    if (offset == null) return;
+
+    const params = new URLSearchParams({ offset: String(offset), period: "recent" });
+    const status = document.querySelector("#orders-status-filter").value;
+    const productId = document.querySelector("#orders-product-filter").value;
+    if (status) params.set("status", status);
+    if (productId) params.set("productId", productId);
+
+    const requestId = (this.ordersRequestId ?? 0) + 1;
+    this.ordersRequestId = requestId;
+    this.ordersLoading = true;
+    this.ordersLoadError = "";
+
+    if (!append) {
+      this.orders = [];
+      this.nextOrdersOffset = null;
+      const body = document.querySelector("#orders-body");
+      body.replaceChildren();
+      emptyRow(body, 6, "Loading orders...");
+      document.querySelector("#load-more-orders").hidden = true;
+    }
+    showMessage("#orders-list-message", append ? "Loading next 40 orders..." : "Loading orders...");
+
+    try {
+      const page = await sellerApi.request(`/api/store/orders?${params}`);
+      if (requestId !== this.ordersRequestId) return;
+      if (!Array.isArray(page?.items) || (page.nextOffset !== null && !Number.isInteger(page.nextOffset))) {
+        throw new Error("Invalid orders response.");
+      }
+
+      this.orders = append ? [...this.orders, ...page.items] : page.items;
+      this.nextOrdersOffset = page.nextOffset;
+      this.ordersLoading = false;
+      showMessage("#orders-list-message", "");
+      this.renderOrderFilterOptions();
+      this.renderOrders();
+    } catch (error) {
+      if (requestId !== this.ordersRequestId) return;
+      this.ordersLoading = false;
+      this.ordersLoadError = error.message || "Could not load orders.";
+      showMessage("#orders-list-message", this.ordersLoadError, true);
+      if (!append) {
+        const body = document.querySelector("#orders-body");
+        body.replaceChildren();
+        emptyRow(body, 6, this.ordersLoadError);
+      }
+    }
+  },
+
+  renderOrderFilterOptions() {
+    const select = document.querySelector("#orders-product-filter");
+    const selectedProduct = select.value;
+    select.replaceChildren(new Option("All products", ""));
+    this.products.forEach((product) => select.add(new Option(product.name, product.id)));
+    select.value = this.products.some((product) => product.id === selectedProduct) ? selectedProduct : "";
+  },
+
+  renderOrders() {
+    document.querySelector("#show-order-form").hidden = !this.can("orderWrite");
+    if (!this.can("orderWrite")) document.querySelector("#order-form").hidden = true;
+
+    const body = document.querySelector("#orders-body");
+    body.replaceChildren();
+
+    this.orders.forEach((order) => {
+      const row = body.insertRow();
+      row.insertCell().textContent = order.reference;
+      row.insertCell().textContent = order.customer;
+      row.insertCell().textContent = `${this.product(order.productId)?.name ?? "Unknown product"} x ${order.quantity}`;
+      row.insertCell().append(orderStatusSelect(this, order));
+      row.insertCell().textContent = formatIqd(order.productValueIqd);
+      row.insertCell().textContent = formatIqd(order.deliveryFeeIqd);
+    });
+
+    if (!this.orders.length) {
+      emptyRow(body, 6, this.ordersLoading
+        ? "Loading orders..."
+        : this.ordersLoadError || "No orders match these filters.");
+    }
+
+    document.querySelector("#load-more-orders").hidden = this.ordersLoading || this.nextOrdersOffset == null;
+  },
+
+  renderOrderChoices() {
+    const productSelect = document.querySelector("#order-product");
+    const previousProduct = productSelect.value;
+    const available = this.products.filter((product) => !product.deletedAt && product.stock > 0);
+    productSelect.replaceChildren(new Option("Choose a product", ""));
+    available.forEach((product) => {
+      productSelect.add(new Option(`${product.name} (${product.stock} in stock)`, product.id));
+    });
+    productSelect.value = available.some((product) => product.id === previousProduct) ? previousProduct : "";
+    this.renderOrderPricePreview();
+  },
+
+  renderOrderPricePreview() {
+    const preview = document.querySelector("#order-price-preview");
+    const fee = this.store.deliveryFeeIqd;
+    if (!Number.isInteger(fee) || fee < 0) {
+      preview.textContent = "Delivery fee unavailable. Ask an Owner or Admin to check Store Settings.";
+      return;
+    }
+
+    const product = this.product(document.querySelector("#order-product").value);
+    const quantity = Number(document.querySelector("#order-quantity").value);
+    preview.textContent = product && quantity > 0
+      ? `Product value: ${formatIqd(product.priceIqd * quantity)} · Delivery fee (separate): ${formatIqd(fee)}`
+      : `Current delivery fee for a new order: ${formatIqd(fee)} (shown separately).`;
+  },
+
+  async changeOrderStatus(order, nextStatus) {
+    if (!this.can("orderWrite") || !statusOptions.includes(nextStatus)) return;
+
+    try {
+      await sellerApi.request(`/api/store/orders/${encodeURIComponent(order.reference)}/status`, {
+        method: "PATCH",
+        body: { status: nextStatus }
+      });
+      // Cancelling or reopening changes stock, so reload products too.
+      await this.loadProducts();
+      await this.loadOrders();
+      await this.loadBackOfficeOrders();
+      this.renderOrderChoices();
+    } catch (error) {
+      window.alert(error.message || "Could not change order status.");
+      this.renderOrders();
+      this.renderBackOffice();
+    }
+  },
+
+  async createOrder(form) {
+    if (!this.can("orderWrite")) return;
+
+    const data = new FormData(form);
+    const customer = String(data.get("customer")).trim();
+    const phone = String(data.get("phone")).trim();
+    const address = String(data.get("address")).trim();
+    const product = this.product(String(data.get("productId")));
+    const quantity = Number(data.get("quantity"));
+    if (!customer || !phone || !address) {
+      return showMessage("#order-message", "Complete every order field.", true);
+    }
+    if (!product || product.deletedAt || !Number.isInteger(quantity) || quantity < 1 || quantity > product.stock) {
+      return showMessage("#order-message", "Choose a product and a quantity within its available stock.", true);
+    }
+
+    const saveButton = form.querySelector('button[type="submit"]');
+    saveButton.disabled = true;
+    try {
+      await sellerApi.request("/api/store/orders", {
+        method: "POST",
+        body: { customer, phone, address, productId: product.id, quantity }
+      });
+      form.reset();
+      form.hidden = true;
+      showMessage("#order-message", "");
+      await this.loadProducts();
+      await this.loadOrders();
+      this.renderOrderChoices();
+    } catch (error) {
+      showMessage("#order-message", error.message || "Could not save order.", true);
+    } finally {
+      saveButton.disabled = false;
+    }
+  }
+};
+
+export function bindOrders(portal) {
+  document.querySelector("#show-order-form").addEventListener("click", () => {
+    document.querySelector("#order-form").hidden = false;
+    document.querySelector('#order-form [name="customer"]').focus();
+  });
+  document.querySelector("#cancel-order-form").addEventListener("click", () => {
+    document.querySelector("#order-form").hidden = true;
+  });
+  document.querySelector("#order-form").addEventListener("submit", (event) => {
+    event.preventDefault();
+    portal.createOrder(event.currentTarget);
+  });
+  document.querySelector("#order-product").addEventListener("change", () => portal.renderOrderPricePreview());
+  document.querySelector("#order-quantity").addEventListener("input", () => portal.renderOrderPricePreview());
+
+  for (const selector of ["#orders-status-filter", "#orders-product-filter"]) {
+    document.querySelector(selector).addEventListener("change", () => portal.loadOrders());
+  }
+
+  const loadMoreButton = document.querySelector("#load-more-orders");
+  loadMoreButton.addEventListener("click", async () => {
+    loadMoreButton.disabled = true;
+    try {
+      await portal.loadOrders({ append: true });
+    } finally {
+      loadMoreButton.disabled = false;
+    }
+  });
+}

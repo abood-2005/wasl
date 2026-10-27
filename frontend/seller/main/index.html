@@ -24,8 +24,8 @@
     </div>
     <div class="header-actions">
       <div class="store-identity">
-        <span class="store-avatar"><span class="store-initials">DS</span><img id="header-store-photo" alt="" hidden></span>
-        <span><strong id="header-store-name">Demo Store</strong><small id="header-workspace-role">Owner workspace</small></span>
+        <span class="store-avatar"><span class="store-initials"></span><img id="header-store-photo" alt="" hidden></span>
+        <span><strong id="header-store-name"></strong><small id="header-workspace-role"></small></span>
       </div>
 <button id="seller-sign-out" class="sign-out-button" type="button">
         <svg class="sign-out-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5"/><path d="m14 8 4 4-4 4M9 12h9"/></svg>
@@ -52,7 +52,7 @@
     <main class="page-content">
       <section data-view="overview">
         <h1>Overview</h1>
-        <p class="page-description">A quick view of your store today.</p>
+        <p class="page-description">Today uses Baghdad time.</p>
         <p id="overview-status" class="form-message" role="status" hidden></p>
         <div id="overview-metrics" class="metric-grid">
           <div class="metric-card"><span>Orders today</span><strong id="orders-today">0</strong><small>Resets at midnight</small></div>
@@ -73,7 +73,7 @@
       </section>
 
       <section data-view="orders" hidden>
-        <div class="section-heading"><div><h1>Orders</h1><p class="page-description">Orders from the last 24 hours. Older orders remain in Back office.</p></div><button id="show-order-form" class="action-button" type="button">Create order</button></div>
+        <div class="section-heading"><div><h1>Orders</h1><p class="page-description">Orders from the last 24 hours. Older orders are in Back office. Matching orders load 40 at a time.</p></div><button id="show-order-form" class="action-button" type="button">Create order</button></div>
         <form id="order-form" class="content-card editor-form" hidden>
           <div class="form-heading"><h2>New order</h2><button class="text-button" id="cancel-order-form" type="button">Cancel</button></div>
           <div class="form-grid">
@@ -255,25 +255,22 @@
 
       <section data-view="back-office" hidden>
         <h1>Back office</h1>
-        <p class="page-description">Choose a full list, or search by order reference, product name or SKU, or settlement reference. Filter search results by record type.</p>
+        <p class="page-description">All orders, including those older than 24 hours, and all products, including deleted ones. Search orders by reference. Owners and Admins can restore deleted products.</p>
         <div class="content-card editor-form form-grid">
           <label for="back-office-search">Search Back office
-            <input id="back-office-search" type="search" placeholder="W-1001, EAR-001, or SET-1001" autocomplete="off">
+            <input id="back-office-search" type="search" placeholder="Order reference, product name or SKU" autocomplete="off">
           </label>
           <label for="back-office-search-filter">Search in
             <select id="back-office-search-filter">
               <option value="all">All records</option>
               <option value="orders">Orders</option>
               <option value="products">Products</option>
-              <option value="receipts">Settlements</option>
             </select>
           </label>
-          <p id="back-office-storage-message" class="form-message full-width" role="status"></p>
         </div>
         <div class="back-office-actions" role="group" aria-label="Back office lists">
           <button class="table-action" type="button" data-back-office-view="orders" aria-pressed="false">All orders</button>
           <button class="table-action" type="button" data-back-office-view="products" aria-pressed="false">All products</button>
-          <button class="table-action" type="button" data-back-office-view="receipts" aria-pressed="false">All settlements</button>
         </div>
         <p id="back-office-intro" class="muted">Choose a list above or type a reference to search.</p>
         <p id="back-office-no-results" class="muted" role="status" hidden>No matching records found.</p>
@@ -286,33 +283,11 @@
           <h2>All products, including deleted</h2>
           <div class="table-scroll"><table><thead><tr><th scope="col">Product SKU</th><th scope="col">Name</th><th scope="col">Stock</th><th scope="col">Status</th><th scope="col">Action</th></tr></thead><tbody id="back-office-products-body"></tbody></table></div>
         </div>
-        <div id="back-office-receipts-card" class="content-card settlement-card" hidden>
-          <h2>All settlements</h2>
-          <div class="table-scroll"><table><thead><tr><th scope="col">Settlement ref</th><th scope="col">Order ref</th><th scope="col">Amount received</th><th scope="col">Confirmed</th><th scope="col">View</th></tr></thead><tbody id="back-office-receipts-body"></tbody></table></div>
-        </div>
       </section>
 
       <section data-view="accounts" hidden>
         <h1>Store accounts</h1>
-        <p class="page-description">Owners manage store accounts. Admins can view this list.</p>
-        <form id="account-form" class="content-card editor-form">
-          <h2>Add account</h2>
-          <div class="form-grid">
-            <label>Name<input name="name" maxlength="100" required></label>
-            <label>Email address<input name="email" type="email" autocomplete="off" maxlength="150" required></label>
-            <label>Demo password<input name="password" type="password" autocomplete="new-password" minlength="8" required></label>
-            <label>Role
-              <select name="role" required>
-                <option value="Seller">Seller</option>
-                <option value="Accountant">Accountant</option>
-                <option value="Admin">Admin</option>
-                <option value="Owner">Owner</option>
-              </select>
-            </label>
-          </div>
-          <p class="muted">Use a new demo password, not a password you use elsewhere. Give it to the account holder so they can sign in.</p>
-          <button class="action-button" type="submit">Add account</button>
-        </form>
+        <p class="page-description">Owners and Admins can give an account a temporary password. Only an Owner can reset an Owner's password.</p>
         <p id="account-message" class="form-message" role="status"></p>
         <div class="content-card table-scroll">
           <table>
@@ -326,8 +301,8 @@
         <h1>Profile</h1>
         <p class="page-description">Your account and store identity.</p>
         <div class="content-card profile-card">
-          <div class="profile-photo"><span id="profile-photo-initials">DS</span><img id="profile-store-photo" alt="Store photo" hidden></div>
-          <div class="profile-details"><h2 id="profile-store-name">Demo Store</h2><p><strong>Name:</strong> <span id="profile-name">Demo Owner</span></p><p><strong>Email:</strong> <span id="profile-email">owner@demo.test</span></p><p><strong>Role:</strong> <span id="profile-role">Owner</span></p><p><strong>Account created:</strong> <time id="profile-created">2026-10-14</time></p></div>
+          <div class="profile-photo"><span id="profile-photo-initials"></span><img id="profile-store-photo" alt="Store photo" hidden></div>
+          <div class="profile-details"><h2 id="profile-store-name"></h2><p><strong>Name:</strong> <span id="profile-name"></span></p><p><strong>Email:</strong> <span id="profile-email"></span></p><p><strong>Role:</strong> <span id="profile-role"></span></p><p><strong>Account created:</strong> <time id="profile-created"></time></p></div>
         </div>
         <div class="content-card photo-card"><h2>Store photo</h2><p class="muted">Shown here and beside your store name at the top of the page.</p><button id="choose-store-photo" class="file-button" type="button">Choose photo</button><input id="store-photo-input" type="file" accept="image/png,image/jpeg" hidden><span id="store-photo-filename" class="muted">No photo selected</span><p id="photo-message" class="form-message" role="status"></p></div>
       </section>

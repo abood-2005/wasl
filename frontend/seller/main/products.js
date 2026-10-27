@@ -1,0 +1,319 @@
+import { sellerApi } from "../api.js";
+import { addImage, formatIqd, showMessage } from "./helpers.js";
+
+const maxPhotoBytes = 2 * 1024 * 1024;
+
+function isAllowedPhoto(file) {
+  return ["image/png", "image/jpeg"].includes(file.type) && file.size > 0 && file.size <= maxPhotoBytes;
+}
+
+function productPhotoRequest(productId, { method = "GET", file } = {}) {
+  return sellerApi.request(`/api/store/products/${encodeURIComponent(productId)}/photo`, {
+    method,
+    file,
+    responseType: method === "GET" ? "blob" : "none"
+  });
+}
+
+export const productMethods = {
+  async loadProducts() {
+    try {
+      const products = await sellerApi.request("/api/store/products");
+      if (!Array.isArray(products)) throw new Error("Invalid products response.");
+
+      for (const oldProduct of this.products) {
+        if (oldProduct.imageUrl?.startsWith("blob:")) URL.revokeObjectURL(oldProduct.imageUrl);
+      }
+
+      this.products = products;
+      this.renderProducts();
+      this.renderBackOffice();
+      this.renderOrderFilterOptions();
+      this.renderOrderChoices();
+      this.renderOrders();
+      this.renderOverview();
+
+      // Photos load 4 at a time; the cards show initials until then.
+      const withPhotos = products.filter((product) => product.hasPhoto && !product.deletedAt);
+      for (let index = 0; index < withPhotos.length; index += 4) {
+        await Promise.all(withPhotos.slice(index, index + 4).map(async (product) => {
+          try {
+            product.imageUrl = URL.createObjectURL(await productPhotoRequest(product.id));
+          } catch {
+            // Keep the product initials if its photo cannot be loaded.
+          }
+        }));
+        this.renderProducts();
+        this.renderOverview();
+      }
+    } catch (error) {
+      document.querySelector("#products-grid").textContent = error.message || "Could not load products.";
+    }
+  },
+
+  renderProducts() {
+    document.querySelector("#show-product-form").hidden = !this.can("productWrite");
+    if (!this.can("productWrite")) document.querySelector("#product-form").hidden = true;
+    document.querySelector("#products-description").textContent = this.can("productWrite")
+      ? "Manage product details, pictures, and stock."
+      : "Browse products and stock.";
+
+    const searchText = document.querySelector("#product-search").value.trim().toLocaleLowerCase();
+    const visibleProducts = this.products.filter((product) =>
+      !product.deletedAt && (
+        product.name.toLocaleLowerCase().includes(searchText) ||
+        product.sku.toLocaleLowerCase().includes(searchText)
+      )
+    );
+
+    const grid = document.querySelector("#products-grid");
+    grid.replaceChildren();
+    if (!visibleProducts.length) {
+      const message = document.createElement("p");
+      message.className = "muted";
+      message.textContent = searchText ? "No products match your search." : "No products yet.";
+      grid.append(message);
+      return;
+    }
+
+    visibleProducts.forEach((product) => {
+      const card = document.createElement("article");
+      card.className = "product-card";
+
+      const picture = document.createElement("div");
+      picture.className = "product-image";
+      addImage(picture, product.imageUrl, product.name[0].toUpperCase());
+
+      const copy = document.createElement("div");
+      copy.className = "product-copy";
+
+      const title = document.createElement("h2");
+      title.textContent = product.name;
+
+      const sku = document.createElement("small");
+      sku.textContent = `SKU: ${product.sku}`;
+
+      const description = document.createElement("p");
+      description.textContent = product.description;
+
+      const facts = document.createElement("div");
+      facts.className = "product-facts";
+      const stock = document.createElement("span");
+      stock.textContent = `${product.stock} in stock`;
+      const price = document.createElement("strong");
+      price.textContent = formatIqd(product.priceIqd);
+      facts.append(stock, price);
+
+      copy.append(title, sku, description, facts);
+      if (this.can("productWrite")) {
+        const editButton = document.createElement("button");
+        editButton.type = "button";
+        editButton.className = "table-action";
+        editButton.textContent = "Edit product";
+        editButton.addEventListener("click", () => this.startProductForm(product));
+        copy.append(editButton);
+      }
+      if (this.can("productDelete")) {
+        const deleteButton = document.createElement("button");
+        deleteButton.type = "button";
+        deleteButton.className = "table-action";
+        deleteButton.textContent = "Delete product";
+        deleteButton.addEventListener("click", () => this.deleteProduct(product));
+        copy.append(deleteButton);
+      }
+      card.append(picture, copy);
+      grid.append(card);
+    });
+  },
+
+  startProductForm(product = null) {
+    if (!this.can("productWrite")) return;
+    this.closeProductForm();
+
+    const form = document.querySelector("#product-form");
+    form.reset();
+    this.editingProductId = product?.id ?? null;
+    // The stock shown when the form opened, so the API can tell an edited
+    // stock number from one that orders have changed in the meantime.
+    this.editingProductStock = product?.stock ?? null;
+    if (product) {
+      for (const field of ["name", "sku", "priceIqd", "stock", "description"]) {
+        form.elements.namedItem(field).value = product[field];
+      }
+    }
+    document.querySelector("#product-form-title").textContent = product ? "Edit product" : "New product";
+    document.querySelector("#product-form-submit").textContent = product ? "Save changes" : "Save product";
+    document.querySelector("#product-image-filename").textContent = product
+      ? "Keep current photo unless you choose another"
+      : "No photo selected";
+    showMessage("#product-message", "");
+
+    if (product) {
+      const dialog = document.querySelector("#product-edit-dialog");
+      dialog.append(form);
+      dialog.showModal();
+    }
+    form.hidden = false;
+    form.elements.namedItem("name").focus();
+  },
+
+  closeProductForm() {
+    const form = document.querySelector("#product-form");
+    const dialog = document.querySelector("#product-edit-dialog");
+    if (dialog.open) dialog.close();
+    document.querySelector("#product-form-home").append(form);
+    form.reset();
+    form.hidden = true;
+    this.editingProductId = null;
+    this.editingProductStock = null;
+    document.querySelector("#product-image-filename").textContent = "No photo selected";
+    showMessage("#product-message", "");
+  },
+
+  async saveProduct(form) {
+    if (!this.can("productWrite")) return;
+    const existing = this.editingProductId ? this.product(this.editingProductId) : null;
+    if (this.editingProductId && (!existing || existing.deletedAt)) return;
+
+    const data = new FormData(form);
+    const name = String(data.get("name")).trim();
+    const sku = String(data.get("sku")).trim();
+    const description = String(data.get("description")).trim();
+    const priceIqd = Number(data.get("priceIqd"));
+    const stock = Number(data.get("stock"));
+    const file = data.get("image");
+    const hasNewPhoto = file instanceof File && file.size > 0;
+
+    if (!name || !sku || !description) {
+      return showMessage("#product-message", "Complete the product name, SKU, and description.", true);
+    }
+    if (this.products.some((product) => product !== existing && product.sku.toLowerCase() === sku.toLowerCase())) {
+      return showMessage("#product-message", "This SKU already exists.", true);
+    }
+    if (!Number.isInteger(priceIqd) || priceIqd < 0 || !Number.isInteger(stock) || stock < 0) {
+      return showMessage("#product-message", "Enter a valid whole-number price and stock quantity.", true);
+    }
+    if (hasNewPhoto && !isAllowedPhoto(file)) {
+      return showMessage("#product-message", "Choose a PNG or JPEG photo under 2 MB.", true);
+    }
+
+    const button = document.querySelector("#product-form-submit");
+    button.disabled = true;
+    try {
+      const product = await sellerApi.request(
+        existing ? `/api/store/products/${encodeURIComponent(existing.id)}` : "/api/store/products",
+        {
+          method: existing ? "PUT" : "POST",
+          body: {
+            name,
+            sku,
+            priceIqd,
+            stock,
+            description,
+            ...(existing ? { expectedStock: this.editingProductStock } : {})
+          }
+        }
+      );
+
+      if (existing) {
+        const currentPhotoUrl = existing.imageUrl;
+        Object.assign(existing, product);
+        existing.imageUrl = currentPhotoUrl;
+      } else {
+        this.products.push(product);
+      }
+      const savedProduct = existing ?? product;
+
+      let photoError = null;
+      if (hasNewPhoto) {
+        try {
+          await productPhotoRequest(savedProduct.id, { method: "PUT", file });
+          if (savedProduct.imageUrl?.startsWith("blob:")) URL.revokeObjectURL(savedProduct.imageUrl);
+          savedProduct.imageUrl = URL.createObjectURL(file);
+          savedProduct.hasPhoto = true;
+        } catch (error) {
+          photoError = error.message || "Photo upload failed.";
+        }
+      }
+
+      this.closeProductForm();
+      this.renderProducts();
+      this.renderOrderFilterOptions();
+      this.renderOrderChoices();
+      this.renderBackOffice();
+      if (photoError) window.alert(`Product details were saved, but the photo was not: ${photoError}`);
+    } catch (error) {
+      showMessage("#product-message", error.message || "Could not save product.", true);
+    } finally {
+      button.disabled = false;
+    }
+  },
+
+  async deleteProduct(product) {
+    if (!this.can("productDelete")) return;
+    if (!window.confirm(`Delete ${product.name}? It can be restored later.`)) return;
+
+    try {
+      await sellerApi.request(`/api/store/products/${encodeURIComponent(product.id)}`, {
+        method: "DELETE",
+        responseType: "none"
+      });
+      product.deletedAt = new Date().toISOString();
+      this.renderProducts();
+      this.renderOrderChoices();
+      this.renderBackOffice();
+    } catch (error) {
+      window.alert(error.message || "Could not delete product.");
+    }
+  },
+
+  async restoreProduct(product) {
+    if (!this.can("productDelete") || !product.deletedAt) return;
+
+    try {
+      const restored = await sellerApi.request(
+        `/api/store/products/${encodeURIComponent(product.id)}/restore`,
+        { method: "POST" }
+      );
+      Object.assign(product, restored);
+
+      if (product.hasPhoto && !product.imageUrl) {
+        try {
+          product.imageUrl = URL.createObjectURL(await productPhotoRequest(product.id));
+        } catch {
+          // The product is restored even if its photo cannot be displayed.
+        }
+      }
+
+      this.renderProducts();
+      this.renderOrderChoices();
+      this.renderBackOffice();
+    } catch (error) {
+      window.alert(error.message || "Could not restore product.");
+    }
+  }
+};
+
+export function bindProducts(portal) {
+  document.querySelector("#show-product-form").addEventListener("click", () => portal.startProductForm());
+  document.querySelector("#cancel-product-form").addEventListener("click", () => portal.closeProductForm());
+
+  const dialog = document.querySelector("#product-edit-dialog");
+  dialog.addEventListener("close", () => {
+    if (document.querySelector("#product-form").parentElement === dialog) portal.closeProductForm();
+  });
+
+  document.querySelector("#product-form").addEventListener("submit", (event) => {
+    event.preventDefault();
+    portal.saveProduct(event.currentTarget);
+  });
+  document.querySelector("#product-search").addEventListener("input", () => portal.renderProducts());
+
+  document.querySelector("#choose-product-image").addEventListener("click", () => {
+    document.querySelector("#product-image-input").click();
+  });
+  document.querySelector("#product-image-input").addEventListener("change", (event) => {
+    document.querySelector("#product-image-filename").textContent =
+      event.currentTarget.files[0]?.name ?? "No photo selected";
+  });
+}
