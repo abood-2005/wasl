@@ -1,20 +1,24 @@
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from backend.auth import require_permission, require_ready_store
 from backend.permissions import Permission
 from backend.database import open_database
-from backend.store_helpers import record_store_activity
+from backend.store_helpers import photo_response, photo_version, record_store_activity
 
 
 router = APIRouter(prefix="/api/store", tags=["store"])
 
 
 @router.get("/photo")
-def get_store_photo(identity: dict = Depends(require_ready_store)):
+def get_store_photo(
+    v: str | None = Query(default=None, max_length=64),
+    if_none_match: str | None = Header(default=None),
+    identity: dict = Depends(require_ready_store),
+):
     with open_database() as connection:
         with connection.cursor() as cursor:
             cursor.execute(
                 """
-                SELECT photo_bytes, photo_content_type
+                SELECT photo_bytes, photo_content_type, photo_version
                 FROM wasl_stores
                 WHERE id = %s AND deleted_at IS NULL
                 """,
@@ -22,20 +26,8 @@ def get_store_photo(identity: dict = Depends(require_ready_store)):
             )
             photo = cursor.fetchone()
 
-    if (
-        photo is None
-        or photo[0] is None
-        or photo[1] not in ("image/png", "image/jpeg")
-    ):
-        raise HTTPException(status_code=404, detail="Store photo not found.")
-
-    return Response(
-        content=bytes(photo[0]),
-        media_type=photo[1],
-        headers={
-            "Cache-Control": "private, no-store",
-            "X-Content-Type-Options": "nosniff",
-        },
+    return photo_response(
+        photo, requested_version=v, if_none_match=if_none_match, not_found="Store photo not found."
     )
 
 @router.put("/photo", status_code=204)
@@ -67,7 +59,7 @@ async def update_store_photo(
             cursor.execute(
                 """
                 UPDATE wasl_stores AS s
-                SET photo_bytes = %s, photo_content_type = %s
+                SET photo_bytes = %s, photo_content_type = %s, photo_version = %s
                 WHERE s.id = %s AND s.deleted_at IS NULL
                   AND EXISTS (
                       SELECT 1 FROM wasl_store_accounts AS a
@@ -80,7 +72,7 @@ async def update_store_photo(
                   )
                 RETURNING s.id
                 """,
-                (image, content_type, identity["store_id"], identity["email"]),
+                (image, content_type, photo_version(image), identity["store_id"], identity["email"]),
             )
             if cursor.fetchone() is None:
                 raise HTTPException(status_code=403, detail="Photo update not allowed.")

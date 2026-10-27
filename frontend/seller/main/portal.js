@@ -10,7 +10,13 @@ export class SellerPortal {
     this.navigation = navigation;
     this.receiptView = receiptView;
 
-    this.store = { name: profile.storeName, deliveryFeeIqd: null, photoUrl: null };
+    this.store = {
+      name: profile.storeName,
+      deliveryFeeIqd: null,
+      photoUrl: null,
+      hasPhoto: Boolean(profile.hasPhoto),
+      photoVersion: profile.photoVersion ?? null
+    };
     this.account = {
       name: profile.accountName,
       email: profile.email,

@@ -54,11 +54,14 @@ export const settingsMethods = {
     }
   },
 
-  async loadStorePhoto() {
+    async loadStorePhoto() {
+    if (!this.store.hasPhoto) return;
+    // Versioned like product photos, so the browser keeps it until it changes.
+    const version = this.store.photoVersion ? `?v=${encodeURIComponent(this.store.photoVersion)}` : "";
     try {
       let photo;
       try {
-        photo = await sellerApi.request("/api/store/photo", { responseType: "blob" });
+        photo = await sellerApi.request(`/api/store/photo${version}`, { responseType: "blob" });
       } catch (error) {
         if (error.status === 404) return; // No store photo yet.
         throw error;

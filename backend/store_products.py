@@ -2,14 +2,20 @@ from datetime import datetime, timezone
 from typing import Annotated
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
 from psycopg.errors import UniqueViolation
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from backend.auth import require_permission
 from backend.permissions import Permission
 from backend.database import open_database
-from backend.store_helpers import iqd, lock_active_store, record_store_activity
+from backend.store_helpers import (
+    iqd,
+    lock_active_store,
+    photo_response,
+    photo_version,
+    record_store_activity,
+)
 
 
 router = APIRouter(prefix="/api/store", tags=["store"])
@@ -21,7 +27,7 @@ def list_products(identity: dict = Depends(require_permission(Permission.VIEW_PR
         with connection.cursor() as cursor:
             cursor.execute(
                 """
-                SELECT id, data, deleted_at, photo_bytes IS NOT NULL AS has_photo
+                SELECT id, data, deleted_at, photo_bytes IS NOT NULL AS has_photo, photo_version
                 FROM wasl_products
                 WHERE store_id = %s
                 ORDER BY id
@@ -36,8 +42,9 @@ def list_products(identity: dict = Depends(require_permission(Permission.VIEW_PR
             "id": product_id,
             "deletedAt": deleted_at.isoformat() if deleted_at else None,
             "hasPhoto": has_photo,
+            "photoVersion": version,
         }
-        for product_id, data, deleted_at, has_photo in rows
+        for product_id, data, deleted_at, has_photo, version in rows
     ]
 
 
@@ -279,13 +286,15 @@ def restore_product(
 @router.get("/products/{product_id}/photo")
 def get_product_photo(
     product_id: str,
+    v: str | None = Query(default=None, max_length=64),
+    if_none_match: str | None = Header(default=None),
     identity: dict = Depends(require_permission(Permission.VIEW_PRODUCTS)),
 ):
     with open_database() as connection:
         with connection.cursor() as cursor:
             cursor.execute(
                 """
-                SELECT photo_bytes, photo_content_type
+                SELECT photo_bytes, photo_content_type, photo_version
                 FROM wasl_products
                 WHERE store_id = %s
                   AND id = %s
@@ -295,20 +304,8 @@ def get_product_photo(
             )
             photo = cursor.fetchone()
 
-    if (
-        photo is None
-        or photo[0] is None
-        or photo[1] not in ("image/png", "image/jpeg")
-    ):
-        raise HTTPException(status_code=404, detail="Product photo not found.")
-
-    return Response(
-        content=bytes(photo[0]),
-        media_type=photo[1],
-        headers={
-            "Cache-Control": "private, no-store",
-            "X-Content-Type-Options": "nosniff",
-        },
+    return photo_response(
+        photo, requested_version=v, if_none_match=if_none_match, not_found="Product photo not found."
     )
 
 
@@ -341,7 +338,7 @@ async def update_product_photo(
             cursor.execute(
                 """
                 UPDATE wasl_products AS p
-                SET photo_bytes = %s, photo_content_type = %s
+                SET photo_bytes = %s, photo_content_type = %s, photo_version = %s
                 FROM wasl_stores AS s
                 WHERE p.store_id = s.id
                   AND s.deleted_at IS NULL
@@ -350,7 +347,7 @@ async def update_product_photo(
                   AND p.deleted_at IS NULL
                 RETURNING p.name, p.sku
                 """,
-                (image, content_type, identity["store_id"], product_id),
+                (image, content_type, photo_version(image), identity["store_id"], product_id),
             )
             row = cursor.fetchone()
             if row is None:

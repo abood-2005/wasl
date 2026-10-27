@@ -262,7 +262,7 @@ def current_store(identity: dict = Depends(require_store)):
             cursor.execute(
                 """
                 SELECT s.name, a.name, a.created_at,
-                       s.photo_bytes IS NOT NULL
+                       s.photo_bytes IS NOT NULL, s.photo_version
                 FROM wasl_stores AS s
                 JOIN wasl_store_accounts AS a
                   ON a.store_id = s.id
@@ -284,6 +284,7 @@ def current_store(identity: dict = Depends(require_store)):
         "role": identity["role"],
         "passwordResetRequired": identity["password_reset_required"],
         "hasPhoto": row[3],
+        "photoVersion": row[4],
     }
 
 def require_ready_store(identity: dict = Depends(require_store)) -> dict:

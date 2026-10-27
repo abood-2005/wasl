@@ -1,8 +1,9 @@
 """Shared steps of the store and admin endpoints."""
 
+import hashlib
 from typing import Literal
 
-from fastapi import HTTPException
+from fastapi import HTTPException, Response
 
 from backend.admin_activity import record_activity
 
@@ -48,3 +49,34 @@ def record_store_activity(cursor, identity: dict, action: str, details: str) -> 
 
 def iqd(amount: int) -> str:
     return f"{amount:,} IQD"
+
+
+def photo_version(image: bytes) -> str:
+    """Changes whenever the photo changes; photo addresses carry it as ?v=."""
+    return hashlib.sha256(image).hexdigest()[:16]
+
+
+def photo_response(photo, *, requested_version: str | None, if_none_match: str | None, not_found: str):
+    """Send a stored photo. `photo` is a (bytes, content_type, version) row or None.
+
+    An address with the current version (?v=...) can be kept by the browser for
+    a year: a new photo gets a new version, so a new address. Without it the
+    browser must ask again each time, and gets "304 Not Modified" (no bytes)
+    when its copy is still current.
+    """
+    if photo is None or photo[0] is None or photo[1] not in ("image/png", "image/jpeg"):
+        raise HTTPException(status_code=404, detail=not_found)
+
+    image, content_type, version = photo
+    version = version or photo_version(bytes(image))
+    etag = f'"{version}"'
+    headers = {
+        "Cache-Control": "private, max-age=31536000, immutable"
+        if requested_version == version
+        else "private, no-cache",
+        "ETag": etag,
+        "X-Content-Type-Options": "nosniff",
+    }
+    if if_none_match == etag:
+        return Response(status_code=304, headers=headers)
+    return Response(content=bytes(image), media_type=content_type, headers=headers)

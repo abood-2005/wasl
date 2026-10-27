@@ -7,12 +7,20 @@ function isAllowedPhoto(file) {
   return ["image/png", "image/jpeg"].includes(file.type) && file.size > 0 && file.size <= maxPhotoBytes;
 }
 
-function productPhotoRequest(productId, { method = "GET", file } = {}) {
-  return sellerApi.request(`/api/store/products/${encodeURIComponent(productId)}/photo`, {
-    method,
-    file,
-    responseType: method === "GET" ? "blob" : "none"
-  });
+function photoPath(productId) {
+  return `/api/store/products/${encodeURIComponent(productId)}/photo`;
+}
+
+// The address names the photo's version, so the browser keeps the photo until
+// it changes instead of downloading it again on every visit.
+async function loadProductPhoto(product) {
+  const version = product.photoVersion ? `?v=${encodeURIComponent(product.photoVersion)}` : "";
+  const photo = await sellerApi.request(`${photoPath(product.id)}${version}`, { responseType: "blob" });
+  return URL.createObjectURL(photo);
+}
+
+function uploadProductPhoto(productId, file) {
+  return sellerApi.request(photoPath(productId), { method: "PUT", file, responseType: "none" });
 }
 
 export const productMethods = {
@@ -21,8 +29,17 @@ export const productMethods = {
       const products = await sellerApi.request("/api/store/products");
       if (!Array.isArray(products)) throw new Error("Invalid products response.");
 
-      for (const oldProduct of this.products) {
-        if (oldProduct.imageUrl?.startsWith("blob:")) URL.revokeObjectURL(oldProduct.imageUrl);
+      // Keep photos already on the page when their version has not changed.
+      const shown = new Map(this.products.map((product) => [product.id, product]));
+      for (const product of products) {
+        const old = shown.get(product.id);
+        if (product.hasPhoto && old?.imageUrl && old.photoVersion === product.photoVersion) {
+          product.imageUrl = old.imageUrl;
+        }
+      }
+      const kept = new Set(products.map((product) => product.imageUrl));
+      for (const old of this.products) {
+        if (old.imageUrl?.startsWith("blob:") && !kept.has(old.imageUrl)) URL.revokeObjectURL(old.imageUrl);
       }
 
       this.products = products;
@@ -34,11 +51,11 @@ export const productMethods = {
       this.renderOverview();
 
       // Photos load 4 at a time; the cards show initials until then.
-      const withPhotos = products.filter((product) => product.hasPhoto && !product.deletedAt);
+      const withPhotos = products.filter((product) => product.hasPhoto && !product.deletedAt && !product.imageUrl);
       for (let index = 0; index < withPhotos.length; index += 4) {
         await Promise.all(withPhotos.slice(index, index + 4).map(async (product) => {
           try {
-            product.imageUrl = URL.createObjectURL(await productPhotoRequest(product.id));
+            product.imageUrl = await loadProductPhoto(product);
           } catch {
             // Keep the product initials if its photo cannot be loaded.
           }
@@ -227,7 +244,7 @@ export const productMethods = {
       let photoError = null;
       if (hasNewPhoto) {
         try {
-          await productPhotoRequest(savedProduct.id, { method: "PUT", file });
+          await uploadProductPhoto(savedProduct.id, file);
           if (savedProduct.imageUrl?.startsWith("blob:")) URL.revokeObjectURL(savedProduct.imageUrl);
           savedProduct.imageUrl = URL.createObjectURL(file);
           savedProduct.hasPhoto = true;
@@ -279,7 +296,7 @@ export const productMethods = {
 
       if (product.hasPhoto && !product.imageUrl) {
         try {
-          product.imageUrl = URL.createObjectURL(await productPhotoRequest(product.id));
+        product.imageUrl = await loadProductPhoto(product);
         } catch {
           // The product is restored even if its photo cannot be displayed.
         }
