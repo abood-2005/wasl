@@ -13,3 +13,4 @@ __pycache__/
 wasl-browser-backup-*.json
 /admin/
 graphify-out/
+node_modules/

@@ -294,7 +294,8 @@ document
   .querySelector("#store-search")
   .addEventListener("input", () => storeListView.render(storeService.listStores()));
 
-const storeFormView = new StoreFormView(
+// Wires up the Add store form; nothing else needs to keep it.
+new StoreFormView(
   document.querySelector("#store-form"),
   document.querySelector("#show-store-form"),
   document.querySelector("#cancel-store-form"),
