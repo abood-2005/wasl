@@ -1,7 +1,6 @@
 import { StoreListView } from "./store-list.js";
 import { StoreDetailsView } from "./store-details.js";
-import { SubscriptionService } from "./subscribtion-service.js";
-import { SubscriptionListView } from "./subscribtion-list.js";
+import { SubscriptionListView } from "./subscription-list.js";
 import { ReceiptView } from "./receipt-view.js";
 import { ActivityService } from "./activity-services.js";
 import { ActivityLogView } from "./activity-log-view.js";
@@ -239,17 +238,13 @@ const storeListView = new StoreListView(
   
 );
 
-const subscriptionService = new SubscriptionService();
 const overviewService = new OverviewService();
 const overviewView = new OverviewView(
   document.querySelector('[data-view="overview"]')
 );
 
 function refreshOverview() {
-  const summary = overviewService.summarize(
-    storeService.listStores(),
-    subscriptionService
-  );
+  const summary = overviewService.summarize(storeService.listStores());
 
   overviewView.render(summary);
 }
@@ -269,10 +264,8 @@ subscriptionStatusFilter.value = "Not paid";
 
 const subscriptionListView = new SubscriptionListView(
   document.querySelector("#subscription-table-body"),
-  subscriptionService,
   async (store) => {
-  const summary = subscriptionService.getSummary(store.subscription);
-  const markPaid = summary.status !== "Paid";
+  const markPaid = store.subscriptionStatus.status !== "Paid";
 
   try {
         await storeService.setSubscriptionPaid(store, markPaid);
@@ -286,14 +279,12 @@ const subscriptionListView = new SubscriptionListView(
   }
 },
   (store) => {
-    const summary = subscriptionService.getSummary(store.subscription);
-
     receiptView.show({
       storeName: store.name,
       ownerName: store.owner,
       amountIqd: store.subscription.amountIqd,
       paymentDate: store.subscription.paidAt,
-      nextPaymentDate: summary.dueDate
+      nextPaymentDate: store.subscriptionStatus.dueDate
     });
   },
   subscriptionStatusFilter,
@@ -304,10 +295,9 @@ subscriptionListView.render(storeService.listStores());
 subscriptionStatusFilter.addEventListener("change", () => subscriptionListView.render(storeService.listStores()));
 document.querySelector("#subscription-search").addEventListener("input", () => subscriptionListView.render(storeService.listStores()));
 
-window.setInterval(() => {
-  subscriptionListView.render(storeService.listStores());
-  refreshOverview();
-}, 60_000);
+// The API works out "days left" with today's date, so reload now and then
+// to keep it current when the page stays open past midnight.
+window.setInterval(loadStoresFromCloud, 10 * 60_000);
 storeListView.render(storeService.listStores());
 document.querySelector("#store-search").addEventListener("input", () =>
   storeListView.render(storeService.listStores())

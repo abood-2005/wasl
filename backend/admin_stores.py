@@ -1,6 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 
-from datetime import date
 from uuid import uuid4
 
 from psycopg.types.json import Jsonb
@@ -16,6 +15,7 @@ from backend.database import open_database
 from backend.admin_activity import record_admin_activity
 from backend.store_helpers import lock_active_store
 from backend.login_limits import clear_failures
+from backend.subscriptions import current_cycle, start_date, subscription_status
 import secrets
 from backend.security import hash_password
 
@@ -31,6 +31,8 @@ router = APIRouter(
 def list_stores():
     with open_database() as connection:
         with connection.cursor() as cursor:
+            cursor.execute("SELECT (now() AT TIME ZONE 'Asia/Baghdad')::date")
+            today = cursor.fetchone()[0]
             cursor.execute(
                 """
                 SELECT id, name, owner_name, created_at, subscription, deleted_at
@@ -58,6 +60,7 @@ def list_stores():
             "owner": owner,
             "createdAt": created_at,
             "subscription": subscription,
+            "subscriptionStatus": subscription_status(subscription, today),
             "deletedAt": deleted_at.isoformat() if deleted_at else None,
             "accounts": [],
         }
@@ -535,15 +538,14 @@ def set_subscription_payment(
                 raise HTTPException(status_code=404, detail="Store not found.")
 
             subscription, today = row
-            try:
-                started_at = date.fromisoformat(subscription["startedAt"])
-            except (KeyError, TypeError, ValueError):
+            started_at = start_date(subscription)
+            if started_at is None:
                 raise HTTPException(
                     status_code=409,
                     detail="Store subscription data is invalid.",
                 )
 
-            cycle = max(0, (today - started_at).days // 30)
+            cycle = current_cycle(started_at, today)
             was_paid = subscription.get("paidCycleIndex") == cycle
             if request.paid:
                 if subscription.get("paidCycleIndex") != cycle:
@@ -572,4 +574,4 @@ def set_subscription_payment(
                     "Payment status changed for the current 30-day cycle.",
                 )
 
-    return {"subscription": subscription}
+    return {"subscription": subscription, "subscriptionStatus": subscription_status(subscription, today)}

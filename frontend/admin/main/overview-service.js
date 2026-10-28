@@ -1,5 +1,5 @@
 export class OverviewService {
-  summarize(stores, subscriptionService) {
+  summarize(stores) {
     let activeAccounts = 0;
     let paidSubscriptions = 0;
     const dueSoon = [];
@@ -9,17 +9,14 @@ export class OverviewService {
         (account) => !account.blocked
       ).length;
 
-      const subscription = subscriptionService.getSummary(
-        store.subscription
-      );
+      // Worked out by the API (backend/subscriptions.py).
+      const subscription = store.subscriptionStatus;
 
       if (subscription.status === "Paid") {
         paidSubscriptions += 1;
       }
 
-      const daysUntilDue =
-        subscriptionService.dayNumber(subscription.dueDate) -
-        subscriptionService.todayNumber();
+      const daysUntilDue = subscription.daysUntilDue;
 
       if (Number.isFinite(daysUntilDue) && daysUntilDue <= 7) {
         dueSoon.push({

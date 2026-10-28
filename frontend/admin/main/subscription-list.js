@@ -1,7 +1,16 @@
+// Shows each store's subscription. The API works out the status and due date
+// (backend/subscriptions.py); this page only displays them.
+export function dueText(status) {
+  const days = status.daysUntilDue;
+  if (days == null) return "—";
+  if (status.status === "Paid") return `${days} day${days === 1 ? "" : "s"} left`;
+  if (days === 0) return "Due today";
+  return `${-days} day${days === -1 ? "" : "s"} overdue`;
+}
+
 export class SubscriptionListView {
-  constructor(tableBody, subscriptionService, onTogglePaid, onShowReceipt, statusFilter, searchInput) {
+  constructor(tableBody, onTogglePaid, onShowReceipt, statusFilter, searchInput) {
     this.tableBody = tableBody;
-    this.subscriptionService = subscriptionService;
     this.onTogglePaid = onTogglePaid;
     this.onShowReceipt = onShowReceipt;
     this.statusFilter = statusFilter;
@@ -12,10 +21,10 @@ export class SubscriptionListView {
     this.tableBody.replaceChildren();
     const status = this.statusFilter.value;
     const query = this.searchInput.value.trim().toLowerCase();
-    const visibleStores = stores.filter((store) => {
-      const summary = this.subscriptionService.getSummary(store.subscription);
-      return summary.status === status && [store.name, store.owner].some((value) => value.toLowerCase().includes(query));
-    });
+    const visibleStores = stores.filter((store) =>
+      store.subscriptionStatus.status === status &&
+      [store.name, store.owner].some((value) => value.toLowerCase().includes(query))
+    );
 
     if (visibleStores.length === 0) {
       const row = this.tableBody.insertRow();
@@ -26,9 +35,7 @@ export class SubscriptionListView {
     }
 
     for (const store of visibleStores) {
-      const summary = this.subscriptionService.getSummary(
-        store.subscription
-      );
+      const summary = store.subscriptionStatus;
 
       const row = this.tableBody.insertRow();
       row.insertCell().textContent = store.name;
@@ -37,8 +44,8 @@ export class SubscriptionListView {
       row.insertCell().textContent =
         `${store.subscription.amountIqd.toLocaleString("en-US")} IQD`;
       row.insertCell().textContent = store.subscription.paidAt ?? "—";
-      row.insertCell().textContent = summary.dueDate;
-      row.insertCell().textContent = summary.time;
+      row.insertCell().textContent = summary.dueDate ?? "—";
+      row.insertCell().textContent = dueText(summary);
 
       const actionCell = row.insertCell();
 
