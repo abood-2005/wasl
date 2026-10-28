@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from backend.auth import require_permission
 from backend.database import open_database
 from backend.permissions import Permission
+from backend.photos import read_photo_upload
 from backend.store_helpers import (
     iqd,
     lock_active_store,
@@ -318,23 +319,7 @@ async def update_product_photo(
     request: Request,
     identity: dict = Depends(require_permission(Permission.MANAGE_PRODUCTS)),
 ):
-    content_type = request.headers.get("content-type", "").split(";", 1)[0].lower()
-    if content_type not in ("image/png", "image/jpeg"):
-        raise HTTPException(status_code=415, detail="Choose a PNG or JPEG image.")
-
-    photo_data = bytearray()
-    async for chunk in request.stream():
-        if len(photo_data) + len(chunk) > 2 * 1024 * 1024:
-            raise HTTPException(status_code=413, detail="Photo must be under 2 MB.")
-        photo_data.extend(chunk)
-
-    image = bytes(photo_data)
-    if not image:
-        raise HTTPException(status_code=400, detail="Photo is empty.")
-    if content_type == "image/png" and not image.startswith(b"\x89PNG\r\n\x1a\n"):
-        raise HTTPException(status_code=415, detail="Invalid PNG image.")
-    if content_type == "image/jpeg" and not image.startswith(b"\xff\xd8\xff"):
-        raise HTTPException(status_code=415, detail="Invalid JPEG image.")
+    image, content_type = await read_photo_upload(request, keep_transparency=False)
 
     with open_database() as connection:
         with connection.cursor() as cursor:

@@ -1,7 +1,7 @@
 import { sellerApi } from "../api.js";
 import { formatIqd, showMessage } from "./helpers.js";
 
-const maxPhotoBytes = 2 * 1024 * 1024;
+const maxPhotoBytes = 8 * 1024 * 1024;
 
 export const settingsMethods = {
   async loadSettings() {
@@ -83,7 +83,7 @@ export const settingsMethods = {
       file.size === 0 ||
       file.size > maxPhotoBytes
     ) {
-      showMessage("#photo-message", "Choose a PNG or JPEG photo under 2 MB.", true);
+      showMessage("#photo-message", "Choose a PNG or JPEG photo under 8 MB.", true);
       return;
     }
 

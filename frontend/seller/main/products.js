@@ -1,7 +1,8 @@
 import { sellerApi } from "../api.js";
 import { addImage, formatIqd, showMessage } from "./helpers.js";
 
-const maxPhotoBytes = 2 * 1024 * 1024;
+// The API shrinks photos after upload, so phone photos up to 8 MB are fine.
+const maxPhotoBytes = 8 * 1024 * 1024;
 
 function isAllowedPhoto(file) {
   return (
@@ -237,7 +238,7 @@ export const productMethods = {
       );
     }
     if (hasNewPhoto && !isAllowedPhoto(file)) {
-      return showMessage("#product-message", "Choose a PNG or JPEG photo under 2 MB.", true);
+      return showMessage("#product-message", "Choose a PNG or JPEG photo under 8 MB.", true);
     }
 
     const button = document.querySelector("#product-form-submit");
