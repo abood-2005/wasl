@@ -31,20 +31,6 @@ export class SubscriptionService {
     return Math.max(0, Math.floor((today - start) / 30));
   }
 
-  setPaid(subscription, paid) {
-  const cycle = this.currentCycle(subscription);
-
-  if (paid) {
-    subscription.paidCycleIndex = cycle;
-    subscription.paidAt = new Date(this.todayNumber() * MS_PER_DAY)
-      .toISOString()
-      .slice(0, 10);
-  } else {
-    subscription.paidCycleIndex = cycle - 1;
-    subscription.paidAt = null;
-  }
-}
-
   getSummary(subscription) {
     const start = this.dayNumber(subscription.startedAt);
     const today = this.todayNumber();

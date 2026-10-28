@@ -209,13 +209,7 @@ const storeDetailsView = new StoreDetailsView(
       return;
     }
 
-    activityService.record(
-      store,
-      "Admin",
-      "Store deleted",
-      "The store was removed from active views and kept in Database."
-    );
-
+        // The API records "Store deleted" in the activity log.
     storeDetailsView.hide();
     receiptView.hide();
     storeListView.render(storeService.listStores());
@@ -227,12 +221,8 @@ const storeDetailsView = new StoreDetailsView(
     window.alert(error.message || "Could not delete the store.");
   }
 },
-  (store, action, details) => {
-  if (typeof storeService.save === "function") {
-    storeService.save();
-    activityService.record(store, "Admin", action, details);
-  }
-
+   // Account changes: the API saves them and records them in the activity log.
+  () => {
   storeListView.render(storeService.listStores());
   subscriptionListView.render(storeService.listStores());
   activityLogView.render(storeService.listStores());
@@ -285,18 +275,7 @@ const subscriptionListView = new SubscriptionListView(
   const markPaid = summary.status !== "Paid";
 
   try {
-    if (typeof storeService.setSubscriptionPaid === "function") {
-      await storeService.setSubscriptionPaid(store, markPaid);
-    } else {
-      subscriptionService.setPaid(store.subscription, markPaid);
-      storeService.save();
-      activityService.record(
-        store,
-        "Admin",
-        "Subscription status changed",
-        markPaid ? "Marked paid." : "Marked not paid."
-      );
-    }
+        await storeService.setSubscriptionPaid(store, markPaid);
 
     receiptView.hide();
     subscriptionListView.render(storeService.listStores());
@@ -341,14 +320,8 @@ const storeFormView = new StoreFormView(
   async (data) => {
     const result = await storeService.createStore(data);
 
-    if (result.ok) {
-      activityService.record(
-        result.store,
-        "Admin",
-        "Store created",
-        `Owner account: ${result.store.accounts[0].email}`
-      );
-
+        if (result.ok) {
+      // The API records "Store created" in the activity log.
       storeListView.render(storeService.listStores());
       subscriptionListView.render(storeService.listStores());
       activityLogView.render(storeService.listStores());
@@ -436,12 +409,8 @@ document.querySelector('[data-page="database"]').addEventListener(
 
 databasePreviewView.render();
 
-databasePreviewView.render();
-
 
 async function loadStoresFromCloud() {
-  if (typeof storeService.load !== "function") return;
-
   try {
     await storeService.load();
     storeListView.render(storeService.listStores());
