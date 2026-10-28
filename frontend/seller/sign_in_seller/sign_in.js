@@ -12,6 +12,11 @@ const storeChoiceMessage = document.querySelector("#store-choice-message");
 const storePasswordForm = document.querySelector("#store-password-form");
 const storePasswordMessage = document.querySelector("#store-password-message");
 
+if (new URLSearchParams(window.location.search).has("ended")) {
+  message.textContent =
+    "You were signed out: 30 minutes without activity, or 8 hours since you signed in.";
+}
+
 // Kept only while the seller chooses a store, then forgotten.
 let pendingSignIn = null;
 // The token from a sign-in that must set a new password before using the site.

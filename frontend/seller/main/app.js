@@ -58,7 +58,7 @@ function scheduleMidnightRefresh() {
   const nextMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
   window.setTimeout(
     () => {
-      portal.loadOverview();
+      portal.loadOverview({ background: true });
       scheduleMidnightRefresh();
     },
     nextMidnight.getTime() - now.getTime() + 50

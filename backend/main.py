@@ -45,7 +45,7 @@ app.add_middleware(
         "http://localhost:3000",
     ],
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
-    allow_headers=["Authorization", "Content-Type", "X-Request-ID"],
+    allow_headers=["Authorization", "Content-Type", "X-Request-ID", "X-Wasl-Background"],
     expose_headers=["X-Request-ID", "Content-Disposition", "X-Settlement-Count"],
 )
 

@@ -67,6 +67,40 @@ class StoreLoginResponse(BaseModel):
 # wrong password and the answer time does not tell which emails exist.
 _unused_password_hash = hash_password(secrets.token_urlsafe(16))
 
+# A session ends SESSION_HOURS after sign-in, or after IDLE_MINUTES without use.
+SESSION_HOURS = 8
+IDLE_MINUTES = 30
+# Requests the page makes by itself (timers) send this header, so they do not
+# count as someone using the site.
+BACKGROUND_HEADER = "X-Wasl-Background"
+
+
+def start_session(cursor, subject_type: str, store_id: str | None, email: str) -> str:
+    """Create a sign-in session and return its token (only its hash is stored).
+
+    Also removes sessions that have already ended, so the table does not
+    keep every sign-in forever.
+    """
+    cursor.execute(
+        """
+        DELETE FROM wasl_sessions
+        WHERE expires_at < now() OR last_used_at < now() - make_interval(mins => %s)
+        """,
+        (IDLE_MINUTES,),
+    )
+    token = secrets.token_urlsafe(32)
+    token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
+    expires_at = datetime.now(timezone.utc) + timedelta(hours=SESSION_HOURS)
+    cursor.execute(
+        """
+        INSERT INTO wasl_sessions
+            (token_hash, subject_type, store_id, email, expires_at)
+        VALUES (%s, %s, %s, %s, %s)
+        """,
+        (token_hash, subject_type, store_id, email, expires_at),
+    )
+    return token
+
 
 @router.post("/admin/login", response_model=LoginResponse)
 def admin_login(request: AdminLoginRequest, http_request: Request) -> LoginResponse:
@@ -91,17 +125,7 @@ def admin_login(request: AdminLoginRequest, http_request: Request) -> LoginRespo
                 record_failure(cursor, "admin", email, ip)
             else:
                 clear_failures(cursor, "admin", email)
-                token = secrets.token_urlsafe(32)
-                token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
-                expires_at = datetime.now(timezone.utc) + timedelta(hours=8)
-                cursor.execute(
-                    """
-                    INSERT INTO wasl_sessions
-                        (token_hash, subject_type, store_id, email, expires_at)
-                    VALUES (%s, 'admin', NULL, %s, %s)
-                    """,
-                    (token_hash, email, expires_at),
-                )
+                token = start_session(cursor, "admin", None, email)
 
     if not password_ok:
         raise HTTPException(
@@ -158,17 +182,7 @@ def store_login(request: StoreLoginRequest, http_request: Request) -> StoreLogin
 
             if len(matches) == 1:
                 store_id, _, saved_email = matches[0]
-                token = secrets.token_urlsafe(32)
-                token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
-                expires_at = datetime.now(timezone.utc) + timedelta(hours=8)
-                cursor.execute(
-                    """
-                    INSERT INTO wasl_sessions
-                        (token_hash, subject_type, store_id, email, expires_at)
-                    VALUES (%s, 'store', %s, %s, %s)
-                    """,
-                    (token_hash, store_id, saved_email, expires_at),
-                )
+                token = start_session(cursor, "store", store_id, saved_email)
 
     if blocked:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=BLOCKED_MESSAGE)
@@ -187,7 +201,21 @@ def store_login(request: StoreLoginRequest, http_request: Request) -> StoreLogin
     return StoreLoginResponse(access_token=token)
 
 
+def touch_session(cursor, token_hash: str, request: Request) -> None:
+    """Note that the session was just used, at most once a minute."""
+    if request.headers.get(BACKGROUND_HEADER):
+        return
+    cursor.execute(
+        """
+        UPDATE wasl_sessions SET last_used_at = now()
+        WHERE token_hash = %s AND last_used_at < now() - interval '1 minute'
+        """,
+        (token_hash,),
+    )
+
+
 def require_store(
+    request: Request,
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
 ) -> dict:
     if credentials is None:
@@ -212,6 +240,7 @@ def require_store(
                 WHERE sessions.token_hash = %s
                   AND sessions.subject_type = 'store'
                   AND sessions.expires_at > now()
+                  AND sessions.last_used_at > now() - make_interval(mins => %s)
                   AND a.deleted_at IS NULL
                   AND a.blocked = false
                   AND s.deleted_at IS NULL
@@ -220,9 +249,11 @@ def require_store(
                         OR a.temporary_password_expires_at > now()
                         )
                 """,
-                (token_hash,),
+                (token_hash, IDLE_MINUTES),
             )
             account = cursor.fetchone()
+            if account is not None:
+                touch_session(cursor, token_hash, request)
 
     if account is None:
         raise HTTPException(
@@ -349,6 +380,7 @@ def require_permission(permission: Permission):
 
 
 def require_admin(
+    request: Request,
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
 ) -> str:
     if credentials is None:
@@ -370,10 +402,13 @@ def require_admin(
                 WHERE sessions.token_hash = %s
                   AND sessions.subject_type = 'admin'
                   AND sessions.expires_at > now()
+                  AND sessions.last_used_at > now() - make_interval(mins => %s)
                 """,
-                (token_hash,),
+                (token_hash, IDLE_MINUTES),
             )
             row = cursor.fetchone()
+            if row is not None:
+                touch_session(cursor, token_hash, request)
 
     if row is None:
         raise HTTPException(

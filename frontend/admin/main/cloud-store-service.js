@@ -5,8 +5,8 @@ export class CloudStoreService {
     this.stores = [];
   }
 
-  async load() {
-    const stores = await apiRequest("/api/admin/stores");
+  async load({ background = false } = {}) {
+    const stores = await apiRequest("/api/admin/stores", { background });
     if (!Array.isArray(stores)) {
       throw new Error("Invalid stores response");
     }

@@ -288,7 +288,7 @@ document
 
 // The API works out "days left" with today's date, so reload now and then
 // to keep it current when the page stays open past midnight.
-window.setInterval(loadStoresFromCloud, 10 * 60_000);
+window.setInterval(() => loadStoresFromCloud({ background: true }), 10 * 60_000);
 storeListView.render(storeService.listStores());
 document
   .querySelector("#store-search")
@@ -389,9 +389,9 @@ document.querySelector('[data-page="database"]').addEventListener("click", async
 
 databasePreviewView.render();
 
-async function loadStoresFromCloud() {
+async function loadStoresFromCloud({ background = false } = {}) {
   try {
-    await storeService.load();
+    await storeService.load({ background });
     storeListView.render(storeService.listStores());
     subscriptionListView.render(storeService.listStores());
     activityLogView.render(storeService.listAllStores());

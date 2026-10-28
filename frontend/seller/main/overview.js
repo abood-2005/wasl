@@ -2,7 +2,8 @@ import { sellerApi } from "../api.js";
 import { addImage, formatIqd, paymentMismatchText } from "./helpers.js";
 
 export const overviewMethods = {
-  async loadOverview() {
+  // background: true for the page's own refresh (it doesn't count as activity).
+  async loadOverview({ background = false } = {}) {
     const requestId = (this.overviewRequestId ?? 0) + 1;
     this.overviewRequestId = requestId;
     this.overview = null;
@@ -11,7 +12,7 @@ export const overviewMethods = {
     this.renderOverview();
 
     try {
-      const overview = await sellerApi.request("/api/store/overview");
+      const overview = await sellerApi.request("/api/store/overview", { background });
       if (
         !Number.isInteger(overview?.ordersToday) ||
         !Number.isInteger(overview?.activeProducts) ||

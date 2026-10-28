@@ -18,6 +18,11 @@ async function continueExistingSession() {
 
 continueExistingSession();
 
+if (new URLSearchParams(window.location.search).has("ended")) {
+  message.textContent =
+    "You were signed out: 30 minutes without activity, or 8 hours since you signed in.";
+}
+
 togglePasswordButton.addEventListener("click", () => {
   const passwordIsVisible = passwordInput.type === "text";
   passwordInput.type = passwordIsVisible ? "password" : "text";
