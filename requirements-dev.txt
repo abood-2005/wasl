@@ -1,0 +1,2 @@
+# Development tools only; Railway does not install these.
+ruff==0.17.3

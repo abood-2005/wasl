@@ -4,7 +4,9 @@ import { addImage, formatIqd, showMessage } from "./helpers.js";
 const maxPhotoBytes = 2 * 1024 * 1024;
 
 function isAllowedPhoto(file) {
-  return ["image/png", "image/jpeg"].includes(file.type) && file.size > 0 && file.size <= maxPhotoBytes;
+  return (
+    ["image/png", "image/jpeg"].includes(file.type) && file.size > 0 && file.size <= maxPhotoBytes
+  );
 }
 
 function photoPath(productId) {
@@ -15,7 +17,9 @@ function photoPath(productId) {
 // it changes instead of downloading it again on every visit.
 async function loadProductPhoto(product) {
   const version = product.photoVersion ? `?v=${encodeURIComponent(product.photoVersion)}` : "";
-  const photo = await sellerApi.request(`${photoPath(product.id)}${version}`, { responseType: "blob" });
+  const photo = await sellerApi.request(`${photoPath(product.id)}${version}`, {
+    responseType: "blob"
+  });
   return URL.createObjectURL(photo);
 }
 
@@ -39,7 +43,8 @@ export const productMethods = {
       }
       const kept = new Set(products.map((product) => product.imageUrl));
       for (const old of this.products) {
-        if (old.imageUrl?.startsWith("blob:") && !kept.has(old.imageUrl)) URL.revokeObjectURL(old.imageUrl);
+        if (old.imageUrl?.startsWith("blob:") && !kept.has(old.imageUrl))
+          URL.revokeObjectURL(old.imageUrl);
       }
 
       this.products = products;
@@ -51,20 +56,25 @@ export const productMethods = {
       this.renderOverview();
 
       // Photos load 4 at a time; the cards show initials until then.
-      const withPhotos = products.filter((product) => product.hasPhoto && !product.deletedAt && !product.imageUrl);
+      const withPhotos = products.filter(
+        (product) => product.hasPhoto && !product.deletedAt && !product.imageUrl
+      );
       for (let index = 0; index < withPhotos.length; index += 4) {
-        await Promise.all(withPhotos.slice(index, index + 4).map(async (product) => {
-          try {
-            product.imageUrl = await loadProductPhoto(product);
-          } catch {
-            // Keep the product initials if its photo cannot be loaded.
-          }
-        }));
+        await Promise.all(
+          withPhotos.slice(index, index + 4).map(async (product) => {
+            try {
+              product.imageUrl = await loadProductPhoto(product);
+            } catch {
+              // Keep the product initials if its photo cannot be loaded.
+            }
+          })
+        );
         this.renderProducts();
         this.renderOverview();
       }
     } catch (error) {
-      document.querySelector("#products-grid").textContent = error.message || "Could not load products.";
+      document.querySelector("#products-grid").textContent =
+        error.message || "Could not load products.";
     }
   },
 
@@ -76,11 +86,11 @@ export const productMethods = {
       : "Browse products and stock.";
 
     const searchText = document.querySelector("#product-search").value.trim().toLocaleLowerCase();
-    const visibleProducts = this.products.filter((product) =>
-      !product.deletedAt && (
-        product.name.toLocaleLowerCase().includes(searchText) ||
-        product.sku.toLocaleLowerCase().includes(searchText)
-      )
+    const visibleProducts = this.products.filter(
+      (product) =>
+        !product.deletedAt &&
+        (product.name.toLocaleLowerCase().includes(searchText) ||
+          product.sku.toLocaleLowerCase().includes(searchText))
     );
 
     const grid = document.querySelector("#products-grid");
@@ -158,8 +168,12 @@ export const productMethods = {
         form.elements.namedItem(field).value = product[field];
       }
     }
-    document.querySelector("#product-form-title").textContent = product ? "Edit product" : "New product";
-    document.querySelector("#product-form-submit").textContent = product ? "Save changes" : "Save product";
+    document.querySelector("#product-form-title").textContent = product
+      ? "Edit product"
+      : "New product";
+    document.querySelector("#product-form-submit").textContent = product
+      ? "Save changes"
+      : "Save product";
     document.querySelector("#product-image-filename").textContent = product
       ? "Keep current photo unless you choose another"
       : "No photo selected";
@@ -202,13 +216,25 @@ export const productMethods = {
     const hasNewPhoto = file instanceof File && file.size > 0;
 
     if (!name || !sku || !description) {
-      return showMessage("#product-message", "Complete the product name, SKU, and description.", true);
+      return showMessage(
+        "#product-message",
+        "Complete the product name, SKU, and description.",
+        true
+      );
     }
-    if (this.products.some((product) => product !== existing && product.sku.toLowerCase() === sku.toLowerCase())) {
+    if (
+      this.products.some(
+        (product) => product !== existing && product.sku.toLowerCase() === sku.toLowerCase()
+      )
+    ) {
       return showMessage("#product-message", "This SKU already exists.", true);
     }
     if (!Number.isInteger(priceIqd) || priceIqd < 0 || !Number.isInteger(stock) || stock < 0) {
-      return showMessage("#product-message", "Enter a valid whole-number price and stock quantity.", true);
+      return showMessage(
+        "#product-message",
+        "Enter a valid whole-number price and stock quantity.",
+        true
+      );
     }
     if (hasNewPhoto && !isAllowedPhoto(file)) {
       return showMessage("#product-message", "Choose a PNG or JPEG photo under 2 MB.", true);
@@ -245,7 +271,8 @@ export const productMethods = {
       if (hasNewPhoto) {
         try {
           await uploadProductPhoto(savedProduct.id, file);
-          if (savedProduct.imageUrl?.startsWith("blob:")) URL.revokeObjectURL(savedProduct.imageUrl);
+          if (savedProduct.imageUrl?.startsWith("blob:"))
+            URL.revokeObjectURL(savedProduct.imageUrl);
           savedProduct.imageUrl = URL.createObjectURL(file);
           savedProduct.hasPhoto = true;
         } catch (error) {
@@ -258,7 +285,8 @@ export const productMethods = {
       this.renderOrderFilterOptions();
       this.renderOrderChoices();
       this.renderBackOffice();
-      if (photoError) window.alert(`Product details were saved, but the photo was not: ${photoError}`);
+      if (photoError)
+        window.alert(`Product details were saved, but the photo was not: ${photoError}`);
     } catch (error) {
       showMessage("#product-message", error.message || "Could not save product.", true);
     } finally {
@@ -296,7 +324,7 @@ export const productMethods = {
 
       if (product.hasPhoto && !product.imageUrl) {
         try {
-        product.imageUrl = await loadProductPhoto(product);
+          product.imageUrl = await loadProductPhoto(product);
         } catch {
           // The product is restored even if its photo cannot be displayed.
         }
@@ -312,8 +340,12 @@ export const productMethods = {
 };
 
 export function bindProducts(portal) {
-  document.querySelector("#show-product-form").addEventListener("click", () => portal.startProductForm());
-  document.querySelector("#cancel-product-form").addEventListener("click", () => portal.closeProductForm());
+  document
+    .querySelector("#show-product-form")
+    .addEventListener("click", () => portal.startProductForm());
+  document
+    .querySelector("#cancel-product-form")
+    .addEventListener("click", () => portal.closeProductForm());
 
   const dialog = document.querySelector("#product-edit-dialog");
   dialog.addEventListener("close", () => {
@@ -324,7 +356,9 @@ export function bindProducts(portal) {
     event.preventDefault();
     portal.saveProduct(event.currentTarget);
   });
-  document.querySelector("#product-search").addEventListener("input", () => portal.renderProducts());
+  document
+    .querySelector("#product-search")
+    .addEventListener("input", () => portal.renderProducts());
 
   document.querySelector("#choose-product-image").addEventListener("click", () => {
     document.querySelector("#product-image-input").click();

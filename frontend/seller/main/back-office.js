@@ -8,7 +8,9 @@ export const backOfficeMethods = {
 
   backOfficeShows(kind) {
     const filter = document.querySelector("#back-office-search-filter").value;
-    return this.backOfficeQuery() ? filter === "all" || filter === kind : this.backOfficeView === kind;
+    return this.backOfficeQuery()
+      ? filter === "all" || filter === kind
+      : this.backOfficeView === kind;
   },
 
   // All orders (older than 24 hours too), searched by the API, 40 at a time.
@@ -51,7 +53,12 @@ export const backOfficeMethods = {
     const searching = query.length > 0;
     const showOrders = this.backOfficeShows("orders");
     const showProducts = this.backOfficeShows("products");
-    const matches = (...values) => values.some((value) => String(value ?? "").toLowerCase().includes(query));
+    const matches = (...values) =>
+      values.some((value) =>
+        String(value ?? "")
+          .toLowerCase()
+          .includes(query)
+      );
 
     const ordersBody = document.querySelector("#back-office-orders-body");
     ordersBody.replaceChildren();
@@ -67,9 +74,15 @@ export const backOfficeMethods = {
       row.insertCell().textContent = formatIqd(order.deliveryFeeIqd);
     });
     if (showOrders && !orders.length) {
-      emptyRow(ordersBody, 7, this.backOfficeOrdersState === "loading"
-        ? "Loading orders..."
-        : this.backOfficeOrdersState === "error" ? "Could not load orders." : "No orders found.");
+      emptyRow(
+        ordersBody,
+        7,
+        this.backOfficeOrdersState === "loading"
+          ? "Loading orders..."
+          : this.backOfficeOrdersState === "error"
+            ? "Could not load orders."
+            : "No orders found."
+      );
     }
     document.querySelector("#load-more-back-office-orders").hidden =
       !showOrders || this.nextBackOfficeOrdersOffset == null;
@@ -78,8 +91,8 @@ export const backOfficeMethods = {
     productsBody.replaceChildren();
     const products = showProducts
       ? this.products
-        .filter((product) => matches(product.sku, product.id, product.name))
-        .sort((a, b) => new Date(b.createdAt ?? 0) - new Date(a.createdAt ?? 0))
+          .filter((product) => matches(product.sku, product.id, product.name))
+          .sort((a, b) => new Date(b.createdAt ?? 0) - new Date(a.createdAt ?? 0))
       : [];
     products.forEach((product) => {
       const row = productsBody.insertRow();
@@ -99,12 +112,15 @@ export const backOfficeMethods = {
     });
     if (showProducts && !products.length) emptyRow(productsBody, 5, "No products found.");
 
-    document.querySelector("#back-office-orders-card").hidden = !showOrders ||
-      (searching && !orders.length && this.backOfficeOrdersState !== "loading");
-    document.querySelector("#back-office-products-card").hidden = !showProducts || (searching && !products.length);
+    document.querySelector("#back-office-orders-card").hidden =
+      !showOrders || (searching && !orders.length && this.backOfficeOrdersState !== "loading");
+    document.querySelector("#back-office-products-card").hidden =
+      !showProducts || (searching && !products.length);
     document.querySelector("#back-office-intro").hidden = searching || Boolean(this.backOfficeView);
-    document.querySelector("#back-office-no-results").hidden = !searching ||
-      Boolean(orders.length + products.length) || this.backOfficeOrdersState === "loading";
+    document.querySelector("#back-office-no-results").hidden =
+      !searching ||
+      Boolean(orders.length + products.length) ||
+      this.backOfficeOrdersState === "loading";
     document.querySelectorAll("[data-back-office-view]").forEach((button) => {
       const active = !searching && button.dataset.backOfficeView === this.backOfficeView;
       button.classList.toggle("is-active", active);

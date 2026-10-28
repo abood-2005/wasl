@@ -50,14 +50,9 @@ export class SellerReceiptExporter {
 
     context.fillStyle = "#53645d";
     context.font = "20px Arial";
-    context.fillText(
-      "Delivery fee is shown separately from the amount received.",
-      100,
-      950
-    );
+    context.fillText("Delivery fee is shown separately from the amount received.", 100, 950);
 
-    const safeReference =
-      receipt.reference.replace(/[^a-zA-Z0-9_-]/g, "-") || "settlement";
+    const safeReference = receipt.reference.replace(/[^a-zA-Z0-9_-]/g, "-") || "settlement";
 
     const link = document.createElement("a");
     link.download = `wasl-seller-receipt-${safeReference}.png`;

@@ -31,7 +31,10 @@ export const orderMethods = {
     try {
       const page = await sellerApi.request(`/api/store/orders?${params}`);
       if (requestId !== this.ordersRequestId) return;
-      if (!Array.isArray(page?.items) || (page.nextOffset !== null && !Number.isInteger(page.nextOffset))) {
+      if (
+        !Array.isArray(page?.items) ||
+        (page.nextOffset !== null && !Number.isInteger(page.nextOffset))
+      ) {
         throw new Error("Invalid orders response.");
       }
 
@@ -59,7 +62,9 @@ export const orderMethods = {
     const selectedProduct = select.value;
     select.replaceChildren(new Option("All products", ""));
     this.products.forEach((product) => select.add(new Option(product.name, product.id)));
-    select.value = this.products.some((product) => product.id === selectedProduct) ? selectedProduct : "";
+    select.value = this.products.some((product) => product.id === selectedProduct)
+      ? selectedProduct
+      : "";
   },
 
   renderOrders() {
@@ -80,12 +85,17 @@ export const orderMethods = {
     });
 
     if (!this.orders.length) {
-      emptyRow(body, 6, this.ordersLoading
-        ? "Loading orders..."
-        : this.ordersLoadError || "No orders match these filters.");
+      emptyRow(
+        body,
+        6,
+        this.ordersLoading
+          ? "Loading orders..."
+          : this.ordersLoadError || "No orders match these filters."
+      );
     }
 
-    document.querySelector("#load-more-orders").hidden = this.ordersLoading || this.nextOrdersOffset == null;
+    document.querySelector("#load-more-orders").hidden =
+      this.ordersLoading || this.nextOrdersOffset == null;
   },
 
   renderOrderChoices() {
@@ -96,7 +106,9 @@ export const orderMethods = {
     available.forEach((product) => {
       productSelect.add(new Option(`${product.name} (${product.stock} in stock)`, product.id));
     });
-    productSelect.value = available.some((product) => product.id === previousProduct) ? previousProduct : "";
+    productSelect.value = available.some((product) => product.id === previousProduct)
+      ? previousProduct
+      : "";
     this.renderOrderPricePreview();
   },
 
@@ -104,15 +116,17 @@ export const orderMethods = {
     const preview = document.querySelector("#order-price-preview");
     const fee = this.store.deliveryFeeIqd;
     if (!Number.isInteger(fee) || fee < 0) {
-      preview.textContent = "Delivery fee unavailable. Ask an Owner or Admin to check Store Settings.";
+      preview.textContent =
+        "Delivery fee unavailable. Ask an Owner or Admin to check Store Settings.";
       return;
     }
 
     const product = this.product(document.querySelector("#order-product").value);
     const quantity = Number(document.querySelector("#order-quantity").value);
-    preview.textContent = product && quantity > 0
-      ? `Product value: ${formatIqd(product.priceIqd * quantity)} · Delivery fee (separate): ${formatIqd(fee)}`
-      : `Current delivery fee for a new order: ${formatIqd(fee)} (shown separately).`;
+    preview.textContent =
+      product && quantity > 0
+        ? `Product value: ${formatIqd(product.priceIqd * quantity)} · Delivery fee (separate): ${formatIqd(fee)}`
+        : `Current delivery fee for a new order: ${formatIqd(fee)} (shown separately).`;
   },
 
   async changeOrderStatus(order, nextStatus) {
@@ -147,8 +161,18 @@ export const orderMethods = {
     if (!customer || !phone || !address) {
       return showMessage("#order-message", "Complete every order field.", true);
     }
-    if (!product || product.deletedAt || !Number.isInteger(quantity) || quantity < 1 || quantity > product.stock) {
-      return showMessage("#order-message", "Choose a product and a quantity within its available stock.", true);
+    if (
+      !product ||
+      product.deletedAt ||
+      !Number.isInteger(quantity) ||
+      quantity < 1 ||
+      quantity > product.stock
+    ) {
+      return showMessage(
+        "#order-message",
+        "Choose a product and a quantity within its available stock.",
+        true
+      );
     }
 
     const saveButton = form.querySelector('button[type="submit"]');
@@ -184,8 +208,12 @@ export function bindOrders(portal) {
     event.preventDefault();
     portal.createOrder(event.currentTarget);
   });
-  document.querySelector("#order-product").addEventListener("change", () => portal.renderOrderPricePreview());
-  document.querySelector("#order-quantity").addEventListener("input", () => portal.renderOrderPricePreview());
+  document
+    .querySelector("#order-product")
+    .addEventListener("change", () => portal.renderOrderPricePreview());
+  document
+    .querySelector("#order-quantity")
+    .addEventListener("input", () => portal.renderOrderPricePreview());
 
   for (const selector of ["#orders-status-filter", "#orders-product-filter"]) {
     document.querySelector(selector).addEventListener("change", () => portal.loadOrders());

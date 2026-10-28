@@ -43,9 +43,7 @@ class StorePermissionPolicyTests(unittest.TestCase):
                 self.assertFalse(self.policy.allows(StoreRole.SELLER, permission))
 
     def test_accountant_can_view_but_not_change_products_or_orders(self):
-        self.assertTrue(
-            self.policy.allows(StoreRole.ACCOUNTANT, Permission.VIEW_PRODUCTS)
-        )
+        self.assertTrue(self.policy.allows(StoreRole.ACCOUNTANT, Permission.VIEW_PRODUCTS))
         for permission in (
             Permission.MANAGE_PRODUCTS,
             Permission.DELETE_PRODUCTS,
@@ -55,9 +53,7 @@ class StorePermissionPolicyTests(unittest.TestCase):
             Permission.RESET_ACCOUNT_PASSWORDS,
         ):
             with self.subTest(permission=permission):
-                self.assertFalse(
-                    self.policy.allows(StoreRole.ACCOUNTANT, permission)
-                )
+                self.assertFalse(self.policy.allows(StoreRole.ACCOUNTANT, permission))
 
     def test_accountant_can_manage_settlements(self):
         for permission in (
@@ -66,9 +62,7 @@ class StorePermissionPolicyTests(unittest.TestCase):
             Permission.RECORD_COURIER_STATEMENTS,
         ):
             with self.subTest(permission=permission):
-                self.assertTrue(
-                    self.policy.allows(StoreRole.ACCOUNTANT, permission)
-                )
+                self.assertTrue(self.policy.allows(StoreRole.ACCOUNTANT, permission))
 
     def test_unknown_role_is_denied_instead_of_crashing(self):
         for permission in Permission:

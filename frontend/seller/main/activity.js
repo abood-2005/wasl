@@ -50,9 +50,15 @@ export const activityMethods = {
     });
 
     if (!this.activity?.length) {
-      emptyRow(body, 4, this.activityState === "loading"
-        ? "Loading activity..."
-        : this.activityState === "error" ? "Could not load activity." : "No activity found.");
+      emptyRow(
+        body,
+        4,
+        this.activityState === "loading"
+          ? "Loading activity..."
+          : this.activityState === "error"
+            ? "Could not load activity."
+            : "No activity found."
+      );
     }
     document.querySelector("#load-more-activity").hidden =
       this.activityState === "loading" || this.nextActivityOffset == null;
@@ -60,7 +66,9 @@ export const activityMethods = {
 };
 
 export function bindActivity(portal) {
-  document.querySelector('[data-page="activity"]').addEventListener("click", () => portal.loadActivity());
+  document
+    .querySelector('[data-page="activity"]')
+    .addEventListener("click", () => portal.loadActivity());
 
   let searchTimer = null;
   document.querySelector("#activity-search").addEventListener("input", () => {

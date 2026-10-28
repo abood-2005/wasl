@@ -16,16 +16,17 @@ from backend.login_limits import (
     record_failure,
     refuse_if_limited,
 )
-from backend.security import hash_password, verify_password
 from backend.permissions import Permission, policy
-
+from backend.security import hash_password, verify_password
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 bearer = HTTPBearer(auto_error=False)
 
+
 class AdminLoginRequest(BaseModel):
     email: str = Field(min_length=3, max_length=320)
     password: str = Field(min_length=1, max_length=1024)
+
 
 class StoreLoginRequest(BaseModel):
     email: str = Field(min_length=3, max_length=320)
@@ -34,27 +35,33 @@ class StoreLoginRequest(BaseModel):
     # one store: the first answer lists those stores and the seller picks one.
     store_id: str | None = Field(default=None, min_length=1, max_length=128)
 
+
 class ChangeAdminPasswordRequest(BaseModel):
-   current_password: str = Field(min_length=1, max_length=1024)
-   new_password: str = Field(min_length=12, max_length=128)
+    current_password: str = Field(min_length=1, max_length=1024)
+    new_password: str = Field(min_length=12, max_length=128)
+
 
 class ChangeStorePasswordRequest(BaseModel):
     current_password: str = Field(min_length=1, max_length=1024)
     new_password: str = Field(min_length=12, max_length=128)
 
+
 class LoginResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"
 
+
 class StoreChoice(BaseModel):
     storeId: str
     storeName: str
+
 
 class StoreLoginResponse(BaseModel):
     # Either a session (access_token), or the stores to choose from (stores).
     access_token: str | None = None
     token_type: str = "bearer"
     stores: list[StoreChoice] | None = None
+
 
 # Checked when no account has the email, so a wrong email takes as long as a
 # wrong password and the answer time does not tell which emails exist.
@@ -75,9 +82,10 @@ def admin_login(request: AdminLoginRequest, http_request: Request) -> LoginRespo
             )
             row = cursor.fetchone()
 
-            password_ok = verify_password(
-                request.password, row[0] if row else _unused_password_hash
-            ) and row is not None
+            password_ok = (
+                verify_password(request.password, row[0] if row else _unused_password_hash)
+                and row is not None
+            )
             if not password_ok:
                 # Saved when the block ends normally; the 401 is raised after.
                 record_failure(cursor, "admin", email, ip)
@@ -101,6 +109,7 @@ def admin_login(request: AdminLoginRequest, http_request: Request) -> LoginRespo
             detail="Invalid email or password",
         )
     return LoginResponse(access_token=token)
+
 
 @router.post("/store/login", response_model=StoreLoginResponse, response_model_exclude_none=True)
 def store_login(request: StoreLoginRequest, http_request: Request) -> StoreLoginResponse:
@@ -169,10 +178,12 @@ def store_login(request: StoreLoginRequest, http_request: Request) -> StoreLogin
             detail="Invalid email or password",
         )
     if len(matches) > 1:
-        return StoreLoginResponse(stores=[
-            StoreChoice(storeId=store_id, storeName=store_name)
-            for store_id, store_name, _ in matches
-        ])
+        return StoreLoginResponse(
+            stores=[
+                StoreChoice(storeId=store_id, storeName=store_name)
+                for store_id, store_name, _ in matches
+            ]
+        )
     return StoreLoginResponse(access_token=token)
 
 
@@ -185,9 +196,7 @@ def require_store(
             detail="Store sign-in required",
         )
 
-    token_hash = hashlib.sha256(
-        credentials.credentials.encode("utf-8")
-    ).hexdigest()
+    token_hash = hashlib.sha256(credentials.credentials.encode("utf-8")).hexdigest()
 
     with open_database() as connection:
         with connection.cursor() as cursor:
@@ -228,6 +237,7 @@ def require_store(
         "password_reset_required": account[3],
     }
 
+
 @router.post("/store/password", status_code=status.HTTP_204_NO_CONTENT)
 def change_store_password(
     request: ChangeStorePasswordRequest,
@@ -246,9 +256,7 @@ def change_store_password(
             )
             account = cursor.fetchone()
 
-            if account is None or not verify_password(
-                request.current_password, account[0]
-            ):
+            if account is None or not verify_password(request.current_password, account[0]):
                 raise HTTPException(
                     status_code=403,
                     detail="Current password is incorrect.",
@@ -283,6 +291,7 @@ def change_store_password(
                 (identity["store_id"], identity["email"]),
             )
 
+
 @router.get("/store/me")
 def current_store(identity: dict = Depends(require_store)):
     with open_database() as connection:
@@ -315,6 +324,7 @@ def current_store(identity: dict = Depends(require_store)):
         "photoVersion": row[4],
     }
 
+
 def require_ready_store(identity: dict = Depends(require_store)) -> dict:
     if identity["password_reset_required"]:
         raise HTTPException(
@@ -322,6 +332,7 @@ def require_ready_store(identity: dict = Depends(require_store)) -> dict:
             detail="Change your temporary password first.",
         )
     return identity
+
 
 def require_permission(permission: Permission):
     """Dependency: signed-in, password-changed store user who holds `permission`."""
@@ -346,9 +357,7 @@ def require_admin(
             detail="Sign in required",
         )
 
-    token_hash = hashlib.sha256(
-        credentials.credentials.encode("utf-8")
-    ).hexdigest()
+    token_hash = hashlib.sha256(credentials.credentials.encode("utf-8")).hexdigest()
 
     with open_database() as connection:
         with connection.cursor() as cursor:
@@ -373,6 +382,7 @@ def require_admin(
         )
 
     return row[0]
+
 
 @router.post("/admin/password", status_code=status.HTTP_204_NO_CONTENT)
 def change_admin_password(
@@ -406,6 +416,7 @@ def change_admin_password(
                 "DELETE FROM wasl_sessions WHERE subject_type = 'admin' AND email = %s",
                 (email,),
             )
+
 
 @router.get("/me")
 def current_admin(email: str = Depends(require_admin)):

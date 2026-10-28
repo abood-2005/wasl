@@ -1,519 +1,572 @@
 <!doctype html>
 <html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Wasl Admin</title>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Wasl Admin</title>
 
-  <link rel="stylesheet" href="./style.css">
-<script type="module" src="./auth-guard.js?v=2"></script>
-</head>
-<body>
-  <header>
-  <div class="brand">
-    <img class="brand-logo" src="../wasl_logo.svg" alt="">
-    <h1><span class="brand-name">Wasl</span></h1>
-  </div>
-
-  <div class="header-actions">
-    <div id="header-profile" class="header-profile">
-      <div class="header-avatar">
-        <span id="header-profile-initials">WA</span>
+    <link rel="stylesheet" href="./style.css" />
+    <script type="module" src="./auth-guard.js?v=2"></script>
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <img class="brand-logo" src="../wasl_logo.svg" alt="" />
+        <h1><span class="brand-name">Wasl</span></h1>
       </div>
-      <span id="header-profile-name" class="header-profile-name"></span>
+
+      <div class="header-actions">
+        <div id="header-profile" class="header-profile">
+          <div class="header-avatar">
+            <span id="header-profile-initials">WA</span>
+          </div>
+          <span id="header-profile-name" class="header-profile-name"></span>
+        </div>
+
+        <button id="admin-sign-out" class="sign-out-button" type="button">
+          <svg class="sign-out-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5"></path>
+            <path d="m14 8 4 4-4 4"></path>
+            <path d="M9 12h9"></path>
+          </svg>
+          <span>Sign out</span>
+        </button>
+      </div>
+    </header>
+
+    <div class="admin-shell">
+      <aside class="sidebar">
+        <h2>Admin menu</h2>
+
+        <nav aria-label="Admin navigation">
+          <button type="button" class="nav-button is-active" data-page="overview">
+            <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="3" y="3" width="7" height="7"></rect>
+              <rect x="14" y="3" width="7" height="7"></rect>
+              <rect x="3" y="14" width="7" height="7"></rect>
+              <rect x="14" y="14" width="7" height="7"></rect>
+            </svg>
+            <span>Overview</span>
+          </button>
+
+          <button type="button" class="nav-button" data-page="stores">
+            <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M3 9h18v12H3z"></path>
+              <path d="M2 9l2-6h16l2 6"></path>
+              <path d="M9 21v-7h6v7"></path>
+            </svg>
+            <span>Stores</span>
+          </button>
+
+          <button type="button" class="nav-button" data-page="subscriptions">
+            <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="12" r="9"></circle>
+              <path d="m8 12 3 3 5-6"></path>
+            </svg>
+            <span>Who is paid?</span>
+          </button>
+
+          <button type="button" class="nav-button" data-page="activity">
+            <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M8 5h13M8 12h13M8 19h13"></path>
+              <circle cx="4" cy="5" r="1"></circle>
+              <circle cx="4" cy="12" r="1"></circle>
+              <circle cx="4" cy="19" r="1"></circle>
+            </svg>
+            <span>Activity log</span>
+          </button>
+
+          <button type="button" class="nav-button" data-page="database">
+            <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <ellipse cx="12" cy="5" rx="9" ry="3"></ellipse>
+              <path d="M3 5v14c0 1.7 4 3 9 3s9-1.3 9-3V5"></path>
+              <path d="M3 12c0 1.7 4 3 9 3s9-1.3 9-3"></path>
+            </svg>
+            <span>Database</span>
+          </button>
+
+          <button type="button" class="nav-button" data-page="profile">
+            <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="8" r="4"></circle>
+              <path d="M4 21c0-4 3.5-7 8-7s8 3 8 7"></path>
+            </svg>
+            <span>Profile</span>
+          </button>
+        </nav>
+      </aside>
+      <main id="page-content">
+        <section data-view="overview">
+          <h2>Overview</h2>
+          <p>A quick view of stores, accounts, and subscriptions.</p>
+
+          <div class="overview-grid">
+            <div class="overview-card">
+              <span>Stores</span>
+              <strong id="overview-stores">0</strong>
+            </div>
+
+            <div class="overview-card">
+              <span>Active accounts</span>
+              <strong id="overview-accounts">0</strong>
+            </div>
+
+            <div class="overview-card">
+              <span>Paid subscriptions</span>
+              <strong id="overview-paid">0</strong>
+            </div>
+
+            <div class="overview-card">
+              <span>Not paid</span>
+              <strong id="overview-unpaid">0</strong>
+            </div>
+          </div>
+
+          <div class="details-panel">
+            <h3 class="attention-heading">
+              <span>Needs attention</span>
+              <svg class="attention-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 3 2 21h20L12 3Z"></path>
+                <path d="M12 9v5"></path>
+                <circle cx="12" cy="17" r="1"></circle>
+              </svg>
+            </h3>
+            <p>Overdue subscription payments and payments due within the next 7 days.</p>
+
+            <div class="table-scroll">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Store</th>
+                    <th scope="col">Due date</th>
+                    <th scope="col">Amount</th>
+                    <th scope="col">Timing</th>
+                  </tr>
+                </thead>
+                <tbody id="overview-due-soon-body"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <section data-view="stores" hidden>
+          <h2>Stores</h2>
+          <p>View and manage every seller store.</p>
+          <button id="show-store-form" class="table-action" type="button">Add store</button>
+          <label id="store-search-field" class="admin-search-field" for="store-search"
+            >Search stores
+            <input
+              id="store-search"
+              type="search"
+              placeholder="Store name, owner, or ID"
+              autocomplete="off"
+            />
+          </label>
+
+          <form id="store-form" class="details-panel" hidden>
+            <h3>New store</h3>
+
+            <div class="store-form-grid">
+              <label>
+                Store name
+                <input name="name" type="text" maxlength="100" required />
+              </label>
+
+              <label>
+                Owner name
+                <input name="ownerName" type="text" maxlength="100" required />
+              </label>
+
+              <label>
+                Owner email
+                <input name="ownerEmail" type="email" required />
+              </label>
+
+              <label>
+                Subscription amount (IQD)
+                <input name="amountIqd" type="number" min="1" step="1" required />
+              </label>
+            </div>
+
+            <div class="store-form-actions">
+              <button class="table-action" type="submit">Create store</button>
+              <button id="cancel-store-form" class="table-action" type="button">Cancel</button>
+            </div>
+          </form>
+          <div class="table-scroll">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th scope="col">Store</th>
+                  <th scope="col">Owner</th>
+                  <th scope="col">Accounts</th>
+                  <th scope="col">Subscription (IQD)</th>
+                  <th scope="col">Created</th>
+                  <th scope="col">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="store-table-body">
+                <tr>
+                  <td colspan="6">No stores loaded yet.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div id="store-details" class="details-panel" hidden>
+            <button id="close-store-details" class="table-action" type="button">
+              Back to stores
+            </button>
+            <button id="delete-store" class="table-action danger" type="button">
+              Delete store
+            </button>
+            <h3 id="store-name"></h3>
+            <p id="store-owner"></p>
+            <p id="store-accounts"></p>
+            <h4>Store accounts</h4>
+            <button id="show-account-form" class="table-action" type="button">Add account</button>
+
+            <form id="account-form" class="details-panel" hidden>
+              <h4>New account</h4>
+
+              <div class="store-form-grid">
+                <label>
+                  Name
+                  <input name="name" type="text" maxlength="100" required />
+                </label>
+
+                <label>
+                  Email
+                  <input name="email" type="email" required />
+                </label>
+
+                <label>
+                  Role
+                  <select name="role" class="role-select" required>
+                    <option value="Seller">Seller</option>
+                    <option value="Accountant">Accountant</option>
+                    <option value="Owner">Owner</option>
+                    <option value="Admin">Admin</option>
+                  </select>
+                </label>
+              </div>
+
+              <div class="store-form-actions">
+                <button class="table-action" type="submit">Create account</button>
+                <button id="cancel-account-form" class="table-action" type="button">Cancel</button>
+              </div>
+            </form>
+
+            <div id="temporary-password-panel" class="details-panel" hidden>
+              <h4>Temporary password</h4>
+              <p id="temporary-password-account"></p>
+              <p>
+                Copy this password now. It expires in 24 hours, and the account holder must change
+                it at first sign-in. Their existing sessions will be signed out.
+              </p>
+              <input
+                id="temporary-password-value"
+                type="text"
+                readonly
+                autocomplete="off"
+                aria-label="Temporary password"
+              />
+              <button id="copy-temporary-password" class="table-action" type="button">
+                Copy password
+              </button>
+              <button id="close-temporary-password" class="table-action" type="button">
+                Close
+              </button>
+              <p id="temporary-password-message" role="status" aria-live="polite"></p>
+            </div>
+
+            <div class="table-scroll">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Name</th>
+                    <th scope="col">Email</th>
+                    <th scope="col">Role</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Action</th>
+                  </tr>
+                </thead>
+                <tbody id="account-table-body"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <section data-view="subscriptions" hidden>
+          <h2>Who is paid?</h2>
+          <p>Subscriptions renew every 30 days.</p>
+          <div class="subscription-filters">
+            <label for="subscription-status-filter"
+              >Status
+              <select id="subscription-status-filter">
+                <option value="Not paid" selected>Not paid</option>
+                <option value="Paid">Paid</option>
+              </select>
+            </label>
+            <label for="subscription-search"
+              >Search store or owner
+              <input
+                id="subscription-search"
+                type="search"
+                placeholder="Store or owner name"
+                autocomplete="off"
+              />
+            </label>
+          </div>
+
+          <div class="table-scroll">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th scope="col">Store</th>
+                  <th scope="col">Owner</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Amount</th>
+                  <th scope="col">Payment date</th>
+                  <th scope="col">Next due</th>
+                  <th scope="col">Time</th>
+                  <th scope="col">Action</th>
+                </tr>
+              </thead>
+              <tbody id="subscription-table-body"></tbody>
+            </table>
+          </div>
+
+          <div id="receipt-panel" class="details-panel" hidden>
+            <div class="receipt-actions">
+              <button id="close-receipt" class="table-action" type="button">
+                Back to subscriptions
+              </button>
+              <button id="download-receipt-png" class="table-action" type="button">
+                Download PNG
+              </button>
+              <button id="save-receipt-pdf" class="table-action" type="button">Save PDF</button>
+            </div>
+
+            <div class="receipt-brand">
+              <span class="receipt-logo" aria-hidden="true">W</span>
+              <h3>Wasl وصل</h3>
+            </div>
+
+            <h4>Subscription receipt</h4>
+            <p>Store: <strong id="receipt-store"></strong></p>
+            <p>Owner: <strong id="receipt-owner"></strong></p>
+            <p>Amount paid: <strong id="receipt-amount"></strong></p>
+            <p>Payment date: <strong id="receipt-payment-date"></strong></p>
+            <p>Next payment date: <strong id="receipt-next-date"></strong></p>
+          </div>
+        </section>
+        <section data-view="activity" hidden>
+          <h2>Activity log</h2>
+          <p>See what happened in each Wasl store.</p>
+
+          <label for="activity-store-filter">Store</label>
+          <select id="activity-store-filter" class="role-select">
+            <option value="all">All stores</option>
+          </select>
+
+          <div class="activity-time-filters">
+            <label for="activity-from">
+              From
+              <input id="activity-from" type="datetime-local" />
+            </label>
+            <label for="activity-to">
+              To
+              <input id="activity-to" type="datetime-local" />
+            </label>
+          </div>
+
+          <div class="activity-time-actions">
+            <button id="activity-apply" class="table-action" type="button">Apply filter</button>
+            <button id="activity-clear" class="table-action" type="button">Clear dates</button>
+          </div>
+          <p id="activity-filter-message" role="status" aria-live="polite"></p>
+
+          <button id="activity-delete-selected" class="table-action danger" type="button" disabled>
+            Delete selected
+          </button>
+
+          <div class="table-scroll">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th scope="col">
+                    <input
+                      id="activity-select-all"
+                      type="checkbox"
+                      aria-label="Select all shown activity logs"
+                    />
+                  </th>
+                  <th scope="col">Date and time</th>
+                  <th scope="col">Store</th>
+                  <th scope="col">Actor</th>
+                  <th scope="col">Action</th>
+                  <th scope="col">Details</th>
+                </tr>
+              </thead>
+              <tbody id="activity-table-body"></tbody>
+            </table>
+          </div>
+
+          <dialog id="activity-delete-dialog">
+            <form id="activity-delete-form">
+              <h3>Delete activity logs</h3>
+              <p>
+                Permanently delete <strong id="activity-delete-count">0</strong> selected log(s)?
+                This cannot be undone.
+              </p>
+              <label for="activity-delete-password">Current admin password</label>
+              <input
+                id="activity-delete-password"
+                type="password"
+                autocomplete="current-password"
+                required
+              />
+              <p id="activity-delete-error" role="alert"></p>
+              <button id="activity-delete-cancel" class="table-action" type="button">Cancel</button>
+              <button id="activity-delete-confirm" class="table-action danger" type="submit">
+                Permanently delete
+              </button>
+            </form>
+          </dialog>
+        </section>
+
+        <section data-view="database" hidden>
+          <h2>Database</h2>
+          <div class="database-controls">
+            <label for="database-search"
+              >Search records
+              <input
+                id="database-search"
+                type="search"
+                placeholder="Store, owner, account, email, or ID"
+                autocomplete="off"
+              />
+            </label>
+            <label for="database-search-filter"
+              >Search in
+              <select id="database-search-filter">
+                <option value="all">Stores and accounts</option>
+                <option value="stores">Stores</option>
+                <option value="accounts">Accounts</option>
+              </select>
+            </label>
+          </div>
+          <div class="database-buttons">
+            <button id="database-all-stores" class="table-action" type="button">All stores</button>
+            <button id="database-all-accounts" class="table-action" type="button">
+              All accounts
+            </button>
+          </div>
+          <p id="database-message" role="status">
+            Search for a record or choose All stores or All accounts.
+          </p>
+
+          <div id="database-stores" hidden>
+            <h3>Stores</h3>
+            <div class="table-scroll">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Store ID</th>
+                    <th scope="col">Name</th>
+                    <th scope="col">Owner</th>
+                    <th scope="col">Created</th>
+                    <th scope="col">Accounts</th>
+                    <th scope="col">Subscription (IQD)</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Action</th>
+                  </tr>
+                </thead>
+                <tbody id="database-store-body"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div id="database-accounts" hidden>
+            <h3>Accounts</h3>
+            <div class="table-scroll">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Store</th>
+                    <th scope="col">Name</th>
+                    <th scope="col">Email</th>
+                    <th scope="col">Role</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Action</th>
+                  </tr>
+                </thead>
+                <tbody id="database-account-body"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <section data-view="profile" hidden>
+          <h2>Profile</h2>
+
+          <div class="profile-card">
+            <div class="profile-avatar">
+              <span id="profile-initials">WA</span>
+            </div>
+
+            <div>
+              <h3 id="profile-name"></h3>
+              <p>Email: <strong id="profile-email"></strong></p>
+              <p>Role: <strong id="profile-role"></strong></p>
+            </div>
+          </div>
+
+          <form id="profile-password-form" class="profile-password-card">
+            <h3>Change platform admin password</h3>
+            <p>
+              Enter your current password. After changing it, sign in again with the new password.
+            </p>
+            <label for="profile-password-account" hidden
+              >Account
+              <select id="profile-password-account" name="account" required></select>
+            </label>
+            <label for="profile-current-password"
+              >Current admin password
+              <input
+                id="profile-current-password"
+                name="currentPassword"
+                type="password"
+                autocomplete="current-password"
+                required
+              />
+            </label>
+            <label for="profile-new-password"
+              >New password
+              <input
+                id="profile-new-password"
+                name="password"
+                type="password"
+                autocomplete="new-password"
+                minlength="12"
+                required
+              />
+            </label>
+            <label for="profile-confirm-password"
+              >Confirm new password
+              <input
+                id="profile-confirm-password"
+                name="confirmPassword"
+                type="password"
+                autocomplete="new-password"
+                minlength="12"
+                required
+              />
+            </label>
+            <button class="table-action" type="submit">Change password</button>
+            <p id="profile-password-message" role="status" aria-live="polite"></p>
+          </form>
+        </section>
+      </main>
     </div>
-
-    <button
-      id="admin-sign-out"
-      class="sign-out-button"
-      type="button"
-    >
-      <svg class="sign-out-icon" viewBox="0 0 24 24" aria-hidden="true">
-        <path d="M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5"></path>
-        <path d="m14 8 4 4-4 4"></path>
-        <path d="M9 12h9"></path>
-      </svg>
-      <span>Sign out</span>
-    </button>
-  </div>
-</header>
-
-  <div class="admin-shell">
-  <aside class="sidebar">
-    <h2>Admin menu</h2>
-
-   <nav aria-label="Admin navigation">
-  <button type="button" class="nav-button is-active" data-page="overview">
-    <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
-      <rect x="3" y="3" width="7" height="7"></rect>
-      <rect x="14" y="3" width="7" height="7"></rect>
-      <rect x="3" y="14" width="7" height="7"></rect>
-      <rect x="14" y="14" width="7" height="7"></rect>
-    </svg>
-    <span>Overview</span>
-  </button>
-
-  <button type="button" class="nav-button" data-page="stores">
-    <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M3 9h18v12H3z"></path>
-      <path d="M2 9l2-6h16l2 6"></path>
-      <path d="M9 21v-7h6v7"></path>
-    </svg>
-    <span>Stores</span>
-  </button>
-
-  <button type="button" class="nav-button" data-page="subscriptions">
-    <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
-      <circle cx="12" cy="12" r="9"></circle>
-      <path d="m8 12 3 3 5-6"></path>
-    </svg>
-    <span>Who is paid?</span>
-  </button>
-
-  <button type="button" class="nav-button" data-page="activity">
-    <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M8 5h13M8 12h13M8 19h13"></path>
-      <circle cx="4" cy="5" r="1"></circle>
-      <circle cx="4" cy="12" r="1"></circle>
-      <circle cx="4" cy="19" r="1"></circle>
-    </svg>
-    <span>Activity log</span>
-  </button>
-
-  <button type="button" class="nav-button" data-page="database">
-    <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
-      <ellipse cx="12" cy="5" rx="9" ry="3"></ellipse>
-      <path d="M3 5v14c0 1.7 4 3 9 3s9-1.3 9-3V5"></path>
-      <path d="M3 12c0 1.7 4 3 9 3s9-1.3 9-3"></path>
-    </svg>
-    <span>Database</span>
-  </button>
-
-  <button type="button" class="nav-button" data-page="profile">
-    <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
-      <circle cx="12" cy="8" r="4"></circle>
-      <path d="M4 21c0-4 3.5-7 8-7s8 3 8 7"></path>
-    </svg>
-    <span>Profile</span>
-  </button>
-</nav>
-</aside>
-  <main id="page-content">
- <section data-view="overview">
-  <h2>Overview</h2>
-  <p>A quick view of stores, accounts, and subscriptions.</p>
-
-  <div class="overview-grid">
-    <div class="overview-card">
-      <span>Stores</span>
-      <strong id="overview-stores">0</strong>
-    </div>
-
-    <div class="overview-card">
-      <span>Active accounts</span>
-      <strong id="overview-accounts">0</strong>
-    </div>
-
-    <div class="overview-card">
-      <span>Paid subscriptions</span>
-      <strong id="overview-paid">0</strong>
-    </div>
-
-    <div class="overview-card">
-      <span>Not paid</span>
-      <strong id="overview-unpaid">0</strong>
-    </div>
-  </div>
-
-  <div class="details-panel">
-    <h3 class="attention-heading">
-       <span>Needs attention</span>
-  <svg class="attention-icon" viewBox="0 0 24 24" aria-hidden="true">
-    <path d="M12 3 2 21h20L12 3Z"></path>
-    <path d="M12 9v5"></path>
-    <circle cx="12" cy="17" r="1"></circle>
-  </svg>
- 
-</h3>
-    <p>Overdue subscription payments and payments due within the next 7 days.</p>
-
-    <div class="table-scroll">
-      <table class="data-table">
-        <thead>
-          <tr>
-            <th scope="col">Store</th>
-            <th scope="col">Due date</th>
-            <th scope="col">Amount</th>
-            <th scope="col">Timing</th>
-          </tr>
-        </thead>
-        <tbody id="overview-due-soon-body"></tbody>
-      </table>
-    </div>
-  </div>
-</section>
-
-  <section data-view="stores" hidden>
-  <h2>Stores</h2>
-  <p>View and manage every seller store.</p>
-<button id="show-store-form" class="table-action" type="button">
-  Add store
-</button>
-<label id="store-search-field" class="admin-search-field" for="store-search">Search stores
-  <input id="store-search" type="search" placeholder="Store name, owner, or ID" autocomplete="off">
-</label>
-
-<form id="store-form" class="details-panel" hidden>
-  <h3>New store</h3>
-
-  <div class="store-form-grid">
-    <label>
-      Store name
-      <input name="name" type="text" maxlength="100" required>
-    </label>
-
-    <label>
-      Owner name
-      <input name="ownerName" type="text" maxlength="100" required>
-    </label>
-
-    <label>
-      Owner email
-      <input name="ownerEmail" type="email" required>
-    </label>
-
-    <label>
-      Subscription amount (IQD)
-      <input name="amountIqd" type="number" min="1" step="1" required>
-    </label>
-  </div>
-
-  <div class="store-form-actions">
-    <button class="table-action" type="submit">Create store</button>
-    <button id="cancel-store-form" class="table-action" type="button">
-      Cancel
-    </button>
-  </div>
-</form>
-  <div class="table-scroll">
-    <table class="data-table">
-      <thead>
-        <tr>
-          <th scope="col">Store</th>
-          <th scope="col">Owner</th>
-          <th scope="col">Accounts</th>
-          <th scope="col">Subscription (IQD)</th>
-          <th scope="col">Created</th>
-          <th scope="col">Actions</th>
-        </tr>
-      </thead>
-      <tbody id="store-table-body">
-        <tr>
-          <td colspan="6">No stores loaded yet.</td>
-        </tr>
-      </tbody>
-    </table>
-  </div>
-<div id="store-details" class="details-panel" hidden>
-  <button id="close-store-details" class="table-action" type="button">
-  Back to stores
-</button>
-<button id="delete-store" class="table-action danger" type="button">
-  Delete store
-</button>
-  <h3 id="store-name"></h3>
-  <p id="store-owner"></p>
-  <p id="store-accounts"></p>
-  <h4>Store accounts</h4>
-  <button id="show-account-form" class="table-action" type="button">
-  Add account
-</button>
-
-<form id="account-form" class="details-panel" hidden>
-  <h4>New account</h4>
-
-  <div class="store-form-grid">
-    <label>
-      Name
-      <input name="name" type="text" maxlength="100" required>
-    </label>
-
-    <label>
-      Email
-      <input name="email" type="email" required>
-    </label>
-
-    <label>
-      Role
-      <select name="role" class="role-select" required>
-        <option value="Seller">Seller</option>
-        <option value="Accountant">Accountant</option>
-        <option value="Owner">Owner</option>
-        <option value="Admin">Admin</option>
-      </select>
-    </label>
-  </div>
-
-  <div class="store-form-actions">
-    <button class="table-action" type="submit">Create account</button>
-    <button id="cancel-account-form" class="table-action" type="button">
-      Cancel
-    </button>
-  </div>
-</form>
-
-<div id="temporary-password-panel" class="details-panel" hidden>
-  <h4>Temporary password</h4>
-  <p id="temporary-password-account"></p>
-  <p>Copy this password now. It expires in 24 hours, and the account holder must change it at first sign-in. Their existing sessions will be signed out.</p>
-  <input id="temporary-password-value" type="text" readonly autocomplete="off"
-         aria-label="Temporary password">
-  <button id="copy-temporary-password" class="table-action" type="button">Copy password</button>
-  <button id="close-temporary-password" class="table-action" type="button">Close</button>
-  <p id="temporary-password-message" role="status" aria-live="polite"></p>
-</div>
-
-<div class="table-scroll">
-  <table class="data-table">
-    <thead>
-      <tr>
-        <th scope="col">Name</th>
-        <th scope="col">Email</th>
-        <th scope="col">Role</th>
-        <th scope="col">Status</th>
-        <th scope="col">Action</th>
-      </tr>
-    </thead>
-    <tbody id="account-table-body"></tbody>
-  </table>
-</div>
-</div>
-</section>
-
-  <section data-view="subscriptions" hidden>
-  <h2>Who is paid?</h2>
-  <p>Subscriptions renew every 30 days.</p>
-  <div class="subscription-filters">
-    <label for="subscription-status-filter">Status
-      <select id="subscription-status-filter">
-        <option value="Not paid" selected>Not paid</option>
-        <option value="Paid">Paid</option>
-      </select>
-    </label>
-    <label for="subscription-search">Search store or owner
-      <input id="subscription-search" type="search" placeholder="Store or owner name" autocomplete="off">
-    </label>
-  </div>
-
-  <div class="table-scroll">
-    <table class="data-table">
-      <thead>
-        <tr>
-          <th scope="col">Store</th>
-          <th scope="col">Owner</th>
-          <th scope="col">Status</th>
-          <th scope="col">Amount</th>
-          <th scope="col">Payment date</th>
-          <th scope="col">Next due</th>
-          <th scope="col">Time</th>
-          <th scope="col">Action</th>
-        </tr>
-      </thead>
-      <tbody id="subscription-table-body"></tbody>
-    </table>
-  </div>
-
-  <div id="receipt-panel" class="details-panel" hidden>
-  <div class="receipt-actions">
-   <button id="close-receipt" class="table-action" type="button">
-  Back to subscriptions
-</button>
-    <button id="download-receipt-png" class="table-action" type="button">
-      Download PNG
-    </button>
-    <button id="save-receipt-pdf" class="table-action" type="button">
-      Save PDF
-    </button>
-  </div>
-
-  <div class="receipt-brand">
-    <span class="receipt-logo" aria-hidden="true">W</span>
-    <h3>Wasl وصل</h3>
-  </div>
-
-  <h4>Subscription receipt</h4>
-  <p>Store: <strong id="receipt-store"></strong></p>
-  <p>Owner: <strong id="receipt-owner"></strong></p>
-  <p>Amount paid: <strong id="receipt-amount"></strong></p>
-  <p>Payment date: <strong id="receipt-payment-date"></strong></p>
-  <p>Next payment date: <strong id="receipt-next-date"></strong></p>
-</div>
-</section>
-<section data-view="activity" hidden>
-  <h2>Activity log</h2>
-  <p>See what happened in each Wasl store.</p>
-
-  <label for="activity-store-filter">Store</label>
-  <select id="activity-store-filter" class="role-select">
-    <option value="all">All stores</option>
-  </select>
-
-  <div class="activity-time-filters">
-    <label for="activity-from">
-      From
-      <input id="activity-from" type="datetime-local">
-    </label>
-    <label for="activity-to">
-      To
-      <input id="activity-to" type="datetime-local">
-    </label>
-  </div>
-
-  <div class="activity-time-actions">
-    <button id="activity-apply" class="table-action" type="button">Apply filter</button>
-    <button id="activity-clear" class="table-action" type="button">Clear dates</button>
-  </div>
-  <p id="activity-filter-message" role="status" aria-live="polite"></p>
-
-  <button id="activity-delete-selected" class="table-action danger" type="button" disabled>
-    Delete selected
-  </button>
-
-  <div class="table-scroll">
-    <table class="data-table">
-      <thead>
-        <tr>
-          <th scope="col">
-            <input id="activity-select-all" type="checkbox" aria-label="Select all shown activity logs">
-          </th>
-          <th scope="col">Date and time</th>
-          <th scope="col">Store</th>
-          <th scope="col">Actor</th>
-          <th scope="col">Action</th>
-          <th scope="col">Details</th>
-        </tr>
-      </thead>
-      <tbody id="activity-table-body"></tbody>
-    </table>
-  </div>
-
-  <dialog id="activity-delete-dialog">
-    <form id="activity-delete-form">
-      <h3>Delete activity logs</h3>
-      <p>
-        Permanently delete <strong id="activity-delete-count">0</strong> selected log(s)?
-      This cannot be undone.
-      </p>
-      <label for="activity-delete-password">Current admin password</label>
-      <input id="activity-delete-password" type="password" autocomplete="current-password" required>
-      <p id="activity-delete-error" role="alert"></p>
-      <button id="activity-delete-cancel" class="table-action" type="button">Cancel</button>
-      <button id="activity-delete-confirm" class="table-action danger" type="submit">
-        Permanently delete
-      </button>
-    </form>
-  </dialog>
-</section>
-
-
-<section data-view="database" hidden>
-  <h2>Database</h2>
-  <div class="database-controls">
-    <label for="database-search">Search records
-      <input id="database-search" type="search" placeholder="Store, owner, account, email, or ID" autocomplete="off">
-    </label>
-    <label for="database-search-filter">Search in
-      <select id="database-search-filter">
-        <option value="all">Stores and accounts</option>
-        <option value="stores">Stores</option>
-        <option value="accounts">Accounts</option>
-      </select>
-    </label>
-  </div>
-  <div class="database-buttons">
-    <button id="database-all-stores" class="table-action" type="button">All stores</button>
-    <button id="database-all-accounts" class="table-action" type="button">All accounts</button>
-  </div>
-  <p id="database-message" role="status">Search for a record or choose All stores or All accounts.</p>
-
-  <div id="database-stores" hidden>
-  <h3>Stores</h3>
-  <div class="table-scroll">
-    <table class="data-table">
-      <thead>
-        <tr>
-          <th scope="col">Store ID</th>
-          <th scope="col">Name</th>
-          <th scope="col">Owner</th>
-          <th scope="col">Created</th>
-          <th scope="col">Accounts</th>
-          <th scope="col">Subscription (IQD)</th>
-          <th scope="col">Status</th>
-          <th scope="col">Action</th>
-        </tr>
-      </thead>
-      <tbody id="database-store-body"></tbody>
-    </table>
-  </div>
-  </div>
-
-  <div id="database-accounts" hidden>
-  <h3>Accounts</h3>
-  <div class="table-scroll">
-    <table class="data-table">
-      <thead>
-        <tr>
-          <th scope="col">Store</th>
-          <th scope="col">Name</th>
-          <th scope="col">Email</th>
-          <th scope="col">Role</th>
-          <th scope="col">Status</th>
-          <th scope="col">Action</th>
-        </tr>
-      </thead>
-      <tbody id="database-account-body"></tbody>
-    </table>
-  </div>
-  </div>
-</section>
-
-<section data-view="profile" hidden>
-  <h2>Profile</h2>
-  
-
-  <div class="profile-card">
-    <div class="profile-avatar">
-      <span id="profile-initials">WA</span>
-    </div>
-
-    <div>
-      <h3 id="profile-name"></h3>
-      <p>Email: <strong id="profile-email"></strong></p>
-      <p>Role: <strong id="profile-role"></strong></p>
-    </div>
-  </div>
-
-  <form id="profile-password-form" class="profile-password-card">
-<h3>Change platform admin password</h3>
-<p>Enter your current password. After changing it, sign in again with the new password.</p>
-<label for="profile-password-account" hidden>Account
-    <select id="profile-password-account" name="account" required></select>
-    </label>
-    <label for="profile-current-password">Current admin password
-  <input id="profile-current-password" name="currentPassword"
-         type="password" autocomplete="current-password" required>
-</label>
-    <label for="profile-new-password">New password
-      <input id="profile-new-password" name="password" type="password" autocomplete="new-password" minlength="12" required>
-    </label>
-    <label for="profile-confirm-password">Confirm new password
-      <input id="profile-confirm-password" name="confirmPassword" type="password" autocomplete="new-password" minlength="12" required>
-    </label>
-    <button class="table-action" type="submit">Change password</button>
-    <p id="profile-password-message" role="status" aria-live="polite"></p>
-  </form>
-</section>
-</main>
-</div>
-</body>
+  </body>
 </html>

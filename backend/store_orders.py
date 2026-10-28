@@ -7,10 +7,9 @@ from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from backend.auth import require_permission
-from backend.permissions import Permission
 from backend.database import open_database
+from backend.permissions import Permission
 from backend.store_helpers import iqd, lock_active_store, record_store_activity
-
 
 router = APIRouter(prefix="/api/store", tags=["store"])
 
@@ -23,9 +22,7 @@ CustomerPhone = Annotated[
 DeliveryAddress = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=250)
 ]
-ProductId = Annotated[
-    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=128)
-]
+ProductId = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=128)]
 
 
 class CreateStoreOrderRequest(BaseModel):
@@ -36,6 +33,7 @@ class CreateStoreOrderRequest(BaseModel):
     address: DeliveryAddress
     productId: ProductId
     quantity: int = Field(strict=True, ge=1)
+
 
 class UpdateStoreOrderStatusRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -48,17 +46,16 @@ class UpdateStoreOrderStatusRequest(BaseModel):
         "Cancelled",
     ]
 
+
 @router.get("/orders")
 def list_store_orders(
     response: Response,
     offset: int = Query(default=0, ge=0),
     period: Literal["all", "recent", "older"] = Query(default="all"),
-    status: Literal[
-        "New", "Confirmed", "With courier", "Delivered", "Cancelled"
-    ] | None = Query(default=None),
-    product_id: str | None = Query(
-        default=None, alias="productId", min_length=1, max_length=128
+    status: Literal["New", "Confirmed", "With courier", "Delivered", "Cancelled"] | None = Query(
+        default=None
     ),
+    product_id: str | None = Query(default=None, alias="productId", min_length=1, max_length=128),
     search: str = Query(default="", max_length=128),
     identity: dict = Depends(require_permission(Permission.VIEW_ORDERS)),
 ):
@@ -100,6 +97,7 @@ def list_store_orders(
         "items": items,
         "nextOffset": offset + 40 if len(rows) > 40 else None,
     }
+
 
 @router.post("/orders", status_code=201)
 def create_store_order(
@@ -185,12 +183,16 @@ def create_store_order(
                 (identity["store_id"], reference, Jsonb(order_data)),
             )
             record_store_activity(
-                cursor, identity, "Order created",
+                cursor,
+                identity,
+                "Order created",
                 f"{reference}: {request.quantity} × {product.get('name')} ({product.get('sku')}), "
                 f"{iqd(order_data['productValueIqd'])} + {iqd(delivery_fee)} delivery.",
             )
 
     return {"reference": reference, **order_data}
+
+
 @router.patch("/orders/{reference}/status")
 def update_store_order_status(
     reference: str,
@@ -216,9 +218,7 @@ def update_store_order_status(
 
             order = row[0]
             old_status = order.get("status")
-            if old_status not in (
-                "New", "Confirmed", "With courier", "Delivered", "Cancelled"
-            ):
+            if old_status not in ("New", "Confirmed", "With courier", "Delivered", "Cancelled"):
                 raise HTTPException(status_code=409, detail="Order status is invalid.")
 
             if old_status == request.status:
@@ -274,9 +274,7 @@ def update_store_order_status(
 
                 if reopening:
                     if product_deleted_at is not None:
-                        raise HTTPException(
-                            status_code=409, detail="Restore the product first."
-                        )
+                        raise HTTPException(status_code=409, detail="Restore the product first.")
                     if stock < quantity:
                         raise HTTPException(status_code=409, detail="Not enough stock.")
                     new_stock = stock - quantity
@@ -310,7 +308,10 @@ def update_store_order_status(
             else:
                 action, stock_note = "Order status changed", ""
             record_store_activity(
-                cursor, identity, action, f"{reference}: {old_status} → {request.status}{stock_note}."
+                cursor,
+                identity,
+                action,
+                f"{reference}: {old_status} → {request.status}{stock_note}.",
             )
 
     return {"reference": reference, **order, "status": request.status}

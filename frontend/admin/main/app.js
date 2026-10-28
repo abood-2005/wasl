@@ -29,10 +29,7 @@ class AdminNavigation {
 
   showPage(pageName) {
     this.buttons.forEach((button) => {
-      button.classList.toggle(
-        "is-active",
-        button.dataset.page === pageName
-      );
+      button.classList.toggle("is-active", button.dataset.page === pageName);
     });
 
     this.pages.forEach((page) => {
@@ -51,7 +48,6 @@ navigation.start();
 const storeService = new CloudStoreService();
 const accountService = storeService;
 const activityService = new ActivityService();
-
 
 const activityLogView = new ActivityLogView(
   document.querySelector("#activity-store-filter"),
@@ -84,7 +80,9 @@ async function loadActivityLog() {
     activityApplyButton,
     activityClearButton
   ];
-  controls.forEach((control) => { control.disabled = true; });
+  controls.forEach((control) => {
+    control.disabled = true;
+  });
   activityMessage.textContent = "Loading activity...";
 
   try {
@@ -96,24 +94,24 @@ async function loadActivityLog() {
     activityLogView.render(storeService.listAllStores());
 
     const count = activityService.list().length;
-    activityMessage.textContent = count === 500
-      ? "Showing the newest 500 matches. Narrow the dates to see older activity."
-      : `${count} matching entries.`;
+    activityMessage.textContent =
+      count === 500
+        ? "Showing the newest 500 matches. Narrow the dates to see older activity."
+        : `${count} matching entries.`;
     return true;
   } catch (error) {
     activityMessage.textContent = error.message || "Could not load activity.";
     return false;
   } finally {
-    controls.forEach((control) => { control.disabled = false; });
+    controls.forEach((control) => {
+      control.disabled = false;
+    });
   }
 }
 
 activityLogView.render(storeService.listStores());
 
-document.querySelector('[data-page="activity"]').addEventListener(
-  "click",
-  loadActivityLog
-);
+document.querySelector('[data-page="activity"]').addEventListener("click", loadActivityLog);
 activityStoreFilter.addEventListener("change", loadActivityLog);
 activityApplyButton.addEventListener("click", loadActivityLog);
 activityClearButton.addEventListener("click", () => {
@@ -177,12 +175,10 @@ activityDeleteForm.addEventListener("submit", async (event) => {
     activityDeleteButton.disabled = true;
 
     if (await loadActivityLog()) {
-      activityMessage.textContent =
-        `Permanently deleted ${result.deleted} activity log(s).`;
+      activityMessage.textContent = `Permanently deleted ${result.deleted} activity log(s).`;
     }
   } catch (error) {
-    activityDeleteError.textContent =
-      error.message || "Could not delete the selected logs.";
+    activityDeleteError.textContent = error.message || "Could not delete the selected logs.";
     activityDeletePassword.value = "";
     activityDeletePassword.focus();
   } finally {
@@ -196,52 +192,48 @@ const storeDetailsView = new StoreDetailsView(
   document.querySelector("#store-details"),
   accountService,
   async (store) => {
-  const confirmed = window.confirm(
-    `Delete "${store.name}" from active views? The store and its accounts will remain searchable in Database.`
-  );
-  if (!confirmed) return;
+    const confirmed = window.confirm(
+      `Delete "${store.name}" from active views? The store and its accounts will remain searchable in Database.`
+    );
+    if (!confirmed) return;
 
-  try {
-    const deleted = await storeService.deleteStore(store.id);
-    if (deleted === false) {
-      window.alert("Store was not found.");
-      return;
+    try {
+      const deleted = await storeService.deleteStore(store.id);
+      if (deleted === false) {
+        window.alert("Store was not found.");
+        return;
+      }
+
+      // The API records "Store deleted" in the activity log.
+      storeDetailsView.hide();
+      receiptView.hide();
+      storeListView.render(storeService.listStores());
+      subscriptionListView.render(storeService.listStores());
+      activityLogView.render(storeService.listStores());
+      databasePreviewView.render();
+      refreshOverview();
+    } catch (error) {
+      window.alert(error.message || "Could not delete the store.");
     }
-
-        // The API records "Store deleted" in the activity log.
-    storeDetailsView.hide();
-    receiptView.hide();
+  },
+  // Account changes: the API saves them and records them in the activity log.
+  () => {
     storeListView.render(storeService.listStores());
     subscriptionListView.render(storeService.listStores());
     activityLogView.render(storeService.listStores());
     databasePreviewView.render();
     refreshOverview();
-  } catch (error) {
-    window.alert(error.message || "Could not delete the store.");
   }
-},
-   // Account changes: the API saves them and records them in the activity log.
-  () => {
-  storeListView.render(storeService.listStores());
-  subscriptionListView.render(storeService.listStores());
-  activityLogView.render(storeService.listStores());
-  databasePreviewView.render();
-  refreshOverview();
-}
 );
 
 const storeListView = new StoreListView(
   document.querySelector("#store-table-body"),
   document.querySelector("#store-search"),
   (store) => storeDetailsView.show(store)
-
-  
 );
 
 const overviewService = new OverviewService();
-const overviewView = new OverviewView(
-  document.querySelector('[data-view="overview"]')
-);
+const overviewView = new OverviewView(document.querySelector('[data-view="overview"]'));
 
 function refreshOverview() {
   const summary = overviewService.summarize(storeService.listStores());
@@ -249,15 +241,10 @@ function refreshOverview() {
   overviewView.render(summary);
 }
 
-document.querySelector('[data-page="overview"]').addEventListener(
-  "click",
-  refreshOverview
-);
+document.querySelector('[data-page="overview"]').addEventListener("click", refreshOverview);
 
 refreshOverview();
-const receiptView = new ReceiptView(
-  document.querySelector("#receipt-panel")
-);
+const receiptView = new ReceiptView(document.querySelector("#receipt-panel"));
 
 const subscriptionStatusFilter = document.querySelector("#subscription-status-filter");
 subscriptionStatusFilter.value = "Not paid";
@@ -265,19 +252,19 @@ subscriptionStatusFilter.value = "Not paid";
 const subscriptionListView = new SubscriptionListView(
   document.querySelector("#subscription-table-body"),
   async (store) => {
-  const markPaid = store.subscriptionStatus.status !== "Paid";
+    const markPaid = store.subscriptionStatus.status !== "Paid";
 
-  try {
-        await storeService.setSubscriptionPaid(store, markPaid);
+    try {
+      await storeService.setSubscriptionPaid(store, markPaid);
 
-    receiptView.hide();
-    subscriptionListView.render(storeService.listStores());
-    activityLogView.render(storeService.listStores());
-    refreshOverview();
-  } catch (error) {
-    window.alert(error.message || "Could not change the payment status.");
-  }
-},
+      receiptView.hide();
+      subscriptionListView.render(storeService.listStores());
+      activityLogView.render(storeService.listStores());
+      refreshOverview();
+    } catch (error) {
+      window.alert(error.message || "Could not change the payment status.");
+    }
+  },
   (store) => {
     receiptView.show({
       storeName: store.name,
@@ -292,16 +279,20 @@ const subscriptionListView = new SubscriptionListView(
 );
 
 subscriptionListView.render(storeService.listStores());
-subscriptionStatusFilter.addEventListener("change", () => subscriptionListView.render(storeService.listStores()));
-document.querySelector("#subscription-search").addEventListener("input", () => subscriptionListView.render(storeService.listStores()));
+subscriptionStatusFilter.addEventListener("change", () =>
+  subscriptionListView.render(storeService.listStores())
+);
+document
+  .querySelector("#subscription-search")
+  .addEventListener("input", () => subscriptionListView.render(storeService.listStores()));
 
 // The API works out "days left" with today's date, so reload now and then
 // to keep it current when the page stays open past midnight.
 window.setInterval(loadStoresFromCloud, 10 * 60_000);
 storeListView.render(storeService.listStores());
-document.querySelector("#store-search").addEventListener("input", () =>
-  storeListView.render(storeService.listStores())
-);
+document
+  .querySelector("#store-search")
+  .addEventListener("input", () => storeListView.render(storeService.listStores()));
 
 const storeFormView = new StoreFormView(
   document.querySelector("#store-form"),
@@ -310,7 +301,7 @@ const storeFormView = new StoreFormView(
   async (data) => {
     const result = await storeService.createStore(data);
 
-        if (result.ok) {
+    if (result.ok) {
       // The API records "Store created" in the activity log.
       storeListView.render(storeService.listStores());
       subscriptionListView.render(storeService.listStores());
@@ -322,7 +313,6 @@ const storeFormView = new StoreFormView(
     return result;
   }
 );
-
 
 const adminProfileView = new AdminProfileView(
   document.querySelector('[data-view="profile"]'),
@@ -347,7 +337,9 @@ apiRequest("/api/auth/me")
     adminProfileView.render();
   });
 
-document.querySelector('[data-page="profile"]').addEventListener("click", () => adminProfileView.renderPasswordTargets());
+document
+  .querySelector('[data-page="profile"]')
+  .addEventListener("click", () => adminProfileView.renderPasswordTargets());
 let databaseStores = [];
 
 const databasePreviewView = new DatabasePreviewView(
@@ -371,34 +363,30 @@ const databasePreviewView = new DatabasePreviewView(
   }
 );
 
-document.querySelector('[data-page="database"]').addEventListener(
-  "click",
-  async () => {
+document.querySelector('[data-page="database"]').addEventListener("click", async () => {
+  databasePreviewView.storeSection.hidden = true;
+  databasePreviewView.accountSection.hidden = true;
+  databasePreviewView.message.hidden = false;
+  databasePreviewView.message.textContent = "Loading database records...";
+
+  try {
+    const stores = await apiRequest("/api/admin/stores");
+    if (!Array.isArray(stores)) throw new Error("Unexpected response");
+    databaseStores = stores;
+    databasePreviewView.render();
+  } catch (error) {
+    databaseStores = [];
     databasePreviewView.storeSection.hidden = true;
     databasePreviewView.accountSection.hidden = true;
     databasePreviewView.message.hidden = false;
-    databasePreviewView.message.textContent = "Loading database records...";
-
-    try {
-      const stores = await apiRequest("/api/admin/stores");
-      if (!Array.isArray(stores)) throw new Error("Unexpected response");
-      databaseStores = stores;
-      databasePreviewView.render();
-    } catch (error) {
-      databaseStores = [];
-      databasePreviewView.storeSection.hidden = true;
-      databasePreviewView.accountSection.hidden = true;
-      databasePreviewView.message.hidden = false;
-      databasePreviewView.message.textContent =
-        error.status === 401
-          ? "Session expired. Refresh the page and sign in again."
-          : "Could not load database records. Try opening Database again.";
-    }
+    databasePreviewView.message.textContent =
+      error.status === 401
+        ? "Session expired. Refresh the page and sign in again."
+        : "Could not load database records. Try opening Database again.";
   }
-);
+});
 
 databasePreviewView.render();
-
 
 async function loadStoresFromCloud() {
   try {

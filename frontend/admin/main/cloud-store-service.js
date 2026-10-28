@@ -20,7 +20,7 @@ export class CloudStoreService {
   listAllStores() {
     return [...this.stores];
   }
-    async createStore(data) {
+  async createStore(data) {
     const result = await apiRequest("/api/admin/stores", {
       method: "POST",
       body: {
@@ -31,9 +31,10 @@ export class CloudStoreService {
       }
     });
     await this.load();
-const store = this.stores.find((item) => item.id === result.id);
-if (!store) throw new Error("Store was created but could not be loaded.");
-return { ok: true, store };  }
+    const store = this.stores.find((item) => item.id === result.id);
+    if (!store) throw new Error("Store was created but could not be loaded.");
+    return { ok: true, store };
+  }
 
   async deleteStore(storeId) {
     await apiRequest(`/api/admin/stores/${encodeURIComponent(storeId)}`, {
@@ -43,30 +44,26 @@ return { ok: true, store };  }
   }
 
   async restoreStore(storeId) {
-  await apiRequest(
-    `/api/admin/stores/${encodeURIComponent(storeId)}/restore`,
-    { method: "POST" }
-  );
-  await this.load();
-  return { ok: true };
-}
-
-    async createAccount(store, data) {
-    await apiRequest(
-      `/api/admin/stores/${encodeURIComponent(store.id)}/accounts`,
-      {
-        method: "POST",
-        body: {
-          name: data.name.trim(),
-          email: data.email.trim(),
-          role: data.role
-        }
-      }
-    );
+    await apiRequest(`/api/admin/stores/${encodeURIComponent(storeId)}/restore`, {
+      method: "POST"
+    });
+    await this.load();
     return { ok: true };
   }
 
-    async issueTemporaryPassword(store, account) {
+  async createAccount(store, data) {
+    await apiRequest(`/api/admin/stores/${encodeURIComponent(store.id)}/accounts`, {
+      method: "POST",
+      body: {
+        name: data.name.trim(),
+        email: data.email.trim(),
+        role: data.role
+      }
+    });
+    return { ok: true };
+  }
+
+  async issueTemporaryPassword(store, account) {
     return apiRequest(
       `/api/admin/stores/${encodeURIComponent(store.id)}/accounts/${encodeURIComponent(account.email)}/temporary-password`,
       { method: "POST" }
@@ -83,7 +80,7 @@ return { ok: true, store };  }
     );
     return { ok: true };
   }
-    async toggleBlocked(store, account) {
+  async toggleBlocked(store, account) {
     await apiRequest(
       `/api/admin/stores/${encodeURIComponent(store.id)}/accounts/${encodeURIComponent(account.email)}`,
       {
@@ -103,22 +100,19 @@ return { ok: true, store };  }
   }
 
   async restoreAccount(store, account) {
-  await apiRequest(
-    `/api/admin/stores/${encodeURIComponent(store.id)}/accounts/${encodeURIComponent(account.email)}/restore`,
-    { method: "POST" }
-  );
-  await this.load();
-  return { ok: true };
-}
+    await apiRequest(
+      `/api/admin/stores/${encodeURIComponent(store.id)}/accounts/${encodeURIComponent(account.email)}/restore`,
+      { method: "POST" }
+    );
+    await this.load();
+    return { ok: true };
+  }
 
   async setSubscriptionPaid(store, paid) {
-    await apiRequest(
-      `/api/admin/stores/${encodeURIComponent(store.id)}/subscription`,
-      {
-        method: "PATCH",
-        body: { paid }
-      }
-    );
+    await apiRequest(`/api/admin/stores/${encodeURIComponent(store.id)}/subscription`, {
+      method: "PATCH",
+      body: { paid }
+    });
     await this.load();
   }
 }

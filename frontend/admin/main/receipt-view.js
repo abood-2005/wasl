@@ -3,7 +3,7 @@ import { ReceiptExporter } from "./receipt-exporter.js";
 export class ReceiptView {
   constructor(panel) {
     this.panel = panel;
-        this.subscriptionTable = panel
+    this.subscriptionTable = panel
       .closest('[data-view="subscriptions"]')
       .querySelector(".table-scroll");
     this.receipt = null;
@@ -26,19 +26,15 @@ export class ReceiptView {
     });
   }
 
-    show(receipt) {
+  show(receipt) {
     this.receipt = receipt;
 
-    this.panel.querySelector("#receipt-store").textContent =
-      receipt.storeName;
-    this.panel.querySelector("#receipt-owner").textContent =
-      receipt.ownerName;
+    this.panel.querySelector("#receipt-store").textContent = receipt.storeName;
+    this.panel.querySelector("#receipt-owner").textContent = receipt.ownerName;
     this.panel.querySelector("#receipt-amount").textContent =
       `${receipt.amountIqd.toLocaleString("en-US")} IQD`;
-    this.panel.querySelector("#receipt-payment-date").textContent =
-      receipt.paymentDate;
-    this.panel.querySelector("#receipt-next-date").textContent =
-      receipt.nextPaymentDate;
+    this.panel.querySelector("#receipt-payment-date").textContent = receipt.paymentDate;
+    this.panel.querySelector("#receipt-next-date").textContent = receipt.nextPaymentDate;
 
     this.subscriptionTable.hidden = true;
     this.panel.hidden = false;

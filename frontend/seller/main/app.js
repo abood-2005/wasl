@@ -30,8 +30,17 @@ const portal = new SellerPortal({
   receiptView: new SellerReceiptView(document.querySelector("#seller-receipt-panel"))
 });
 
-for (const bind of [bindOverview, bindOrders, bindProducts, bindSettlements, bindBackOffice, bindAccounts, bindSettings, bindActivity]) {
-    bind(portal);
+for (const bind of [
+  bindOverview,
+  bindOrders,
+  bindProducts,
+  bindSettlements,
+  bindBackOffice,
+  bindAccounts,
+  bindSettings,
+  bindActivity
+]) {
+  bind(portal);
 }
 
 navigation.start(portal.permissions.pages);
@@ -47,10 +56,13 @@ portal.loadAccounts();
 function scheduleMidnightRefresh() {
   const now = new Date();
   const nextMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
-  window.setTimeout(() => {
-    portal.loadOverview();
-    scheduleMidnightRefresh();
-  }, nextMidnight.getTime() - now.getTime() + 50);
+  window.setTimeout(
+    () => {
+      portal.loadOverview();
+      scheduleMidnightRefresh();
+    },
+    nextMidnight.getTime() - now.getTime() + 50
+  );
 }
 scheduleMidnightRefresh();
 

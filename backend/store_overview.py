@@ -7,7 +7,6 @@ from backend.auth import require_ready_store
 from backend.database import open_database
 from backend.permissions import Permission, policy
 
-
 router = APIRouter(prefix="/api/store", tags=["store"])
 
 
@@ -18,17 +17,13 @@ def get_store_overview(
 ):
     response.headers["Cache-Control"] = "private, no-store"
 
-    today = datetime.now(timezone.utc).astimezone(
-        ZoneInfo("Asia/Baghdad")
-    ).date()
+    today = datetime.now(timezone.utc).astimezone(ZoneInfo("Asia/Baghdad")).date()
     start = datetime.combine(today, datetime.min.time(), ZoneInfo("Asia/Baghdad"))
     end = start + timedelta(days=1)
     review_end = datetime.now(timezone.utc)
     review_start = review_end - timedelta(hours=24)
     store_id = identity["store_id"]
-    can_view_settlements = policy.allows(
-        identity["role"], Permission.VIEW_SETTLEMENTS
-    )
+    can_view_settlements = policy.allows(identity["role"], Permission.VIEW_SETTLEMENTS)
 
     with open_database() as connection:
         with connection.cursor() as cursor:
@@ -169,9 +164,7 @@ def get_store_overview(
                         "receivedIqd": received,
                         "receiptCount": receipt_count,
                     }
-                    for receipt_ref, order_ref, receipt_data, order_data,
-                        received, receipt_count
-                    in cursor.fetchall()
+                    for receipt_ref, order_ref, receipt_data, order_data, received, receipt_count in cursor.fetchall()
                 ]
 
     return {

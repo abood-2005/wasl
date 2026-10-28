@@ -20,19 +20,23 @@ export const accountMethods = {
 
   // The API checks the same rule: an Admin cannot reset an Owner's password.
   canResetPassword(account) {
-    return this.can("passwordReset") &&
+    return (
+      this.can("passwordReset") &&
       account.email !== this.account.email &&
       !account.blocked &&
-      (account.role !== "Owner" || this.account.role === "Owner");
+      (account.role !== "Owner" || this.account.role === "Owner")
+    );
   },
 
   // The API checks the same rules: only accounts blocked by wrong passwords,
   // and never an Owner (only Wasl unblocks Owners).
   canUnblock(account) {
-    return this.can("passwordReset") &&
+    return (
+      this.can("passwordReset") &&
       account.blocked &&
       account.blockedReason === "failed_sign_ins" &&
-      account.role !== "Owner";
+      account.role !== "Owner"
+    );
   },
 
   renderAccounts() {
@@ -41,7 +45,11 @@ export const accountMethods = {
     const body = document.querySelector("#accounts-body");
     body.replaceChildren();
     if (this.accountsState !== "ready") {
-      emptyRow(body, 6, this.accountsState === "error" ? "Could not load accounts." : "Loading accounts...");
+      emptyRow(
+        body,
+        6,
+        this.accountsState === "error" ? "Could not load accounts." : "Loading accounts..."
+      );
       return;
     }
 
@@ -51,8 +59,12 @@ export const accountMethods = {
       row.insertCell().textContent = account.email;
       row.insertCell().textContent = account.role;
       row.insertCell().textContent = account.blocked
-        ? account.blockedReason === "failed_sign_ins" ? "Blocked: 6 wrong passwords" : "Blocked"
-        : account.passwordResetRequired ? "Must set a new password" : "Active";
+        ? account.blockedReason === "failed_sign_ins"
+          ? "Blocked: 6 wrong passwords"
+          : "Blocked"
+        : account.passwordResetRequired
+          ? "Must set a new password"
+          : "Active";
       row.insertCell().textContent = account.createdAt
         ? new Date(account.createdAt).toLocaleDateString("en-GB")
         : "—";
@@ -69,7 +81,8 @@ export const accountMethods = {
         return;
       }
       if (!this.canResetPassword(account)) {
-        actions.textContent = account.blocked && account.role === "Owner" ? "Ask Wasl to unblock" : "—";
+        actions.textContent =
+          account.blocked && account.role === "Owner" ? "Ask Wasl to unblock" : "—";
         return;
       }
       const resetButton = document.createElement("button");
@@ -84,7 +97,8 @@ export const accountMethods = {
 
   async unblockAccount(account, button) {
     if (!this.canUnblock(account)) return;
-    if (!window.confirm(`Unblock ${account.name}? They can sign in again with their password.`)) return;
+    if (!window.confirm(`Unblock ${account.name}? They can sign in again with their password.`))
+      return;
 
     button.disabled = true;
     showMessage("#account-message", "Unblocking...");
@@ -102,9 +116,12 @@ export const accountMethods = {
 
   async resetAccountPassword(account, button) {
     if (!this.canResetPassword(account)) return;
-    if (!window.confirm(
-      `Give ${account.name} a new temporary password? They will be signed out and must choose a new password when they sign in.`
-    )) return;
+    if (
+      !window.confirm(
+        `Give ${account.name} a new temporary password? They will be signed out and must choose a new password when they sign in.`
+      )
+    )
+      return;
 
     button.disabled = true;
     showMessage("#account-message", "Creating a temporary password...");
@@ -113,13 +130,14 @@ export const accountMethods = {
         `/api/store/accounts/${encodeURIComponent(account.email)}/temporary-password`,
         { method: "POST" }
       );
-      if (typeof result?.temporaryPassword !== "string") throw new Error("Invalid password response.");
+      if (typeof result?.temporaryPassword !== "string")
+        throw new Error("Invalid password response.");
       await this.loadAccounts();
       showMessage(
         "#account-message",
         `Temporary password for ${account.email}: ${result.temporaryPassword} — ` +
-        `give it to them privately. It works for ${result.expiresInHours} hours, ` +
-        "and they must choose a new password when they sign in."
+          `give it to them privately. It works for ${result.expiresInHours} hours, ` +
+          "and they must choose a new password when they sign in."
       );
     } catch (error) {
       button.disabled = false;
@@ -129,5 +147,7 @@ export const accountMethods = {
 };
 
 export function bindAccounts(portal) {
-  document.querySelector('[data-page="accounts"]').addEventListener("click", () => portal.loadAccounts());
+  document
+    .querySelector('[data-page="accounts"]')
+    .addEventListener("click", () => portal.loadAccounts());
 }

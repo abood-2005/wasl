@@ -1,6 +1,6 @@
 from typing import Annotated, Literal
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 NonBlank = Annotated[
     str,

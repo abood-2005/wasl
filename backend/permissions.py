@@ -22,25 +22,30 @@ class Permission(StrEnum):
     RESET_ACCOUNT_PASSWORDS = "reset_account_passwords"
     VIEW_ACTIVITY = "view_activity"
 
+
 class StorePermissionPolicy:
     def __init__(self):
         self._rules = {
             StoreRole.OWNER: frozenset(Permission),
             StoreRole.ADMIN: frozenset(Permission),
-            StoreRole.SELLER: frozenset({
-                Permission.VIEW_ORDERS,
-                Permission.CREATE_ORDERS,
-                Permission.UPDATE_ORDER_STATUS,
-                Permission.VIEW_PRODUCTS,
-                Permission.MANAGE_PRODUCTS,
-            }),
-            StoreRole.ACCOUNTANT: frozenset({
-                Permission.VIEW_ORDERS,
-                Permission.VIEW_PRODUCTS,
-                Permission.VIEW_SETTLEMENTS,
-                Permission.RECORD_RECEIPTS,
-                Permission.RECORD_COURIER_STATEMENTS,
-            }),
+            StoreRole.SELLER: frozenset(
+                {
+                    Permission.VIEW_ORDERS,
+                    Permission.CREATE_ORDERS,
+                    Permission.UPDATE_ORDER_STATUS,
+                    Permission.VIEW_PRODUCTS,
+                    Permission.MANAGE_PRODUCTS,
+                }
+            ),
+            StoreRole.ACCOUNTANT: frozenset(
+                {
+                    Permission.VIEW_ORDERS,
+                    Permission.VIEW_PRODUCTS,
+                    Permission.VIEW_SETTLEMENTS,
+                    Permission.RECORD_RECEIPTS,
+                    Permission.RECORD_COURIER_STATEMENTS,
+                }
+            ),
         }
 
     def allows(self, role: str, permission: Permission) -> bool:

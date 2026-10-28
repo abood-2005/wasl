@@ -1,11 +1,11 @@
 export class AccountListView {
-constructor(tableBody, onRoleChange, onToggleBlocked, onDelete, onTemporaryPassword) {
-  this.tableBody = tableBody;
-  this.onRoleChange = onRoleChange;
-  this.onToggleBlocked = onToggleBlocked;
-  this.onDelete = onDelete;
-  this.onTemporaryPassword = onTemporaryPassword;
-}
+  constructor(tableBody, onRoleChange, onToggleBlocked, onDelete, onTemporaryPassword) {
+    this.tableBody = tableBody;
+    this.onRoleChange = onRoleChange;
+    this.onToggleBlocked = onToggleBlocked;
+    this.onDelete = onDelete;
+    this.onTemporaryPassword = onTemporaryPassword;
+  }
 
   render(accounts) {
     this.tableBody.replaceChildren();
@@ -27,8 +27,8 @@ constructor(tableBody, onRoleChange, onToggleBlocked, onDelete, onTemporaryPassw
       select.className = "role-select";
       select.setAttribute("aria-label", `Role for ${account.name}`);
 
-    for (const role of ["Owner", "Admin", "Seller", "Accountant"]) {
-          const option = document.createElement("option");
+      for (const role of ["Owner", "Admin", "Seller", "Accountant"]) {
+        const option = document.createElement("option");
         option.value = role;
         option.textContent = role;
         select.append(option);
@@ -40,36 +40,37 @@ constructor(tableBody, onRoleChange, onToggleBlocked, onDelete, onTemporaryPassw
       });
 
       row.insertCell().append(select);
-      row.insertCell().textContent = !account.blocked ? "Active"
-        : account.blockedReason === "failed_sign_ins" ? "Blocked: 6 wrong passwords" : "Blocked";
+      row.insertCell().textContent = !account.blocked
+        ? "Active"
+        : account.blockedReason === "failed_sign_ins"
+          ? "Blocked: 6 wrong passwords"
+          : "Blocked";
 
       const actionCell = row.insertCell();
       const button = document.createElement("button");
       button.type = "button";
-      button.className = account.blocked
-        ? "table-action"
-        : "table-action danger";
+      button.className = account.blocked ? "table-action" : "table-action danger";
       button.textContent = account.blocked ? "Unblock" : "Block";
       button.addEventListener("click", () => {
         this.onToggleBlocked(account);
       });
       actionCell.append(button);
-const passwordButton = document.createElement("button");
-passwordButton.type = "button";
-passwordButton.className = "table-action";
-passwordButton.textContent = "Set temporary password";
-passwordButton.disabled = account.blocked;
-passwordButton.addEventListener("click", () => {
-  this.onTemporaryPassword(account);
-});
-actionCell.append(passwordButton);
+      const passwordButton = document.createElement("button");
+      passwordButton.type = "button";
+      passwordButton.className = "table-action";
+      passwordButton.textContent = "Set temporary password";
+      passwordButton.disabled = account.blocked;
+      passwordButton.addEventListener("click", () => {
+        this.onTemporaryPassword(account);
+      });
+      actionCell.append(passwordButton);
 
       const deleteButton = document.createElement("button");
-deleteButton.type = "button";
-deleteButton.className = "table-action danger";
-deleteButton.textContent = "Delete";
-deleteButton.addEventListener("click", () => this.onDelete(account));
-actionCell.append(deleteButton);
+      deleteButton.type = "button";
+      deleteButton.className = "table-action danger";
+      deleteButton.textContent = "Delete";
+      deleteButton.addEventListener("click", () => this.onDelete(account));
+      actionCell.append(deleteButton);
     }
   }
 }

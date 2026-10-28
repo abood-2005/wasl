@@ -1,24 +1,22 @@
-from fastapi import APIRouter, Depends, HTTPException, status
-
+import secrets
 from uuid import uuid4
 
+from fastapi import APIRouter, Depends, HTTPException, status
 from psycopg.types.json import Jsonb
 
+from backend.admin_activity import record_admin_activity
+from backend.auth import require_admin
+from backend.database import open_database
+from backend.login_limits import clear_failures
+from backend.security import hash_password
+from backend.store_helpers import lock_active_store
 from backend.store_models import (
     CreateAccountRequest,
     CreateStoreRequest,
     SetSubscriptionPaymentRequest,
     UpdateAccountRequest,
 )
-from backend.auth import require_admin
-from backend.database import open_database
-from backend.admin_activity import record_admin_activity
-from backend.store_helpers import lock_active_store
-from backend.login_limits import clear_failures
 from backend.subscriptions import current_cycle, start_date, subscription_status
-import secrets
-from backend.security import hash_password
-
 
 router = APIRouter(
     prefix="/api/admin",
@@ -65,19 +63,33 @@ def list_stores():
             "accounts": [],
         }
 
-    for store_id, email, name, role, blocked, blocked_reason, created_at, deleted_at, reset_required in account_rows:
-        stores[store_id]["accounts"].append({
-            "email": email,
-            "name": name,
-            "role": role,
-            "blocked": blocked,
-            "blockedReason": blocked_reason,
-            "createdAt": created_at,
-            "deletedAt": deleted_at.isoformat() if deleted_at else None,
-            "passwordResetRequired": reset_required,
-        })
+    for (
+        store_id,
+        email,
+        name,
+        role,
+        blocked,
+        blocked_reason,
+        created_at,
+        deleted_at,
+        reset_required,
+    ) in account_rows:
+        stores[store_id]["accounts"].append(
+            {
+                "email": email,
+                "name": name,
+                "role": role,
+                "blocked": blocked,
+                "blockedReason": blocked_reason,
+                "createdAt": created_at,
+                "deletedAt": deleted_at.isoformat() if deleted_at else None,
+                "passwordResetRequired": reset_required,
+            }
+        )
 
     return list(stores.values())
+
+
 @router.post("/stores", status_code=status.HTTP_201_CREATED)
 def create_store(
     request: CreateStoreRequest,
@@ -150,7 +162,6 @@ def create_store(
     return {"id": store_id}
 
 
-
 @router.delete("/stores/{store_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_store(
     store_id: str,
@@ -180,6 +191,7 @@ def delete_store(
                 "Store deleted",
                 "Removed from active views; records retained in Database.",
             )
+
 
 @router.post("/stores/{store_id}/restore")
 def restore_store(
@@ -237,6 +249,7 @@ def restore_store(
 
     return {"id": store_id}
 
+
 @router.post("/stores/{store_id}/accounts", status_code=status.HTTP_201_CREATED)
 def create_account(
     store_id: str,
@@ -281,6 +294,8 @@ def create_account(
                 )
 
     return {"email": email}
+
+
 @router.patch("/stores/{store_id}/accounts/{email}")
 def update_account(
     store_id: str,
@@ -312,9 +327,7 @@ def update_account(
             new_role = request.role if request.role is not None else old_role
             new_blocked = request.blocked if request.blocked is not None else old_blocked
 
-            if old_role == "Owner" and not old_blocked and (
-                new_role != "Owner" or new_blocked
-            ):
+            if old_role == "Owner" and not old_blocked and (new_role != "Owner" or new_blocked):
                 cursor.execute(
                     """
                     SELECT count(*) FROM wasl_store_accounts
@@ -361,6 +374,8 @@ def update_account(
                 )
 
     return {"email": saved_email, "role": new_role, "blocked": new_blocked}
+
+
 @router.delete(
     "/stores/{store_id}/accounts/{email}",
     status_code=status.HTTP_204_NO_CONTENT,
@@ -419,6 +434,7 @@ def delete_account(
                 saved_email,
             )
 
+
 @router.post("/stores/{store_id}/accounts/{email}/restore")
 def restore_account(
     store_id: str,
@@ -457,6 +473,7 @@ def restore_account(
             )
 
     return {"email": saved_email, "blocked": False}
+
 
 @router.post("/stores/{store_id}/accounts/{email}/temporary-password")
 def issue_store_temporary_password(
@@ -515,6 +532,7 @@ def issue_store_temporary_password(
 
     return {"temporaryPassword": temporary_password, "expiresInHours": 24}
 
+
 @router.patch("/stores/{store_id}/subscription")
 def set_subscription_payment(
     store_id: str,
@@ -568,10 +586,11 @@ def set_subscription_payment(
                     cursor,
                     store_id,
                     actor_email,
-                    "Subscription marked paid"
-                    if request.paid
-                    else "Subscription marked not paid",
+                    "Subscription marked paid" if request.paid else "Subscription marked not paid",
                     "Payment status changed for the current 30-day cycle.",
                 )
 
-    return {"subscription": subscription, "subscriptionStatus": subscription_status(subscription, today)}
+    return {
+        "subscription": subscription,
+        "subscriptionStatus": subscription_status(subscription, today),
+    }

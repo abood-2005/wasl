@@ -28,7 +28,9 @@ BLOCKED_MESSAGE = (
 
 def client_ip(request: Request) -> str:
     # Railway's edge sets X-Real-IP to the visitor's address.
-    return request.headers.get("x-real-ip") or (request.client.host if request.client else "unknown")
+    return request.headers.get("x-real-ip") or (
+        request.client.host if request.client else "unknown"
+    )
 
 
 def _too_many(seconds) -> HTTPException:
@@ -143,7 +145,10 @@ def block_if_too_many(cursor, email: str) -> bool:
             (store_id, saved_email),
         )
         record_activity(
-            cursor, store_id, saved_email, "Account blocked",
+            cursor,
+            store_id,
+            saved_email,
+            "Account blocked",
             f"{saved_email}: {STORE_BLOCK_AFTER} wrong passwords at sign-in.",
             actor_type="system",
         )

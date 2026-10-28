@@ -10,7 +10,6 @@ import threading
 import psycopg
 from psycopg_pool import ConnectionPool, PoolTimeout
 
-
 _pool: ConnectionPool | None = None
 _pool_lock = threading.Lock()
 

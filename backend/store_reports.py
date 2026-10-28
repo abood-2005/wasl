@@ -14,13 +14,19 @@ from backend.auth import require_permission
 from backend.database import open_database
 from backend.permissions import Permission
 
-
 router = APIRouter(prefix="/api/store", tags=["store"])
 
 XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 HEADER = [
-    "Settlement ref", "Order ref", "Customer", "Product SKU", "Product",
-    "Product value (IQD)", "Delivery fee (IQD)", "Amount received (IQD)", "Confirmed at",
+    "Settlement ref",
+    "Order ref",
+    "Customer",
+    "Product SKU",
+    "Product",
+    "Product value (IQD)",
+    "Delivery fee (IQD)",
+    "Amount received (IQD)",
+    "Confirmed at",
 ]
 WIDTHS = [21, 21, 22, 18, 26, 23, 23, 23, 22]
 MONEY = "#,##0"
@@ -60,8 +66,10 @@ def download_header(filename: str) -> str:
 def build_workbook(*, kind, start, end, store_name, rows) -> bytes:
     last_day = end - timedelta(days=1)
     label = (
-        start.isoformat() if kind == "daily"
-        else start.isoformat()[:7] if kind == "monthly"
+        start.isoformat()
+        if kind == "daily"
+        else start.isoformat()[:7]
+        if kind == "monthly"
         else f"{start.isoformat()} to {last_day.isoformat()}"
     )
     total = sum(row[7] or 0 for row in rows)
@@ -71,14 +79,17 @@ def build_workbook(*, kind, start, end, store_name, rows) -> bytes:
     sheet.title = "Settlements"
     sheet["A1"] = "Wasl settlement report"
     sheet["A1"].font = Font(bold=True, size=14)
-    for row_number, (name, value) in enumerate([
-        ("Store", store_name),
-        ("Report", f"{kind.capitalize()}: {label}"),
-        ("From", start.isoformat()),
-        ("Through", last_day.isoformat()),
-        ("Settlements", len(rows)),
-        ("Total received (IQD)", total),
-    ], start=2):
+    for row_number, (name, value) in enumerate(
+        [
+            ("Store", store_name),
+            ("Report", f"{kind.capitalize()}: {label}"),
+            ("From", start.isoformat()),
+            ("Through", last_day.isoformat()),
+            ("Settlements", len(rows)),
+            ("Total received (IQD)", total),
+        ],
+        start=2,
+    ):
         sheet.cell(row_number, 1, name)
         sheet.cell(row_number, 2, value)
     sheet["B7"].number_format = MONEY
@@ -150,8 +161,10 @@ def settlement_report(
 
     store_name = store[0] if store else ""
     file_period = (
-        start.isoformat() if period == "daily"
-        else start.isoformat()[:7] if period == "monthly"
+        start.isoformat()
+        if period == "daily"
+        else start.isoformat()[:7]
+        if period == "monthly"
         else f"{start.isoformat()}_to_{(end - timedelta(days=1)).isoformat()}"
     )
     # Named after the store, e.g. "Baghdad-Shoes-settlements-daily-2026-10-27.xlsx".

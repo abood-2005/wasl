@@ -45,9 +45,7 @@ export class ReceiptExporter {
       context.fillText(String(value), 440, y, 650);
     });
 
-    const safeName =
-      receipt.storeName.toLowerCase().replace(/[^a-z0-9]+/g, "-") ||
-      "store";
+    const safeName = receipt.storeName.toLowerCase().replace(/[^a-z0-9]+/g, "-") || "store";
 
     const link = document.createElement("a");
     link.download = `wasl-receipt-${safeName}.png`;

@@ -9,7 +9,6 @@ from backend.permissions import Permission
 from backend.security import hash_password
 from backend.store_helpers import record_store_activity
 
-
 router = APIRouter(prefix="/api/store", tags=["store"])
 
 
@@ -163,7 +162,9 @@ def unblock_store_account(
             # A fresh start: the next wrong passwords count from zero.
             clear_failures(cursor, "store", saved_email)
             record_store_activity(
-                cursor, identity, "Account unblocked",
+                cursor,
+                identity,
+                "Account unblocked",
                 f"{saved_email}: had been blocked after wrong passwords.",
             )
 

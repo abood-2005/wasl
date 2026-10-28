@@ -5,11 +5,11 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
-from backend.auth import require_permission
-from backend.permissions import Permission
-from backend.database import open_database
-from backend.store_helpers import iqd, lock_active_store, record_store_activity
 
+from backend.auth import require_permission
+from backend.database import open_database
+from backend.permissions import Permission
+from backend.store_helpers import iqd, lock_active_store, record_store_activity
 
 router = APIRouter(prefix="/api/store", tags=["store"])
 
@@ -36,11 +36,7 @@ def list_store_receipts(
 ):
     if (start is None) != (end is None):
         raise HTTPException(status_code=422, detail="Provide both start and end.")
-    if start is not None and (
-        start.utcoffset() is None
-        or end.utcoffset() is None
-        or start >= end
-    ):
+    if start is not None and (start.utcoffset() is None or end.utcoffset() is None or start >= end):
         raise HTTPException(status_code=422, detail="Invalid receipt date range.")
 
     response.headers["Cache-Control"] = "private, no-store"
@@ -86,6 +82,7 @@ def list_store_receipts(
         "nextOffset": offset + 40 if len(rows) > 40 else None,
     }
 
+
 @router.get("/settlement-orders")
 def list_settlement_orders(
     response: Response,
@@ -117,13 +114,9 @@ def list_settlement_orders(
             rows = cursor.fetchall()
 
     return {
-        "items": [
-            {**data, "reference": reference}
-            for reference, data in rows[:40]
-        ],
+        "items": [{**data, "reference": reference} for reference, data in rows[:40]],
         "nextOffset": offset + 40 if len(rows) > 40 else None,
     }
-
 
 
 @router.post("/receipts", status_code=201)
@@ -175,9 +168,7 @@ def create_store_receipt(
                 raise HTTPException(status_code=404, detail="Order not found.")
 
             order = order_row[0]
-            if order.get("status") not in (
-                "Confirmed", "With courier", "Delivered"
-            ):
+            if order.get("status") not in ("Confirmed", "With courier", "Delivered"):
                 raise HTTPException(
                     status_code=409,
                     detail="This order is not ready for a receipt.",
@@ -241,7 +232,9 @@ def create_store_receipt(
 
             # Only a receipt that was really added here; retries return above.
             record_store_activity(
-                cursor, identity, "Receipt recorded",
+                cursor,
+                identity,
+                "Receipt recorded",
                 f"{reference} for order {request.orderRef}: {iqd(request.amountIqd)}.",
             )
 

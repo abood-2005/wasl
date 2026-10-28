@@ -1,9 +1,4 @@
-import {
-  apiRequest,
-  clearAdminToken,
-  getAdminToken,
-  saveAdminToken
-} from "../api.js";
+import { apiRequest, clearAdminToken, getAdminToken, saveAdminToken } from "../api.js";
 
 const form = document.querySelector("#admin-sign-in-form");
 const passwordInput = document.querySelector("#admin-password");
@@ -55,11 +50,12 @@ form.addEventListener("submit", async (event) => {
     passwordInput.value = "";
     window.location.replace("../main/index.html");
   } catch (error) {
-    message.textContent = error.status === 401
-      ? "Incorrect admin email or password."
-      : error.status === 429
-        ? error.message
-        : "Could not sign in. Please try again.";
+    message.textContent =
+      error.status === 401
+        ? "Incorrect admin email or password."
+        : error.status === 429
+          ? error.message
+          : "Could not sign in. Please try again.";
   } finally {
     submitButton.disabled = false;
   }

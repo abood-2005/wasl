@@ -35,7 +35,7 @@ async function startAdminPage() {
   }
 
   document.querySelector("#admin-sign-out").addEventListener("click", signOut);
-await import("./app.js?v=2");
+  await import("./app.js?v=2");
 }
 
 startAdminPage();

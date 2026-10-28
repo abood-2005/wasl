@@ -3,21 +3,21 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
 
+from backend.admin_activity import router as admin_activity_router
 from backend.admin_stores import router as admin_stores_router
 from backend.auth import router as auth_router
 from backend.database import close_pool, database_is_available, open_pool
+from backend.observability import RequestContextMiddleware, configure_logging, logger
 from backend.order_models import OrderPreviewResponse, OrderRequest
-from backend.admin_activity import router as admin_activity_router
+from backend.store_accounts import router as store_accounts_router
+from backend.store_activity import router as store_activity_router
+from backend.store_orders import router as store_orders_router
+from backend.store_overview import router as store_overview_router
 from backend.store_photo import router as store_photo_router
 from backend.store_products import router as store_products_router
-from backend.store_settings import router as store_settings_router
-from backend.store_orders import router as store_orders_router
 from backend.store_receipts import router as store_receipts_router
-from backend.store_overview import router as store_overview_router
-from backend.store_accounts import router as store_accounts_router
 from backend.store_reports import router as store_reports_router
-from backend.store_activity import router as store_activity_router
-from backend.observability import RequestContextMiddleware, configure_logging, logger
+from backend.store_settings import router as store_settings_router
 
 configure_logging()
 
@@ -61,6 +61,8 @@ app.include_router(store_overview_router)
 app.include_router(store_accounts_router)
 app.include_router(store_reports_router)
 app.include_router(store_activity_router)
+
+
 @app.get("/health")
 def health():
     return {"status": "ok"}

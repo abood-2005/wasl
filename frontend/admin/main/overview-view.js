@@ -28,15 +28,15 @@ export class OverviewView {
 
       row.insertCell().textContent = payment.storeName;
       row.insertCell().textContent = payment.dueDate;
-      row.insertCell().textContent =
-        `${payment.amountIqd.toLocaleString("en-US")} IQD`;
+      row.insertCell().textContent = `${payment.amountIqd.toLocaleString("en-US")} IQD`;
 
       const days = payment.daysUntilDue;
-      row.insertCell().textContent = days < 0
-        ? `${-days} day${days === -1 ? "" : "s"} overdue`
-        : days === 0
-          ? "Due today"
-          : `In ${days} day${days === 1 ? "" : "s"}`;
+      row.insertCell().textContent =
+        days < 0
+          ? `${-days} day${days === -1 ? "" : "s"} overdue`
+          : days === 0
+            ? "Due today"
+            : `In ${days} day${days === 1 ? "" : "s"}`;
     }
   }
 }

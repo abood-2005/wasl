@@ -86,7 +86,9 @@ async function signIn(storeId = null) {
 async function chooseStore(storeId) {
   clearMessage(storeChoiceMessage);
   const buttons = [...storeChoiceList.querySelectorAll("button")];
-  buttons.forEach((button) => { button.disabled = true; });
+  buttons.forEach((button) => {
+    button.disabled = true;
+  });
   try {
     await signIn(storeId);
   } catch (error) {
@@ -97,7 +99,9 @@ async function chooseStore(storeId) {
       showError(message, error.message || "Could not sign in.");
     }
   } finally {
-    buttons.forEach((button) => { button.disabled = false; });
+    buttons.forEach((button) => {
+      button.disabled = false;
+    });
   }
 }
 

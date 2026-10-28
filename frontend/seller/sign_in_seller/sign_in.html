@@ -1,72 +1,107 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Sign in | Wasl Seller</title>
-  <link rel="stylesheet" href="./sign_in.css">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Sign in | Wasl Seller</title>
+    <link rel="stylesheet" href="./sign_in.css" />
     <script type="module" src="./sign_in.js"></script>
-</head>
-<body>
-  <main class="sign-in-layout">
-    <section class="welcome-panel" aria-labelledby="welcome-title">
-      <div class="brand">
-        <img src="../../admin/wasl_logo.svg" alt="" class="brand-logo">
-        <span>Wasl Seller</span>
-      </div>
-
-      <div class="welcome-copy">
-        <p class="eyebrow">SELLER PORTAL</p>
-        <h1 id="welcome-title">Welcome back to Wasl.</h1>
-        <p>Manage your orders, products, and settlements from one place.</p>
-      </div>
-    </section>
-
-    <section class="form-panel" aria-labelledby="sign-in-title">
-      <div class="sign-in-card">
-        <h2 id="sign-in-title">Sign in</h2>
-        <p class="form-description">Enter your seller account details.</p>
-
-        <form id="seller-sign-in-form">
-          <label for="seller-email">Email address</label>
-          <input id="seller-email" name="email" type="email"
-                 autocomplete="username" placeholder="you@example.com" required>
-
-          <label for="seller-password">Password</label>
-          <div class="password-field">
-            <input id="seller-password" name="password" type="password"
-                   autocomplete="current-password" placeholder="Enter your password" required>
-            <button id="toggle-password" class="show-password" type="button"
-                    aria-label="Show password" aria-pressed="false">Show</button>
-          </div>
-
-          <button class="sign-in-button" type="submit">Sign in</button>
-          <p id="sign-in-message" class="message" role="status" aria-live="polite"></p>
-        </form>
-
-        <div id="store-choice" hidden>
-          <p class="form-description">This email and password open more than one store. Choose the store to open.</p>
-          <div id="store-choice-list" class="store-choice-list" role="group" aria-label="Your stores"></div>
-          <p id="store-choice-message" class="message" role="status" aria-live="polite"></p>
-          <button id="store-choice-back" class="text-button" type="button">Use a different account</button>
+  </head>
+  <body>
+    <main class="sign-in-layout">
+      <section class="welcome-panel" aria-labelledby="welcome-title">
+        <div class="brand">
+          <img src="../../admin/wasl_logo.svg" alt="" class="brand-logo" />
+          <span>Wasl Seller</span>
         </div>
 
-        <form id="store-password-form" hidden>
-  <label for="store-current-password">Temporary password</label>
-  <input id="store-current-password" type="password"
-         autocomplete="current-password" required>
+        <div class="welcome-copy">
+          <p class="eyebrow">SELLER PORTAL</p>
+          <h1 id="welcome-title">Welcome back to Wasl.</h1>
+          <p>Manage your orders, products, and settlements from one place.</p>
+        </div>
+      </section>
 
-  <label for="store-new-password">New password (at least 12 characters)</label>
-  <input id="store-new-password" type="password"
-         autocomplete="new-password" minlength="12" required>
+      <section class="form-panel" aria-labelledby="sign-in-title">
+        <div class="sign-in-card">
+          <h2 id="sign-in-title">Sign in</h2>
+          <p class="form-description">Enter your seller account details.</p>
 
-  <button class="sign-in-button" type="submit">Set private password</button>
-  <p id="store-password-message" class="message"
-     role="status" aria-live="polite"></p>
-</form>
+          <form id="seller-sign-in-form">
+            <label for="seller-email">Email address</label>
+            <input
+              id="seller-email"
+              name="email"
+              type="email"
+              autocomplete="username"
+              placeholder="you@example.com"
+              required
+            />
 
-      </div>
-    </section>
-  </main>
-</body>
+            <label for="seller-password">Password</label>
+            <div class="password-field">
+              <input
+                id="seller-password"
+                name="password"
+                type="password"
+                autocomplete="current-password"
+                placeholder="Enter your password"
+                required
+              />
+              <button
+                id="toggle-password"
+                class="show-password"
+                type="button"
+                aria-label="Show password"
+                aria-pressed="false"
+              >
+                Show
+              </button>
+            </div>
+
+            <button class="sign-in-button" type="submit">Sign in</button>
+            <p id="sign-in-message" class="message" role="status" aria-live="polite"></p>
+          </form>
+
+          <div id="store-choice" hidden>
+            <p class="form-description">
+              This email and password open more than one store. Choose the store to open.
+            </p>
+            <div
+              id="store-choice-list"
+              class="store-choice-list"
+              role="group"
+              aria-label="Your stores"
+            ></div>
+            <p id="store-choice-message" class="message" role="status" aria-live="polite"></p>
+            <button id="store-choice-back" class="text-button" type="button">
+              Use a different account
+            </button>
+          </div>
+
+          <form id="store-password-form" hidden>
+            <label for="store-current-password">Temporary password</label>
+            <input
+              id="store-current-password"
+              type="password"
+              autocomplete="current-password"
+              required
+            />
+
+            <label for="store-new-password">New password (at least 12 characters)</label>
+            <input
+              id="store-new-password"
+              type="password"
+              autocomplete="new-password"
+              minlength="12"
+              required
+            />
+
+            <button class="sign-in-button" type="submit">Set private password</button>
+            <p id="store-password-message" class="message" role="status" aria-live="polite"></p>
+          </form>
+        </div>
+      </section>
+    </main>
+  </body>
 </html>

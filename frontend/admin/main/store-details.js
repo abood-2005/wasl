@@ -7,9 +7,7 @@ export class StoreDetailsView {
     this.addStoreButton = this.storeSection.querySelector("#show-store-form");
     this.storeForm = this.storeSection.querySelector("#store-form");
     this.storeSearch = this.storeSection.querySelector("#store-search-field");
-    this.storeTable = this.storeSection
-      .querySelector("#store-table-body")
-      .closest(".table-scroll");
+    this.storeTable = this.storeSection.querySelector("#store-table-body").closest(".table-scroll");
     this.accountService = accountService;
     this.onDeleteStore = onDeleteStore;
     this.onAccountsChanged = onAccountsChanged;
@@ -18,183 +16,154 @@ export class StoreDetailsView {
     this.owner = panel.querySelector("#store-owner");
     this.accounts = panel.querySelector("#store-accounts");
     this.accountForm = panel.querySelector("#account-form");
-  this.passwordPanel = panel.querySelector("#temporary-password-panel");
-  this.passwordAccount = panel.querySelector("#temporary-password-account");
-  this.passwordValue = panel.querySelector("#temporary-password-value");
-  this.passwordMessage = panel.querySelector("#temporary-password-message");
-  this.passwordRequestPending = false;
-  this.accountList = new AccountListView(
+    this.passwordPanel = panel.querySelector("#temporary-password-panel");
+    this.passwordAccount = panel.querySelector("#temporary-password-account");
+    this.passwordValue = panel.querySelector("#temporary-password-value");
+    this.passwordMessage = panel.querySelector("#temporary-password-message");
+    this.passwordRequestPending = false;
+    this.accountList = new AccountListView(
       panel.querySelector("#account-table-body"),
 
       async (account, newRole) => {
-     const previousRole = account.role;
+        const previousRole = account.role;
 
-  try {
-    const result = await this.accountService.changeRole(
-      this.currentStore,
-      account,
-      newRole
-    );
+        try {
+          const result = await this.accountService.changeRole(this.currentStore, account, newRole);
 
-    await this.refreshAccounts(
-      result,
-      "Account role changed",
-      `${account.email}: ${previousRole} to ${newRole}.`
-    );
-  } catch (error) {
-    window.alert(error.message || "Could not change the account role.");
-    this.accountList.render(this.activeAccounts());
-  }
-},
-
-     async (account) => {
-  const wasBlocked = account.blocked;
-
-  try {
-    const result = await this.accountService.toggleBlocked(
-      this.currentStore,
-      account
-    );
-
-    await this.refreshAccounts(
-      result,
-      wasBlocked ? "Account unblocked" : "Account blocked",
-      account.email
-    );
-  } catch (error) {
-    window.alert(error.message || "Could not change the account status.");
-    this.accountList.render(this.activeAccounts());
-  }
-},
+          await this.refreshAccounts(
+            result,
+            "Account role changed",
+            `${account.email}: ${previousRole} to ${newRole}.`
+          );
+        } catch (error) {
+          window.alert(error.message || "Could not change the account role.");
+          this.accountList.render(this.activeAccounts());
+        }
+      },
 
       async (account) => {
-  const confirmed = window.confirm(
-    `Delete the account ${account.email}?`
-  );
-  if (!confirmed) return;
+        const wasBlocked = account.blocked;
 
-  try {
-    const result = await this.accountService.deleteAccount(
-      this.currentStore,
-      account
-    );
-    await this.refreshAccounts(result, "Account deleted", account.email);
-  } catch (error) {
-    window.alert(error.message || "Could not delete the account.");
-       this.accountList.render(this.activeAccounts());
-  }
-},
-async (account) => {
-  if (this.passwordRequestPending) return;
+        try {
+          const result = await this.accountService.toggleBlocked(this.currentStore, account);
 
-  const confirmed = window.confirm(
-    `Issue a new temporary password for ${account.email}? This replaces their current password and signs them out.`
-  );
-  if (!confirmed) return;
+          await this.refreshAccounts(
+            result,
+            wasBlocked ? "Account unblocked" : "Account blocked",
+            account.email
+          );
+        } catch (error) {
+          window.alert(error.message || "Could not change the account status.");
+          this.accountList.render(this.activeAccounts());
+        }
+      },
 
-  this.passwordRequestPending = true;
-  try {
-    const result = await this.accountService.issueTemporaryPassword(
-      this.currentStore,
-      account
-    );
-    if (!result?.temporaryPassword) {
-      throw new Error("The API did not return a temporary password.");
-    }
+      async (account) => {
+        const confirmed = window.confirm(`Delete the account ${account.email}?`);
+        if (!confirmed) return;
 
-    this.passwordAccount.textContent = `Account: ${account.email}`;
-    this.passwordValue.value = result.temporaryPassword;
-    this.passwordMessage.textContent = "";
-    this.passwordPanel.hidden = false;
-    this.passwordValue.focus();
-    this.passwordValue.select();
-  } catch (error) {
-    window.alert(error.message || "Could not issue a temporary password.");
-  } finally {
-    this.passwordRequestPending = false;
-  }
-}
+        try {
+          const result = await this.accountService.deleteAccount(this.currentStore, account);
+          await this.refreshAccounts(result, "Account deleted", account.email);
+        } catch (error) {
+          window.alert(error.message || "Could not delete the account.");
+          this.accountList.render(this.activeAccounts());
+        }
+      },
+      async (account) => {
+        if (this.passwordRequestPending) return;
+
+        const confirmed = window.confirm(
+          `Issue a new temporary password for ${account.email}? This replaces their current password and signs them out.`
+        );
+        if (!confirmed) return;
+
+        this.passwordRequestPending = true;
+        try {
+          const result = await this.accountService.issueTemporaryPassword(
+            this.currentStore,
+            account
+          );
+          if (!result?.temporaryPassword) {
+            throw new Error("The API did not return a temporary password.");
+          }
+
+          this.passwordAccount.textContent = `Account: ${account.email}`;
+          this.passwordValue.value = result.temporaryPassword;
+          this.passwordMessage.textContent = "";
+          this.passwordPanel.hidden = false;
+          this.passwordValue.focus();
+          this.passwordValue.select();
+        } catch (error) {
+          window.alert(error.message || "Could not issue a temporary password.");
+        } finally {
+          this.passwordRequestPending = false;
+        }
+      }
     );
 
     panel.querySelector("#copy-temporary-password").addEventListener("click", async () => {
-  try {
-    await navigator.clipboard.writeText(this.passwordValue.value);
-    this.passwordMessage.textContent = "Password copied.";
-  } catch {
-    this.passwordValue.focus();
-    this.passwordValue.select();
-    this.passwordMessage.textContent =
-      "Copy was blocked. Press Ctrl+C to copy the selected password.";
-  }
-});
+      try {
+        await navigator.clipboard.writeText(this.passwordValue.value);
+        this.passwordMessage.textContent = "Password copied.";
+      } catch {
+        this.passwordValue.focus();
+        this.passwordValue.select();
+        this.passwordMessage.textContent =
+          "Copy was blocked. Press Ctrl+C to copy the selected password.";
+      }
+    });
 
-document.querySelectorAll(".nav-button").forEach((button) => {
-  button.addEventListener("click", () => {
-    if (button.dataset.page !== "stores") {
+    document.querySelectorAll(".nav-button").forEach((button) => {
+      button.addEventListener("click", () => {
+        if (button.dataset.page !== "stores") {
+          this.clearTemporaryPassword();
+        }
+      });
+    });
+
+    window.addEventListener("pagehide", () => this.clearTemporaryPassword());
+
+    panel.querySelector("#close-temporary-password").addEventListener("click", () => {
       this.clearTemporaryPassword();
-    }
-  });
-});
+    });
 
-window.addEventListener("pagehide", () => this.clearTemporaryPassword());
+    panel.querySelector("#show-account-form").addEventListener("click", () => {
+      this.accountForm.hidden = false;
+      this.accountForm.querySelector('input[name="name"]').focus();
+    });
 
-panel.querySelector("#close-temporary-password").addEventListener("click", () => {
-  this.clearTemporaryPassword();
-});
-
-    panel.querySelector("#show-account-form").addEventListener(
-      "click",
-      () => {
-        this.accountForm.hidden = false;
-        this.accountForm.querySelector('input[name="name"]').focus();
-      }
-    );
-
-    panel.querySelector("#cancel-account-form").addEventListener(
-      "click",
-      () => {
-        this.accountForm.hidden = true;
-      }
-    );
+    panel.querySelector("#cancel-account-form").addEventListener("click", () => {
+      this.accountForm.hidden = true;
+    });
 
     this.accountForm.addEventListener("submit", async (event) => {
-  event.preventDefault();
-  const button = this.accountForm.querySelector('button[type="submit"]');
-  if (button) button.disabled = true;
+      event.preventDefault();
+      const button = this.accountForm.querySelector('button[type="submit"]');
+      if (button) button.disabled = true;
 
-  try {
-    const data = Object.fromEntries(new FormData(this.accountForm));
-    const result = await this.accountService.createAccount(
-      this.currentStore,
-      data
-    );
+      try {
+        const data = Object.fromEntries(new FormData(this.accountForm));
+        const result = await this.accountService.createAccount(this.currentStore, data);
 
-   await this.refreshAccounts(
-      result,
-      "Account created",
-      `${data.email} (${data.role}).`
-    );
+        await this.refreshAccounts(result, "Account created", `${data.email} (${data.role}).`);
 
-    if (result.ok) {
-      this.accountForm.reset();
-      this.accountForm.hidden = true;
-    }
-  } catch (error) {
-    window.alert(error.message || "Could not create account.");
-  } finally {
-    if (button) button.disabled = false;
-  }
-});
+        if (result.ok) {
+          this.accountForm.reset();
+          this.accountForm.hidden = true;
+        }
+      } catch (error) {
+        window.alert(error.message || "Could not create account.");
+      } finally {
+        if (button) button.disabled = false;
+      }
+    });
 
-    panel.querySelector("#close-store-details").addEventListener(
-      "click",
-      () => this.hide()
-    );
+    panel.querySelector("#close-store-details").addEventListener("click", () => this.hide());
 
-    panel.querySelector("#delete-store").addEventListener(
-      "click",
-      () => this.onDeleteStore(this.currentStore)
-    );
+    panel
+      .querySelector("#delete-store")
+      .addEventListener("click", () => this.onDeleteStore(this.currentStore));
   }
 
   clearTemporaryPassword() {
@@ -205,26 +174,26 @@ panel.querySelector("#close-temporary-password").addEventListener("click", () =>
   }
 
   async refreshAccounts(result, action, details) {
-  if (!result.ok) {
-    window.alert(result.message);
+    if (!result.ok) {
+      window.alert(result.message);
+      this.accountList.render(this.activeAccounts());
+      return;
+    }
+
+    if (typeof this.accountService.load === "function") {
+      await this.accountService.load();
+      const updatedStore = this.accountService
+        .listAllStores()
+        .find((store) => store.id === this.currentStore.id);
+
+      if (!updatedStore) throw new Error("Store is no longer available.");
+      this.currentStore = updatedStore;
+    }
+
     this.accountList.render(this.activeAccounts());
-    return;
+    this.accounts.textContent = `Accounts: ${this.activeAccounts().length}`;
+    await this.onAccountsChanged(this.currentStore, action, details);
   }
-
-  if (typeof this.accountService.load === "function") {
-    await this.accountService.load();
-    const updatedStore = this.accountService
-      .listAllStores()
-      .find((store) => store.id === this.currentStore.id);
-
-    if (!updatedStore) throw new Error("Store is no longer available.");
-    this.currentStore = updatedStore;
-  }
-
-  this.accountList.render(this.activeAccounts());
-  this.accounts.textContent = `Accounts: ${this.activeAccounts().length}`;
-  await this.onAccountsChanged(this.currentStore, action, details);
-}
 
   activeAccounts() {
     return this.currentStore.accounts.filter((account) => !account.deletedAt);

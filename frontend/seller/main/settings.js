@@ -54,10 +54,12 @@ export const settingsMethods = {
     }
   },
 
-    async loadStorePhoto() {
+  async loadStorePhoto() {
     if (!this.store.hasPhoto) return;
     // Versioned like product photos, so the browser keeps it until it changes.
-    const version = this.store.photoVersion ? `?v=${encodeURIComponent(this.store.photoVersion)}` : "";
+    const version = this.store.photoVersion
+      ? `?v=${encodeURIComponent(this.store.photoVersion)}`
+      : "";
     try {
       let photo;
       try {
@@ -76,7 +78,11 @@ export const settingsMethods = {
 
   async setStorePhoto(file) {
     if (!this.can("editStore") || !file) return;
-    if (!["image/png", "image/jpeg"].includes(file.type) || file.size === 0 || file.size > maxPhotoBytes) {
+    if (
+      !["image/png", "image/jpeg"].includes(file.type) ||
+      file.size === 0 ||
+      file.size > maxPhotoBytes
+    ) {
       showMessage("#photo-message", "Choose a PNG or JPEG photo under 2 MB.", true);
       return;
     }

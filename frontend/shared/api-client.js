@@ -8,7 +8,7 @@ export function createApiClient({ tokenKey }) {
 
   // body: sent as JSON. file: a File or Blob sent as it is (photos).
   // token: use this token instead of the saved one (e.g. right after sign-in).
-    // responseType: "json" (default), "blob" (photos), "response" (the whole
+  // responseType: "json" (default), "blob" (photos), "response" (the whole
   // response, for downloads that need its headers) or "none".
   async function request(
     path,
@@ -35,9 +35,7 @@ export function createApiClient({ tokenKey }) {
     if (!response.ok) {
       const result = await response.json().catch(() => null);
       const error = new Error(
-        typeof result?.detail === "string"
-          ? result.detail
-          : `Request failed (${response.status}).`
+        typeof result?.detail === "string" ? result.detail : `Request failed (${response.status}).`
       );
       error.status = response.status;
       throw error;

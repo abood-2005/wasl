@@ -10,7 +10,9 @@ from backend.admin_activity import record_activity
 _LOCKS = {"share": "FOR SHARE", "update": "FOR UPDATE"}
 
 
-def lock_active_store(cursor, store_id: str, *, lock: Literal["share", "update"], columns: str = "id"):
+def lock_active_store(
+    cursor, store_id: str, *, lock: Literal["share", "update"], columns: str = "id"
+):
     """Lock the store's row until the transaction ends and return `columns`.
 
     "share": the store cannot be deleted while this request writes (orders,
@@ -56,7 +58,9 @@ def photo_version(image: bytes) -> str:
     return hashlib.sha256(image).hexdigest()[:16]
 
 
-def photo_response(photo, *, requested_version: str | None, if_none_match: str | None, not_found: str):
+def photo_response(
+    photo, *, requested_version: str | None, if_none_match: str | None, not_found: str
+):
     """Send a stored photo. `photo` is a (bytes, content_type, version) row or None.
 
     An address with the current version (?v=...) can be kept by the browser for

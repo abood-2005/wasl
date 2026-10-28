@@ -5,9 +5,7 @@ export class OverviewService {
     const dueSoon = [];
 
     for (const store of stores) {
-      activeAccounts += store.accounts.filter(
-        (account) => !account.blocked
-      ).length;
+      activeAccounts += store.accounts.filter((account) => !account.blocked).length;
 
       // Worked out by the API (backend/subscriptions.py).
       const subscription = store.subscriptionStatus;
@@ -29,9 +27,7 @@ export class OverviewService {
     }
 
     dueSoon.sort(
-      (a, b) =>
-        a.daysUntilDue - b.daysUntilDue ||
-        a.storeName.localeCompare(b.storeName)
+      (a, b) => a.daysUntilDue - b.daysUntilDue || a.storeName.localeCompare(b.storeName)
     );
 
     return {

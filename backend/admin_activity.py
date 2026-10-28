@@ -1,17 +1,18 @@
 from datetime import datetime, timedelta
-from fastapi import APIRouter, Depends, Query, HTTPException
+
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field, StrictInt
-from backend.security import verify_password
 
 from backend.auth import require_admin
 from backend.database import open_database
-
+from backend.security import verify_password
 
 router = APIRouter(
     prefix="/api/admin",
     tags=["admin"],
     dependencies=[Depends(require_admin)],
 )
+
 
 class DeleteActivityRequest(BaseModel):
     ids: list[StrictInt] = Field(min_length=1, max_length=500)
@@ -41,6 +42,7 @@ def record_activity(cursor, store_id, actor_email, action, details, *, actor_typ
 
 def record_admin_activity(cursor, store_id, actor_email, action, details):
     record_activity(cursor, store_id, actor_email, action, details, actor_type="admin")
+
 
 @router.get("/activity")
 def list_admin_activity(
@@ -92,8 +94,10 @@ def list_admin_activity(
             "storeId": store_id,
             "storeName": store_name,
             # Store users show with their role, e.g. "seller@shop.iq (Seller)".
-            "actor": "Wasl (automatic)" if actor_type == "system"
-            else f"{actor_email} ({actor_role})" if actor_type == "store" and actor_role
+            "actor": "Wasl (automatic)"
+            if actor_type == "system"
+            else f"{actor_email} ({actor_role})"
+            if actor_type == "store" and actor_role
             else actor_email,
             "actorType": actor_type,
             "action": action,

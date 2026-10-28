@@ -6,7 +6,6 @@ from backend.auth import require_permission
 from backend.database import open_database
 from backend.permissions import Permission
 
-
 router = APIRouter(prefix="/api/store", tags=["store"])
 
 

@@ -21,16 +21,19 @@ export class SubscriptionListView {
     this.tableBody.replaceChildren();
     const status = this.statusFilter.value;
     const query = this.searchInput.value.trim().toLowerCase();
-    const visibleStores = stores.filter((store) =>
-      store.subscriptionStatus.status === status &&
-      [store.name, store.owner].some((value) => value.toLowerCase().includes(query))
+    const visibleStores = stores.filter(
+      (store) =>
+        store.subscriptionStatus.status === status &&
+        [store.name, store.owner].some((value) => value.toLowerCase().includes(query))
     );
 
     if (visibleStores.length === 0) {
       const row = this.tableBody.insertRow();
       const cell = row.insertCell();
       cell.colSpan = 8;
-      cell.textContent = stores.length ? "No subscriptions match this status and search." : "No stores yet.";
+      cell.textContent = stores.length
+        ? "No subscriptions match this status and search."
+        : "No stores yet.";
       return;
     }
 
@@ -41,8 +44,7 @@ export class SubscriptionListView {
       row.insertCell().textContent = store.name;
       row.insertCell().textContent = store.owner;
       row.insertCell().textContent = summary.status;
-      row.insertCell().textContent =
-        `${store.subscription.amountIqd.toLocaleString("en-US")} IQD`;
+      row.insertCell().textContent = `${store.subscription.amountIqd.toLocaleString("en-US")} IQD`;
       row.insertCell().textContent = store.subscription.paidAt ?? "—";
       row.insertCell().textContent = summary.dueDate ?? "—";
       row.insertCell().textContent = dueText(summary);
@@ -52,9 +54,7 @@ export class SubscriptionListView {
       const statusButton = document.createElement("button");
       statusButton.type = "button";
       statusButton.className = "table-action";
-      statusButton.textContent = summary.status === "Paid"
-        ? "Mark not paid"
-        : "Mark paid";
+      statusButton.textContent = summary.status === "Paid" ? "Mark not paid" : "Mark paid";
       statusButton.addEventListener("click", () => this.onTogglePaid(store));
       actionCell.append(statusButton);
 

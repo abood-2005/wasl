@@ -64,7 +64,7 @@ export class SellerPortal {
         ...(canSettle.includes(role) ? ["settlements"] : []),
         "back-office",
         ...(ownerAndAdmin.includes(role) ? ["accounts", "activity", "settings"] : [])
-            ],
+      ],
       orderWrite: canSell.includes(role),
       productWrite: canSell.includes(role),
       productDelete: ownerAndAdmin.includes(role),
@@ -90,7 +90,8 @@ export class SellerPortal {
 
   renderHeaderAndProfile() {
     document.querySelector("#header-store-name").textContent = this.store.name;
-    document.querySelector("#header-workspace-role").textContent = `${this.account.name} · ${this.account.role}`;
+    document.querySelector("#header-workspace-role").textContent =
+      `${this.account.name} · ${this.account.role}`;
     document.querySelector("#profile-store-name").textContent = this.store.name;
     document.querySelector("#profile-name").textContent = this.account.name;
     document.querySelector("#profile-email").textContent = this.account.email;
@@ -99,7 +100,11 @@ export class SellerPortal {
     document.querySelector("#profile-created").dateTime = this.account.createdAt;
     document.querySelector(".photo-card").hidden = !this.can("editStore");
 
-    const initials = this.store.name.split(/\s+/).slice(0, 2).map((word) => word[0]?.toUpperCase() ?? "").join("");
+    const initials = this.store.name
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((word) => word[0]?.toUpperCase() ?? "")
+      .join("");
     document.querySelector(".store-initials").textContent = initials;
     document.querySelector("#profile-photo-initials").textContent = initials;
     for (const selector of ["#header-store-photo", "#profile-store-photo"]) {

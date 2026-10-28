@@ -16,7 +16,9 @@ export const settlementMethods = {
     if (offset == null) return;
 
     if (!append) {
-      this.activeSettlementOrderSearch = document.querySelector("#settlement-order-search").value.trim();
+      this.activeSettlementOrderSearch = document
+        .querySelector("#settlement-order-search")
+        .value.trim();
     }
     const params = new URLSearchParams({
       offset: String(offset),
@@ -37,7 +39,10 @@ export const settlementMethods = {
     try {
       const page = await sellerApi.request(`/api/store/settlement-orders?${params}`);
       if (requestId !== this.settlementOrderRequestId) return;
-      if (!Array.isArray(page?.items) || !(page.nextOffset === null || Number.isInteger(page.nextOffset))) {
+      if (
+        !Array.isArray(page?.items) ||
+        !(page.nextOffset === null || Number.isInteger(page.nextOffset))
+      ) {
         throw new Error("Invalid settlement orders response.");
       }
 
@@ -45,13 +50,21 @@ export const settlementMethods = {
       this.nextSettlementOrdersOffset = page.nextOffset;
       this.settlementOrdersState = "ready";
       this.renderSettlements();
-      document.querySelector("#load-more-settlement-orders").hidden = this.nextSettlementOrdersOffset == null;
-      showMessage("#settlement-order-message", this.settlementOrders.length ? "" : "No eligible orders found.");
+      document.querySelector("#load-more-settlement-orders").hidden =
+        this.nextSettlementOrdersOffset == null;
+      showMessage(
+        "#settlement-order-message",
+        this.settlementOrders.length ? "" : "No eligible orders found."
+      );
     } catch (error) {
       if (requestId !== this.settlementOrderRequestId) return;
       if (!append) this.settlementOrdersState = "error";
       this.renderSettlements();
-      showMessage("#settlement-order-message", error.message || "Could not load eligible orders.", true);
+      showMessage(
+        "#settlement-order-message",
+        error.message || "Could not load eligible orders.",
+        true
+      );
     }
   },
 
@@ -70,7 +83,11 @@ export const settlementMethods = {
       receipts.push(...page.items);
 
       if (page.nextOffset === null) return receipts;
-      if (!Number.isInteger(page.nextOffset) || page.nextOffset <= offset || page.items.length === 0) {
+      if (
+        !Number.isInteger(page.nextOffset) ||
+        page.nextOffset <= offset ||
+        page.items.length === 0
+      ) {
         throw new Error("Invalid receipts pagination.");
       }
       offset = page.nextOffset;
@@ -115,7 +132,9 @@ export const settlementMethods = {
     const receiptsReady = this.receiptsState === "ready";
     document.querySelector("#receipt-total").textContent = receiptsReady
       ? formatIqd(recentReceipts.reduce((sum, receipt) => sum + receipt.amountIqd, 0))
-      : this.receiptsState === "error" ? "Unavailable" : "Loading...";
+      : this.receiptsState === "error"
+        ? "Unavailable"
+        : "Loading...";
 
     const ordersBody = document.querySelector("#settlement-orders-body");
     ordersBody.replaceChildren();
@@ -140,17 +159,27 @@ export const settlementMethods = {
       row.insertCell().append(selectButton);
     });
     if (!this.settlementOrders.length) {
-      emptyRow(ordersBody, 7, this.settlementOrdersState === "ready"
-        ? "No confirmed orders yet."
-        : this.settlementOrdersState === "error" ? "Could not load eligible orders." : "Loading eligible orders...");
+      emptyRow(
+        ordersBody,
+        7,
+        this.settlementOrdersState === "ready"
+          ? "No confirmed orders yet."
+          : this.settlementOrdersState === "error"
+            ? "Could not load eligible orders."
+            : "Loading eligible orders..."
+      );
     }
 
     const receiptsBody = document.querySelector("#receipts-body");
     receiptsBody.replaceChildren();
     if (!receiptsReady) {
-      emptyRow(receiptsBody, 8, this.receiptsState === "error"
-        ? "Could not load recent receipts."
-        : "Loading recent receipts...");
+      emptyRow(
+        receiptsBody,
+        8,
+        this.receiptsState === "error"
+          ? "Could not load recent receipts."
+          : "Loading recent receipts..."
+      );
       return;
     }
 
@@ -172,7 +201,8 @@ export const settlementMethods = {
       viewButton.addEventListener("click", () => this.receiptView.show(receipt, order));
       row.insertCell().append(viewButton);
     });
-    if (!recentReceipts.length) emptyRow(receiptsBody, 8, "No confirmed receipts in the last 24 hours.");
+    if (!recentReceipts.length)
+      emptyRow(receiptsBody, 8, "No confirmed receipts in the last 24 hours.");
   },
 
   async recordReceipt(form) {
@@ -182,7 +212,12 @@ export const settlementMethods = {
     const orderRef = String(data.get("orderRef"));
     const amountIqd = Number(data.get("amountIqd"));
     const order = this.settlementOrders.find((item) => item.reference === orderRef);
-    if (!order || !settlementStatuses.has(order.status) || !Number.isInteger(amountIqd) || amountIqd < 1) {
+    if (
+      !order ||
+      !settlementStatuses.has(order.status) ||
+      !Number.isInteger(amountIqd) ||
+      amountIqd < 1
+    ) {
       showMessage("#receipt-message", "Choose an eligible order and a valid amount.", true);
       return;
     }
@@ -213,14 +248,18 @@ export const settlementMethods = {
         !refreshed
       );
     } catch (error) {
-      showMessage("#receipt-message", error.message || "Could not save receipt. You can retry.", true);
+      showMessage(
+        "#receipt-message",
+        error.message || "Could not save receipt. You can retry.",
+        true
+      );
     } finally {
       button.disabled = false;
     }
   },
 
-    // The API builds the Excel file from all receipts in the period at once.
-    // The API builds the Excel file from all receipts in the period at once.
+  // The API builds the Excel file from all receipts in the period at once.
+  // The API builds the Excel file from all receipts in the period at once.
   async downloadSettlementReport(kind) {
     const dateValue = document.querySelector("#settlement-report-date").value;
     if (!/^\d{4}-\d{2}-\d{2}$/.test(dateValue)) throw new Error("Choose a valid report date.");
@@ -235,7 +274,7 @@ export const settlementMethods = {
     const encodedName = /filename\*=UTF-8''([^;]+)/i.exec(disposition)?.[1];
     const filename = encodedName
       ? decodeURIComponent(encodedName)
-      : /filename="([^"]+)"/.exec(disposition)?.[1] ?? `settlements-${kind}-${dateValue}.xlsx`;
+      : (/filename="([^"]+)"/.exec(disposition)?.[1] ?? `settlements-${kind}-${dateValue}.xlsx`);
     const count = Number(response.headers.get("X-Settlement-Count") ?? 0);
 
     const url = URL.createObjectURL(await response.blob());
@@ -254,8 +293,6 @@ export const settlementMethods = {
   }
 };
 
-
-
 export function bindSettlements(portal) {
   document.querySelector('[data-page="settlements"]').addEventListener("click", () => {
     if (!portal.can("viewSettlements")) return;
@@ -267,7 +304,9 @@ export function bindSettlements(portal) {
     document.querySelector('#receipt-form [name="orderRef"]').value = "";
     portal.loadSettlementOrders();
   }
-  document.querySelector("#search-settlement-orders").addEventListener("click", searchSettlementOrders);
+  document
+    .querySelector("#search-settlement-orders")
+    .addEventListener("click", searchSettlementOrders);
   document.querySelector("#settlement-order-search").addEventListener("keydown", (event) => {
     if (event.key === "Enter") {
       event.preventDefault();
@@ -295,13 +334,21 @@ export function bindSettlements(portal) {
   reportButtons.forEach((button) => {
     button.addEventListener("click", async () => {
       if (!portal.can("viewSettlements")) return;
-      reportButtons.forEach((item) => { item.disabled = true; });
+      reportButtons.forEach((item) => {
+        item.disabled = true;
+      });
       try {
         await portal.downloadSettlementReport(button.dataset.settlementReport);
       } catch (error) {
-        showMessage("#settlement-report-message", error.message || "Could not create the Excel report.", true);
+        showMessage(
+          "#settlement-report-message",
+          error.message || "Could not create the Excel report.",
+          true
+        );
       } finally {
-        reportButtons.forEach((item) => { item.disabled = false; });
+        reportButtons.forEach((item) => {
+          item.disabled = false;
+        });
       }
     });
   });

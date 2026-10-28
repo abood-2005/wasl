@@ -11,15 +11,12 @@ import json
 import logging
 import os
 import re
-import time
-import uuid
-import re
 import sys
 import time
+import uuid
 
 import psycopg
 from psycopg_pool import PoolTimeout
-
 
 request_id_var: contextvars.ContextVar[str] = contextvars.ContextVar("request_id", default="-")
 logger = logging.getLogger("wasl")
@@ -69,7 +66,9 @@ def _safe_path(path: str) -> str:
 def _error_body(status: int, request_id: str) -> bytes:
     reference = request_id[:8]
     if status == 503:
-        detail = f"The database is not responding. Please try again in a minute. (Reference {reference})"
+        detail = (
+            f"The database is not responding. Please try again in a minute. (Reference {reference})"
+        )
     else:
         detail = f"Something went wrong on our side. Please try again. (Reference {reference})"
     return json.dumps({"detail": detail, "requestId": request_id}).encode()
@@ -107,28 +106,32 @@ class RequestContextMiddleware:
         except Exception as exc:
             database_down = isinstance(exc, (psycopg.OperationalError, PoolTimeout))
             status = 503 if database_down else 500
-            logger.exception(
-                "Unhandled error on %s %s", scope["method"], _safe_path(scope["path"])
-            )
+            logger.exception("Unhandled error on %s %s", scope["method"], _safe_path(scope["path"]))
             if response_started:
                 raise
             body = _error_body(status, request_id)
-            await send({
-                "type": "http.response.start",
-                "status": status,
-                "headers": [
-                    (b"content-type", b"application/json"),
-                    (b"content-length", str(len(body)).encode()),
-                    (b"cache-control", b"no-store"),
-                    (b"x-request-id", request_id.encode()),
-                ],
-            })
+            await send(
+                {
+                    "type": "http.response.start",
+                    "status": status,
+                    "headers": [
+                        (b"content-type", b"application/json"),
+                        (b"content-length", str(len(body)).encode()),
+                        (b"cache-control", b"no-store"),
+                        (b"x-request-id", request_id.encode()),
+                    ],
+                }
+            )
             await send({"type": "http.response.body", "body": body})
         finally:
             duration_ms = (time.perf_counter() - started) * 1000
             level = logging.WARNING if status >= 500 or duration_ms > 1000 else logging.INFO
             logger.log(
-                level, "%s %s -> %s in %.0f ms",
-                scope["method"], _safe_path(scope["path"]), status, duration_ms,
+                level,
+                "%s %s -> %s in %.0f ms",
+                scope["method"],
+                _safe_path(scope["path"]),
+                status,
+                duration_ms,
             )
             request_id_var.reset(token)

@@ -18,11 +18,14 @@ export function formatIqd(value) {
 export function paymentMismatchText(order, receivedIqd, receiptCount) {
   const difference = order.productValueIqd - receivedIqd;
   const where = receiptCount > 1 ? ` in ${receiptCount} receipts` : "";
-  const gap = difference > 0
-    ? `${formatIqd(difference)} still due`
-    : `${formatIqd(-difference)} more than the order value`;
-  return `${order.reference}: received ${formatIqd(receivedIqd)}${where}, ` +
-    `but the order value is ${formatIqd(order.productValueIqd)} (${gap}).`;
+  const gap =
+    difference > 0
+      ? `${formatIqd(difference)} still due`
+      : `${formatIqd(-difference)} more than the order value`;
+  return (
+    `${order.reference}: received ${formatIqd(receivedIqd)}${where}, ` +
+    `but the order value is ${formatIqd(order.productValueIqd)} (${gap}).`
+  );
 }
 
 export function localDate(value) {

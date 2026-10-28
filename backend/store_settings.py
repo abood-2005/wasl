@@ -4,10 +4,9 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from backend.auth import require_permission, require_ready_store
-from backend.permissions import Permission
 from backend.database import open_database
+from backend.permissions import Permission
 from backend.store_helpers import iqd, lock_active_store, record_store_activity
-
 
 router = APIRouter(prefix="/api/store", tags=["store"])
 

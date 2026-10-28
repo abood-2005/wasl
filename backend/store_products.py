@@ -6,9 +6,10 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, s
 from psycopg.errors import UniqueViolation
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+
 from backend.auth import require_permission
-from backend.permissions import Permission
 from backend.database import open_database
+from backend.permissions import Permission
 from backend.store_helpers import (
     iqd,
     lock_active_store,
@@ -16,7 +17,6 @@ from backend.store_helpers import (
     photo_version,
     record_store_activity,
 )
-
 
 router = APIRouter(prefix="/api/store", tags=["store"])
 
@@ -48,12 +48,8 @@ def list_products(identity: dict = Depends(require_permission(Permission.VIEW_PR
     ]
 
 
-ProductName = Annotated[
-    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)
-]
-ProductSku = Annotated[
-    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)
-]
+ProductName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+ProductSku = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)]
 ProductDescription = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)
 ]
@@ -136,7 +132,9 @@ def create_product(
                 raise HTTPException(status_code=409, detail="This SKU already exists.") from None
 
             record_store_activity(
-                cursor, identity, "Product added",
+                cursor,
+                identity,
+                "Product added",
                 f"{request.name} ({request.sku}): price {iqd(request.priceIqd)}, stock {request.stock}.",
             )
 
@@ -218,7 +216,9 @@ def update_product(
             what_changed = describe_product_changes(old, data)
             if what_changed:
                 record_store_activity(
-                    cursor, identity, "Product edited",
+                    cursor,
+                    identity,
+                    "Product edited",
                     f"{data.get('name')} ({data.get('sku')}): {'; '.join(what_changed)}.",
                 )
 
@@ -305,7 +305,10 @@ def get_product_photo(
             photo = cursor.fetchone()
 
     return photo_response(
-        photo, requested_version=v, if_none_match=if_none_match, not_found="Product photo not found."
+        photo,
+        requested_version=v,
+        if_none_match=if_none_match,
+        not_found="Product photo not found.",
     )
 
 
@@ -352,4 +355,6 @@ async def update_product_photo(
             row = cursor.fetchone()
             if row is None:
                 raise HTTPException(status_code=404, detail="Product not found.")
-            record_store_activity(cursor, identity, "Product photo changed", f"{row[0]} ({row[1]}).")
+            record_store_activity(
+                cursor, identity, "Product photo changed", f"{row[0]} ({row[1]})."
+            )

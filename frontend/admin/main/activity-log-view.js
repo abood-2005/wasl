@@ -10,9 +10,7 @@ export class ActivityLogView {
     this.storeFilter.addEventListener("change", () => this.renderRows());
 
     this.selectAll.addEventListener("change", () => {
-      const checkboxes = this.tableBody.querySelectorAll(
-        ".activity-row-select:not(:disabled)"
-      );
+      const checkboxes = this.tableBody.querySelectorAll(".activity-row-select:not(:disabled)");
 
       for (const checkbox of checkboxes) {
         checkbox.checked = this.selectAll.checked;
@@ -30,9 +28,7 @@ export class ActivityLogView {
   }
 
   updateSelection() {
-    const checkboxes = [
-      ...this.tableBody.querySelectorAll(".activity-row-select:not(:disabled)")
-    ];
+    const checkboxes = [...this.tableBody.querySelectorAll(".activity-row-select:not(:disabled)")];
     const checked = checkboxes.filter((checkbox) => checkbox.checked).length;
 
     this.selectAll.disabled = checkboxes.length === 0;
@@ -71,9 +67,7 @@ export class ActivityLogView {
       this.storeFilter.append(option);
     }
 
-    this.storeFilter.value = storeNames.has(selectedStore)
-      ? selectedStore
-      : "all";
+    this.storeFilter.value = storeNames.has(selectedStore) ? selectedStore : "all";
 
     this.renderRows();
   }
@@ -113,10 +107,9 @@ export class ActivityLogView {
       });
 
       row.insertCell().append(checkbox);
-      row.insertCell().textContent = new Date(event.at).toLocaleString(
-        "en-IQ",
-        { timeZone: "Asia/Baghdad" }
-      );
+      row.insertCell().textContent = new Date(event.at).toLocaleString("en-IQ", {
+        timeZone: "Asia/Baghdad"
+      });
       row.insertCell().textContent = event.storeName;
       row.insertCell().textContent = event.actor;
       row.insertCell().textContent = event.action;

@@ -38,9 +38,10 @@ export const overviewMethods = {
   renderOverview() {
     const status = document.querySelector("#overview-status");
     status.hidden = this.overviewState === "ready";
-    status.textContent = this.overviewState === "loading"
-      ? "Loading overview..."
-      : this.overviewError || "Could not load overview.";
+    status.textContent =
+      this.overviewState === "loading"
+        ? "Loading overview..."
+        : this.overviewError || "Could not load overview.";
     status.classList.toggle("error", this.overviewState === "error");
 
     const showReceipts = this.can("viewSettlements");
@@ -51,8 +52,9 @@ export const overviewMethods = {
     document.querySelector("#orders-today").textContent = overview?.ordersToday ?? "—";
     document.querySelector("#products-count").textContent = overview?.activeProducts ?? "—";
     if (showReceipts) {
-      document.querySelector("#receipts-today").textContent =
-        overview ? formatIqd(overview.receiptsTodayIqd) : "—";
+      document.querySelector("#receipts-today").textContent = overview
+        ? formatIqd(overview.receiptsTodayIqd)
+        : "—";
     }
 
     const trendList = document.querySelector("#top-products-list");
@@ -72,7 +74,11 @@ export const overviewMethods = {
 
       const picture = document.createElement("span");
       picture.className = "trend-image";
-      addImage(picture, this.product(entry.productId)?.imageUrl, (entry.name || "Product")[0].toUpperCase());
+      addImage(
+        picture,
+        this.product(entry.productId)?.imageUrl,
+        (entry.name || "Product")[0].toUpperCase()
+      );
 
       const name = document.createElement("span");
       name.className = "trend-name";
@@ -135,5 +141,7 @@ export const overviewMethods = {
 };
 
 export function bindOverview(portal) {
-  document.querySelector('[data-page="overview"]').addEventListener("click", () => portal.loadOverview());
+  document
+    .querySelector('[data-page="overview"]')
+    .addEventListener("click", () => portal.loadOverview());
 }
