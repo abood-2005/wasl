@@ -77,7 +77,6 @@ UPGRADE = [
     END
     $$
     """,
-
     # --- Orders -----------------------------------------------------------------
     """
     ALTER TABLE wasl_orders
@@ -107,7 +106,6 @@ UPGRADE = [
         BEFORE INSERT OR UPDATE OF data ON wasl_orders
         FOR EACH ROW EXECUTE FUNCTION wasl_orders_sync_columns()
     """,
-
     # --- Products ---------------------------------------------------------------
     """
     ALTER TABLE wasl_products
@@ -135,7 +133,6 @@ UPGRADE = [
         BEFORE INSERT OR UPDATE OF data ON wasl_products
         FOR EACH ROW EXECUTE FUNCTION wasl_products_sync_columns()
     """,
-
     # --- Receipts ---------------------------------------------------------------
     """
     ALTER TABLE wasl_receipts
@@ -157,12 +154,10 @@ UPGRADE = [
         BEFORE INSERT OR UPDATE OF data ON wasl_receipts
         FOR EACH ROW EXECUTE FUNCTION wasl_receipts_sync_columns()
     """,
-
     # --- Fill the columns for existing rows (the triggers do the work) ----------
     "UPDATE wasl_orders SET data = data",
     "UPDATE wasl_products SET data = data",
     "UPDATE wasl_receipts SET data = data",
-
     # --- Indexes for the queries phase B will switch to -------------------------
     # Orders list (newest first), the 24-hour/older split, orders today.
     """

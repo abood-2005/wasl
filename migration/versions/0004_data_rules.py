@@ -27,22 +27,55 @@ STATUSES = "('New', 'Confirmed', 'With courier', 'Delivered', 'Cancelled')"
 # (rule, table, key column, condition that breaks the rule)
 CHECKS = [
     ("order has a real date", "wasl_orders", "reference", "created_at IS NULL"),
-    ("order has a known status", "wasl_orders", "reference", f"status IS NULL OR status NOT IN {STATUSES}"),
+    (
+        "order has a known status",
+        "wasl_orders",
+        "reference",
+        f"status IS NULL OR status NOT IN {STATUSES}",
+    ),
     ("order names a product", "wasl_orders", "reference", "product_id IS NULL"),
-    ("order quantity is at least 1", "wasl_orders", "reference", "quantity IS NULL OR quantity < 1"),
-    ("order value is 0 or more", "wasl_orders", "reference", "product_value_iqd IS NULL OR product_value_iqd < 0"),
-    ("order delivery fee is 0 or more", "wasl_orders", "reference", "delivery_fee_iqd IS NULL OR delivery_fee_iqd < 0"),
-    ("order's product exists", "wasl_orders", "reference",
-     "product_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM wasl_products p "
-     "WHERE p.store_id = wasl_orders.store_id AND p.id = wasl_orders.product_id)"),
+    (
+        "order quantity is at least 1",
+        "wasl_orders",
+        "reference",
+        "quantity IS NULL OR quantity < 1",
+    ),
+    (
+        "order value is 0 or more",
+        "wasl_orders",
+        "reference",
+        "product_value_iqd IS NULL OR product_value_iqd < 0",
+    ),
+    (
+        "order delivery fee is 0 or more",
+        "wasl_orders",
+        "reference",
+        "delivery_fee_iqd IS NULL OR delivery_fee_iqd < 0",
+    ),
+    (
+        "order's product exists",
+        "wasl_orders",
+        "reference",
+        "product_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM wasl_products p "
+        "WHERE p.store_id = wasl_orders.store_id AND p.id = wasl_orders.product_id)",
+    ),
     ("product has a name", "wasl_products", "id", "name IS NULL OR btrim(name) = ''"),
     ("product has a SKU", "wasl_products", "id", "sku IS NULL OR btrim(sku) = ''"),
     ("product price is 0 or more", "wasl_products", "id", "price_iqd IS NULL OR price_iqd < 0"),
     ("product stock is 0 or more", "wasl_products", "id", "stock IS NULL OR stock < 0"),
-    ("SKU is unique in its store", "wasl_products", "id",
-     "EXISTS (SELECT 1 FROM wasl_products o WHERE o.store_id = wasl_products.store_id "
-     "AND lower(o.sku) = lower(wasl_products.sku) AND o.id <> wasl_products.id)"),
-    ("receipt amount is at least 1", "wasl_receipts", "reference", "amount_iqd IS NULL OR amount_iqd < 1"),
+    (
+        "SKU is unique in its store",
+        "wasl_products",
+        "id",
+        "EXISTS (SELECT 1 FROM wasl_products o WHERE o.store_id = wasl_products.store_id "
+        "AND lower(o.sku) = lower(wasl_products.sku) AND o.id <> wasl_products.id)",
+    ),
+    (
+        "receipt amount is at least 1",
+        "wasl_receipts",
+        "reference",
+        "amount_iqd IS NULL OR amount_iqd < 1",
+    ),
     ("receipt has a real date", "wasl_receipts", "reference", "confirmed_at IS NULL"),
 ]
 
@@ -111,12 +144,16 @@ def rows_breaking_the_rules():
     connection = op.get_bind()
     problems = []
     for rule, table, key, condition in CHECKS:
-        count, examples = connection.execute(text(
-            f"SELECT count(*), (array_agg(store_id || ' / ' || {key} ORDER BY {key}))[1:5] "
-            f"FROM {table} WHERE {condition}"
-        )).one()
+        count, examples = connection.execute(
+            text(
+                f"SELECT count(*), (array_agg(store_id || ' / ' || {key} ORDER BY {key}))[1:5] "
+                f"FROM {table} WHERE {condition}"
+            )
+        ).one()
         if count:
-            problems.append(f"  - {rule}: {count} row(s) in {table}, e.g. (store / {key}) {examples}")
+            problems.append(
+                f"  - {rule}: {count} row(s) in {table}, e.g. (store / {key}) {examples}"
+            )
     return problems
 
 

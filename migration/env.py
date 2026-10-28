@@ -26,7 +26,7 @@ def database_url() -> str:
     # Tell SQLAlchemy to use psycopg 3, the driver the API already uses.
     for prefix in ("postgresql://", "postgres://"):
         if url.startswith(prefix):
-            return "postgresql+psycopg://" + url[len(prefix):]
+            return "postgresql+psycopg://" + url[len(prefix) :]
     return url
 
 

@@ -31,7 +31,9 @@ def upgrade() -> None:
             at timestamptz NOT NULL DEFAULT now()
         )
     """)
-    op.execute("CREATE INDEX wasl_login_failures_email_idx ON wasl_login_failures (kind, email, at)")
+    op.execute(
+        "CREATE INDEX wasl_login_failures_email_idx ON wasl_login_failures (kind, email, at)"
+    )
     op.execute("CREATE INDEX wasl_login_failures_ip_idx ON wasl_login_failures (kind, ip, at)")
     op.execute("CREATE INDEX wasl_login_failures_at_idx ON wasl_login_failures (at)")
 
@@ -40,7 +42,9 @@ def upgrade() -> None:
             ADD COLUMN blocked_reason text CHECK (blocked_reason IN ('failed_sign_ins'))
     """)
 
-    op.execute("ALTER TABLE wasl_admin_activity DROP CONSTRAINT wasl_admin_activity_actor_type_check")
+    op.execute(
+        "ALTER TABLE wasl_admin_activity DROP CONSTRAINT wasl_admin_activity_actor_type_check"
+    )
     op.execute("""
         ALTER TABLE wasl_admin_activity ADD CONSTRAINT wasl_admin_activity_actor_type_check
             CHECK (actor_type IN ('admin', 'store', 'system'))
@@ -49,7 +53,9 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     op.execute("UPDATE wasl_admin_activity SET actor_type = 'admin' WHERE actor_type = 'system'")
-    op.execute("ALTER TABLE wasl_admin_activity DROP CONSTRAINT wasl_admin_activity_actor_type_check")
+    op.execute(
+        "ALTER TABLE wasl_admin_activity DROP CONSTRAINT wasl_admin_activity_actor_type_check"
+    )
     op.execute("""
         ALTER TABLE wasl_admin_activity ADD CONSTRAINT wasl_admin_activity_actor_type_check
             CHECK (actor_type IN ('admin', 'store'))
