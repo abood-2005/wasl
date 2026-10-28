@@ -1,6 +1,7 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
+from psycopg.errors import UniqueViolation
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from backend.auth import require_permission, require_ready_store
@@ -9,6 +10,8 @@ from backend.permissions import Permission
 from backend.store_helpers import iqd, lock_active_store, record_store_activity
 
 router = APIRouter(prefix="/api/store", tags=["store"])
+
+NAME_TAKEN = "Another store already uses this name. Choose a different one."
 
 StoreName = Annotated[
     str,
@@ -60,17 +63,31 @@ def update_store_settings(
             )
             old_fee = (old_profile or {}).get("deliveryFeeIqd")
 
+            # Store names are unique among active stores (ignoring upper/lower case).
             cursor.execute(
                 """
-                UPDATE wasl_stores
-                SET name = %s,
-                    seller_profile =
-                        COALESCE(seller_profile, '{}'::jsonb)
-                        || jsonb_build_object('deliveryFeeIqd', %s)
-                WHERE id = %s
+                SELECT 1 FROM wasl_stores
+                WHERE lower(name) = lower(%s) AND deleted_at IS NULL AND id <> %s
                 """,
-                (request.storeName, request.deliveryFeeIqd, identity["store_id"]),
+                (request.storeName, identity["store_id"]),
             )
+            if cursor.fetchone():
+                raise HTTPException(status_code=409, detail=NAME_TAKEN)
+
+            try:
+                cursor.execute(
+                    """
+                    UPDATE wasl_stores
+                    SET name = %s,
+                        seller_profile =
+                            COALESCE(seller_profile, '{}'::jsonb)
+                            || jsonb_build_object('deliveryFeeIqd', %s)
+                    WHERE id = %s
+                    """,
+                    (request.storeName, request.deliveryFeeIqd, identity["store_id"]),
+                )
+            except UniqueViolation:
+                raise HTTPException(status_code=409, detail=NAME_TAKEN) from None
 
             what_changed = []
             if old_name != request.storeName:

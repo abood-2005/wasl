@@ -2,6 +2,7 @@ import secrets
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from psycopg.errors import UniqueViolation
 from psycopg.types.json import Jsonb
 
 from backend.admin_activity import record_admin_activity
@@ -95,22 +96,21 @@ def create_store(
     request: CreateStoreRequest,
     actor_email: str = Depends(require_admin),
 ):
-    with open_database() as connection:
-        with connection.cursor() as cursor:
-            cursor.execute("SELECT (now() AT TIME ZONE 'Asia/Baghdad')::date")
-            today = cursor.fetchone()[0].isoformat()
-
     store_id = str(uuid4())
     owner_email = str(request.owner_email).lower()
-    subscription = {
-        "startedAt": today,
-        "paidCycleIndex": -1,
-        "paidAt": None,
-        "amountIqd": request.amount_iqd,
-    }
 
     with open_database() as connection:
         with connection.cursor() as cursor:
+            # The subscription starts on today's date in Baghdad.
+            cursor.execute("SELECT (now() AT TIME ZONE 'Asia/Baghdad')::date")
+            today = cursor.fetchone()[0].isoformat()
+            subscription = {
+                "startedAt": today,
+                "paidCycleIndex": -1,
+                "paidAt": None,
+                "amountIqd": request.amount_iqd,
+            }
+
             cursor.execute(
                 """
                 SELECT 1 FROM wasl_stores
@@ -124,20 +124,26 @@ def create_store(
                     detail="A store with this name already exists.",
                 )
 
-            cursor.execute(
-                """
-                INSERT INTO wasl_stores
-                    (id, name, owner_name, created_at, subscription)
-                VALUES (%s, %s, %s, %s, %s)
-                """,
-                (
-                    store_id,
-                    request.name,
-                    request.owner_name,
-                    today,
-                    Jsonb(subscription),
-                ),
-            )
+            try:
+                cursor.execute(
+                    """
+                    INSERT INTO wasl_stores
+                        (id, name, owner_name, created_at, subscription)
+                    VALUES (%s, %s, %s, %s, %s)
+                    """,
+                    (
+                        store_id,
+                        request.name,
+                        request.owner_name,
+                        today,
+                        Jsonb(subscription),
+                    ),
+                )
+            except UniqueViolation:
+                # The database's one-name-per-active-store rule: another request won the race.
+                raise HTTPException(
+                    status_code=409, detail="A store with this name already exists."
+                ) from None
             cursor.execute(
                 """
                 INSERT INTO wasl_store_accounts
@@ -231,14 +237,19 @@ def restore_store(
                     detail="An active store with this name already exists.",
                 )
 
-            cursor.execute(
-                """
-                UPDATE wasl_stores
-                SET deleted_at = NULL
-                WHERE id = %s
-                """,
-                (store_id,),
-            )
+            try:
+                cursor.execute(
+                    """
+                    UPDATE wasl_stores
+                    SET deleted_at = NULL
+                    WHERE id = %s
+                    """,
+                    (store_id,),
+                )
+            except UniqueViolation:
+                raise HTTPException(
+                    status_code=409, detail="An active store with this name already exists."
+                ) from None
             record_admin_activity(
                 cursor,
                 store_id,
