@@ -3,13 +3,14 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from psycopg.errors import UniqueViolation
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from backend.auth import require_permission
 from backend.database import open_database
 from backend.permissions import Permission
-from backend.store_helpers import iqd, lock_active_store, record_store_activity
+from backend.store_helpers import iqd, lock_active_store, next_reference, record_store_activity
 
 router = APIRouter(prefix="/api/store", tags=["store"])
 
@@ -124,36 +125,12 @@ def create_store_receipt(
     request: CreateStoreReceiptRequest,
     identity: dict = Depends(require_permission(Permission.RECORD_RECEIPTS)),
 ):
-    reference = f"SET-{request.requestId.hex}"
-
     with open_database() as connection:
         with connection.cursor() as cursor:
             store = lock_active_store(cursor, identity["store_id"], lock="share", columns="name")
 
-            cursor.execute(
-                """
-                SELECT order_reference, data, deleted_at
-                FROM wasl_receipts
-                WHERE store_id = %s AND reference = %s
-                """,
-                (identity["store_id"], reference),
-            )
-            existing = cursor.fetchone()
-            if existing is not None:
-                if (
-                    existing[2] is not None
-                    or existing[0] != request.orderRef
-                    or existing[1].get("amountIqd") != request.amountIqd
-                ):
-                    raise HTTPException(
-                        status_code=409, detail="Receipt request ID was already used."
-                    )
-                return {
-                    **existing[1],
-                    "reference": reference,
-                    "orderRef": existing[0],
-                }
-
+            # Locked first, so retries of the same receipt (same request ID and
+            # order) wait for each other here, and the second finds the first.
             cursor.execute(
                 """
                 SELECT data FROM wasl_orders
@@ -164,6 +141,28 @@ def create_store_receipt(
                 (identity["store_id"], request.orderRef),
             )
             order_row = cursor.fetchone()
+
+            cursor.execute(
+                """
+                SELECT reference, order_reference, data, deleted_at
+                FROM wasl_receipts
+                WHERE store_id = %s AND request_id = %s
+                """,
+                (identity["store_id"], request.requestId),
+            )
+            existing = cursor.fetchone()
+            if existing is not None:
+                reference, order_reference, data, deleted_at = existing
+                if (
+                    deleted_at is not None
+                    or order_reference != request.orderRef
+                    or data.get("amountIqd") != request.amountIqd
+                ):
+                    raise HTTPException(
+                        status_code=409, detail="Receipt request ID was already used."
+                    )
+                return {**data, "reference": reference, "orderRef": order_reference}
+
             if order_row is None:
                 raise HTTPException(status_code=404, detail="Order not found.")
 
@@ -185,52 +184,35 @@ def create_store_receipt(
                         "customer",
                         "productId",
                         "quantity",
+                        "size",
                         "productValueIqd",
                         "deliveryFeeIqd",
                     )
                 },
             }
 
-            cursor.execute(
-                """
-                INSERT INTO wasl_receipts
-                    (store_id, reference, order_reference, data)
-                VALUES (%s, %s, %s, %s)
-                ON CONFLICT (store_id, reference) DO NOTHING
-                RETURNING reference
-                """,
-                (
-                    identity["store_id"],
-                    reference,
-                    request.orderRef,
-                    Jsonb(receipt_data),
-                ),
-            )
-            if cursor.fetchone() is None:
+            reference = next_reference(cursor, identity["store_id"], "receipt")
+            try:
                 cursor.execute(
                     """
-                    SELECT order_reference, data FROM wasl_receipts
-                    WHERE store_id = %s AND reference = %s
-                      AND deleted_at IS NULL
+                    INSERT INTO wasl_receipts
+                        (store_id, reference, order_reference, request_id, data)
+                    VALUES (%s, %s, %s, %s, %s)
                     """,
-                    (identity["store_id"], reference),
+                    (
+                        identity["store_id"],
+                        reference,
+                        request.orderRef,
+                        request.requestId,
+                        Jsonb(receipt_data),
+                    ),
                 )
-                existing = cursor.fetchone()
-                if (
-                    existing is None
-                    or existing[0] != request.orderRef
-                    or existing[1].get("amountIqd") != request.amountIqd
-                ):
-                    raise HTTPException(
-                        status_code=409, detail="Receipt request ID was already used."
-                    )
-                return {
-                    **existing[1],
-                    "reference": reference,
-                    "orderRef": existing[0],
-                }
+            except UniqueViolation:
+                # The same request ID, sent at the same moment for another order.
+                raise HTTPException(
+                    status_code=409, detail="Receipt request ID was already used."
+                ) from None
 
-            # Only a receipt that was really added here; retries return above.
             record_store_activity(
                 cursor,
                 identity,

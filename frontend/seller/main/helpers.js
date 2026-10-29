@@ -20,9 +20,13 @@ export const statusOptions = ["New", "Confirmed", "With courier", "Delivered", "
 export const settlementStatuses = new Set(["Confirmed", "With courier", "Delivered"]);
 export const dayInMilliseconds = 24 * 60 * 60 * 1000;
 
+// This computer's clock may be a little behind the server's, so something
+// saved just now can look a few seconds in the future: still count it.
+export const clockAllowance = 5 * 60 * 1000;
+
 export function inLast24Hours(value) {
   const age = Date.now() - new Date(value).getTime();
-  return age >= 0 && age < dayInMilliseconds;
+  return age > -clockAllowance && age < dayInMilliseconds;
 }
 
 export function formatIqd(value) {

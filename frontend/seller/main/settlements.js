@@ -1,5 +1,6 @@
 import { sellerApi } from "../api.js";
 import {
+  clockAllowance,
   dayInMilliseconds,
   emptyRow,
   formatIqd,
@@ -98,8 +99,9 @@ export const settlementMethods = {
   async loadRecentReceipts() {
     if (!this.can("viewSettlements")) return false;
 
-    const end = new Date();
-    const start = new Date(end.getTime() - dayInMilliseconds);
+    const now = Date.now();
+    const start = new Date(now - dayInMilliseconds);
+    const end = new Date(now + clockAllowance);
     const requestId = (this.recentReceiptsRequestId ?? 0) + 1;
     this.recentReceiptsRequestId = requestId;
     this.receiptsState = "loading";

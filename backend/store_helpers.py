@@ -93,6 +93,29 @@ def reset_two_factor(cursor, store_id: str, email: str) -> None:
     )
 
 
+REFERENCE_PREFIXES = {"order": "ORD", "receipt": "SET"}
+
+
+def next_reference(cursor, store_id: str, kind: Literal["order", "receipt"]) -> str:
+    """The store's next short reference: ORD-1001, ORD-1002, ... (each store counts its own).
+
+    The counter row stays locked until the caller's transaction ends, so two
+    requests never get the same number, and a failed request gives its number
+    back.
+    """
+    cursor.execute(
+        """
+        INSERT INTO wasl_reference_counters (store_id, kind, last_number)
+        VALUES (%s, %s, 1001)
+        ON CONFLICT (store_id, kind)
+        DO UPDATE SET last_number = wasl_reference_counters.last_number + 1
+        RETURNING last_number
+        """,
+        (store_id, kind),
+    )
+    return f"{REFERENCE_PREFIXES[kind]}-{cursor.fetchone()[0]}"
+
+
 def iqd(amount: int) -> str:
     return f"{amount:,} IQD"
 

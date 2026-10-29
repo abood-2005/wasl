@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 from typing import Annotated, Literal
-from uuid import uuid4
+
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from psycopg.types.json import Jsonb
@@ -13,6 +13,7 @@ from backend.store_helpers import (
     Size,
     iqd,
     lock_active_store,
+    next_reference,
     record_store_activity,
     size_stock,
 )
@@ -174,7 +175,7 @@ def create_store_order(
             elif request.size is not None:
                 raise HTTPException(status_code=409, detail="This product has no sizes.")
 
-            reference = f"W-{uuid4().hex}"
+            reference = next_reference(cursor, identity["store_id"], "order")
             order_data = {
                 "customer": request.customer,
                 "phone": request.phone,
