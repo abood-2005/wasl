@@ -4,15 +4,15 @@ import { formatIqd, showMessage } from "./helpers.js";
 const maxPhotoBytes = 8 * 1024 * 1024;
 
 export const settingsMethods = {
-  async loadSettings() {
+   async loadSettings() {
     try {
       const settings = await sellerApi.request("/api/store/settings");
       this.applySettings(settings);
-      this.twoFactor.requiredByStore = settings.requireTwoFactor;
-      this.renderTwoFactor();
+
       const form = document.querySelector("#settings-form");
       form.elements.namedItem("storeName").value = settings.storeName;
       form.elements.namedItem("deliveryFeeIqd").value = settings.deliveryFeeIqd ?? "";
+      form.elements.namedItem("requireTwoFactor").checked = Boolean(settings.requireTwoFactor);
     } catch (error) {
       if (this.can("editStore")) {
         showMessage("#settings-message", error.message || "Could not load store settings.", true);
@@ -48,6 +48,8 @@ export const settingsMethods = {
         body: { storeName, deliveryFeeIqd, requireTwoFactor }
       });
       this.applySettings(settings);
+      this.twoFactor.requiredByStore = settings.requireTwoFactor;
+      this.renderTwoFactor();
       showMessage("#settings-message", "Store settings saved.");
     } catch (error) {
       form.elements.namedItem("requireTwoFactor").checked = this.twoFactor.requiredByStore;
