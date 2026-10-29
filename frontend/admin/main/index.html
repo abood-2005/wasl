@@ -2,6 +2,11 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'self' https://waslapi-production.up.railway.app https://waslapi-test.up.railway.app; object-src 'none'; base-uri 'none'; form-action 'self'"
+    />
+    <meta name="referrer" content="no-referrer" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Wasl Admin</title>
 
@@ -565,6 +570,80 @@
             <button class="table-action" type="submit">Change password</button>
             <p id="profile-password-message" role="status" aria-live="polite"></p>
           </form>
+
+          <div id="two-factor-card" class="profile-password-card two-factor-card">
+            <h3>Two-step sign-in</h3>
+            <p id="two-factor-status">Checking...</p>
+
+            <form id="two-factor-start-form" hidden>
+              <p>
+                After your password, sign-in will also ask for a 6-digit code from an authenticator
+                app on your phone (Google Authenticator, Microsoft Authenticator, or similar).
+              </p>
+              <label
+                >Current admin password
+                <input
+                  name="currentPassword"
+                  type="password"
+                  autocomplete="current-password"
+                  required
+                />
+              </label>
+              <button class="table-action" type="submit">Set up two-step sign-in</button>
+            </form>
+
+            <form id="two-factor-confirm-form" hidden>
+              <p>1. In your authenticator app, add an account and scan this QR code.</p>
+              <img
+                id="two-factor-qr"
+                class="two-factor-qr"
+                alt="QR code for your authenticator app"
+              />
+              <p>
+                Can't scan it? Enter this key instead:
+                <strong id="two-factor-secret" class="two-factor-secret"></strong>
+              </p>
+              <label
+                >2. Enter the 6-digit code the app shows
+                <input
+                  name="code"
+                  type="text"
+                  inputmode="numeric"
+                  autocomplete="one-time-code"
+                  maxlength="7"
+                  required
+                />
+              </label>
+              <button class="table-action" type="submit">Turn on</button>
+              <button id="two-factor-cancel" class="table-action" type="button">Cancel</button>
+            </form>
+
+            <form id="two-factor-off-form" hidden>
+              <label
+                >Current admin password
+                <input
+                  name="currentPassword"
+                  type="password"
+                  autocomplete="current-password"
+                  required
+                />
+              </label>
+              <label
+                >Code from your authenticator app
+                <input
+                  name="code"
+                  type="text"
+                  inputmode="numeric"
+                  autocomplete="one-time-code"
+                  maxlength="7"
+                  required
+                />
+              </label>
+              <button class="table-action" type="submit">Turn off two-step sign-in</button>
+            </form>
+
+            <p id="two-factor-message" role="status" aria-live="polite"></p>
+          </div>
         </section>
       </main>
     </div>

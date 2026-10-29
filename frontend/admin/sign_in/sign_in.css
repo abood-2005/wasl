@@ -121,6 +121,10 @@ button:focus-visible {
   position: relative;
 }
 
+.code-step {
+  margin-top: 24px;
+}
+
 .password-field input {
   padding-right: 70px;
 }

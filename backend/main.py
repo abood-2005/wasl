@@ -5,10 +5,12 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from backend.admin_activity import router as admin_activity_router
 from backend.admin_stores import router as admin_stores_router
+from backend.admin_two_factor import router as admin_two_factor_router
 from backend.auth import router as auth_router
 from backend.database import close_pool, database_is_available, open_pool
 from backend.observability import RequestContextMiddleware, configure_logging, logger
 from backend.order_models import OrderPreviewResponse, OrderRequest
+from backend.security_headers import SecurityHeadersMiddleware
 from backend.store_accounts import router as store_accounts_router
 from backend.store_activity import router as store_activity_router
 from backend.store_orders import router as store_orders_router
@@ -49,7 +51,12 @@ app.add_middleware(
     expose_headers=["X-Request-ID", "Content-Disposition", "X-Settlement-Count"],
 )
 
+# Added last, so it is outermost: every response gets the headers, CORS
+# answers and server errors included.
+app.add_middleware(SecurityHeadersMiddleware)
+
 app.include_router(auth_router)
+app.include_router(admin_two_factor_router)
 app.include_router(admin_stores_router)
 app.include_router(admin_activity_router)
 app.include_router(store_photo_router)

@@ -411,6 +411,33 @@ h2 {
   color: #a12d2d;
 }
 
+.profile-password-card label[hidden],
+.two-factor-card form[hidden] {
+  display: none;
+}
+.two-factor-card form {
+  display: grid;
+  gap: 14px;
+}
+.two-factor-qr {
+  width: 200px;
+  height: 200px;
+  padding: 8px;
+  border-radius: 8px;
+  background: white;
+}
+.two-factor-secret {
+  font-family: monospace;
+  letter-spacing: 1px;
+  word-break: break-all;
+}
+#two-factor-message {
+  color: #116b52;
+}
+#two-factor-message.error {
+  color: #a12d2d;
+}
+
 .code-preview {
   padding: 20px;
   overflow-x: auto;

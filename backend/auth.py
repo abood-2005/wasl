@@ -18,6 +18,7 @@ from backend.login_limits import (
 )
 from backend.permissions import Permission, policy
 from backend.security import hash_password, verify_password
+from backend.totp import WRONG_CODE, matching_step
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 bearer = HTTPBearer(auto_error=False)
@@ -26,6 +27,9 @@ bearer = HTTPBearer(auto_error=False)
 class AdminLoginRequest(BaseModel):
     email: str = Field(min_length=3, max_length=320)
     password: str = Field(min_length=1, max_length=1024)
+    # The authenticator app code, for admins with two-step sign-in on. Without
+    # it, a right password gets two_factor_required instead of a session.
+    code: str | None = Field(default=None, max_length=12)
 
 
 class StoreLoginRequest(BaseModel):
@@ -46,9 +50,11 @@ class ChangeStorePasswordRequest(BaseModel):
     new_password: str = Field(min_length=12, max_length=128)
 
 
-class LoginResponse(BaseModel):
-    access_token: str
+class AdminLoginResponse(BaseModel):
+    # Either a session (access_token), or two_factor_required: send again with code.
+    access_token: str | None = None
     token_type: str = "bearer"
+    two_factor_required: bool | None = None
 
 
 class StoreChoice(BaseModel):
@@ -102,16 +108,23 @@ def start_session(cursor, subject_type: str, store_id: str | None, email: str) -
     return token
 
 
-@router.post("/admin/login", response_model=LoginResponse)
-def admin_login(request: AdminLoginRequest, http_request: Request) -> LoginResponse:
+@router.post("/admin/login", response_model=AdminLoginResponse, response_model_exclude_none=True)
+def admin_login(request: AdminLoginRequest, http_request: Request) -> AdminLoginResponse:
     email = request.email.strip().lower()
     ip = client_ip(http_request)
+    code_ok = True
+    code_needed = False
 
     with open_database() as connection:
         with connection.cursor() as cursor:
             refuse_if_limited(cursor, "admin", email, ip)
             cursor.execute(
-                "SELECT password_hash FROM wasl_platform_admins WHERE email = %s",
+                """
+                SELECT password_hash, totp_secret, totp_last_step
+                FROM wasl_platform_admins
+                WHERE email = %s
+                FOR UPDATE
+                """,
                 (email,),
             )
             row = cursor.fetchone()
@@ -120,10 +133,22 @@ def admin_login(request: AdminLoginRequest, http_request: Request) -> LoginRespo
                 verify_password(request.password, row[0] if row else _unused_password_hash)
                 and row is not None
             )
-            if not password_ok:
+            if password_ok and row[1] is not None:
+                # Two-step sign-in is on: the password alone is not enough.
+                code_needed = not request.code
+                if request.code:
+                    step = matching_step(row[1], request.code, row[2])
+                    code_ok = step is not None
+                    if code_ok:
+                        cursor.execute(
+                            "UPDATE wasl_platform_admins SET totp_last_step = %s WHERE email = %s",
+                            (step, email),
+                        )
+
+            if not (password_ok and code_ok):
                 # Saved when the block ends normally; the 401 is raised after.
                 record_failure(cursor, "admin", email, ip)
-            else:
+            elif not code_needed:
                 clear_failures(cursor, "admin", email)
                 token = start_session(cursor, "admin", None, email)
 
@@ -132,7 +157,11 @@ def admin_login(request: AdminLoginRequest, http_request: Request) -> LoginRespo
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid email or password",
         )
-    return LoginResponse(access_token=token)
+    if not code_ok:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=WRONG_CODE)
+    if code_needed:
+        return AdminLoginResponse(two_factor_required=True)
+    return AdminLoginResponse(access_token=token)
 
 
 @router.post("/store/login", response_model=StoreLoginResponse, response_model_exclude_none=True)

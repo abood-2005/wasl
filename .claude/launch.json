@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "frontend",
+      "runtimeExecutable": ".venv/Scripts/python.exe",
+      "runtimeArgs": ["-m", "http.server", "3100", "--bind", "127.0.0.1", "--directory", "frontend"],
+      "port": 3100
+    }
+  ]
+}

@@ -8,6 +8,7 @@ import { OverviewService } from "./overview-service.js";
 import { OverviewView } from "./overview-view.js";
 import { StoreFormView } from "./store-form-view.js";
 import { AdminProfileView } from "./profile-view.js";
+import { AdminTwoFactorView } from "./two-factor-view.js";
 import { DatabasePreviewView } from "./database-preview-view.js";
 import { apiRequest } from "../api.js";
 import { CloudStoreService } from "./cloud-store-service.js";
@@ -338,9 +339,13 @@ apiRequest("/api/auth/me")
     adminProfileView.render();
   });
 
-document
-  .querySelector('[data-page="profile"]')
-  .addEventListener("click", () => adminProfileView.renderPasswordTargets());
+const twoFactorView = new AdminTwoFactorView(document.querySelector("#two-factor-card"));
+twoFactorView.load();
+
+document.querySelector('[data-page="profile"]').addEventListener("click", () => {
+  adminProfileView.renderPasswordTargets();
+  twoFactorView.load();
+});
 let databaseStores = [];
 
 const databasePreviewView = new DatabasePreviewView(
