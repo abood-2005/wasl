@@ -20,6 +20,7 @@ from backend.store_products import router as store_products_router
 from backend.store_receipts import router as store_receipts_router
 from backend.store_reports import router as store_reports_router
 from backend.store_settings import router as store_settings_router
+from backend.store_two_factor import router as store_two_factor_router
 
 configure_logging()
 
@@ -68,6 +69,7 @@ app.include_router(store_overview_router)
 app.include_router(store_accounts_router)
 app.include_router(store_reports_router)
 app.include_router(store_activity_router)
+app.include_router(store_two_factor_router)
 
 
 @app.get("/health")

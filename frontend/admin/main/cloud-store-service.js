@@ -70,6 +70,14 @@ export class CloudStoreService {
     );
   }
 
+  async resetTwoFactor(store, account) {
+    await apiRequest(
+      `/api/admin/stores/${encodeURIComponent(store.id)}/accounts/${encodeURIComponent(account.email)}/two-factor/reset`,
+      { method: "POST" }
+    );
+    return { ok: true };
+  }
+
   async changeRole(store, account, newRole) {
     await apiRequest(
       `/api/admin/stores/${encodeURIComponent(store.id)}/accounts/${encodeURIComponent(account.email)}`,

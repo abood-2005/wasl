@@ -24,6 +24,8 @@ class UpdateStoreSettingsRequest(BaseModel):
 
     storeName: StoreName
     deliveryFeeIqd: int = Field(strict=True, ge=0)
+    # Every account of the store must use two-step sign-in. Left out: unchanged.
+    requireTwoFactor: bool | None = None
 
 
 @router.get("/settings")
@@ -32,7 +34,7 @@ def get_store_settings(identity: dict = Depends(require_ready_store)):
         with connection.cursor() as cursor:
             cursor.execute(
                 """
-                SELECT name, seller_profile
+                SELECT name, seller_profile, two_factor_required
                 FROM wasl_stores
                 WHERE id = %s AND deleted_at IS NULL
                 """,
@@ -48,7 +50,7 @@ def get_store_settings(identity: dict = Depends(require_ready_store)):
     if isinstance(fee, bool) or not isinstance(fee, int) or fee < 0:
         fee = None
 
-    return {"storeName": row[0], "deliveryFeeIqd": fee}
+    return {"storeName": row[0], "deliveryFeeIqd": fee, "requireTwoFactor": row[2]}
 
 
 @router.put("/settings")
@@ -58,10 +60,30 @@ def update_store_settings(
 ):
     with open_database() as connection:
         with connection.cursor() as cursor:
-            old_name, old_profile = lock_active_store(
-                cursor, identity["store_id"], lock="update", columns="name, seller_profile"
+            old_name, old_profile, old_required = lock_active_store(
+                cursor,
+                identity["store_id"],
+                lock="update",
+                columns="name, seller_profile, two_factor_required",
             )
             old_fee = (old_profile or {}).get("deliveryFeeIqd")
+            required = (
+                old_required if request.requireTwoFactor is None else request.requireTwoFactor
+            )
+            if required and not old_required:
+                # Otherwise the person turning it on would be locked out first.
+                cursor.execute(
+                    """
+                    SELECT totp_secret IS NOT NULL FROM wasl_store_accounts
+                    WHERE store_id = %s AND email = %s
+                    """,
+                    (identity["store_id"], identity["email"]),
+                )
+                if not cursor.fetchone()[0]:
+                    raise HTTPException(
+                        status_code=400,
+                        detail="Turn on two-step sign-in for yourself first, in Profile.",
+                    )
 
             # Store names are unique among active stores (ignoring upper/lower case).
             cursor.execute(
@@ -81,13 +103,29 @@ def update_store_settings(
                     SET name = %s,
                         seller_profile =
                             COALESCE(seller_profile, '{}'::jsonb)
-                            || jsonb_build_object('deliveryFeeIqd', %s)
+                            || jsonb_build_object('deliveryFeeIqd', %s),
+                        two_factor_required = %s
                     WHERE id = %s
                     """,
-                    (request.storeName, request.deliveryFeeIqd, identity["store_id"]),
+                    (request.storeName, request.deliveryFeeIqd, required, identity["store_id"]),
                 )
             except UniqueViolation:
                 raise HTTPException(status_code=409, detail=NAME_TAKEN) from None
+
+            if required and not old_required:
+                # Accounts without it sign in again, and are asked to set it up.
+                cursor.execute(
+                    """
+                    DELETE FROM wasl_sessions AS sessions
+                    USING wasl_store_accounts AS a
+                    WHERE sessions.subject_type = 'store'
+                      AND sessions.store_id = %s
+                      AND a.store_id = sessions.store_id
+                      AND a.email = sessions.email
+                      AND a.totp_secret IS NULL
+                    """,
+                    (identity["store_id"],),
+                )
 
             what_changed = []
             if old_name != request.storeName:
@@ -95,6 +133,12 @@ def update_store_settings(
             if old_fee != request.deliveryFeeIqd:
                 before = iqd(old_fee) if isinstance(old_fee, int) else "not set"
                 what_changed.append(f"delivery fee {before} → {iqd(request.deliveryFeeIqd)}")
+            if required != old_required:
+                what_changed.append(
+                    "two-step sign-in required for everyone"
+                    if required
+                    else "two-step sign-in no longer required"
+                )
             if what_changed:
                 record_store_activity(
                     cursor, identity, "Store settings changed", "; ".join(what_changed) + "."
@@ -103,4 +147,5 @@ def update_store_settings(
     return {
         "storeName": request.storeName,
         "deliveryFeeIqd": request.deliveryFeeIqd,
+        "requireTwoFactor": required,
     }

@@ -39,6 +39,16 @@ export const accountMethods = {
     );
   },
 
+  // The API checks the same rule as for passwords: only an Owner resets an Owner.
+  canResetTwoFactor(account) {
+    return (
+      this.can("passwordReset") &&
+      account.email !== this.account.email &&
+      account.twoFactorEnabled &&
+      (account.role !== "Owner" || this.account.role === "Owner")
+    );
+  },
+
   renderAccounts() {
     if (!this.permissions.pages.includes("accounts")) return;
 
@@ -64,35 +74,71 @@ export const accountMethods = {
           : "Blocked"
         : account.passwordResetRequired
           ? "Must set a new password"
-          : "Active";
+          : account.twoFactorEnabled
+            ? "Active · two-step on"
+            : "Active";
       row.insertCell().textContent = account.createdAt
         ? new Date(account.createdAt).toLocaleDateString("en-GB")
         : "—";
 
-      const actions = row.insertCell();
+      const cell = row.insertCell();
+      const actions = document.createElement("div");
+      actions.className = "account-actions";
+      cell.append(actions);
+      const addButton = (text, label, onClick) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "table-action";
+        button.textContent = text;
+        button.setAttribute("aria-label", `${label} ${account.name}`);
+        button.addEventListener("click", () => onClick(button));
+        actions.append(button);
+      };
+
       if (this.canUnblock(account)) {
-        const unblockButton = document.createElement("button");
-        unblockButton.type = "button";
-        unblockButton.className = "table-action";
-        unblockButton.textContent = "Unblock";
-        unblockButton.setAttribute("aria-label", `Unblock ${account.name}`);
-        unblockButton.addEventListener("click", () => this.unblockAccount(account, unblockButton));
-        actions.append(unblockButton);
-        return;
+        addButton("Unblock", "Unblock", (button) => this.unblockAccount(account, button));
       }
-      if (!this.canResetPassword(account)) {
-        actions.textContent =
+      if (this.canResetPassword(account)) {
+        addButton("Reset password", "Reset password for", (button) =>
+          this.resetAccountPassword(account, button)
+        );
+      }
+      if (this.canResetTwoFactor(account)) {
+        addButton("Reset two-step sign-in", "Reset two-step sign-in for", (button) =>
+          this.resetAccountTwoFactor(account, button)
+        );
+      }
+      if (!actions.childElementCount) {
+        cell.textContent =
           account.blocked && account.role === "Owner" ? "Ask Wasl to unblock" : "—";
-        return;
       }
-      const resetButton = document.createElement("button");
-      resetButton.type = "button";
-      resetButton.className = "table-action";
-      resetButton.textContent = "Reset password";
-      resetButton.setAttribute("aria-label", `Reset password for ${account.name}`);
-      resetButton.addEventListener("click", () => this.resetAccountPassword(account, resetButton));
-      actions.append(resetButton);
     });
+  },
+
+  async resetAccountTwoFactor(account, button) {
+    if (!this.canResetTwoFactor(account)) return;
+    if (
+      !window.confirm(
+        `Reset two-step sign-in for ${account.name}? Use this when they lost their phone. ` +
+          "They will be signed out, and sign in with their password only (or set it up again, " +
+          "if your store requires it)."
+      )
+    )
+      return;
+
+    button.disabled = true;
+    showMessage("#account-message", "Resetting two-step sign-in...");
+    try {
+      await sellerApi.request(
+        `/api/store/accounts/${encodeURIComponent(account.email)}/two-factor/reset`,
+        { method: "POST" }
+      );
+      await this.loadAccounts();
+      showMessage("#account-message", `Two-step sign-in was reset for ${account.name}.`);
+    } catch (error) {
+      button.disabled = false;
+      showMessage("#account-message", error.message || "Could not reset two-step sign-in.", true);
+    }
   },
 
   async unblockAccount(account, button) {

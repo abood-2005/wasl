@@ -239,3 +239,25 @@ button:focus-visible {
 .message.error {
   color: #a12d2d;
 }
+
+.setup-step {
+  margin: 0 0 14px;
+  line-height: 1.5;
+}
+
+.setup-qr {
+  display: block;
+  width: 200px;
+  height: 200px;
+  margin: 0 0 14px;
+  padding: 8px;
+  background: white;
+  border: 1px solid #e2eae4;
+  border-radius: 8px;
+}
+
+.setup-secret {
+  font-family: monospace;
+  letter-spacing: 1px;
+  word-break: break-all;
+}

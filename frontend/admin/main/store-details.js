@@ -99,6 +99,20 @@ export class StoreDetailsView {
         } finally {
           this.passwordRequestPending = false;
         }
+      },
+      async (account) => {
+        const confirmed = window.confirm(
+          `Reset two-step sign-in for ${account.email}? Use this when they lost their phone. It signs them out.`
+        );
+        if (!confirmed) return;
+
+        try {
+          const result = await this.accountService.resetTwoFactor(this.currentStore, account);
+          await this.refreshAccounts(result, "Two-step sign-in reset", account.email);
+        } catch (error) {
+          window.alert(error.message || "Could not reset two-step sign-in.");
+          this.accountList.render(this.activeAccounts());
+        }
       }
     );
 

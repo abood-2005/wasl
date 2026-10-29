@@ -83,6 +83,49 @@
               Use a different account
             </button>
           </div>
+          <form id="store-code-form" hidden>
+            <p class="form-description">Enter the 6-digit code from your authenticator app.</p>
+            <label for="store-code">Code from your authenticator app</label>
+            <input
+              id="store-code"
+              type="text"
+              inputmode="numeric"
+              autocomplete="one-time-code"
+              maxlength="7"
+              required
+            />
+            <button class="sign-in-button" type="submit">Continue</button>
+            <p id="store-code-message" class="message" role="status" aria-live="polite"></p>
+            <button id="store-code-back" class="text-button" type="button">
+              Use a different account
+            </button>
+          </form>
+
+          <form id="store-setup-form" hidden>
+            <p class="form-description">
+              Your store requires two-step sign-in. Set it up once to continue.
+            </p>
+            <p class="setup-step">
+              1. In an authenticator app on your phone (Google Authenticator, Microsoft
+              Authenticator, or similar), add an account and scan this QR code.
+            </p>
+            <img id="store-setup-qr" class="setup-qr" alt="QR code for your authenticator app" />
+            <p class="setup-step">
+              Can't scan it? Enter this key instead:
+              <strong id="store-setup-secret" class="setup-secret"></strong>
+            </p>
+            <label for="store-setup-code">2. Enter the 6-digit code the app shows</label>
+            <input
+              id="store-setup-code"
+              type="text"
+              inputmode="numeric"
+              autocomplete="one-time-code"
+              maxlength="7"
+              required
+            />
+            <button class="sign-in-button" type="submit">Turn on and continue</button>
+            <p id="store-setup-message" class="message" role="status" aria-live="polite"></p>
+          </form>
 
           <form id="store-password-form" hidden>
             <label for="store-current-password">Temporary password</label>

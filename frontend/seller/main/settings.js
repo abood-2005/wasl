@@ -8,7 +8,8 @@ export const settingsMethods = {
     try {
       const settings = await sellerApi.request("/api/store/settings");
       this.applySettings(settings);
-
+      this.twoFactor.requiredByStore = settings.requireTwoFactor;
+      this.renderTwoFactor();
       const form = document.querySelector("#settings-form");
       form.elements.namedItem("storeName").value = settings.storeName;
       form.elements.namedItem("deliveryFeeIqd").value = settings.deliveryFeeIqd ?? "";
@@ -34,6 +35,7 @@ export const settingsMethods = {
     const data = new FormData(form);
     const storeName = String(data.get("storeName")).trim();
     const deliveryFeeIqd = Number(data.get("deliveryFeeIqd"));
+    const requireTwoFactor = data.get("requireTwoFactor") === "on";
     if (!storeName || !Number.isInteger(deliveryFeeIqd) || deliveryFeeIqd < 0) {
       return showMessage("#settings-message", "Enter a store name and a valid delivery fee.", true);
     }
@@ -43,11 +45,12 @@ export const settingsMethods = {
     try {
       const settings = await sellerApi.request("/api/store/settings", {
         method: "PUT",
-        body: { storeName, deliveryFeeIqd }
+        body: { storeName, deliveryFeeIqd, requireTwoFactor }
       });
       this.applySettings(settings);
       showMessage("#settings-message", "Store settings saved.");
     } catch (error) {
+      form.elements.namedItem("requireTwoFactor").checked = this.twoFactor.requiredByStore;
       showMessage("#settings-message", error.message || "Could not save store settings.", true);
     } finally {
       saveButton.disabled = false;

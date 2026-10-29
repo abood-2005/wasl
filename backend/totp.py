@@ -1,7 +1,8 @@
 """Time-based one-time codes (TOTP, RFC 6238), as authenticator apps make them.
 
 Any authenticator app works: Google Authenticator, Microsoft Authenticator,
-1Password, and so on. Used for the platform admin's two-step sign-in.
+1Password, and so on. Used for two-step sign-in of platform admins and
+store accounts.
 """
 
 import base64
@@ -53,11 +54,14 @@ def matching_step(secret: str, code: str | None, last_step: int | None) -> int |
     return None
 
 
-def setup_link(secret: str, email: str) -> str:
-    """The otpauth:// link an authenticator app reads from the QR code."""
+def setup_link(secret: str, account: str, issuer: str = ISSUER) -> str:
+    """The otpauth:// link an authenticator app reads from the QR code.
+
+    The app lists the code under `issuer` and `account`.
+    """
     return (
-        f"otpauth://totp/{quote(f'{ISSUER}:{email}')}?secret={secret}"
-        f"&issuer={quote(ISSUER)}&digits={DIGITS}&period={STEP_SECONDS}"
+        f"otpauth://totp/{quote(f'{issuer}:{account}')}?secret={secret}"
+        f"&issuer={quote(issuer)}&digits={DIGITS}&period={STEP_SECONDS}"
     )
 
 

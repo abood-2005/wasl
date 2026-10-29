@@ -38,6 +38,8 @@ class StoreLoginRequest(BaseModel):
     # Only needed when the same email and password open accounts in more than
     # one store: the first answer lists those stores and the seller picks one.
     store_id: str | None = Field(default=None, min_length=1, max_length=128)
+    # The authenticator app code, for accounts with two-step sign-in on.
+    code: str | None = Field(default=None, max_length=12)
 
 
 class ChangeAdminPasswordRequest(BaseModel):
@@ -63,10 +65,12 @@ class StoreChoice(BaseModel):
 
 
 class StoreLoginResponse(BaseModel):
-    # Either a session (access_token), or the stores to choose from (stores).
+    # A session (access_token), the stores to choose from (stores), or
+    # two_factor_required: send again with the code.
     access_token: str | None = None
     token_type: str = "bearer"
     stores: list[StoreChoice] | None = None
+    two_factor_required: bool | None = None
 
 
 # Checked when no account has the email, so a wrong email takes as long as a
@@ -174,7 +178,7 @@ def store_login(request: StoreLoginRequest, http_request: Request) -> StoreLogin
             refuse_if_limited(cursor, "store", email, ip)
             cursor.execute(
                 """
-                SELECT a.store_id, s.name, a.email, a.password_hash
+                SELECT a.store_id, s.name, a.email, a.password_hash, a.totp_secret, a.totp_last_step
                 FROM wasl_store_accounts AS a
                 JOIN wasl_stores AS s ON s.id = a.store_id
                 WHERE lower(a.email) = %s
@@ -197,20 +201,43 @@ def store_login(request: StoreLoginRequest, http_request: Request) -> StoreLogin
             # Each store account has its own password, so only the stores where
             # this password is right count.
             matches = [
-                (store_id, store_name, saved_email)
-                for store_id, store_name, saved_email, password_hash in candidates
+                (store_id, store_name, saved_email, totp_secret, last_step)
+                for store_id, store_name, saved_email, password_hash, totp_secret, last_step in (
+                    candidates
+                )
                 if verify_password(request.password, password_hash)
             ]
             blocked = not candidates and is_blocked_after_failures(cursor, email)
-            if not matches and not blocked:
+
+            code_needed = False
+            code_ok = True
+            if len(matches) == 1 and matches[0][3] is not None:
+                # Two-step sign-in is on: the password alone is not enough.
+                store_id, _, saved_email, secret, last_step = matches[0]
+                code_needed = not request.code
+                step = matching_step(secret, request.code, last_step) if request.code else None
+                if request.code and step is not None:
+                    # Only if no other sign-in used this code (or a newer one) meanwhile.
+                    cursor.execute(
+                        """
+                        UPDATE wasl_store_accounts SET totp_last_step = %s
+                        WHERE store_id = %s AND email = %s
+                          AND (totp_last_step IS NULL OR totp_last_step < %s)
+                        """,
+                        (step, store_id, saved_email, step),
+                    )
+                    step = step if cursor.rowcount == 1 else None
+                code_ok = not request.code or step is not None
+
+            if (not matches or not code_ok) and not blocked:
                 # Saved when the block ends normally; the error is raised after.
                 record_failure(cursor, "store", email, ip)
                 blocked = block_if_too_many(cursor, email)
-            elif matches:
+            elif matches and not code_needed:
                 clear_failures(cursor, "store", email)
 
-            if len(matches) == 1:
-                store_id, _, saved_email = matches[0]
+            if len(matches) == 1 and code_ok and not code_needed:
+                store_id, _, saved_email, _, _ = matches[0]
                 token = start_session(cursor, "store", store_id, saved_email)
 
     if blocked:
@@ -224,9 +251,13 @@ def store_login(request: StoreLoginRequest, http_request: Request) -> StoreLogin
         return StoreLoginResponse(
             stores=[
                 StoreChoice(storeId=store_id, storeName=store_name)
-                for store_id, store_name, _ in matches
+                for store_id, store_name, *_ in matches
             ]
         )
+    if not code_ok:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=WRONG_CODE)
+    if code_needed:
+        return StoreLoginResponse(two_factor_required=True)
     return StoreLoginResponse(access_token=token)
 
 
@@ -260,7 +291,8 @@ def require_store(
             cursor.execute(
                 """
                 SELECT a.store_id, a.email, a.role,
-                       a.password_reset_required
+                       a.password_reset_required,
+                       s.two_factor_required AND a.totp_secret IS NULL
                 FROM wasl_sessions AS sessions
                 JOIN wasl_store_accounts AS a
                   ON a.store_id = sessions.store_id
@@ -295,6 +327,8 @@ def require_store(
         "email": account[1],
         "role": account[2],
         "password_reset_required": account[3],
+        # The store requires two-step sign-in and this account has not set it up.
+        "two_factor_setup_required": account[4],
     }
 
 
@@ -380,6 +414,7 @@ def current_store(identity: dict = Depends(require_store)):
         "email": identity["email"],
         "role": identity["role"],
         "passwordResetRequired": identity["password_reset_required"],
+        "twoFactorSetupRequired": identity["two_factor_setup_required"],
         "hasPhoto": row[3],
         "photoVersion": row[4],
     }
@@ -390,6 +425,12 @@ def require_ready_store(identity: dict = Depends(require_store)) -> dict:
         raise HTTPException(
             status_code=403,
             detail="Change your temporary password first.",
+        )
+
+    if identity["two_factor_setup_required"]:
+        raise HTTPException(
+            status_code=403,
+            detail="Your store requires two-step sign-in. Set it up first.",
         )
     return identity
 

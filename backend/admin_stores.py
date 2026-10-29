@@ -10,7 +10,7 @@ from backend.auth import require_admin
 from backend.database import open_database
 from backend.login_limits import clear_failures
 from backend.security import hash_password
-from backend.store_helpers import lock_active_store
+from backend.store_helpers import lock_active_store, reset_two_factor
 from backend.store_models import (
     CreateAccountRequest,
     CreateStoreRequest,
@@ -44,7 +44,8 @@ def list_stores():
             cursor.execute(
                 """
                 SELECT store_id, email, name, role, blocked, blocked_reason,
-                       created_at, deleted_at, password_reset_required
+                       created_at, deleted_at, password_reset_required,
+                       totp_secret IS NOT NULL
                 FROM wasl_store_accounts
                 ORDER BY store_id, email
                 """
@@ -74,6 +75,7 @@ def list_stores():
         created_at,
         deleted_at,
         reset_required,
+        two_factor,
     ) in account_rows:
         stores[store_id]["accounts"].append(
             {
@@ -85,6 +87,7 @@ def list_stores():
                 "createdAt": created_at,
                 "deletedAt": deleted_at.isoformat() if deleted_at else None,
                 "passwordResetRequired": reset_required,
+                "twoFactorEnabled": two_factor,
             }
         )
 
@@ -542,6 +545,49 @@ def issue_store_temporary_password(
             )
 
     return {"temporaryPassword": temporary_password, "expiresInHours": 24}
+
+
+@router.post("/stores/{store_id}/accounts/{email}/two-factor/reset")
+def reset_store_account_two_factor(
+    store_id: str,
+    email: str,
+    actor_email: str = Depends(require_admin),
+):
+    """For a lost phone, any account, Owners included."""
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT a.email, a.totp_secret IS NOT NULL
+                FROM wasl_store_accounts AS a
+                JOIN wasl_stores AS s ON s.id = a.store_id
+                WHERE a.store_id = %s
+                  AND lower(a.email) = lower(%s)
+                  AND a.deleted_at IS NULL
+                  AND s.deleted_at IS NULL
+                FOR UPDATE OF a
+                """,
+                (store_id, email),
+            )
+            account = cursor.fetchone()
+            if account is None:
+                raise HTTPException(status_code=404, detail="Account not found.")
+            saved_email, enabled = account
+            if not enabled:
+                raise HTTPException(
+                    status_code=409, detail="This account doesn't use two-step sign-in."
+                )
+
+            reset_two_factor(cursor, store_id, saved_email)
+            record_admin_activity(
+                cursor,
+                store_id,
+                actor_email,
+                "Two-step sign-in reset",
+                f"{saved_email}: signed out; sets it up again at the next sign-in if required.",
+            )
+
+    return {"email": saved_email, "twoFactorEnabled": False}
 
 
 @router.patch("/stores/{store_id}/subscription")

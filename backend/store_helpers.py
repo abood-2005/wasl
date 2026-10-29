@@ -49,6 +49,23 @@ def record_store_activity(cursor, identity: dict, action: str, details: str) -> 
     )
 
 
+def reset_two_factor(cursor, store_id: str, email: str) -> None:
+    """Turn off an account's two-step sign-in (lost phone) and end its sessions."""
+    cursor.execute(
+        """
+        UPDATE wasl_store_accounts
+        SET totp_secret = NULL, totp_pending_secret = NULL,
+            totp_last_step = NULL, totp_enabled_at = NULL
+        WHERE store_id = %s AND email = %s
+        """,
+        (store_id, email),
+    )
+    cursor.execute(
+        "DELETE FROM wasl_sessions WHERE subject_type = 'store' AND store_id = %s AND email = %s",
+        (store_id, email),
+    )
+
+
 def iqd(amount: int) -> str:
     return f"{amount:,} IQD"
 

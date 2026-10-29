@@ -7,7 +7,7 @@ from backend.database import open_database
 from backend.login_limits import clear_failures
 from backend.permissions import Permission
 from backend.security import hash_password
-from backend.store_helpers import record_store_activity
+from backend.store_helpers import record_store_activity, reset_two_factor
 
 router = APIRouter(prefix="/api/store", tags=["store"])
 
@@ -23,7 +23,9 @@ def list_store_accounts(
         with connection.cursor() as cursor:
             cursor.execute(
                 """
-                SELECT email, name, role, blocked, blocked_reason, password_reset_required, created_at
+                SELECT email, name, role, blocked, blocked_reason,
+ password_reset_required, created_at,
+                       totp_secret IS NOT NULL
                 FROM wasl_store_accounts
                 WHERE store_id = %s AND deleted_at IS NULL
                 ORDER BY lower(name), email
@@ -42,8 +44,18 @@ def list_store_accounts(
                 "blockedReason": blocked_reason,
                 "passwordResetRequired": reset_required,
                 "createdAt": created_at,
+                "twoFactorEnabled": two_factor,
             }
-            for email, name, role, blocked, blocked_reason, reset_required, created_at in rows
+            for (
+                email,
+                name,
+                role,
+                blocked,
+                blocked_reason,
+                reset_required,
+                created_at,
+                two_factor,
+            ) in rows
         ]
     }
 
@@ -169,3 +181,52 @@ def unblock_store_account(
             )
 
     return {"email": saved_email, "blocked": False}
+
+
+@router.post("/accounts/{email}/two-factor/reset")
+def reset_account_two_factor(
+    email: str,
+    identity: dict = Depends(require_permission(Permission.RESET_ACCOUNT_PASSWORDS)),
+):
+    """For a lost phone: the account signs in with its password, then sets it up again
+    (when the store requires it) or carries on without it. Same rule as passwords:
+    only an Owner can reset an Owner."""
+    if email.lower() == identity["email"].lower():
+        raise HTTPException(
+            status_code=400, detail="Change your own two-step sign-in from your profile."
+        )
+
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT email, role, totp_secret IS NOT NULL
+                FROM wasl_store_accounts
+                WHERE store_id = %s AND lower(email) = lower(%s) AND deleted_at IS NULL
+                FOR UPDATE
+                """,
+                (identity["store_id"], email),
+            )
+            account = cursor.fetchone()
+            if account is None:
+                raise HTTPException(status_code=404, detail="Account not found.")
+
+            saved_email, role, enabled = account
+            if role == "Owner" and identity["role"] != "Owner":
+                raise HTTPException(
+                    status_code=403, detail="Only an Owner can reset an Owner's two-step sign-in."
+                )
+            if not enabled:
+                raise HTTPException(
+                    status_code=409, detail="This account doesn't use two-step sign-in."
+                )
+
+            reset_two_factor(cursor, identity["store_id"], saved_email)
+            record_store_activity(
+                cursor,
+                identity,
+                "Two-step sign-in reset",
+                f"{saved_email}: signed out; sets it up again at the next sign-in if required.",
+            )
+
+    return {"email": saved_email, "twoFactorEnabled": False}

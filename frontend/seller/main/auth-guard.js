@@ -16,7 +16,7 @@ async function startSellerPage() {
   try {
     const { sellerApi } = await import("../api.js");
     const profile = await sellerApi.request("/api/auth/store/me");
-    if (!profile?.storeId || profile.passwordResetRequired) {
+    if (!profile?.storeId || profile.passwordResetRequired || profile.twoFactorSetupRequired) {
       throw new Error("Store sign-in required.");
     }
 

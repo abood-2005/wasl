@@ -11,6 +11,7 @@ import { backOfficeMethods, bindBackOffice } from "./back-office.js";
 import { accountMethods, bindAccounts } from "./accounts.js";
 import { settingsMethods, bindSettings } from "./settings.js";
 import { activityMethods, bindActivity } from "./activity.js";
+import { twoFactorMethods, bindTwoFactor } from "./two-factor.js";
 Object.assign(
   SellerPortal.prototype,
   overviewMethods,
@@ -20,7 +21,8 @@ Object.assign(
   backOfficeMethods,
   accountMethods,
   settingsMethods,
-  activityMethods
+  activityMethods,
+  twoFactorMethods
 );
 
 const navigation = new SellerNavigation();
@@ -38,7 +40,8 @@ for (const bind of [
   bindBackOffice,
   bindAccounts,
   bindSettings,
-  bindActivity
+  bindActivity,
+  bindTwoFactor
 ]) {
   bind(portal);
 }
@@ -51,7 +54,7 @@ portal.loadProducts();
 portal.loadOrders();
 portal.loadOverview();
 portal.loadAccounts();
-
+portal.loadTwoFactor();
 // "Today" on the overview starts again at midnight.
 function scheduleMidnightRefresh() {
   const now = new Date();

@@ -1,10 +1,18 @@
 export class AccountListView {
-  constructor(tableBody, onRoleChange, onToggleBlocked, onDelete, onTemporaryPassword) {
+  constructor(
+    tableBody,
+    onRoleChange,
+    onToggleBlocked,
+    onDelete,
+    onTemporaryPassword,
+    onResetTwoFactor
+  ) {
     this.tableBody = tableBody;
     this.onRoleChange = onRoleChange;
     this.onToggleBlocked = onToggleBlocked;
     this.onDelete = onDelete;
     this.onTemporaryPassword = onTemporaryPassword;
+    this.onResetTwoFactor = onResetTwoFactor;
   }
 
   render(accounts) {
@@ -40,11 +48,13 @@ export class AccountListView {
       });
 
       row.insertCell().append(select);
-      row.insertCell().textContent = !account.blocked
-        ? "Active"
-        : account.blockedReason === "failed_sign_ins"
+      row.insertCell().textContent = account.blocked
+        ? account.blockedReason === "failed_sign_ins"
           ? "Blocked: 6 wrong passwords"
-          : "Blocked";
+          : "Blocked"
+        : account.twoFactorEnabled
+          ? "Active · two-step on"
+          : "Active";
 
       const actionCell = row.insertCell();
       const button = document.createElement("button");
@@ -65,6 +75,14 @@ export class AccountListView {
       });
       actionCell.append(passwordButton);
 
+      if (account.twoFactorEnabled) {
+        const twoFactorButton = document.createElement("button");
+        twoFactorButton.type = "button";
+        twoFactorButton.className = "table-action";
+        twoFactorButton.textContent = "Reset two-step sign-in";
+        twoFactorButton.addEventListener("click", () => this.onResetTwoFactor(account));
+        actionCell.append(twoFactorButton);
+      }
       const deleteButton = document.createElement("button");
       deleteButton.type = "button";
       deleteButton.className = "table-action danger";

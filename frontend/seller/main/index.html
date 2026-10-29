@@ -542,9 +542,10 @@
         <section data-view="accounts" hidden>
           <h1>Store accounts</h1>
           <p class="page-description">
-            Owners and Admins can give an account a temporary password, and unblock an account that
-            was blocked after 6 wrong passwords. Only an Owner can reset an Owner's password, and
-            only Wasl can unblock an Owner.
+            Owners and Admins can give an account a temporary password, unblock an account that was
+            blocked after 6 wrong passwords, and reset two-step sign-in for someone who lost their
+            phone. Only an Owner can reset an Owner's password or two-step sign-in, and only Wasl
+            can unblock an Owner.
           </p>
           <p id="account-message" class="form-message" role="status"></p>
           <div class="content-card table-scroll">
@@ -627,6 +628,77 @@
             >
             <p id="photo-message" class="form-message" role="status"></p>
           </div>
+          <div class="content-card two-factor-card">
+            <h2>Two-step sign-in</h2>
+            <p id="two-factor-status" class="muted">Checking...</p>
+
+            <form id="two-factor-start-form" hidden>
+              <p>
+                After your password, sign-in will also ask for a 6-digit code from an authenticator
+                app on your phone (Google Authenticator, Microsoft Authenticator, or similar).
+              </p>
+              <label
+                >Current password
+                <input
+                  name="currentPassword"
+                  type="password"
+                  autocomplete="current-password"
+                  required
+              /></label>
+              <button class="action-button" type="submit">Set up two-step sign-in</button>
+            </form>
+
+            <form id="two-factor-confirm-form" hidden>
+              <p>1. In your authenticator app, add an account and scan this QR code.</p>
+              <img
+                id="two-factor-qr"
+                class="two-factor-qr"
+                alt="QR code for your authenticator app"
+              />
+              <p>
+                Can't scan it? Enter this key instead:
+                <strong id="two-factor-secret" class="two-factor-secret"></strong>
+              </p>
+              <label
+                >2. Enter the 6-digit code the app shows
+                <input
+                  name="code"
+                  type="text"
+                  inputmode="numeric"
+                  autocomplete="one-time-code"
+                  maxlength="7"
+                  required
+              /></label>
+              <div class="two-factor-buttons">
+                <button class="action-button" type="submit">Turn on</button>
+                <button id="two-factor-cancel" class="table-action" type="button">Cancel</button>
+              </div>
+            </form>
+
+            <form id="two-factor-off-form" hidden>
+              <label
+                >Current password
+                <input
+                  name="currentPassword"
+                  type="password"
+                  autocomplete="current-password"
+                  required
+              /></label>
+              <label
+                >Code from your authenticator app
+                <input
+                  name="code"
+                  type="text"
+                  inputmode="numeric"
+                  autocomplete="one-time-code"
+                  maxlength="7"
+                  required
+              /></label>
+              <button class="table-action" type="submit">Turn off two-step sign-in</button>
+            </form>
+
+            <p id="two-factor-message" class="form-message" role="status"></p>
+          </div>
         </section>
 
         <section data-view="settings" hidden>
@@ -648,6 +720,14 @@
             </div>
             <p class="muted">
               Existing orders keep the delivery fee recorded when they were created.
+            </p>
+            <label class="check-row"
+              ><input name="requireTwoFactor" type="checkbox" /> Require two-step sign-in for
+              everyone in this store</label
+            >
+            <p class="muted">
+              Everyone without it is signed out, and asked to set it up when they sign in again.
+              Turn it on for yourself in Profile first.
             </p>
             <button class="action-button" type="submit">Save settings</button>
             <p id="settings-message" class="form-message" role="status"></p>

@@ -42,7 +42,7 @@ export class SellerPortal {
 
     this.accounts = [];
     this.accountsState = "loading";
-
+    this.twoFactor = { enabled: false, requiredByStore: false };
     this.backOfficeView = null;
     this.backOfficeOrders = [];
     this.nextBackOfficeOrdersOffset = null;
