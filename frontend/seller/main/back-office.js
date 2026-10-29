@@ -68,7 +68,9 @@ export const backOfficeMethods = {
       row.insertCell().textContent = order.reference;
       row.insertCell().textContent = new Date(order.createdAt).toLocaleString("en-GB");
       row.insertCell().textContent = order.customer;
-      row.insertCell().textContent = this.product(order.productId)?.sku ?? "Unknown product";
+      row.insertCell().textContent =
+        (this.product(order.productId)?.sku ?? "Unknown product") +
+        (order.size ? ` · ${order.size}` : "");
       row.insertCell().append(orderStatusSelect(this, order));
       row.insertCell().textContent = formatIqd(order.productValueIqd);
       row.insertCell().textContent = formatIqd(order.deliveryFeeIqd);

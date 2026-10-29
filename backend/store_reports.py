@@ -141,7 +141,8 @@ def settlement_report(
             cursor.execute(
                 """
                 SELECT r.reference, r.order_reference,
-                       o.data ->> 'customer', p.sku, p.name,
+                       o.data ->> 'customer', p.sku,
+                       p.name || coalesce(' (' || (o.data ->> 'size') || ')', ''),
                        o.product_value_iqd, o.delivery_fee_iqd, r.amount_iqd,
                        (r.confirmed_at AT TIME ZONE 'Asia/Baghdad')::timestamp(0)
                 FROM wasl_receipts AS r

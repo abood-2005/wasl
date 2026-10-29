@@ -179,6 +179,9 @@
               <label>Customer phone<input name="phone" type="tel" maxlength="30" required /></label>
               <label>Delivery address<input name="address" maxlength="250" required /></label>
               <label>Product<select name="productId" id="order-product" required></select></label>
+              <label id="order-size-field" hidden
+                >Size<select name="size" id="order-size"></select
+              ></label>
               <label
                 >Quantity<input
                   name="quantity"
@@ -259,6 +262,25 @@
                 <label
                   >Items in stock<input name="stock" type="number" min="0" step="1" required
                 /></label>
+                <label class="check-row full-width"
+                  ><input name="hasSizes" type="checkbox" /> This product has sizes (Small, Medium,
+                  Large, XLarge)</label
+                >
+                <fieldset id="product-sizes" class="full-width size-grid" hidden>
+                  <legend>Items in stock for each size</legend>
+                  <label
+                    >Small<input name="sizeSmall" type="number" min="0" step="1" value="0"
+                  /></label>
+                  <label
+                    >Medium<input name="sizeMedium" type="number" min="0" step="1" value="0"
+                  /></label>
+                  <label
+                    >Large<input name="sizeLarge" type="number" min="0" step="1" value="0"
+                  /></label>
+                  <label
+                    >XLarge<input name="sizeXLarge" type="number" min="0" step="1" value="0"
+                  /></label>
+                </fieldset>
                 <label class="full-width"
                   >Description<textarea
                     name="description"

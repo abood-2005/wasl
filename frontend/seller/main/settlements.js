@@ -5,6 +5,7 @@ import {
   formatIqd,
   inLast24Hours,
   localDate,
+  orderItemText,
   settlementStatuses,
   showMessage
 } from "./helpers.js";
@@ -142,7 +143,7 @@ export const settlementMethods = {
       const row = ordersBody.insertRow();
       row.insertCell().textContent = order.reference;
       row.insertCell().textContent = order.customer;
-      row.insertCell().textContent = `${this.product(order.productId)?.name ?? "Unknown product"} x ${order.quantity}`;
+      row.insertCell().textContent = orderItemText(this, order);
       row.insertCell().textContent = order.status;
       row.insertCell().textContent = formatIqd(order.productValueIqd);
       row.insertCell().textContent = formatIqd(order.deliveryFeeIqd);

@@ -1,5 +1,13 @@
 import { sellerApi } from "../api.js";
-import { emptyRow, formatIqd, orderStatusSelect, showMessage, statusOptions } from "./helpers.js";
+import {
+  emptyRow,
+  formatIqd,
+  orderItemText,
+  orderStatusSelect,
+  showMessage,
+  sizes,
+  statusOptions
+} from "./helpers.js";
 
 export const orderMethods = {
   // Orders from the last 24 hours, 40 at a time, filtered by the API.
@@ -78,7 +86,7 @@ export const orderMethods = {
       const row = body.insertRow();
       row.insertCell().textContent = order.reference;
       row.insertCell().textContent = order.customer;
-      row.insertCell().textContent = `${this.product(order.productId)?.name ?? "Unknown product"} x ${order.quantity}`;
+      row.insertCell().textContent = orderItemText(this, order);
       row.insertCell().append(orderStatusSelect(this, order));
       row.insertCell().textContent = formatIqd(order.productValueIqd);
       row.insertCell().textContent = formatIqd(order.deliveryFeeIqd);
@@ -109,7 +117,27 @@ export const orderMethods = {
     productSelect.value = available.some((product) => product.id === previousProduct)
       ? previousProduct
       : "";
+    this.renderOrderSizes();
     this.renderOrderPricePreview();
+  },
+
+  // A product with sizes: choose one; sizes with none left can't be chosen.
+  renderOrderSizes() {
+    const product = this.product(document.querySelector("#order-product").value);
+    const field = document.querySelector("#order-size-field");
+    const select = document.querySelector("#order-size");
+    const previousSize = select.value;
+    field.hidden = !product?.sizeStock;
+    select.required = Boolean(product?.sizeStock);
+    select.replaceChildren(new Option("Choose a size", ""));
+    if (!product?.sizeStock) return;
+
+    for (const size of sizes) {
+      const option = new Option(`${size} (${product.sizeStock[size]} left)`, size);
+      option.disabled = product.sizeStock[size] < 1;
+      select.add(option);
+    }
+    select.value = product.sizeStock[previousSize] > 0 ? previousSize : "";
   },
 
   renderOrderPricePreview() {
@@ -158,15 +186,20 @@ export const orderMethods = {
     const address = String(data.get("address")).trim();
     const product = this.product(String(data.get("productId")));
     const quantity = Number(data.get("quantity"));
+    const size = product?.sizeStock ? String(data.get("size") ?? "") : null;
     if (!customer || !phone || !address) {
       return showMessage("#order-message", "Complete every order field.", true);
     }
+    if (product?.sizeStock && !size) {
+      return showMessage("#order-message", "Choose a size.", true);
+    }
+    const available = size ? product.sizeStock[size] : product?.stock;
     if (
       !product ||
       product.deletedAt ||
       !Number.isInteger(quantity) ||
       quantity < 1 ||
-      quantity > product.stock
+      quantity > available
     ) {
       return showMessage(
         "#order-message",
@@ -180,7 +213,14 @@ export const orderMethods = {
     try {
       await sellerApi.request("/api/store/orders", {
         method: "POST",
-        body: { customer, phone, address, productId: product.id, quantity }
+        body: {
+          customer,
+          phone,
+          address,
+          productId: product.id,
+          quantity,
+          ...(size ? { size } : {})
+        }
       });
       form.reset();
       form.hidden = true;
@@ -208,9 +248,10 @@ export function bindOrders(portal) {
     event.preventDefault();
     portal.createOrder(event.currentTarget);
   });
-  document
-    .querySelector("#order-product")
-    .addEventListener("change", () => portal.renderOrderPricePreview());
+  document.querySelector("#order-product").addEventListener("change", () => {
+    portal.renderOrderSizes();
+    portal.renderOrderPricePreview();
+  });
   document
     .querySelector("#order-quantity")
     .addEventListener("input", () => portal.renderOrderPricePreview());

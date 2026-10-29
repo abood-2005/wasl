@@ -4,7 +4,7 @@ import { formatIqd, showMessage } from "./helpers.js";
 const maxPhotoBytes = 8 * 1024 * 1024;
 
 export const settingsMethods = {
-   async loadSettings() {
+  async loadSettings() {
     try {
       const settings = await sellerApi.request("/api/store/settings");
       this.applySettings(settings);

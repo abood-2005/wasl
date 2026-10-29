@@ -9,7 +9,13 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from backend.auth import require_permission
 from backend.database import open_database
 from backend.permissions import Permission
-from backend.store_helpers import iqd, lock_active_store, record_store_activity
+from backend.store_helpers import (
+    Size,
+    iqd,
+    lock_active_store,
+    record_store_activity,
+    size_stock,
+)
 
 router = APIRouter(prefix="/api/store", tags=["store"])
 
@@ -33,6 +39,8 @@ class CreateStoreOrderRequest(BaseModel):
     address: DeliveryAddress
     productId: ProductId
     quantity: int = Field(strict=True, ge=1)
+    # Needed for a product with sizes (clothes), and only then.
+    size: Size | None = None
 
 
 class UpdateStoreOrderStatusRequest(BaseModel):
@@ -150,6 +158,22 @@ def create_store_order(
             if stock < request.quantity:
                 raise HTTPException(status_code=409, detail="Not enough stock.")
 
+            sizes = size_stock(product)
+            stock_change = {"stock": stock - request.quantity}
+            if sizes is not None:
+                if request.size is None:
+                    raise HTTPException(status_code=409, detail="Choose a size.")
+                if sizes[request.size] < request.quantity:
+                    raise HTTPException(
+                        status_code=409, detail=f"Not enough stock in size {request.size}."
+                    )
+                stock_change["sizeStock"] = {
+                    **sizes,
+                    request.size: sizes[request.size] - request.quantity,
+                }
+            elif request.size is not None:
+                raise HTTPException(status_code=409, detail="This product has no sizes.")
+
             reference = f"W-{uuid4().hex}"
             order_data = {
                 "customer": request.customer,
@@ -157,6 +181,7 @@ def create_store_order(
                 "address": request.address,
                 "productId": request.productId,
                 "quantity": request.quantity,
+                **({"size": request.size} if request.size else {}),
                 "productValueIqd": price * request.quantity,
                 "deliveryFeeIqd": delivery_fee,
                 "status": "New",
@@ -169,11 +194,7 @@ def create_store_order(
                 SET data = data || %s
                 WHERE store_id = %s AND id = %s
                 """,
-                (
-                    Jsonb({"stock": stock - request.quantity}),
-                    identity["store_id"],
-                    request.productId,
-                ),
+                (Jsonb(stock_change), identity["store_id"], request.productId),
             )
             cursor.execute(
                 """
@@ -186,8 +207,9 @@ def create_store_order(
                 cursor,
                 identity,
                 "Order created",
-                f"{reference}: {request.quantity} × {product.get('name')} ({product.get('sku')}), "
-                f"{iqd(order_data['productValueIqd'])} + {iqd(delivery_fee)} delivery.",
+                f"{reference}: {request.quantity} × {product.get('name')} ({product.get('sku')})"
+                + (f", size {request.size}" if request.size else "")
+                + f", {iqd(order_data['productValueIqd'])} + {iqd(delivery_fee)} delivery.",
             )
 
     return {"reference": reference, **order_data}
@@ -277,17 +299,40 @@ def update_store_order_status(
                         raise HTTPException(status_code=409, detail="Restore the product first.")
                     if stock < quantity:
                         raise HTTPException(status_code=409, detail="Not enough stock.")
-                    new_stock = stock - quantity
+                    change = -quantity
                 else:
-                    new_stock = stock + quantity
+                    change = quantity
 
-                cursor.execute(
-                    """
-                    UPDATE wasl_products SET data = data || %s
-                    WHERE store_id = %s AND id = %s
-                    """,
-                    (Jsonb({"stock": new_stock}), identity["store_id"], product_id),
-                )
+                stock_change = {"stock": stock + change}
+                sizes = size_stock(product)
+                size = order.get("size")
+                if sizes is not None and size in sizes:
+                    if sizes[size] + change < 0:
+                        raise HTTPException(
+                            status_code=409, detail=f"Not enough stock in size {size}."
+                        )
+                    stock_change["sizeStock"] = {**sizes, size: sizes[size] + change}
+                elif sizes is not None:
+                    # The product got sizes after this order was made, so its
+                    # size is unknown: the stock can't be put back or taken.
+                    if reopening:
+                        raise HTTPException(
+                            status_code=409,
+                            detail=(
+                                "This product has sizes now, so this older order can't be "
+                                "reopened. Create a new order instead."
+                            ),
+                        )
+                    stock_change = None
+
+                if stock_change is not None:
+                    cursor.execute(
+                        """
+                        UPDATE wasl_products SET data = data || %s
+                        WHERE store_id = %s AND id = %s
+                        """,
+                        (Jsonb(stock_change), identity["store_id"], product_id),
+                    )
 
             cursor.execute(
                 """
@@ -301,10 +346,15 @@ def update_store_order_status(
                 ),
             )
 
-            if cancelling:
-                action, stock_note = "Order cancelled", f"; {quantity} returned to stock"
+            in_size = f" (size {order['size']})" if order.get("size") else ""
+            if cancelling and stock_change is None:
+                action = "Order cancelled"
+                stock_note = "; not returned to stock: the product has sizes now, add it by hand"
+            elif cancelling:
+                action, stock_note = "Order cancelled", f"; {quantity}{in_size} returned to stock"
             elif reopening:
-                action, stock_note = "Order reopened", f"; {quantity} taken from stock again"
+                action = "Order reopened"
+                stock_note = f"; {quantity}{in_size} taken from stock again"
             else:
                 action, stock_note = "Order status changed", ""
             record_store_activity(

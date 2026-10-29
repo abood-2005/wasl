@@ -2,6 +2,20 @@
 
 const money = new Intl.NumberFormat("en-US");
 
+// Clothes sizes, in the order they are shown; short names for product cards.
+export const sizes = ["Small", "Medium", "Large", "XLarge"];
+const shortSizes = { Small: "S", Medium: "M", Large: "L", XLarge: "XL" };
+
+export function sizeStockText(sizeStock) {
+  return sizes.map((size) => `${shortSizes[size]} ${sizeStock[size]}`).join(" · ");
+}
+
+// "T-shirt (Medium) x 2" for an order row.
+export function orderItemText(portal, order) {
+  const name = portal.product(order.productId)?.name ?? "Unknown product";
+  return `${name}${order.size ? ` (${order.size})` : ""} x ${order.quantity}`;
+}
+
 export const statusOptions = ["New", "Confirmed", "With courier", "Delivered", "Cancelled"];
 export const settlementStatuses = new Set(["Confirmed", "With courier", "Delivered"]);
 export const dayInMilliseconds = 24 * 60 * 60 * 1000;

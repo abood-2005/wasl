@@ -501,18 +501,29 @@ input[type="file"] {
   background: white;
 }
 .product-image {
+  position: relative;
   display: grid;
   place-items: center;
   height: 145px;
+  overflow: hidden;
   color: var(--green);
   background: #e1f1e9;
   font-size: 38px;
   font-weight: bold;
 }
+/* The photo fills its own box only, so it never covers the name and description. */
 .product-image img {
+  position: absolute;
+  inset: 0;
+  display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+.product-sizes {
+  margin: -4px 0 12px;
+  color: var(--ink);
+  font-size: 14px;
 }
 .product-copy {
   padding: 16px;
@@ -622,6 +633,29 @@ input[type="file"] {
   gap: 10px;
   font-weight: bold;
 }
+
+.form-grid label.check-row {
+  display: flex;
+}
+.size-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.size-grid legend {
+  padding: 0 6px;
+  font-weight: bold;
+}
+@media (max-width: 600px) {
+  .size-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 .check-row input[type="checkbox"] {
   width: 18px;
   min-height: 18px;

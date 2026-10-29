@@ -1,5 +1,5 @@
 import { sellerApi } from "../api.js";
-import { addImage, formatIqd, showMessage } from "./helpers.js";
+import { addImage, formatIqd, showMessage, sizes, sizeStockText } from "./helpers.js";
 
 // The API shrinks photos after upload, so phone photos up to 8 MB are fine.
 const maxPhotoBytes = 8 * 1024 * 1024;
@@ -22,6 +22,22 @@ async function loadProductPhoto(product) {
     responseType: "blob"
   });
   return URL.createObjectURL(photo);
+}
+
+// With sizes on, stock is entered per size and the total is filled in.
+function updateSizeFields(form) {
+  const hasSizes = form.elements.namedItem("hasSizes").checked;
+  document.querySelector("#product-sizes").hidden = !hasSizes;
+  const stock = form.elements.namedItem("stock");
+  stock.readOnly = hasSizes;
+  if (hasSizes) {
+    stock.value = String(
+      sizes.reduce(
+        (total, size) => total + (Number(form.elements.namedItem(`size${size}`).value) || 0),
+        0
+      )
+    );
+  }
 }
 
 function uploadProductPhoto(productId, file) {
@@ -132,7 +148,14 @@ export const productMethods = {
       price.textContent = formatIqd(product.priceIqd);
       facts.append(stock, price);
 
-      copy.append(title, sku, description, facts);
+      copy.append(title, sku, description);
+      if (product.sizeStock) {
+        const sizeLine = document.createElement("div");
+        sizeLine.className = "product-sizes";
+        sizeLine.textContent = sizeStockText(product.sizeStock);
+        copy.append(sizeLine);
+      }
+      copy.append(facts);
       if (this.can("productWrite")) {
         const editButton = document.createElement("button");
         editButton.type = "button";
@@ -164,11 +187,17 @@ export const productMethods = {
     // The stock shown when the form opened, so the API can tell an edited
     // stock number from one that orders have changed in the meantime.
     this.editingProductStock = product?.stock ?? null;
+    this.editingProductSizes = product?.sizeStock ?? null;
     if (product) {
       for (const field of ["name", "sku", "priceIqd", "stock", "description"]) {
         form.elements.namedItem(field).value = product[field];
       }
     }
+    form.elements.namedItem("hasSizes").checked = Boolean(product?.sizeStock);
+    for (const size of sizes) {
+      form.elements.namedItem(`size${size}`).value = product?.sizeStock?.[size] ?? 0;
+    }
+    updateSizeFields(form);
     document.querySelector("#product-form-title").textContent = product
       ? "Edit product"
       : "New product";
@@ -195,9 +224,11 @@ export const productMethods = {
     if (dialog.open) dialog.close();
     document.querySelector("#product-form-home").append(form);
     form.reset();
+    updateSizeFields(form);
     form.hidden = true;
     this.editingProductId = null;
     this.editingProductStock = null;
+    this.editingProductSizes = null;
     document.querySelector("#product-image-filename").textContent = "No photo selected";
     showMessage("#product-message", "");
   },
@@ -212,7 +243,13 @@ export const productMethods = {
     const sku = String(data.get("sku")).trim();
     const description = String(data.get("description")).trim();
     const priceIqd = Number(data.get("priceIqd"));
-    const stock = Number(data.get("stock"));
+    const sizeStock =
+      data.get("hasSizes") === "on"
+        ? Object.fromEntries(sizes.map((size) => [size, Number(data.get(`size${size}`))]))
+        : null;
+    const stock = sizeStock
+      ? Object.values(sizeStock).reduce((total, count) => total + count, 0)
+      : Number(data.get("stock"));
     const file = data.get("image");
     const hasNewPhoto = file instanceof File && file.size > 0;
 
@@ -230,7 +267,12 @@ export const productMethods = {
     ) {
       return showMessage("#product-message", "This SKU already exists.", true);
     }
-    if (!Number.isInteger(priceIqd) || priceIqd < 0 || !Number.isInteger(stock) || stock < 0) {
+    const counts = [stock, ...Object.values(sizeStock ?? {})];
+    if (
+      !Number.isInteger(priceIqd) ||
+      priceIqd < 0 ||
+      !counts.every((count) => Number.isInteger(count) && count >= 0)
+    ) {
       return showMessage(
         "#product-message",
         "Enter a valid whole-number price and stock quantity.",
@@ -253,8 +295,14 @@ export const productMethods = {
             sku,
             priceIqd,
             stock,
+            sizeStock,
             description,
-            ...(existing ? { expectedStock: this.editingProductStock } : {})
+            ...(existing
+              ? {
+                  expectedStock: this.editingProductStock,
+                  expectedSizeStock: this.editingProductSizes
+                }
+              : {})
           }
         }
       );
@@ -353,10 +401,17 @@ export function bindProducts(portal) {
     if (document.querySelector("#product-form").parentElement === dialog) portal.closeProductForm();
   });
 
-  document.querySelector("#product-form").addEventListener("submit", (event) => {
+  const productForm = document.querySelector("#product-form");
+  productForm.addEventListener("submit", (event) => {
     event.preventDefault();
     portal.saveProduct(event.currentTarget);
   });
+  productForm.elements
+    .namedItem("hasSizes")
+    .addEventListener("change", () => updateSizeFields(productForm));
+  document
+    .querySelector("#product-sizes")
+    .addEventListener("input", () => updateSizeFields(productForm));
   document
     .querySelector("#product-search")
     .addEventListener("input", () => portal.renderProducts());

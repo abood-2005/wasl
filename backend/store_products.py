@@ -5,7 +5,7 @@ from uuid import uuid4
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
 from psycopg.errors import UniqueViolation
 from psycopg.types.json import Jsonb
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 from backend.auth import require_permission
 from backend.database import open_database
@@ -17,6 +17,7 @@ from backend.store_helpers import (
     photo_response,
     photo_version,
     record_store_activity,
+    sizes_text,
 )
 
 router = APIRouter(prefix="/api/store", tags=["store"])
@@ -56,6 +57,21 @@ ProductDescription = Annotated[
 ]
 
 
+class SizeStock(BaseModel):
+    """How many of each size are in stock (clothes)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    Small: int = Field(strict=True, ge=0)
+    Medium: int = Field(strict=True, ge=0)
+    Large: int = Field(strict=True, ge=0)
+    XLarge: int = Field(strict=True, ge=0)
+
+
+def dump_sizes(sizes: SizeStock | None) -> dict | None:
+    return sizes.model_dump() if sizes is not None else None
+
+
 class CreateProductRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -64,13 +80,22 @@ class CreateProductRequest(BaseModel):
     priceIqd: int = Field(strict=True, ge=0)
     stock: int = Field(strict=True, ge=0)
     description: ProductDescription
+    # For clothes: the stock of each size. Left out or null: no sizes.
+    sizeStock: SizeStock | None = None
+
+    @model_validator(mode="after")
+    def stock_is_total_of_sizes(self):
+        if self.sizeStock is not None and self.stock != sum(self.sizeStock.model_dump().values()):
+            raise ValueError("stock must be the total of sizeStock.")
+        return self
 
 
 class UpdateProductRequest(CreateProductRequest):
-    # The stock the edit form showed when it was opened. Orders change stock
-    # while the form is open, so `stock` alone cannot tell "the seller typed a
-    # new number" apart from "the form still holds an old one".
+    # The stock (and sizes) the edit form showed when it was opened. Orders
+    # change stock while the form is open, so `stock` alone cannot tell "the
+    # seller typed a new number" apart from "the form still holds an old one".
     expectedStock: int = Field(strict=True, ge=0)
+    expectedSizeStock: SizeStock | None = None
 
 
 def describe_product_changes(old: dict, new: dict) -> list[str]:
@@ -84,6 +109,10 @@ def describe_product_changes(old: dict, new: dict) -> list[str]:
         changes.append(f"price {iqd(old.get('priceIqd') or 0)} → {iqd(new.get('priceIqd') or 0)}")
     if old.get("stock") != new.get("stock"):
         changes.append(f"stock {old.get('stock')} → {new.get('stock')}")
+    if old.get("sizeStock") != new.get("sizeStock"):
+        changes.append(
+            f"sizes {sizes_text(old.get('sizeStock'))} → {sizes_text(new.get('sizeStock'))}"
+        )
     if old.get("description") != new.get("description"):
         changes.append("description changed")
     return changes
@@ -100,6 +129,7 @@ def create_product(
         "sku": request.sku,
         "priceIqd": request.priceIqd,
         "stock": request.stock,
+        "sizeStock": dump_sizes(request.sizeStock),
         "description": request.description,
         "imageUrl": None,
         "createdAt": datetime.now(timezone.utc).isoformat(),
@@ -136,7 +166,8 @@ def create_product(
                 cursor,
                 identity,
                 "Product added",
-                f"{request.name} ({request.sku}): price {iqd(request.priceIqd)}, stock {request.stock}.",
+                f"{request.name} ({request.sku}): price {iqd(request.priceIqd)}, stock {request.stock}"
+                + (f" ({sizes_text(product_data['sizeStock'])})." if request.sizeStock else "."),
             )
 
     return {"id": product_id, **product_data, "deletedAt": None}
@@ -174,20 +205,22 @@ def update_product(
                 raise HTTPException(status_code=404, detail="Product not found.")
 
             old = row[0]
-            current_stock = old.get("stock")
-            if request.stock != request.expectedStock:
-                # The seller typed a new stock number: apply it, unless stock
+            current = (old.get("stock"), old.get("sizeStock"))
+            expected = (request.expectedStock, dump_sizes(request.expectedSizeStock))
+            wanted = (request.stock, dump_sizes(request.sizeStock))
+            if wanted != expected:
+                # The seller typed new stock (or sizes): apply it, unless stock
                 # moved since the form opened, which would undo those changes.
-                if current_stock != request.expectedStock:
+                if current != expected:
                     raise HTTPException(
                         status_code=409,
                         detail=(
-                            f"Stock changed from {request.expectedStock} to {current_stock} "
+                            f"Stock changed from {request.expectedStock} to {current[0]} "
                             "since you opened this product (an order or another edit). "
                             "Close it, open it again, and enter the stock you want."
                         ),
                     )
-                changes["stock"] = request.stock
+                changes["stock"], changes["sizeStock"] = wanted
 
             cursor.execute(
                 """

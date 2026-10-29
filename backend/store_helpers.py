@@ -10,6 +10,33 @@ from backend.admin_activity import record_activity
 _LOCKS = {"share": "FOR SHARE", "update": "FOR UPDATE"}
 
 
+# Clothes sizes. A product with sizes keeps the stock of each size in
+# data.sizeStock, and data.stock is their total.
+SIZES = ("Small", "Medium", "Large", "XLarge")
+Size = Literal["Small", "Medium", "Large", "XLarge"]
+
+
+def size_stock(product: dict) -> dict | None:
+    """The product's stock for each size, or None for a product without sizes."""
+    sizes = product.get("sizeStock")
+    if sizes is None:
+        return None
+    if (
+        not isinstance(sizes, dict)
+        or set(sizes) != set(SIZES)
+        or any(isinstance(n, bool) or not isinstance(n, int) or n < 0 for n in sizes.values())
+    ):
+        raise HTTPException(status_code=409, detail="Product sizes are invalid.")
+    return sizes
+
+
+def sizes_text(sizes: dict | None) -> str:
+    """E.g. "Small 4, Medium 10, Large 6, XLarge 0", or "none"."""
+    if not sizes:
+        return "none"
+    return ", ".join(f"{size} {sizes[size]}" for size in SIZES)
+
+
 def lock_active_store(
     cursor, store_id: str, *, lock: Literal["share", "update"], columns: str = "id"
 ):
