@@ -41,6 +41,11 @@ type Orders = {
 
 const OrdersContext = createContext<Orders | null>(null);
 
+// References repeat between stores (each store has its own ORD-1001), so an order is found by both.
+export function orderKey(order: Pick<Order, 'storeId' | 'reference'>) {
+  return `${order.storeId}-${order.reference}`;
+}
+
 function isOrder(value: unknown): value is Order {
   if (typeof value !== 'object' || value === null) return false;
   const o = value as Record<string, unknown>;

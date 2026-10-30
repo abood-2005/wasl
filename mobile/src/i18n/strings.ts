@@ -89,6 +89,17 @@ const en = {
   viewMyOrders: 'View my orders',
   keepShopping: 'Keep shopping',
   nothingToCheckout: 'Nothing from this store is in your cart.',
+  noOrders: 'No orders yet',
+  noOrdersHint: 'Your orders will show here after checkout.',
+  pieces: '{n} pieces',
+  orderStatus: 'Order status',
+  orderedOn: 'Ordered on {date}',
+  orderNotFound: 'This order was not found.',
+  statusPending: 'Waiting for the store',
+  statusConfirmed: 'Confirmed by the store',
+  statusOnTheWay: 'On the way',
+  statusDelivered: 'Delivered',
+  statusCancelled: 'Cancelled',
 };
 
 export type StringKey = keyof typeof en;
@@ -185,6 +196,17 @@ const ar: Record<StringKey, string> = {
   viewMyOrders: 'عرض طلباتي',
   keepShopping: 'متابعة التسوق',
   nothingToCheckout: 'لا يوجد في سلتك شيء من هذا المتجر.',
+  noOrders: 'لا توجد طلبات بعد',
+  noOrdersHint: 'ستظهر طلباتك هنا بعد إتمام الطلب.',
+  pieces: 'عدد القطع: {n}',
+  orderStatus: 'حالة الطلب',
+  orderedOn: 'تاريخ الطلب: {date}',
+  orderNotFound: 'لم يتم العثور على هذا الطلب.',
+  statusPending: 'بانتظار المتجر',
+  statusConfirmed: 'أكّده المتجر',
+  statusOnTheWay: 'في الطريق',
+  statusDelivered: 'تم التوصيل',
+  statusCancelled: 'ملغى',
 };
 
 export const strings: Record<Language, Record<StringKey, string>> = { en, ar };

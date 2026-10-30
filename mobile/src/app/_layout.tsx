@@ -69,6 +69,7 @@ function AppNavigator() {
             />
             <Stack.Screen name="checkout" options={{ title: t('checkout') }} />
             <Stack.Screen name="orders" options={{ title: t('myOrders') }} />
+            <Stack.Screen name="order/[id]" options={{ title: '' }} />
           </Stack>
         </View>
       </LocaleProvider>
