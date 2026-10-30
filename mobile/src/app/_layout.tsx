@@ -3,8 +3,10 @@ import { StatusBar } from 'expo-status-bar';
 import { StyleSheet, View } from 'react-native';
 
 import { CartProvider } from '@/cart/cart-context';
+import { AddressesProvider } from '@/checkout/addresses-context';
 import { FavoritesProvider } from '@/favorites/favorites-context';
 import { RecentlyViewedProvider } from '@/history/recently-viewed-context';
+import { OrdersProvider } from '@/orders/orders-context';
 import { SettingsProvider, useSettings } from '@/settings/settings-context';
 
 export default function RootLayout() {
@@ -13,7 +15,11 @@ export default function RootLayout() {
       <FavoritesProvider>
         <RecentlyViewedProvider>
           <CartProvider>
-            <AppNavigator />
+            <AddressesProvider>
+              <OrdersProvider>
+                <AppNavigator />
+              </OrdersProvider>
+            </AddressesProvider>
           </CartProvider>
         </RecentlyViewedProvider>
       </FavoritesProvider>
