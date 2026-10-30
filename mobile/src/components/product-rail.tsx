@@ -1,34 +1,44 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import type { ComponentProps } from 'react';
-import { FlatList, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import ProductCard from '@/components/product-card';
 import type { ProductCardItem } from '@/data/types';
 import { useSettings } from '@/settings/settings-context';
 
 const CARD_WIDTH = 170;
+// The section boxes are Wasl green (the seller site's green) in light and dark mode,
+// so everything inside them is white.
+const BOX_GREEN = '#116E54';
 
 type Props = {
   icon: ComponentProps<typeof Ionicons>['name'];
   title: string;
   products: ProductCardItem[];
+  // Opens the section's full list (the round arrow next to the title).
+  onSeeAll?: () => void;
 };
 
 // A titled row of products that scrolls sideways, placed between the rows of Home's grid.
-export default function ProductRail({ icon, title, products }: Props) {
-  const { colors, isRTL } = useSettings();
+export default function ProductRail({ icon, title, products, onSeeAll }: Props) {
+  const { isRTL } = useSettings();
 
   if (products.length === 0) {
     return null;
   }
 
   return (
-    <View style={[styles.box, { backgroundColor: colors.card, borderColor: colors.border }]}>
+    <View style={styles.box}>
       <View style={styles.heading}>
-        <View style={[styles.icon, { backgroundColor: colors.tint }]}>
+        <View style={styles.icon}>
           <Ionicons name={icon} size={20} color="#FFFFFF" />
         </View>
-        <Text style={[styles.title, { color: colors.text, textAlign: 'left' }]}>{title}</Text>
+        <Text style={[styles.title, { textAlign: 'left' }]}>{title}</Text>
+        {onSeeAll && (
+          <Pressable onPress={onSeeAll} hitSlop={8} accessibilityLabel={title} style={styles.arrow}>
+            <Ionicons name={isRTL ? 'arrow-back' : 'arrow-forward'} size={20} color="#FFFFFF" />
+          </Pressable>
+        )}
       </View>
 
       {/* Like the Recently viewed row: left-to-right, mirrored ("inverted") for Arabic. */}
@@ -42,7 +52,7 @@ export default function ProductRail({ icon, title, products }: Props) {
         contentContainerStyle={styles.listContent}
         renderItem={({ item }) => (
           <View style={{ direction: isRTL ? 'rtl' : 'ltr' }}>
-            <ProductCard product={item} width={CARD_WIDTH} />
+            <ProductCard product={item} width={CARD_WIDTH} onDark />
           </View>
         )}
       />
@@ -58,11 +68,11 @@ const styles = StyleSheet.create({
     gap: 26,
     marginVertical: 12,
     borderRadius: 32,
-    borderWidth: StyleSheet.hairlineWidth,
     paddingTop: 24,
     // Space under the products, down to the box's bottom edge.
     paddingBottom: 32,
-    boxShadow: '0px 6px 18px rgba(0, 0, 0, 0.06)',
+    backgroundColor: BOX_GREEN,
+    boxShadow: '0px 6px 18px rgba(0, 0, 0, 0.10)',
   },
   heading: {
     flexDirection: 'row',
@@ -76,11 +86,21 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 20,
+    backgroundColor: 'rgba(255, 255, 255, 0.2)',
   },
   title: {
     flex: 1,
+    color: '#FFFFFF',
     fontSize: 22,
     fontWeight: '800',
+  },
+  arrow: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: 'rgba(255, 255, 255, 0.2)',
   },
   list: {
     direction: 'ltr',

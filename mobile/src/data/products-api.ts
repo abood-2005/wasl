@@ -85,6 +85,20 @@ export async function fetchTrending(limit = 10): Promise<ProductCardItem[]> {
     .map(withStoreName);
 }
 
+// Home's "New arrivals": products in stock added in the last 7 days, from all stores in random order.
+// `seed` keeps the order the same until the list is pulled to refresh.
+export async function fetchNewArrivals(seed: number, limit = 10): Promise<ProductCardItem[]> {
+  await wait(300);
+  const weekAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
+  return shuffled(
+    PRODUCTS.filter((p) => p.stock > 0 && Date.parse(p.addedAt) >= weekAgo),
+    seed,
+  )
+    .slice(0, limit)
+    .map(withStoreName);
+}
+
+
 // Home's "From stores you saved": the newest products in stock from the customer's favorite stores.
 // The sample list is oldest first, so it is turned around; the backend will sort by the date added.
 export async function fetchFromSavedStores(storeIds: string[], limit = 10): Promise<ProductCardItem[]> {

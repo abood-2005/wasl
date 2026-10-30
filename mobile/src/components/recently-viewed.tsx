@@ -16,14 +16,15 @@ type Props = {
 // a row of product cards that scrolls sideways and runs off the edge, then the big title
 // with a round arrow that opens the full list.
 export default function RecentlyViewed({ products }: Props) {
-  const { colors, isDark, isRTL, t } = useSettings();
+  const { isRTL, t } = useSettings();
 
   if (products.length === 0) {
     return null;
   }
 
   return (
-    <View style={[styles.box, { backgroundColor: isDark ? colors.card : '#1E1E1E' }]}>
+    // Wasl green, like the other sections on Home.
+    <View style={[styles.box, { backgroundColor: '#116E54' }]}>
       <Text style={[styles.small, { textAlign: 'left' }]}>{t('jumpBackIn')}</Text>
 
       {/* A sideways list only flips properly with the phone's own right-to-left setting,

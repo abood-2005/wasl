@@ -1,4 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -8,23 +9,31 @@ import { useTabBarSpace } from '@/components/floating-tab-bar';
 import ProductCard from '@/components/product-card';
 import ProductRail from '@/components/product-rail';
 import RecentlyViewed from '@/components/recently-viewed';
-import { fetchFromSavedStores, fetchProducts, fetchProductsByIds, fetchTrending } from '@/data/products-api';
+import {
+  fetchFromSavedStores,
+  fetchNewArrivals,
+  fetchProducts,
+  fetchProductsByIds,
+  fetchTrending,
+} from '@/data/products-api';
 import { EMPTY_FILTERS, type ProductCardItem, type ProductFilters } from '@/data/types';
 import { useFavorites } from '@/favorites/favorites-context';
 import { useRecentlyViewed } from '@/history/recently-viewed-context';
 import { useSettings } from '@/settings/settings-context';
-
+import type { SectionKind } from '../section/[kind]';
 const GUTTER = 16;
 const GAP = 14;
 
 // The sideways rows sit between the grid's rows instead of one after another:
-// "Trending" after the 3rd row of products, "From stores you saved" after the 7th.
+// "Trending" after the 3rd row of products, "From stores you saved" after the 7th,
+// "New arrivals" after the 20th.
 const TRENDING_AFTER_ROW = 3;
 const SAVED_STORES_AFTER_ROW = 7;
+const NEW_ARRIVALS_AFTER_ROW = 20;
 
 type Row =
   | { kind: 'products'; key: string; items: ProductCardItem[] }
-  | { kind: 'trending' | 'savedStores'; key: string };
+  | { kind: 'trending' | 'savedStores' | 'newArrivals'; key: string };
 
 function buildRows(items: ProductCardItem[], withRails: boolean): Row[] {
   const rows: Row[] = [];
@@ -35,6 +44,7 @@ function buildRows(items: ProductCardItem[], withRails: boolean): Row[] {
     productRows += 1;
     if (withRails && productRows === TRENDING_AFTER_ROW) rows.push({ kind: 'trending', key: 'trending' });
     if (withRails && productRows === SAVED_STORES_AFTER_ROW) rows.push({ kind: 'savedStores', key: 'savedStores' });
+    if (withRails && productRows === NEW_ARRIVALS_AFTER_ROW) rows.push({ kind: 'newArrivals', key: 'newArrivals' });
   }
   return rows;
 }
@@ -54,6 +64,7 @@ export default function HomeScreen() {
   const [recent, setRecent] = useState<ProductCardItem[]>([]);
   const [trending, setTrending] = useState<ProductCardItem[]>([]);
   const [fromSavedStores, setFromSavedStores] = useState<ProductCardItem[]>([]);
+  const [newArrivals, setNewArrivals] = useState<ProductCardItem[]>([]);
   const [nextPage, setNextPage] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -78,11 +89,13 @@ export default function HomeScreen() {
       });
   }, [filters, seed]);
 
-  // "Trending", loaded again when the list is pulled to refresh.
+  // "Trending" and "New arrivals", loaded again (and New arrivals reshuffled) when the list is pulled to refresh.
   useEffect(() => {
     let current = true;
-    fetchTrending().then((products) => {
-      if (current) setTrending(products);
+    Promise.all([fetchTrending(), fetchNewArrivals(seed)]).then(([hot, fresh]) => {
+      if (!current) return;
+      setTrending(hot);
+      setNewArrivals(fresh);
     });
     return () => {
       current = false;
@@ -140,6 +153,11 @@ export default function HomeScreen() {
   // The sideways rows don't follow the filters, so they are hidden while filters are on.
   const rows = buildRows(items, activeFilters === 0);
 
+  function openSection(kind: SectionKind) {
+    router.push({ pathname: '/section/[kind]', params: { kind } });
+  }
+
+
   function renderRow({ item: row }: { item: Row }) {
     if (row.kind === 'products') {
       return (
@@ -150,9 +168,26 @@ export default function HomeScreen() {
         </View>
       );
     }
+
+    if (row.kind === 'newArrivals') {
+      return (
+        <ProductRail
+          icon="sparkles"
+          title={t('newArrivalsTitle')}
+          products={newArrivals}
+          onSeeAll={() => openSection('new-arrivals')}
+        />
+      );
+    }
+
     if (row.kind === 'trending') {
       return (
-        <ProductRail icon="flame" title={t('trendingTitle')} products={trending} />
+        <ProductRail
+          icon="flame"
+          title={t('trendingTitle')}
+          products={trending}
+          onSeeAll={() => openSection('trending')}
+        />
       );
     }
     return (
@@ -160,6 +195,7 @@ export default function HomeScreen() {
         icon="storefront"
         title={t('savedStoresTitle')}
         products={fromSavedStores}
+        onSeeAll={() => openSection('saved-stores')}
       />
     );
   }

@@ -31,6 +31,8 @@ export type Product = {
   sold: number;
   // Pieces sold in the last 30 days, for "Trending this month" on Home.
   soldLast30Days: number;
+  // When the store added the product (ISO date and time), for "New arrivals" on Home.
+  addedAt: string;
 };
 
 export type ProductCardItem = Product & { storeName: string };

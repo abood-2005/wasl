@@ -48,6 +48,7 @@ export const PRODUCTS: Product[] = Array.from({ length: STORES.length * PER_STOR
     ratingCount: (i * 137) % 2400,
     sold: (i * 53) % 400,
     soldLast30Days: (i * 31) % 90,
+    addedAt: daysAgo((i * 5) % 30),
   };
 });
 
@@ -62,6 +63,12 @@ function productPhoto(product: number, n: number) {
   const seed = n === 0 ? `wasl-product-${product}` : `wasl-product-${product}-${n}`;
   return `https://picsum.photos/seed/${seed}/600/600`;
 }
+
+// Sample dates: 0, 5, 10 … 25 days ago, so about a third of the products are from the last 7 days.
+function daysAgo(days: number) {
+  return new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
+}
+
 
 function storePhoto(n: number) {
   return `https://picsum.photos/seed/wasl-store-${n}/800/800`;
