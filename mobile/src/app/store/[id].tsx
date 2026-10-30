@@ -17,6 +17,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import CartButton from '@/components/cart-button';
 import ProductCard from '@/components/product-card';
+import { SkeletonBlock, SkeletonGrid } from '@/components/skeleton';
 import StoreRating from '@/components/store-rating';
 import { fetchBestSellers, fetchStore, fetchStoreProducts } from '@/data/products-api';
 import type { ProductCardItem, Store } from '@/data/types';
@@ -116,7 +117,19 @@ export default function StoreScreen() {
     setSearchText('');
   }
 
-  if (storeLoading || !store) {
+  if (storeLoading) {
+    // The store's photo and products in grey while the store loads.
+    return (
+      <View style={[styles.screen, { backgroundColor: colors.background }]}>
+        <SkeletonBlock width="100%" height={HERO_HEIGHT + insets.top} radius={28} />
+        <View style={styles.skeletonGrid}>
+          <SkeletonGrid cardWidth={cardWidth} rows={2} />
+        </View>
+      </View>
+    );
+  }
+
+  if (!store) {
     return (
       <View style={[styles.center, { backgroundColor: colors.background }]}>
         {storeLoading ? (
@@ -242,7 +255,13 @@ export default function StoreScreen() {
         keyboardDismissMode="on-drag"
         ListHeaderComponent={header}
         ListEmptyComponent={
-          loading ? undefined : <Text style={[styles.message, { color: colors.muted }]}>{t('noStoreProducts')}</Text>
+          loading ? (
+            <View style={styles.skeletonGrid}>
+              <SkeletonGrid cardWidth={cardWidth} rows={2} />
+            </View>
+          ) : (
+            <Text style={[styles.message, { color: colors.muted }]}>{t('noStoreProducts')}</Text>
+          )
         }
         ListFooterComponent={loading ? <ActivityIndicator style={styles.spinner} color={colors.muted} /> : undefined}
       />
@@ -371,5 +390,9 @@ const styles = StyleSheet.create({
   },
   spinner: {
     marginVertical: 16,
+  },
+  skeletonGrid: {
+    paddingHorizontal: GUTTER,
+    paddingTop: 24,
   },
 });

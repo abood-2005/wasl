@@ -3,7 +3,6 @@ import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
-  ActivityIndicator,
   Pressable,
   ScrollView,
   Share,
@@ -17,11 +16,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useCart } from '@/cart/cart-context';
 import Chip from '@/components/chip';
 import PhotoCarousel from '@/components/photo-carousel';
+import ProductRail from '@/components/product-rail';
 import QuantityStepper from '@/components/quantity-stepper';
 import RatingStars from '@/components/rating-stars';
+import { SkeletonBlock } from '@/components/skeleton';
 import StoreRating from '@/components/store-rating';
-import { fetchProduct } from '@/data/products-api';
-import { SIZES, type ProductDetails, type Size } from '@/data/types';
+import { fetchMoreFromStore, fetchProduct } from '@/data/products-api';
+import { SIZES, type ProductCardItem, type ProductDetails, type Size } from '@/data/types';
 import { useFavorites } from '@/favorites/favorites-context';
 import { useRecentlyViewed } from '@/history/recently-viewed-context';
 import type { StringKey } from '@/i18n/strings';
@@ -51,7 +52,7 @@ export default function ProductScreen() {
   const [size, setSize] = useState<Size | null>(null);
   const [quantity, setQuantity] = useState(1);
   const [added, setAdded] = useState(false);
-
+  const [more, setMore] = useState<ProductCardItem[]>([]);
   // Opening a product puts it first in "Recently viewed" on Home.
   useEffect(() => {
     if (id) {
@@ -74,6 +75,21 @@ export default function ProductScreen() {
     };
   }, [id]);
 
+
+    // "More from this store", once the product (and so its store) is known.
+  const storeId = product?.store.id;
+  useEffect(() => {
+    if (!storeId) return;
+    let current = true;
+    fetchMoreFromStore(storeId, id).then((found) => {
+      if (current) setMore(found);
+    });
+    return () => {
+      current = false;
+    };
+  }, [storeId, id]);
+
+
   // "Added to cart" shows for two seconds, then the button goes back to normal.
   useEffect(() => {
     if (!added) return;
@@ -81,14 +97,30 @@ export default function ProductScreen() {
     return () => clearTimeout(timer);
   }, [added]);
 
-  if (loading || !product) {
+  if (loading) {
+    // The page's shape in grey while the product loads.
+    const photoSize = width - GUTTER * 2;
+    return (
+      <View style={[styles.screen, styles.content, { backgroundColor: colors.background }]}>
+        <View style={styles.storeRow}>
+          <SkeletonBlock width={56} height={56} radius={28} />
+          <View style={styles.storeText}>
+            <SkeletonBlock width="50%" height={16} radius={8} />
+            <SkeletonBlock width="30%" height={12} radius={6} />
+          </View>
+        </View>
+        <SkeletonBlock width={photoSize} height={photoSize} radius={26} />
+        <SkeletonBlock width="70%" height={22} radius={10} />
+        <SkeletonBlock width="35%" height={14} radius={7} />
+        <SkeletonBlock width="40%" height={26} radius={10} />
+      </View>
+    );
+  }
+
+  if (!product) {
     return (
       <View style={[styles.center, { backgroundColor: colors.background }]}>
-        {loading ? (
-          <ActivityIndicator color={colors.muted} />
-        ) : (
-          <Text style={[styles.message, { color: colors.muted }]}>{t('productNotFound')}</Text>
-        )}
+        <Text style={[styles.message, { color: colors.muted }]}>{t('productNotFound')}</Text>
       </View>
     );
   }
@@ -206,6 +238,14 @@ export default function ProductScreen() {
             <QuantityStepper value={quantity} max={maxQuantity} onChange={setQuantity} />
           </View>
         )}
+
+        <ProductRail
+          icon="storefront"
+          title={t('moreFromStore')}
+          products={more}
+          onSeeAll={() => router.push({ pathname: '/store/[id]', params: { id: store.id } })}
+        />
+        
       </ScrollView>
 
       <View

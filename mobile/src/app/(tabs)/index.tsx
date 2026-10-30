@@ -9,6 +9,7 @@ import { useTabBarSpace } from '@/components/floating-tab-bar';
 import ProductCard from '@/components/product-card';
 import ProductRail from '@/components/product-rail';
 import RecentlyViewed from '@/components/recently-viewed';
+import { SkeletonGrid } from '@/components/skeleton';
 import {
   fetchFromSavedStores,
   fetchNewArrivals,
@@ -234,7 +235,11 @@ export default function HomeScreen() {
           </View>
         }
         ListEmptyComponent={
-          loading ? undefined : <Text style={[styles.empty, { color: colors.muted }]}>{t('noProducts')}</Text>
+          loading ? (
+            <SkeletonGrid cardWidth={cardWidth} />
+          ) : (
+            <Text style={[styles.empty, { color: colors.muted }]}>{t('noProducts')}</Text>
+          )
         }
         ListFooterComponent={
           loading && !refreshing ? <ActivityIndicator style={styles.spinner} color={colors.muted} /> : undefined

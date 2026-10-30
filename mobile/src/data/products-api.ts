@@ -127,6 +127,16 @@ export async function fetchFromSavedStores(storeIds: string[], limit = 10): Prom
     .map(withStoreName);
 }
 
+// The product page's "More from this store": the store's other products in stock, newest first.
+export async function fetchMoreFromStore(storeId: string, exceptProductId: string, limit = 10): Promise<ProductCardItem[]> {
+  await wait(300);
+  return PRODUCTS.filter((p) => p.storeId === storeId && p.id !== exceptProductId && p.stock > 0)
+    .reverse()
+    .slice(0, limit)
+    .map(withStoreName);
+}
+
+
 // The store's products in stock, newest first; with `query`, only names that contain it.
 export async function fetchStoreProducts(storeId: string, page: number, query: string): Promise<ProductPage> {
   await wait(300);

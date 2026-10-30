@@ -1,10 +1,11 @@
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, FlatList, StyleSheet, useWindowDimensions } from 'react-native';
+import { FlatList, StyleSheet, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import EmptyState from '@/components/empty-state';
 import ProductCard from '@/components/product-card';
+import { SkeletonGrid } from '@/components/skeleton';
 import { fetchFromSavedStores, fetchNewArrivals, fetchTrending } from '@/data/products-api';
 import type { ProductCardItem } from '@/data/types';
 import { useFavorites } from '@/favorites/favorites-context';
@@ -72,7 +73,7 @@ export default function SectionScreen() {
         renderItem={({ item }) => <ProductCard product={item} width={cardWidth} />}
         ListEmptyComponent={
           loading ? (
-            <ActivityIndicator style={styles.spinner} color={colors.muted} />
+            <SkeletonGrid cardWidth={cardWidth} />
           ) : (
             <EmptyState icon="pricetags-outline" title={t('noProductsHere')} hint={t('noProductsHereHint')} />
           )
@@ -89,8 +90,5 @@ const styles = StyleSheet.create({
   },
   row: {
     gap: GAP,
-  },
-  spinner: {
-    marginTop: 48,
   },
 });
