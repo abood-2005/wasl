@@ -1,4 +1,5 @@
 const en = {
+  appName: 'Wasl',
   tabHome: 'Home',
   tabSearch: 'Search',
   tabFavorites: 'Favorites',
@@ -36,12 +37,18 @@ const en = {
   showResults: 'Show results',
   close: 'Close',
   noProducts: 'No products match your filters.',
+  addFavorite: 'Add to favorites',
+  removeFavorite: 'Remove from favorites',
+  jumpBackIn: 'Pick up where you left off',
+  recentlyViewed: 'Recently viewed',
+  forYou: 'For you',
 };
 
 export type StringKey = keyof typeof en;
 export type Language = 'en' | 'ar';
 
 const ar: Record<StringKey, string> = {
+  appName: 'وصل',
   tabHome: 'الرئيسية',
   tabSearch: 'البحث',
   tabFavorites: 'المفضلة',
@@ -79,6 +86,11 @@ const ar: Record<StringKey, string> = {
   showResults: 'عرض النتائج',
   close: 'إغلاق',
   noProducts: 'لا توجد منتجات تطابق اختيارك.',
+  addFavorite: 'أضف إلى المفضلة',
+  removeFavorite: 'أزل من المفضلة',
+  jumpBackIn: 'أكمل من حيث توقفت',
+  recentlyViewed: 'شوهدت مؤخراً',
+  forYou: 'مختارات لك',
 };
 
 export const strings: Record<Language, Record<StringKey, string>> = { en, ar };

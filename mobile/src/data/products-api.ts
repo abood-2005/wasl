@@ -24,6 +24,15 @@ export async function fetchProducts(page: number, filters: ProductFilters, seed:
   };
 }
 
+// The given products in the same order; ids that no longer exist are left out.
+export async function fetchProductsByIds(ids: string[]): Promise<ProductCardItem[]> {
+  await wait(150);
+  return ids.flatMap((id) => {
+    const product = PRODUCTS.find((p) => p.id === id);
+    return product ? [withStoreName(product)] : [];
+  });
+}
+
 export function listStores(): Store[] {
   return STORES;
 }

@@ -2,6 +2,8 @@ import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import HeartButton from '@/components/heart-button';
+import RatingStars from '@/components/rating-stars';
 import type { ProductCardItem } from '@/data/types';
 import { useSettings } from '@/settings/settings-context';
 import { formatPrice } from '@/utils/format';
@@ -20,42 +22,54 @@ export default function ProductCard({ product, width }: Props) {
   }
 
   return (
-    <Pressable onPress={openProduct} style={[styles.card, { width, backgroundColor: colors.card }]}>
-      <Image source={{ uri: product.photo }} style={styles.photo} contentFit="cover" transition={200} />
+    <Pressable onPress={openProduct} style={{ width }}>
+      <View style={[styles.photoBox, { backgroundColor: colors.surface }]}>
+        <Image source={{ uri: product.photo }} style={styles.photo} contentFit="cover" transition={200} />
+        <HeartButton productId={product.id} style={styles.heart} />
+      </View>
+
       <View style={styles.info}>
-        <Text numberOfLines={1} style={[styles.name, { color: colors.text, textAlign }]}>
-          {product.name}
-        </Text>
-        <Text style={[styles.price, { color: colors.text, textAlign }]}>{formatPrice(product.price, t('currency'))}</Text>
         <Text numberOfLines={1} style={[styles.store, { color: colors.muted, textAlign }]}>
           {product.storeName}
         </Text>
+        <Text numberOfLines={1} style={[styles.name, { color: colors.text, textAlign }]}>
+          {product.name}
+        </Text>
+        <RatingStars rating={product.rating} count={product.ratingCount} size={13} />
+        <Text style={[styles.price, { color: colors.text, textAlign }]}>{formatPrice(product.price, t('currency'))}</Text>
       </View>
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  card: {
-    borderRadius: 12,
+  photoBox: {
+    borderRadius: 22,
     overflow: 'hidden',
   },
   photo: {
     width: '100%',
     aspectRatio: 1,
   },
+  heart: {
+    position: 'absolute',
+    bottom: 10,
+    end: 10,
+  },
   info: {
-    gap: 2,
-    padding: 10,
-  },
-  name: {
-    fontSize: 14,
-  },
-  price: {
-    fontSize: 15,
-    fontWeight: '700',
+    gap: 3,
+    paddingHorizontal: 4,
+    paddingTop: 8,
   },
   store: {
-    fontSize: 12,
+    fontSize: 13,
+  },
+  name: {
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  price: {
+    fontSize: 16,
+    fontWeight: '700',
   },
 });

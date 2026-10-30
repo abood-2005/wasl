@@ -2,12 +2,18 @@ import { DarkTheme, DefaultTheme, LocaleProvider, Stack, ThemeProvider } from 'e
 import { StatusBar } from 'expo-status-bar';
 import { StyleSheet, View } from 'react-native';
 
+import { FavoritesProvider } from '@/favorites/favorites-context';
+import { RecentlyViewedProvider } from '@/history/recently-viewed-context';
 import { SettingsProvider, useSettings } from '@/settings/settings-context';
 
 export default function RootLayout() {
   return (
     <SettingsProvider>
-      <AppNavigator />
+      <FavoritesProvider>
+        <RecentlyViewedProvider>
+          <AppNavigator />
+        </RecentlyViewedProvider>
+      </FavoritesProvider>
     </SettingsProvider>
   );
 }
@@ -33,7 +39,7 @@ function AppNavigator() {
       <LocaleProvider direction={direction}>
         <View style={[styles.root, { direction }]}>
           <StatusBar style={isDark ? 'light' : 'dark'} />
-          <Stack>
+          <Stack screenOptions={{ headerShadowVisible: false }}>
             <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
             <Stack.Screen name="sign-in" options={{ title: t('signIn') }} />
             <Stack.Screen name="product/[id]" options={{ title: t('product') }} />

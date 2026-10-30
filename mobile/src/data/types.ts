@@ -20,6 +20,9 @@ export type Product = {
   stock: number;
   // Stock of each size for clothes; null for a product without sizes.
   sizeStock: Record<Size, number> | null;
+  // Average stars from customers with a Delivered order, and how many rated.
+  rating: number;
+  ratingCount: number;
 };
 
 export type ProductCardItem = Product & { storeName: string };

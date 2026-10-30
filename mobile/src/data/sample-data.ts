@@ -41,6 +41,8 @@ export const PRODUCTS: Product[] = Array.from({ length: STORES.length * PER_STOR
     photo: `https://picsum.photos/seed/wasl-product-${i + 1}/400/400`,
     stock: sizeStock ? SIZES.reduce((sum, size) => sum + sizeStock[size], 0) : soldOut ? 0 : 3 + (i % 5),
     sizeStock,
+    rating: 3.5 + ((i * 7) % 15) / 10,
+    ratingCount: (i * 137) % 2400,
   };
 });
 
