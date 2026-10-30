@@ -31,9 +31,16 @@ export async function fetchProductsByIds(ids: string[]): Promise<ProductCardItem
 // One product with its store, or null when it no longer exists.
 export async function fetchProduct(id: string): Promise<ProductDetails | null> {
   await wait(250);
-  const product = PRODUCTS.find((p) => p.id === id);
-  const store = product && STORES.find((s) => s.id === product.storeId);
-  return product && store ? { ...product, store } : null;
+  return withStore(id);
+}
+
+// The products in the cart, each with its store and current stock; ids that no longer exist are left out.
+export async function fetchCartProducts(ids: string[]): Promise<ProductDetails[]> {
+  await wait(250);
+  return ids.flatMap((id) => {
+    const details = withStore(id);
+    return details ? [details] : [];
+  });
 }
 
 export async function fetchStore(id: string): Promise<Store | null> {
@@ -92,6 +99,12 @@ function matches(product: Product, filters: ProductFilters) {
 function withStoreName(product: Product): ProductCardItem {
   const store = STORES.find((s) => s.id === product.storeId);
   return { ...product, storeName: store?.name ?? '' };
+}
+
+function withStore(productId: string): ProductDetails | null {
+  const product = PRODUCTS.find((p) => p.id === productId);
+  const store = product && STORES.find((s) => s.id === product.storeId);
+  return product && store ? { ...product, store } : null;
 }
 
 function shuffled<T>(list: T[], seed: number): T[] {

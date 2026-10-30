@@ -16,6 +16,8 @@ type Cart = {
   count: number;
   // Adds to the same product and size if it is already in the cart, never above `max` (the stock left).
   addItem: (item: CartItem, max: number) => void;
+  setQuantity: (productId: string, size: Size | null, quantity: number) => void;
+  removeItem: (productId: string, size: Size | null) => void;
 };
 
 const STORAGE_KEY = 'wasl.cart';
@@ -32,6 +34,10 @@ function isCartItem(value: unknown): value is CartItem {
     Number.isInteger(item.quantity) &&
     item.quantity > 0
   );
+}
+
+function sameLine(item: CartItem, productId: string, size: Size | null) {
+  return item.productId === productId && item.size === size;
 }
 
 // Saved on the phone; at checkout the backend checks prices and stock again.
@@ -64,19 +70,32 @@ export function CartProvider({ children }: PropsWithChildren) {
 
   function addItem(item: CartItem, max: number) {
     setItems((current) => {
-      const same = (other: CartItem) => other.productId === item.productId && other.size === item.size;
-      const existing = current.find(same);
+      const existing = current.find((other) => sameLine(other, item.productId, item.size));
       if (!existing) {
         return [...current, { ...item, quantity: Math.min(item.quantity, max) }];
       }
       const quantity = Math.min(existing.quantity + item.quantity, max);
-      return current.map((other) => (same(other) ? { ...other, quantity } : other));
+      return current.map((other) => (sameLine(other, item.productId, item.size) ? { ...other, quantity } : other));
     });
+  }
+
+  function setQuantity(productId: string, size: Size | null, quantity: number) {
+    if (quantity < 1) {
+      removeItem(productId, size);
+      return;
+    }
+    setItems((current) => current.map((item) => (sameLine(item, productId, size) ? { ...item, quantity } : item)));
+  }
+
+  function removeItem(productId: string, size: Size | null) {
+    setItems((current) => current.filter((item) => !sameLine(item, productId, size)));
   }
 
   const count = items.reduce((sum, item) => sum + item.quantity, 0);
 
-  return <CartContext.Provider value={{ items, count, addItem }}>{children}</CartContext.Provider>;
+  return (
+    <CartContext.Provider value={{ items, count, addItem, setQuantity, removeItem }}>{children}</CartContext.Provider>
+  );
 }
 
 export function useCart() {

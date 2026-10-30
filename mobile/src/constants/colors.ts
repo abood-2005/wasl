@@ -11,6 +11,8 @@ export type Palette = {
   // Wasl green, the same as the seller and admin sites.
   tint: string;
   star: string;
+  // Warnings such as "Only 2 left" (the red of the seller site).
+  danger: string;
 };
 
 export const palettes: Record<'light' | 'dark', Palette> = {
@@ -23,6 +25,7 @@ export const palettes: Record<'light' | 'dark', Palette> = {
     border: '#E0E4DF',
     tint: '#116E54',
     star: '#F0A400',
+    danger: '#A12D2D',
   },
   dark: {
     background: '#0D110F',
@@ -33,5 +36,6 @@ export const palettes: Record<'light' | 'dark', Palette> = {
     border: '#2B322E',
     tint: '#34A57F',
     star: '#F5B829',
+    danger: '#E5675F',
   },
 };

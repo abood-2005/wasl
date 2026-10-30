@@ -49,7 +49,18 @@ function AppNavigator() {
             <Stack.Screen name="product/[id]" options={{ title: '' }} />
             {/* The store page draws its own back button on top of the store's photo. */}
             <Stack.Screen name="store/[id]" options={{ headerShown: false }} />
-            <Stack.Screen name="cart" options={{ title: t('cart') }} />
+            {/* The cart slides up as a sheet: most of the screen first, full height when pulled up.
+                Android shows it as a full page instead. */}
+            <Stack.Screen
+              name="cart"
+              options={{
+                headerShown: false,
+                presentation: 'formSheet',
+                sheetAllowedDetents: [0.8, 1],
+                sheetGrabberVisible: true,
+                sheetCornerRadius: 28,
+              }}
+            />
             <Stack.Screen name="checkout" options={{ title: t('checkout') }} />
             <Stack.Screen name="orders" options={{ title: t('myOrders') }} />
           </Stack>
