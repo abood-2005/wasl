@@ -84,7 +84,7 @@ function AppNavigator() {
             <Stack.Screen name="orders" options={{ title: t('myOrders') }} />
             <Stack.Screen name="recently-viewed" options={{ title: t('recentlyViewed') }} />
             <Stack.Screen name="section/[kind]" options={{ title: '' }} />
-
+            <Stack.Screen name="addresses" options={{ title: t('savedAddresses') }} />
           </Stack>
         </View>
       </LocaleProvider>

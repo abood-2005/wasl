@@ -16,6 +16,15 @@ export type OrderLine = {
 
 export type OrderStatus = 'pending' | 'confirmed' | 'onTheWay' | 'delivered' | 'cancelled';
 
+// The customer's stars (1 to 5) for a delivered order. Products left unrated are not in `products`.
+export type OrderRating = {
+  store: number;
+  products: Record<string, number>;
+  comment: string;
+  // ISO date and time.
+  ratedAt: string;
+};
+
 export type Order = {
   // ORD-1001, ORD-1002, … counted per store, like the seller site.
   reference: string;
@@ -28,19 +37,26 @@ export type Order = {
   address: NewAddress;
   // ISO date and time of the last address change, if the customer changed it.
   addressChangedAt?: string;
+  // ISO date and time, if the customer cancelled the order.
+  cancelledAt?: string;
+  rating?: OrderRating;
   status: OrderStatus;
   // ISO date and time.
   createdAt: string;
 };
 
-export type NewOrder = Omit<Order, 'reference' | 'status' | 'createdAt' | 'addressChangedAt'>;
+export type NewOrder = Omit<Order, 'reference' | 'status' | 'createdAt' | 'addressChangedAt' | 'cancelledAt' | 'rating'>;
 
 type Orders = {
   // Newest first.
   orders: Order[];
   placeOrder: (order: NewOrder) => Order;
-  // Returns false when the order is already on its way (or done), so the address can't change.
+  // Each returns false when the order's status no longer allows it.
   changeAddress: (key: string, address: NewAddress) => boolean;
+  cancelOrder: (key: string) => boolean;
+  rateOrder: (key: string, rating: Omit<OrderRating, 'ratedAt'>) => boolean;
+  // Sample only: moves an order to Delivered, to try rating before stores can deliver real orders.
+  markDeliveredSample: (key: string) => void;
 };
 
 const OrdersContext = createContext<Orders | null>(null);
@@ -53,6 +69,16 @@ export function orderKey(order: Pick<Order, 'storeId' | 'reference'>) {
 // The address can change only before the driver has the order.
 export function canChangeAddress(order: Pick<Order, 'status'>) {
   return order.status === 'pending' || order.status === 'confirmed';
+}
+
+// The customer can cancel only until the store confirms the order.
+export function canCancel(order: Pick<Order, 'status'>) {
+  return order.status === 'pending';
+}
+
+// Ratings come only from Delivered orders, once per order.
+export function canRate(order: Pick<Order, 'status' | 'rating'>) {
+  return order.status === 'delivered' && !order.rating;
 }
 
 function isOrder(value: unknown): value is Order {
@@ -71,10 +97,19 @@ function readOrders(saved: unknown): Order[] | null {
   return Array.isArray(saved) ? saved.filter(isOrder) : null;
 }
 
-// Orders kept on the phone for now, so "My orders" works on sample data;
-// once the backend part is built, placing an order sends it to the store instead.
+// Orders kept on the phone for now, so "My orders" works on sample data. Once the backend part
+// is built, these changes go to the API, which checks the status again and tells the store
+// on the seller site (new order, new address, cancelled, rated).
 export function OrdersProvider({ children }: PropsWithChildren) {
   const [orders, setOrders] = useStoredState<Order[]>('wasl.orders', [], readOrders);
+
+  function update(key: string, change: (order: Order) => Order) {
+    setOrders((current) => current.map((o) => (orderKey(o) === key ? change(o) : o)));
+  }
+
+  function find(key: string) {
+    return orders.find((o) => orderKey(o) === key);
+  }
 
   function placeOrder(order: NewOrder): Order {
     const storeCount = orders.filter((o) => o.storeId === order.storeId).length;
@@ -88,19 +123,40 @@ export function OrdersProvider({ children }: PropsWithChildren) {
     return placed;
   }
 
-  // On sample data the change stays on the phone. With the backend, the API checks the status
-  // again, saves the new address and tells the store on the seller site.
   function changeAddress(key: string, address: NewAddress) {
-    const order = orders.find((o) => orderKey(o) === key);
+    const order = find(key);
     if (!order || !canChangeAddress(order)) return false;
     const changedAt = new Date().toISOString();
-    setOrders((current) =>
-      current.map((o) => (orderKey(o) === key ? { ...o, address, addressChangedAt: changedAt } : o)),
-    );
+    update(key, (o) => ({ ...o, address, addressChangedAt: changedAt }));
     return true;
   }
 
-  return <OrdersContext.Provider value={{ orders, placeOrder, changeAddress }}>{children}</OrdersContext.Provider>;
+  function cancelOrder(key: string) {
+    const order = find(key);
+    if (!order || !canCancel(order)) return false;
+    const cancelledAt = new Date().toISOString();
+    update(key, (o) => ({ ...o, status: 'cancelled', cancelledAt }));
+    return true;
+  }
+
+  function rateOrder(key: string, rating: Omit<OrderRating, 'ratedAt'>) {
+    const order = find(key);
+    if (!order || !canRate(order)) return false;
+    const ratedAt = new Date().toISOString();
+    update(key, (o) => ({ ...o, rating: { ...rating, ratedAt } }));
+    return true;
+  }
+
+  function markDeliveredSample(key: string) {
+    update(key, (o) => (o.status === 'cancelled' ? o : { ...o, status: 'delivered' }));
+  }
+
+  return (
+    <OrdersContext.Provider
+      value={{ orders, placeOrder, changeAddress, cancelOrder, rateOrder, markDeliveredSample }}>
+      {children}
+    </OrdersContext.Provider>
+  );
 }
 
 export function useOrders() {

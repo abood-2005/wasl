@@ -1,0 +1,171 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { useEffect, useState } from 'react';
+import { Alert, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { useAddresses, type Address } from '@/checkout/addresses-context';
+import AddressEditSheet from '@/components/address-edit-sheet';
+import { EMPTY_DRAFT } from '@/components/address-form';
+import EmptyState from '@/components/empty-state';
+import { fetchCheckoutInfo, placeNames, type Governorate } from '@/data/checkout-api';
+import { useSettings } from '@/settings/settings-context';
+
+// Profile → Saved addresses: see, add, edit and delete the addresses used at checkout.
+export default function AddressesScreen() {
+  const { colors, language, t } = useSettings();
+  const { addresses, addAddress, updateAddress, removeAddress } = useAddresses();
+  const insets = useSafeAreaInsets();
+  const [governorates, setGovernorates] = useState<Governorate[]>([]);
+  // The address being edited, 'new' while adding one, or null when the sheet is closed.
+  const [editing, setEditing] = useState<Address | 'new' | null>(null);
+
+  useEffect(() => {
+    let current = true;
+    fetchCheckoutInfo().then((info) => {
+      if (current) setGovernorates(info.governorates);
+    });
+    return () => {
+      current = false;
+    };
+  }, []);
+
+  function confirmDelete(address: Address) {
+    Alert.alert(t('deleteAddressQuestion'), placeNames(governorates, address.governorateId, address.regionId, language), [
+      { text: t('cancel'), style: 'cancel' },
+      { text: t('deleteAddress'), style: 'destructive', onPress: () => removeAddress(address.id) },
+    ]);
+  }
+
+  return (
+    <View style={[styles.screen, { backgroundColor: colors.background }]}>
+      <FlatList
+        data={addresses}
+        keyExtractor={(address) => address.id}
+        contentContainerStyle={styles.list}
+        renderItem={({ item }) => (
+          <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <View style={styles.cardTop}>
+              <Ionicons name="location-outline" size={22} color={colors.tint} />
+              <View style={styles.cardText}>
+                <Text style={[styles.place, { color: colors.text, textAlign: 'left' }]}>
+                  {placeNames(governorates, item.governorateId, item.regionId, language)}
+                </Text>
+                <Text style={[styles.detail, { color: colors.muted, textAlign: 'left' }]}>{item.street}</Text>
+                <Text style={[styles.detail, { color: colors.muted, textAlign: 'left' }]}>{item.landmark}</Text>
+              </View>
+            </View>
+            <View style={styles.actions}>
+              <Pressable
+                onPress={() => setEditing(item)}
+                disabled={governorates.length === 0}
+                style={[styles.action, { borderColor: colors.border }]}>
+                <Ionicons name="create-outline" size={18} color={colors.text} />
+                <Text style={[styles.actionText, { color: colors.text }]}>{t('edit')}</Text>
+              </Pressable>
+              <Pressable onPress={() => confirmDelete(item)} style={[styles.action, { borderColor: colors.danger }]}>
+                <Ionicons name="trash-outline" size={18} color={colors.danger} />
+                <Text style={[styles.actionText, { color: colors.danger }]}>{t('deleteAddress')}</Text>
+              </Pressable>
+            </View>
+          </View>
+        )}
+        ListEmptyComponent={<EmptyState icon="location-outline" title={t('noAddresses')} hint={t('noAddressesHint')} />}
+      />
+
+      <View style={[styles.footer, { borderColor: colors.border, paddingBottom: insets.bottom + 12 }]}>
+        <Pressable
+          onPress={() => setEditing('new')}
+          disabled={governorates.length === 0}
+          style={[styles.button, { backgroundColor: colors.tint }]}>
+          <Ionicons name="add" size={22} color="#FFFFFF" />
+          <Text style={styles.buttonText}>{t('addAddress')}</Text>
+        </Pressable>
+      </View>
+
+      {editing && (
+        <AddressEditSheet
+          title={editing === 'new' ? t('addAddress') : t('editAddress')}
+          governorates={governorates}
+          initial={editing === 'new' ? EMPTY_DRAFT : editing}
+          onSave={(address) => {
+            if (editing === 'new') {
+              addAddress(address);
+            } else {
+              updateAddress(editing.id, address);
+            }
+            setEditing(null);
+          }}
+          onClose={() => setEditing(null)}
+        />
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: {
+    flex: 1,
+  },
+  list: {
+    gap: 12,
+    padding: 16,
+  },
+  card: {
+    gap: 14,
+    borderRadius: 22,
+    borderWidth: StyleSheet.hairlineWidth,
+    padding: 16,
+  },
+  cardTop: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12,
+  },
+  cardText: {
+    flex: 1,
+    gap: 2,
+  },
+  place: {
+    fontSize: 16,
+    fontWeight: '700',
+  },
+  detail: {
+    fontSize: 14,
+  },
+  actions: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  action: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    height: 42,
+    borderWidth: 1,
+    borderRadius: 21,
+  },
+  actionText: {
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  footer: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 16,
+    paddingTop: 12,
+  },
+  button: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    height: 54,
+    borderRadius: 27,
+  },
+  buttonText: {
+    color: '#FFFFFF',
+    fontSize: 17,
+    fontWeight: '700',
+  },
+});

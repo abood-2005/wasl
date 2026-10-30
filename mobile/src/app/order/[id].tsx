@@ -2,16 +2,25 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState, type ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import AddressSheet from '@/components/address-sheet';
 import StatusBadge, { formatDate, formatOrderDate, STATUS_LABELS } from '@/components/order-status';
+import StarPicker from '@/components/star-picker';
 import { fetchCheckoutInfo, placeNames, type Governorate } from '@/data/checkout-api';
 import { listStores } from '@/data/products-api';
 import type { Size } from '@/data/types';
 import type { StringKey } from '@/i18n/strings';
-import { canChangeAddress, orderKey, useOrders, type OrderStatus } from '@/orders/orders-context';
+import {
+  canCancel,
+  canChangeAddress,
+  canRate,
+  orderKey,
+  useOrders,
+  type Order,
+  type OrderStatus,
+} from '@/orders/orders-context';
 import { useSettings } from '@/settings/settings-context';
 import { formatPrice } from '@/utils/format';
 
@@ -39,7 +48,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 export default function OrderScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { colors, isRTL, language, t } = useSettings();
-  const { orders, changeAddress } = useOrders();
+  const { orders, changeAddress, cancelOrder, markDeliveredSample } = useOrders();
   const insets = useSafeAreaInsets();
   const [governorates, setGovernorates] = useState<Governorate[]>([]);
   const [changing, setChanging] = useState(false);
@@ -68,15 +77,24 @@ export default function OrderScreen() {
     );
   }
 
+  const key = orderKey(order);
   const storePhoto = listStores().find((store) => store.id === order.storeId)?.photo;
   const stepIndex = STEPS.indexOf(order.status);
   const place = placeNames(governorates, order.address.governorateId, order.address.regionId, language);
   const changeable = canChangeAddress(order);
 
+  function confirmCancel() {
+    Alert.alert(t('cancelQuestion'), t('cancelHint'), [
+      { text: t('keepOrder'), style: 'cancel' },
+      { text: t('cancelOrder'), style: 'destructive', onPress: () => cancelOrder(key) },
+    ]);
+  }
+
   return (
     <ScrollView
       style={{ backgroundColor: colors.background }}
-      contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 32 }]}>
+      contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 32 }]}
+      keyboardShouldPersistTaps="handled">
       <View style={styles.heading}>
         <View style={styles.headingText}>
           <Text style={[styles.reference, { color: colors.text, textAlign: 'left' }]}>{order.reference}</Text>
@@ -87,12 +105,21 @@ export default function OrderScreen() {
         <StatusBadge status={order.status} />
       </View>
 
+      {canRate(order) && <RateOrder order={order} />}
+
       <Section title={t('orderStatus')}>
         {order.status === 'cancelled' ? (
-          <View style={styles.stepRow}>
-            <Ionicons name="close-circle" size={24} color={colors.danger} />
-            <Text style={[styles.stepLabel, { color: colors.danger, textAlign: 'left' }]}>{t('statusCancelled')}</Text>
-          </View>
+          <>
+            <View style={styles.stepRow}>
+              <Ionicons name="close-circle" size={24} color={colors.danger} />
+              <Text style={[styles.stepLabel, { color: colors.danger, textAlign: 'left' }]}>{t('statusCancelled')}</Text>
+            </View>
+            {order.cancelledAt && (
+              <Text style={[styles.note, { color: colors.muted, textAlign: 'left' }]}>
+                {t('cancelledNote').replace('{date}', formatDate(order.cancelledAt, language))}
+              </Text>
+            )}
+          </>
         ) : (
           STEPS.map((step, index) => {
             const done = index <= stepIndex;
@@ -120,7 +147,43 @@ export default function OrderScreen() {
             );
           })
         )}
+
+        {canCancel(order) && (
+          <Pressable onPress={confirmCancel} style={[styles.outlineButton, { borderColor: colors.danger }]}>
+            <Ionicons name="close-circle-outline" size={18} color={colors.danger} />
+            <Text style={[styles.outlineText, { color: colors.danger }]}>{t('cancelOrder')}</Text>
+          </Pressable>
+        )}
+
+        {/* Sample only, while orders live on the phone: stores can't move them forward yet. */}
+        {__DEV__ && order.status !== 'delivered' && order.status !== 'cancelled' && (
+          <Pressable onPress={() => markDeliveredSample(key)} hitSlop={6}>
+            <Text style={[styles.sample, { color: colors.muted, textAlign: 'left' }]}>{t('sampleDeliver')}</Text>
+          </Pressable>
+        )}
       </Section>
+
+      {order.rating && (
+        <Section title={t('yourRating')}>
+          <View style={styles.ratingRow}>
+            <Text style={[styles.ratingLabel, { color: colors.text, textAlign: 'left' }]}>{order.storeName}</Text>
+            <StarPicker value={order.rating.store} size={20} />
+          </View>
+          {order.lines
+            .filter((line) => order.rating?.products[line.productId])
+            .map((line) => (
+              <View key={line.productId} style={styles.ratingRow}>
+                <Text numberOfLines={1} style={[styles.ratingLabel, { color: colors.muted, textAlign: 'left' }]}>
+                  {line.name}
+                </Text>
+                <StarPicker value={order.rating?.products[line.productId] ?? 0} size={18} />
+              </View>
+            ))}
+          {order.rating.comment !== '' && (
+            <Text style={[styles.comment, { color: colors.text, textAlign: 'left' }]}>“{order.rating.comment}”</Text>
+          )}
+        </Section>
+      )}
 
       <Section title={t('yourOrder')}>
         <Pressable
@@ -174,9 +237,9 @@ export default function OrderScreen() {
           <Pressable
             onPress={() => setChanging(true)}
             disabled={governorates.length === 0}
-            style={[styles.changeButton, { borderColor: colors.tint }]}>
+            style={[styles.outlineButton, { borderColor: colors.tint }]}>
             <Ionicons name="create-outline" size={18} color={colors.tint} />
-            <Text style={[styles.changeText, { color: colors.tint }]}>{t('changeAddress')}</Text>
+            <Text style={[styles.outlineText, { color: colors.tint }]}>{t('changeAddress')}</Text>
           </Pressable>
         ) : (
           order.status !== 'cancelled' && (
@@ -211,13 +274,74 @@ export default function OrderScreen() {
         <AddressSheet
           governorates={governorates}
           onSave={(address) => {
-            changeAddress(orderKey(order), address);
+            changeAddress(key, address);
             setChanging(false);
           }}
           onClose={() => setChanging(false)}
         />
       )}
     </ScrollView>
+  );
+}
+
+// Shown at the top of a Delivered order until the customer rates it: stars for the store
+// (needed), stars for each product (each one optional) and an optional comment.
+function RateOrder({ order }: { order: Order }) {
+  const { colors, t } = useSettings();
+  const { rateOrder } = useOrders();
+  const [storeStars, setStoreStars] = useState(0);
+  const [productStars, setProductStars] = useState<Record<string, number>>({});
+  const [comment, setComment] = useState('');
+  // The same product can be in an order twice (two sizes); it is rated once.
+  const products = order.lines.filter(
+    (line, index) => order.lines.findIndex((other) => other.productId === line.productId) === index,
+  );
+
+  function send() {
+    rateOrder(orderKey(order), { store: storeStars, products: productStars, comment: comment.trim() });
+  }
+
+  return (
+    <Section title={t('rateOrder')}>
+      <Text style={[styles.note, { color: colors.muted, textAlign: 'left' }]}>{t('rateHint')}</Text>
+
+      <Text style={[styles.rateLabel, { color: colors.text, textAlign: 'left' }]}>{order.storeName}</Text>
+      <StarPicker value={storeStars} onChange={setStoreStars} />
+
+      <Text style={[styles.rateLabel, { color: colors.text, textAlign: 'left' }]}>{t('rateProducts')}</Text>
+      {products.map((line) => (
+        <View key={line.productId} style={styles.rateProduct}>
+          <Image source={{ uri: line.photo }} style={[styles.ratePhoto, { backgroundColor: colors.surface }]} />
+          <View style={styles.rateProductText}>
+            <Text numberOfLines={1} style={[styles.lineName, { color: colors.text, textAlign: 'left' }]}>
+              {line.name}
+            </Text>
+            <StarPicker
+              value={productStars[line.productId] ?? 0}
+              onChange={(stars) => setProductStars((current) => ({ ...current, [line.productId]: stars }))}
+              size={24}
+            />
+          </View>
+        </View>
+      ))}
+
+      <TextInput
+        value={comment}
+        onChangeText={setComment}
+        placeholder={t('commentPlaceholder')}
+        placeholderTextColor={colors.muted}
+        multiline
+        maxLength={500}
+        style={[styles.commentInput, { color: colors.text, backgroundColor: colors.surface, textAlign: 'left' }]}
+      />
+
+      <Pressable
+        onPress={send}
+        disabled={storeStars === 0}
+        style={[styles.button, { backgroundColor: storeStars > 0 ? colors.tint : colors.surface }]}>
+        <Text style={[styles.buttonText, storeStars === 0 && { color: colors.muted }]}>{t('sendRating')}</Text>
+      </Pressable>
+    </Section>
   );
 }
 
@@ -285,6 +409,63 @@ const styles = StyleSheet.create({
   stepCurrent: {
     fontWeight: '700',
   },
+  sample: {
+    fontSize: 13,
+    fontStyle: 'italic',
+    textDecorationLine: 'underline',
+  },
+  ratingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  ratingLabel: {
+    flex: 1,
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  comment: {
+    fontSize: 15,
+    fontStyle: 'italic',
+  },
+  rateLabel: {
+    fontSize: 16,
+    fontWeight: '700',
+    marginTop: 4,
+  },
+  rateProduct: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  ratePhoto: {
+    width: 48,
+    height: 48,
+    borderRadius: 12,
+  },
+  rateProductText: {
+    flex: 1,
+    gap: 4,
+  },
+  commentInput: {
+    minHeight: 80,
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    fontSize: 15,
+    textAlignVertical: 'top',
+  },
+  button: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    height: 52,
+    borderRadius: 26,
+  },
+  buttonText: {
+    color: '#FFFFFF',
+    fontSize: 16,
+    fontWeight: '700',
+  },
   storeRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -345,7 +526,7 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '600',
   },
-  changeButton: {
+  outlineButton: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -354,7 +535,7 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderRadius: 23,
   },
-  changeText: {
+  outlineText: {
     fontSize: 15,
     fontWeight: '700',
   },

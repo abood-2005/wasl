@@ -17,6 +17,8 @@ type Addresses = {
   addresses: Address[];
   // Saves the address (or finds the same one saved before) and returns it.
   addAddress: (address: NewAddress) => Address;
+  // Changes a saved address. Orders already placed keep the address they were sent to.
+  updateAddress: (id: string, address: NewAddress) => void;
   removeAddress: (id: string) => void;
 };
 
@@ -54,12 +56,18 @@ export function AddressesProvider({ children }: PropsWithChildren) {
     return added;
   }
 
+  function updateAddress(id: string, address: NewAddress) {
+    setAddresses((current) => current.map((saved) => (saved.id === id ? { ...address, id } : saved)));
+  }
+
   function removeAddress(id: string) {
     setAddresses((current) => current.filter((address) => address.id !== id));
   }
 
   return (
-    <AddressesContext.Provider value={{ addresses, addAddress, removeAddress }}>{children}</AddressesContext.Provider>
+    <AddressesContext.Provider value={{ addresses, addAddress, updateAddress, removeAddress }}>
+      {children}
+    </AddressesContext.Provider>
   );
 }
 

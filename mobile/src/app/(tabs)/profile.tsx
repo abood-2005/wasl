@@ -90,13 +90,12 @@ export default function ProfileScreen() {
       <View style={cardStyle}>
         <LinkRow icon="receipt-outline" label={t('myOrders')} count={orders.length} onPress={() => router.push('/orders')} />
         <View style={[styles.divider, { backgroundColor: colors.border }]} />
-        <View style={styles.linkRow}>
-          <View style={[styles.linkIcon, { backgroundColor: colors.surface }]}>
-            <Ionicons name="location-outline" size={20} color={colors.text} />
-          </View>
-          <Text style={[styles.linkLabel, { color: colors.text, textAlign }]}>{t('savedAddresses')}</Text>
-          <Text style={[styles.count, { color: colors.muted }]}>{addresses.length}</Text>
-        </View>
+        <LinkRow
+          icon="location-outline"
+          label={t('savedAddresses')}
+          count={addresses.length}
+          onPress={() => router.push('/addresses')}
+        />
       </View>
 
       <View style={cardStyle}>
