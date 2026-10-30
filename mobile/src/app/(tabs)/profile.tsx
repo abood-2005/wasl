@@ -1,15 +1,17 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import type { ComponentProps } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useAuth } from '@/auth/auth-context';
 import { useAddresses } from '@/checkout/addresses-context';
 import ChoiceRow from '@/components/choice-row';
 import { useTabBarSpace } from '@/components/floating-tab-bar';
 import type { Language } from '@/i18n/strings';
 import { useOrders } from '@/orders/orders-context';
 import { useSettings, type ThemeChoice } from '@/settings/settings-context';
+import { displayPhone } from '@/utils/phone';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
 
@@ -30,6 +32,7 @@ function LinkRow({ icon, label, count, onPress }: { icon: IconName; label: strin
 
 export default function ProfileScreen() {
   const { theme, language, isRTL, colors, t, setTheme, setLanguage } = useSettings();
+  const { customer, signOut } = useAuth();
   const { orders } = useOrders();
   const { addresses } = useAddresses();
   const insets = useSafeAreaInsets();
@@ -47,25 +50,42 @@ export default function ProfileScreen() {
   ];
   const cardStyle = [styles.card, { backgroundColor: colors.card, borderColor: colors.border }];
 
+  function confirmSignOut() {
+    Alert.alert(t('signOutQuestion'), undefined, [
+      { text: t('cancel'), style: 'cancel' },
+      { text: t('signOut'), style: 'destructive', onPress: signOut },
+    ]);
+  }
+
   return (
     <ScrollView
       style={{ backgroundColor: colors.background }}
       contentContainerStyle={[styles.content, { paddingTop: insets.top + 12, paddingBottom: tabBarSpace }]}>
       <Text style={[styles.title, { color: colors.text, textAlign }]}>{t('tabProfile')}</Text>
 
-      {/* Until sign-in is built, everyone is a guest; the name and phone go here afterwards. */}
       <View style={[cardStyle, styles.account]}>
-        <View style={[styles.avatar, { backgroundColor: colors.surface }]}>
-          <Ionicons name="person" size={30} color={colors.muted} />
+        <View style={[styles.avatar, { backgroundColor: customer ? colors.tint : colors.surface }]}>
+          {customer ? (
+            <Text style={styles.initial}>{customer.name.trim().charAt(0).toUpperCase()}</Text>
+          ) : (
+            <Ionicons name="person" size={30} color={colors.muted} />
+          )}
         </View>
         <View style={styles.accountText}>
-          <Text style={[styles.accountName, { color: colors.text, textAlign }]}>{t('guest')}</Text>
-          <Text style={[styles.accountHint, { color: colors.muted, textAlign }]}>{t('guestHint')}</Text>
+          <Text numberOfLines={1} style={[styles.accountName, { color: colors.text, textAlign }]}>
+            {customer ? customer.name : t('guest')}
+          </Text>
+          <Text style={[styles.accountHint, { color: colors.muted, textAlign }]}>
+            {/* The phone number reads left to right, also in Arabic. */}
+            {customer ? `\u2066${displayPhone(customer.phone)}\u2069` : t('guestHint')}
+          </Text>
         </View>
       </View>
-      <Pressable onPress={() => router.push('/sign-in')} style={[styles.signIn, { backgroundColor: colors.tint }]}>
-        <Text style={styles.signInText}>{t('signIn')}</Text>
-      </Pressable>
+      {!customer && (
+        <Pressable onPress={() => router.push('/sign-in')} style={[styles.signIn, { backgroundColor: colors.tint }]}>
+          <Text style={styles.signInText}>{t('signIn')}</Text>
+        </Pressable>
+      )}
 
       <View style={cardStyle}>
         <LinkRow icon="receipt-outline" label={t('myOrders')} count={orders.length} onPress={() => router.push('/orders')} />
@@ -85,6 +105,13 @@ export default function ProfileScreen() {
         <Text style={[styles.heading, { color: colors.text, textAlign }]}>{t('language')}</Text>
         <ChoiceRow options={languageOptions} selected={language} onSelect={setLanguage} />
       </View>
+
+      {customer && (
+        <Pressable onPress={confirmSignOut} style={[styles.signOut, { borderColor: colors.danger }]}>
+          <Ionicons name="log-out-outline" size={20} color={colors.danger} />
+          <Text style={[styles.signOutText, { color: colors.danger }]}>{t('signOut')}</Text>
+        </Pressable>
+      )}
     </ScrollView>
   );
 }
@@ -115,6 +142,11 @@ const styles = StyleSheet.create({
     width: 60,
     height: 60,
     borderRadius: 30,
+  },
+  initial: {
+    color: '#FFFFFF',
+    fontSize: 26,
+    fontWeight: '800',
   },
   accountText: {
     flex: 1,
@@ -162,6 +194,19 @@ const styles = StyleSheet.create({
     height: StyleSheet.hairlineWidth,
   },
   heading: {
+    fontSize: 16,
+    fontWeight: '700',
+  },
+  signOut: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    height: 52,
+    borderWidth: 1.5,
+    borderRadius: 26,
+  },
+  signOutText: {
     fontSize: 16,
     fontWeight: '700',
   },

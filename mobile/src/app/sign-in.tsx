@@ -1,8 +1,336 @@
-import ScreenPlaceholder from '@/components/screen-placeholder';
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useEffect, useState } from 'react';
+import {
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { useAuth } from '@/auth/auth-context';
+import { requestCode, SAMPLE_CODE, saveName, verifyCode, type Channel } from '@/data/auth-api';
 import { useSettings } from '@/settings/settings-context';
+import { toWesternDigits } from '@/utils/format';
+import { displayPhone, fullPhone, groupLocal, isValidLocal, localDigits } from '@/utils/phone';
+
+type Step = 'phone' | 'code' | 'name';
+
+const CODE_LENGTH = 6;
+// How long before the code can be sent again.
+const RESEND_SECONDS = 60;
 
 export default function SignInScreen() {
-  const { t } = useSettings();
+  // Set when the customer came from "Continue to checkout", so they go back there afterwards.
+  const { storeId } = useLocalSearchParams<{ storeId?: string }>();
+  const { colors, isRTL, t } = useSettings();
+  const { signIn } = useAuth();
+  const insets = useSafeAreaInsets();
+  const textAlign = isRTL ? 'right' : 'left';
 
-  return <ScreenPlaceholder title={t('signIn')} />;
+  const [step, setStep] = useState<Step>('phone');
+  const [digits, setDigits] = useState('');
+  const [channel, setChannel] = useState<Channel>('whatsapp');
+  const [code, setCode] = useState('');
+  const [token, setToken] = useState('');
+  const [name, setName] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [secondsLeft, setSecondsLeft] = useState(0);
+
+  // Counts down to when "Resend" can be used.
+  useEffect(() => {
+    if (secondsLeft <= 0) return;
+    const timer = setTimeout(() => setSecondsLeft((s) => s - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [secondsLeft]);
+
+  const phone = fullPhone(digits);
+
+  function finish(session: { phone: string; name: string; token: string }) {
+    signIn(session);
+    if (storeId) {
+      router.replace({ pathname: '/checkout', params: { storeId } });
+    } else {
+      router.back();
+    }
+  }
+
+  async function sendCode(how: Channel) {
+    setBusy(true);
+    setError('');
+    await requestCode(phone, how);
+    setChannel(how);
+    setCode('');
+    setSecondsLeft(RESEND_SECONDS);
+    setStep('code');
+    setBusy(false);
+  }
+
+  async function checkCode(entered: string) {
+    setBusy(true);
+    setError('');
+    const result = await verifyCode(phone, entered);
+    setBusy(false);
+    if (!result.ok) {
+      setError(t('wrongCode'));
+      setCode('');
+      return;
+    }
+    if (result.customer) {
+      finish({ ...result.customer, token: result.token });
+    } else {
+      setToken(result.token);
+      setStep('name');
+    }
+  }
+
+  function onCodeChange(text: string) {
+    const entered = toWesternDigits(text).replace(/\D/g, '').slice(0, CODE_LENGTH);
+    setCode(entered);
+    if (entered.length === CODE_LENGTH) {
+      checkCode(entered);
+    }
+  }
+
+  async function submitName() {
+    setBusy(true);
+    const customer = await saveName(phone, name.trim());
+    setBusy(false);
+    finish({ ...customer, token });
+  }
+
+  const button = (label: string, onPress: () => void, enabled: boolean) => (
+    <Pressable
+      onPress={onPress}
+      disabled={!enabled || busy}
+      style={[styles.button, { backgroundColor: enabled ? colors.tint : colors.surface }]}>
+      {busy ? (
+        <ActivityIndicator color="#FFFFFF" />
+      ) : (
+        <Text style={[styles.buttonText, !enabled && { color: colors.muted }]}>{label}</Text>
+      )}
+    </Pressable>
+  );
+
+  return (
+    <KeyboardAvoidingView
+      style={[styles.screen, { backgroundColor: colors.background }]}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <ScrollView
+        contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 24 }]}
+        keyboardShouldPersistTaps="handled">
+        <View style={[styles.icon, { backgroundColor: colors.tint }]}>
+          <Ionicons
+            name={step === 'phone' ? 'phone-portrait-outline' : step === 'code' ? 'chatbubble-ellipses-outline' : 'person-outline'}
+            size={30}
+            color="#FFFFFF"
+          />
+        </View>
+
+        {step === 'phone' && (
+          <>
+            <Text style={[styles.title, { color: colors.text, textAlign }]}>{t('signIn')}</Text>
+            <Text style={[styles.hint, { color: colors.muted, textAlign }]}>{t('phoneHint')}</Text>
+
+            {/* Phone numbers always read left to right, also in Arabic. */}
+            <View style={[styles.phoneBox, { backgroundColor: colors.card, borderColor: colors.border }]}>
+              <Text style={[styles.prefix, { color: colors.text, borderColor: colors.border }]}>🇮🇶 +964</Text>
+              <TextInput
+                value={groupLocal(digits)}
+                onChangeText={(text) => setDigits(localDigits(text))}
+                placeholder="770 123 4567"
+                placeholderTextColor={colors.muted}
+                keyboardType="phone-pad"
+                textContentType="telephoneNumber"
+                autoComplete="tel"
+                autoFocus
+                style={[styles.phoneInput, { color: colors.text }]}
+              />
+            </View>
+
+            {button(t('sendCode'), () => sendCode('whatsapp'), isValidLocal(digits))}
+          </>
+        )}
+
+        {step === 'code' && (
+          <>
+            <Text style={[styles.title, { color: colors.text, textAlign }]}>{t('enterCode')}</Text>
+            <Text style={[styles.hint, { color: colors.muted, textAlign }]}>
+              {(channel === 'whatsapp' ? t('codeSentWhatsApp') : t('codeSentSms')).replace(
+                '{phone}',
+                `\u2066${displayPhone(phone)}\u2069`,
+              )}
+            </Text>
+
+            <TextInput
+              value={code}
+              onChangeText={onCodeChange}
+              keyboardType="number-pad"
+              textContentType="oneTimeCode"
+              autoComplete="sms-otp"
+              maxLength={CODE_LENGTH}
+              autoFocus
+              editable={!busy}
+              placeholder="••••••"
+              placeholderTextColor={colors.muted}
+              style={[styles.codeInput, { color: colors.text, backgroundColor: colors.card, borderColor: error ? colors.danger : colors.border }]}
+            />
+            {error !== '' && <Text style={[styles.error, { color: colors.danger, textAlign }]}>{error}</Text>}
+            {busy && <ActivityIndicator color={colors.muted} />}
+
+            {/* Sample only: the real code arrives by WhatsApp or SMS. */}
+            <Text style={[styles.sample, { color: colors.muted, textAlign }]}>
+              {t('sampleCode').replace('{code}', SAMPLE_CODE)}
+            </Text>
+
+            {secondsLeft > 0 ? (
+              <Text style={[styles.hint, { color: colors.muted, textAlign }]}>
+                {t('resendIn').replace('{seconds}', String(secondsLeft))}
+              </Text>
+            ) : (
+              <View style={styles.links}>
+                <Pressable onPress={() => sendCode('whatsapp')} disabled={busy} hitSlop={6}>
+                  <Text style={[styles.link, { color: colors.tint, textAlign }]}>{t('resendWhatsApp')}</Text>
+                </Pressable>
+                <Pressable onPress={() => sendCode('sms')} disabled={busy} hitSlop={6}>
+                  <Text style={[styles.link, { color: colors.tint, textAlign }]}>{t('sendSmsInstead')}</Text>
+                </Pressable>
+              </View>
+            )}
+
+            <Pressable
+              onPress={() => {
+                setStep('phone');
+                setError('');
+              }}
+              hitSlop={6}>
+              <Text style={[styles.link, { color: colors.muted, textAlign }]}>{t('changeNumber')}</Text>
+            </Pressable>
+          </>
+        )}
+
+        {step === 'name' && (
+          <>
+            <Text style={[styles.title, { color: colors.text, textAlign }]}>{t('yourName')}</Text>
+            <Text style={[styles.hint, { color: colors.muted, textAlign }]}>{t('nameHint')}</Text>
+            <TextInput
+              value={name}
+              onChangeText={setName}
+              placeholder={t('namePlaceholder')}
+              placeholderTextColor={colors.muted}
+              textContentType="name"
+              autoComplete="name"
+              autoFocus
+              maxLength={60}
+              style={[styles.input, { color: colors.text, backgroundColor: colors.card, borderColor: colors.border, textAlign }]}
+            />
+            {button(t('continue'), submitName, name.trim().length >= 2)}
+          </>
+        )}
+      </ScrollView>
+    </KeyboardAvoidingView>
+  );
 }
+
+const styles = StyleSheet.create({
+  screen: {
+    flex: 1,
+  },
+  content: {
+    gap: 14,
+    padding: 24,
+  },
+  icon: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    marginBottom: 6,
+  },
+  title: {
+    fontSize: 30,
+    fontWeight: '800',
+  },
+  hint: {
+    fontSize: 15,
+    lineHeight: 21,
+  },
+  phoneBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    direction: 'ltr',
+    marginTop: 8,
+    borderWidth: 1,
+    borderRadius: 16,
+  },
+  prefix: {
+    fontSize: 17,
+    fontWeight: '600',
+    paddingHorizontal: 14,
+    paddingVertical: 16,
+    borderRightWidth: 1,
+  },
+  phoneInput: {
+    flex: 1,
+    fontSize: 19,
+    letterSpacing: 1,
+    paddingHorizontal: 14,
+    paddingVertical: 14,
+    textAlign: 'left',
+    writingDirection: 'ltr',
+  },
+  codeInput: {
+    marginTop: 8,
+    borderWidth: 1.5,
+    borderRadius: 16,
+    paddingVertical: 16,
+    fontSize: 28,
+    fontWeight: '700',
+    letterSpacing: 12,
+    textAlign: 'center',
+    writingDirection: 'ltr',
+  },
+  input: {
+    marginTop: 8,
+    borderWidth: 1,
+    borderRadius: 16,
+    paddingHorizontal: 16,
+    paddingVertical: 15,
+    fontSize: 17,
+  },
+  error: {
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  sample: {
+    fontSize: 13,
+    fontStyle: 'italic',
+  },
+  links: {
+    gap: 12,
+  },
+  link: {
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  button: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    height: 56,
+    borderRadius: 28,
+    marginTop: 8,
+  },
+  buttonText: {
+    color: '#FFFFFF',
+    fontSize: 17,
+    fontWeight: '700',
+  },
+});

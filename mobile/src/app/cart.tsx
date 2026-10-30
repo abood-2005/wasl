@@ -4,7 +4,7 @@ import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-
+import { useAuth } from '@/auth/auth-context';
 import { useCart, type CartItem } from '@/cart/cart-context';
 import StoreRating from '@/components/store-rating';
 import { fetchCartProducts } from '@/data/products-api';
@@ -121,6 +121,7 @@ export default function CartScreen() {
 
 function StoreCart({ group }: { group: StoreGroup }) {
   const { colors, isRTL, t } = useSettings();
+  const { customer } = useAuth();
   const { store, lines } = group;
   const textAlign = isRTL ? 'right' : 'left';
   const subtotal = lines.reduce((sum, line) => sum + line.product.price * line.item.quantity, 0);
@@ -157,7 +158,12 @@ function StoreCart({ group }: { group: StoreGroup }) {
       <Text style={[styles.note, { color: colors.muted, textAlign }]}>{t('deliveryAtCheckout')}</Text>
 
       <Pressable
-        onPress={() => leaveCartFor(() => router.push({ pathname: '/checkout', params: { storeId: store.id } }))}
+        onPress={() =>
+          // Orders need the customer's name and phone, so a guest signs in first and then comes back here.
+          leaveCartFor(() =>
+            router.push({ pathname: customer ? '/checkout' : '/sign-in', params: { storeId: store.id } }),
+          )
+        }
         disabled={!ready}
         style={[styles.button, { backgroundColor: ready ? colors.tint : colors.surface }]}>
         <Text style={[styles.buttonText, !ready && { color: colors.muted }]}>{t('continueToCheckout')}</Text>

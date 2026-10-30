@@ -10,12 +10,16 @@ export function formatCount(count: number) {
   return `${(count / 1000).toFixed(1).replace(/\.0$/, '')}K`;
 }
 
+// Arabic keyboards type ٠١٢٣٤٥٦٧٨٩ (or ۰۱۲…); this turns them into 0123456789.
+export function toWesternDigits(text: string) {
+  return text
+    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0));
+}
+
 // Reads an amount typed with Western or Arabic digits ("25000" or "٢٥٠٠٠").
 // Returns null when nothing was typed.
 export function parseAmount(text: string): number | null {
-  const digits = text
-    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
-    .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
-    .replace(/[^0-9]/g, '');
+  const digits = toWesternDigits(text).replace(/[^0-9]/g, '');
   return digits === '' ? null : Number(digits);
 }

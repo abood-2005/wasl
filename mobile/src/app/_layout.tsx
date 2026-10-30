@@ -2,6 +2,7 @@ import { DarkTheme, DefaultTheme, LocaleProvider, Stack, ThemeProvider } from 'e
 import { StatusBar } from 'expo-status-bar';
 import { StyleSheet, View } from 'react-native';
 
+import { AuthProvider } from '@/auth/auth-context';
 import { CartProvider } from '@/cart/cart-context';
 import { AddressesProvider } from '@/checkout/addresses-context';
 import { FavoritesProvider } from '@/favorites/favorites-context';
@@ -12,17 +13,19 @@ import { SettingsProvider, useSettings } from '@/settings/settings-context';
 export default function RootLayout() {
   return (
     <SettingsProvider>
-      <FavoritesProvider>
-        <RecentlyViewedProvider>
-          <CartProvider>
-            <AddressesProvider>
-              <OrdersProvider>
-                <AppNavigator />
-              </OrdersProvider>
-            </AddressesProvider>
-          </CartProvider>
-        </RecentlyViewedProvider>
-      </FavoritesProvider>
+      <AuthProvider>
+        <FavoritesProvider>
+          <RecentlyViewedProvider>
+            <CartProvider>
+              <AddressesProvider>
+                <OrdersProvider>
+                  <AppNavigator />
+                </OrdersProvider>
+              </AddressesProvider>
+            </CartProvider>
+          </RecentlyViewedProvider>
+        </FavoritesProvider>
+      </AuthProvider>
     </SettingsProvider>
   );
 }
@@ -51,7 +54,7 @@ function AppNavigator() {
           {/* "minimal" shows only the back arrow, without the previous screen's name. */}
           <Stack screenOptions={{ headerShadowVisible: false, headerBackButtonDisplayMode: 'minimal' }}>
             <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-            <Stack.Screen name="sign-in" options={{ title: t('signIn') }} />
+            <Stack.Screen name="sign-in" options={{ title: '' }} />
             <Stack.Screen name="product/[id]" options={{ title: '' }} />
             {/* The store page draws its own back button on top of the store's photo. */}
             <Stack.Screen name="store/[id]" options={{ headerShown: false }} />
