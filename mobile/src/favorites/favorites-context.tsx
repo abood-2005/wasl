@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, useContext, useEffect, useState, type PropsWithChildren } from 'react';
-
+import { tapFeedback } from '@/utils/haptics';
 type Saved = {
   productIds: string[];
   storeIds: string[];
@@ -56,8 +56,15 @@ export function FavoritesProvider({ children }: PropsWithChildren) {
     ...saved,
     isFavoriteProduct: (id) => saved.productIds.includes(id),
     isFavoriteStore: (id) => saved.storeIds.includes(id),
-    toggleProduct: (id) => setSaved((current) => ({ ...current, productIds: toggle(current.productIds, id) })),
-    toggleStore: (id) => setSaved((current) => ({ ...current, storeIds: toggle(current.storeIds, id) })),
+    // Every ♡ in the app comes through here, so each one gives a light tap.
+    toggleProduct: (id) => {
+      tapFeedback();
+      setSaved((current) => ({ ...current, productIds: toggle(current.productIds, id) }));
+    },
+    toggleStore: (id) => {
+      tapFeedback();
+      setSaved((current) => ({ ...current, storeIds: toggle(current.storeIds, id) }));
+    },
   };
 
   return <FavoritesContext.Provider value={value}>{children}</FavoritesContext.Provider>;

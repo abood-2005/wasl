@@ -27,7 +27,7 @@ import { useRecentlyViewed } from '@/history/recently-viewed-context';
 import type { StringKey } from '@/i18n/strings';
 import { useSettings } from '@/settings/settings-context';
 import { formatPrice } from '@/utils/format';
-
+import { successFeedback } from '@/utils/haptics';
 const GUTTER = 16;
 
 const SIZE_LABELS: Record<Size, StringKey> = {
@@ -111,6 +111,7 @@ export default function ProductScreen() {
   function addToCart() {
     if (!product || !canAdd) return;
     addItem({ productId: product.id, size: sizeStock ? size : null, quantity }, maxQuantity);
+    successFeedback();
     setAdded(true);
   }
 

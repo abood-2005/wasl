@@ -13,6 +13,8 @@ type Auth = {
   customer: Session | null;
   signIn: (session: Session) => void;
   signOut: () => void;
+  // Changes the name stores see on orders. With the backend, the API saves it too.
+  updateName: (name: string) => void;
 };
 
 const AuthContext = createContext<Auth | null>(null);
@@ -29,8 +31,12 @@ function readSession(saved: unknown): Session | null {
 export function AuthProvider({ children }: PropsWithChildren) {
   const [customer, setCustomer] = useStoredState<Session | null>('wasl.session', null, readSession);
 
+  function updateName(name: string) {
+    setCustomer((current) => (current ? { ...current, name } : current));
+  }
+
   return (
-    <AuthContext.Provider value={{ customer, signIn: setCustomer, signOut: () => setCustomer(null) }}>
+    <AuthContext.Provider value={{ customer, signIn: setCustomer, signOut: () => setCustomer(null), updateName }}>
       {children}
     </AuthContext.Provider>
   );

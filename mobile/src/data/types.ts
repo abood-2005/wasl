@@ -39,8 +39,12 @@ export type ProductCardItem = Product & { storeName: string };
 
 export type ProductDetails = Product & { store: Store };
 
+// "random" is Home's usual order; the others come from the filter sheet's Sort.
+export type SortOrder = 'random' | 'priceLow' | 'priceHigh' | 'newest' | 'rating';
+
 // An empty list means "all" (no filter on that part).
 export type ProductFilters = {
+  sort: SortOrder;
   sizes: Size[];
   storeIds: string[];
   minPrice: number | null;
@@ -48,6 +52,7 @@ export type ProductFilters = {
 };
 
 export const EMPTY_FILTERS: ProductFilters = {
+  sort: 'random',
   sizes: [],
   storeIds: [],
   minPrice: null,

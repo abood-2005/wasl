@@ -145,6 +145,7 @@ export default function HomeScreen() {
   }
 
   const activeFilters =
+    (filters.sort === 'random' ? 0 : 1) +
     filters.sizes.length +
     filters.storeIds.length +
     (filters.minPrice === null ? 0 : 1) +

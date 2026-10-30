@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
-import type { ComponentProps } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useState, type ComponentProps } from 'react';
+import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/auth/auth-context';
@@ -32,7 +32,9 @@ function LinkRow({ icon, label, count, onPress }: { icon: IconName; label: strin
 
 export default function ProfileScreen() {
   const { theme, language, isRTL, colors, t, setTheme, setLanguage } = useSettings();
-  const { customer, signOut } = useAuth();
+  const { customer, signOut, updateName } = useAuth();
+  // The name being typed while editing it, or null when not editing.
+  const [nameDraft, setNameDraft] = useState<string | null>(null);
   const { orders } = useOrders();
   const { addresses } = useAddresses();
   const insets = useSafeAreaInsets();
@@ -72,15 +74,57 @@ export default function ProfileScreen() {
           )}
         </View>
         <View style={styles.accountText}>
-          <Text numberOfLines={1} style={[styles.accountName, { color: colors.text, textAlign }]}>
-            {customer ? customer.name : t('guest')}
-          </Text>
+          {nameDraft !== null ? (
+            <TextInput
+              value={nameDraft}
+              onChangeText={setNameDraft}
+              autoFocus
+              maxLength={60}
+              placeholder={t('namePlaceholder')}
+              placeholderTextColor={colors.muted}
+              style={[styles.nameInput, { color: colors.text, borderColor: colors.tint, textAlign }]}
+            />
+          ) : (
+            <Text numberOfLines={1} style={[styles.accountName, { color: colors.text, textAlign }]}>
+              {customer ? customer.name : t('guest')}
+            </Text>
+          )}
           <Text style={[styles.accountHint, { color: colors.muted, textAlign }]}>
             {/* The phone number reads left to right, also in Arabic. */}
             {customer ? `\u2066${displayPhone(customer.phone)}\u2069` : t('guestHint')}
           </Text>
         </View>
+        {customer && nameDraft === null && (
+          <Pressable
+            onPress={() => setNameDraft(customer.name)}
+            hitSlop={8}
+            accessibilityLabel={t('editName')}
+            style={[styles.editButton, { backgroundColor: colors.surface }]}>
+            <Ionicons name="pencil" size={18} color={colors.text} />
+          </Pressable>
+        )}
       </View>
+      {nameDraft !== null && (
+        <View style={styles.nameActions}>
+          <Pressable onPress={() => setNameDraft(null)} style={[styles.nameButton, { borderColor: colors.border }]}>
+            <Text style={[styles.nameButtonText, { color: colors.text }]}>{t('cancel')}</Text>
+          </Pressable>
+          <Pressable
+            onPress={() => {
+              updateName(nameDraft.trim());
+              setNameDraft(null);
+            }}
+            disabled={nameDraft.trim().length < 2}
+            style={[
+              styles.nameButton,
+              { backgroundColor: nameDraft.trim().length >= 2 ? colors.tint : colors.surface, borderColor: 'transparent' },
+            ]}>
+            <Text style={[styles.nameButtonText, { color: nameDraft.trim().length >= 2 ? '#FFFFFF' : colors.muted }]}>
+              {t('save')}
+            </Text>
+          </Pressable>
+        </View>
+      )}
       {!customer && (
         <Pressable onPress={() => router.push('/sign-in')} style={[styles.signIn, { backgroundColor: colors.tint }]}>
           <Text style={styles.signInText}>{t('signIn')}</Text>
@@ -157,6 +201,35 @@ const styles = StyleSheet.create({
   },
   accountHint: {
     fontSize: 14,
+  },
+  editButton: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+  },
+  nameInput: {
+    fontSize: 18,
+    fontWeight: '700',
+    borderBottomWidth: 2,
+    paddingVertical: 4,
+  },
+  nameActions: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  nameButton: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    height: 46,
+    borderWidth: 1,
+    borderRadius: 23,
+  },
+  nameButtonText: {
+    fontSize: 16,
+    fontWeight: '700',
   },
   signIn: {
     alignItems: 'center',

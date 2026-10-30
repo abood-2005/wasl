@@ -1,5 +1,5 @@
 import { PRODUCTS, STORES } from '@/data/sample-data';
-import type { Product, ProductCardItem, ProductDetails, ProductFilters, Size, Store } from '@/data/types';
+import type { Product, ProductCardItem, ProductDetails, ProductFilters, Size, SortOrder, Store } from '@/data/types';
 
 const PAGE_SIZE = 10;
 
@@ -12,11 +12,29 @@ export type ProductPage = {
 // answers, from sample data. `seed` keeps the random order the same from page to page.
 export async function fetchProducts(page: number, filters: ProductFilters, seed: number): Promise<ProductPage> {
   await wait(400);
-  const matching = shuffled(
+  const matching = sorted(
     PRODUCTS.filter((product) => matches(product, filters)),
+    filters.sort,
     seed,
   );
   return pageOf(matching, page);
+}
+
+// The filter sheet's Sort; "random" keeps Home's shuffled order.
+function sorted(products: Product[], sort: SortOrder, seed: number): Product[] {
+  const list = [...products];
+  switch (sort) {
+    case 'priceLow':
+      return list.sort((a, b) => a.price - b.price);
+    case 'priceHigh':
+      return list.sort((a, b) => b.price - a.price);
+    case 'newest':
+      return list.sort((a, b) => Date.parse(b.addedAt) - Date.parse(a.addedAt));
+    case 'rating':
+      return list.sort((a, b) => b.rating - a.rating || b.ratingCount - a.ratingCount);
+    default:
+      return shuffled(list, seed);
+  }
 }
 
 // The given products in the same order; ids that no longer exist are left out.

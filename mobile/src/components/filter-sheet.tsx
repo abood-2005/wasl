@@ -5,10 +5,18 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import Chip from '@/components/chip';
 import { listStores } from '@/data/products-api';
-import { EMPTY_FILTERS, SIZES, type ProductFilters, type Size } from '@/data/types';
+import { EMPTY_FILTERS, SIZES, type ProductFilters, type Size, type SortOrder } from '@/data/types';
 import type { StringKey } from '@/i18n/strings';
 import { useSettings } from '@/settings/settings-context';
 import { parseAmount } from '@/utils/format';
+
+const SORT_OPTIONS: { value: SortOrder; label: StringKey }[] = [
+  { value: 'random', label: 'sortForYou' },
+  { value: 'priceLow', label: 'sortPriceLow' },
+  { value: 'priceHigh', label: 'sortPriceHigh' },
+  { value: 'newest', label: 'sortNewest' },
+  { value: 'rating', label: 'sortRating' },
+];
 
 const SIZE_LABELS: Record<Size, StringKey> = {
   Small: 'sizeSmall',
@@ -32,6 +40,7 @@ function toggle<T>(list: T[], value: T): T[] {
 export default function FilterSheet({ filters, onApply, onClose }: Props) {
   const { colors, isRTL, t } = useSettings();
   const insets = useSafeAreaInsets();
+  const [sort, setSort] = useState(filters.sort);
   const [sizes, setSizes] = useState(filters.sizes);
   const [storeIds, setStoreIds] = useState(filters.storeIds);
   const [minText, setMinText] = useState(filters.minPrice === null ? '' : String(filters.minPrice));
@@ -44,7 +53,7 @@ export default function FilterSheet({ filters, onApply, onClose }: Props) {
     if (minPrice !== null && maxPrice !== null && minPrice > maxPrice) {
       [minPrice, maxPrice] = [maxPrice, minPrice];
     }
-    onApply({ sizes, storeIds, minPrice, maxPrice });
+    onApply({ sort, sizes, storeIds, minPrice, maxPrice });
   }
 
   function clear() {
@@ -73,6 +82,18 @@ export default function FilterSheet({ filters, onApply, onClose }: Props) {
 
         <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
           <Text style={[styles.hint, { color: colors.muted, textAlign }]}>{t('chooseMany')}</Text>
+
+          <Text style={[styles.label, { color: colors.text, textAlign }]}>{t('sortBy')}</Text>
+          <View style={styles.chips}>
+            {SORT_OPTIONS.map((option) => (
+              <Chip
+                key={option.value}
+                label={t(option.label)}
+                selected={sort === option.value}
+                onPress={() => setSort(option.value)}
+              />
+            ))}
+          </View>
 
           <Text style={[styles.label, { color: colors.text, textAlign }]}>{t('size')}</Text>
           <View style={styles.chips}>

@@ -1,7 +1,15 @@
 import { Image } from 'expo-image';
 import { useState } from 'react';
-import { FlatList, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import {
+  FlatList,
+  Pressable,
+  StyleSheet,
+  View,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+} from 'react-native';
 
+import PhotoViewer from '@/components/photo-viewer';
 import { useSettings } from '@/settings/settings-context';
 
 type Props = {
@@ -11,9 +19,11 @@ type Props = {
 };
 
 // Big square photos that swipe sideways one at a time, with a dot for each photo.
+// Tapping a photo opens it full screen, where it can be zoomed.
 export default function PhotoCarousel({ photos, size }: Props) {
   const { colors, isRTL } = useSettings();
   const [index, setIndex] = useState(0);
+  const [viewing, setViewing] = useState(false);
 
   function onScrollEnd(event: NativeSyntheticEvent<NativeScrollEvent>) {
     setIndex(Math.round(event.nativeEvent.contentOffset.x / size));
@@ -32,7 +42,9 @@ export default function PhotoCarousel({ photos, size }: Props) {
         onMomentumScrollEnd={onScrollEnd}
         style={[styles.list, { width: size, height: size, backgroundColor: colors.surface }]}
         renderItem={({ item }) => (
-          <Image source={{ uri: item }} style={{ width: size, height: size }} contentFit="cover" transition={200} />
+          <Pressable onPress={() => setViewing(true)}>
+            <Image source={{ uri: item }} style={{ width: size, height: size }} contentFit="cover" transition={200} />
+          </Pressable>
         )}
       />
 
@@ -43,6 +55,8 @@ export default function PhotoCarousel({ photos, size }: Props) {
           ))}
         </View>
       )}
+
+      {viewing && <PhotoViewer photos={photos} startIndex={index} onClose={() => setViewing(false)} />}
     </View>
   );
 }
