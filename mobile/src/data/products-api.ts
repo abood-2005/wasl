@@ -16,12 +16,7 @@ export async function fetchProducts(page: number, filters: ProductFilters, seed:
     PRODUCTS.filter((product) => matches(product, filters)),
     seed,
   );
-  const start = page * PAGE_SIZE;
-
-  return {
-    items: matching.slice(start, start + PAGE_SIZE).map(withStoreName),
-    nextPage: start + PAGE_SIZE < matching.length ? page + 1 : null,
-  };
+  return pageOf(matching, page);
 }
 
 // The given products in the same order; ids that no longer exist are left out.
@@ -41,8 +36,40 @@ export async function fetchProduct(id: string): Promise<ProductDetails | null> {
   return product && store ? { ...product, store } : null;
 }
 
+export async function fetchStore(id: string): Promise<Store | null> {
+  await wait(200);
+  return STORES.find((s) => s.id === id) ?? null;
+}
+
+// The store's best sellers that are still in stock, most sold first.
+export async function fetchBestSellers(storeId: string, limit = 6): Promise<ProductCardItem[]> {
+  await wait(250);
+  return PRODUCTS.filter((p) => p.storeId === storeId && p.stock > 0)
+    .sort((a, b) => b.sold - a.sold)
+    .slice(0, limit)
+    .map(withStoreName);
+}
+
+// The store's products in stock, newest first; with `query`, only names that contain it.
+export async function fetchStoreProducts(storeId: string, page: number, query: string): Promise<ProductPage> {
+  await wait(300);
+  const words = query.toLowerCase();
+  const matching = PRODUCTS.filter(
+    (p) => p.storeId === storeId && p.stock > 0 && (words === '' || p.name.toLowerCase().includes(words)),
+  ).reverse();
+  return pageOf(matching, page);
+}
+
 export function listStores(): Store[] {
   return STORES;
+}
+
+function pageOf(products: Product[], page: number): ProductPage {
+  const start = page * PAGE_SIZE;
+  return {
+    items: products.slice(start, start + PAGE_SIZE).map(withStoreName),
+    nextPage: start + PAGE_SIZE < products.length ? page + 1 : null,
+  };
 }
 
 // With sizes chosen, the product must have stock in at least one of them.

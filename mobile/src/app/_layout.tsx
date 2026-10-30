@@ -47,7 +47,8 @@ function AppNavigator() {
             <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
             <Stack.Screen name="sign-in" options={{ title: t('signIn') }} />
             <Stack.Screen name="product/[id]" options={{ title: '' }} />
-            <Stack.Screen name="store/[id]" options={{ title: t('store') }} />
+            {/* The store page draws its own back button on top of the store's photo. */}
+            <Stack.Screen name="store/[id]" options={{ headerShown: false }} />
             <Stack.Screen name="cart" options={{ title: t('cart') }} />
             <Stack.Screen name="checkout" options={{ title: t('checkout') }} />
             <Stack.Screen name="orders" options={{ title: t('myOrders') }} />

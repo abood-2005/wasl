@@ -46,6 +46,7 @@ export const PRODUCTS: Product[] = Array.from({ length: STORES.length * PER_STOR
     sizeStock,
     rating: 3.5 + ((i * 7) % 15) / 10,
     ratingCount: (i * 137) % 2400,
+    sold: (i * 53) % 400,
   };
 });
 
@@ -62,5 +63,5 @@ function productPhoto(product: number, n: number) {
 }
 
 function storePhoto(n: number) {
-  return `https://picsum.photos/seed/wasl-store-${n}/200/200`;
+  return `https://picsum.photos/seed/wasl-store-${n}/800/800`;
 }

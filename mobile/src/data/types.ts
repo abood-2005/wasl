@@ -27,6 +27,8 @@ export type Product = {
   // Average stars from customers with a Delivered order, and how many rated.
   rating: number;
   ratingCount: number;
+  // Pieces sold in Delivered orders, for the store's "Most purchased" row.
+  sold: number;
 };
 
 export type ProductCardItem = Product & { storeName: string };

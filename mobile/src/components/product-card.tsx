@@ -11,9 +11,11 @@ import { formatPrice } from '@/utils/format';
 type Props = {
   product: ProductCardItem;
   width: number;
+  // Off on the store's own page, where every card is from the same store.
+  showStore?: boolean;
 };
 
-export default function ProductCard({ product, width }: Props) {
+export default function ProductCard({ product, width, showStore = true }: Props) {
   const { colors, isRTL, t } = useSettings();
   const textAlign = isRTL ? 'right' : 'left';
 
@@ -29,9 +31,11 @@ export default function ProductCard({ product, width }: Props) {
       </View>
 
       <View style={styles.info}>
-        <Text numberOfLines={1} style={[styles.store, { color: colors.muted, textAlign }]}>
-          {product.storeName}
-        </Text>
+        {showStore && (
+          <Text numberOfLines={1} style={[styles.store, { color: colors.muted, textAlign }]}>
+            {product.storeName}
+          </Text>
+        )}
         <Text numberOfLines={1} style={[styles.name, { color: colors.text, textAlign }]}>
           {product.name}
         </Text>

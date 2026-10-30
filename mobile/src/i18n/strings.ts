@@ -49,6 +49,15 @@ const en = {
   addToCart: 'Add to cart',
   addedToCart: 'Added to cart',
   productNotFound: 'This product is no longer available.',
+  karkh: 'Karkh',
+  risafa: 'Risafa',
+  searchInStore: 'Search this store',
+  mostPurchased: 'Most purchased',
+  allProducts: 'All products',
+  searchResults: 'Search results',
+  noStoreProducts: 'No products found.',
+  storeNotFound: 'This store is no longer available.',
+  goBack: 'Go back',
 };
 
 export type StringKey = keyof typeof en;
@@ -105,6 +114,15 @@ const ar: Record<StringKey, string> = {
   addToCart: 'أضف إلى السلة',
   addedToCart: 'أُضيف إلى السلة',
   productNotFound: 'هذا المنتج لم يعد متوفراً.',
+  karkh: 'الكرخ',
+  risafa: 'الرصافة',
+  searchInStore: 'ابحث في هذا المتجر',
+  mostPurchased: 'الأكثر مبيعاً',
+  allProducts: 'كل المنتجات',
+  searchResults: 'نتائج البحث',
+  noStoreProducts: 'لا توجد منتجات.',
+  storeNotFound: 'هذا المتجر لم يعد متوفراً.',
+  goBack: 'رجوع',
 };
 
 export const strings: Record<Language, Record<StringKey, string>> = { en, ar };
