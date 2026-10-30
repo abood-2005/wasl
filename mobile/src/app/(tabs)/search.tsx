@@ -1,5 +1,8 @@
 import ScreenPlaceholder from '@/components/screen-placeholder';
+import { useSettings } from '@/settings/settings-context';
 
 export default function SearchScreen() {
-  return <ScreenPlaceholder title="Search" links={[{ label: 'Open a store', href: '/store/1' }]} />;
+  const { t } = useSettings();
+
+  return <ScreenPlaceholder title={t('tabSearch')} links={[{ label: t('openStore'), href: '/store/1' }]} />;
 }

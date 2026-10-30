@@ -1,16 +1,18 @@
 import { useLocalSearchParams } from 'expo-router';
 
 import ScreenPlaceholder from '@/components/screen-placeholder';
+import { useSettings } from '@/settings/settings-context';
 
 export default function ProductScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const { t } = useSettings();
 
   return (
     <ScreenPlaceholder
-      title={`Product ${id}`}
+      title={`${t('product')} ${id}`}
       links={[
-        { label: 'Go to the store', href: '/store/1' },
-        { label: 'Open the cart', href: '/cart' },
+        { label: t('goToStore'), href: '/store/1' },
+        { label: t('openCart'), href: '/cart' },
       ]}
     />
   );

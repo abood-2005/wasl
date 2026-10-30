@@ -1,15 +1,55 @@
-import { Stack } from 'expo-router';
+import { DarkTheme, DefaultTheme, LocaleProvider, Stack, ThemeProvider } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { StyleSheet, View } from 'react-native';
+
+import { SettingsProvider, useSettings } from '@/settings/settings-context';
 
 export default function RootLayout() {
   return (
-    <Stack>
-      <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-      <Stack.Screen name="sign-in" options={{ title: 'Sign in' }} />
-      <Stack.Screen name="product/[id]" options={{ title: 'Product' }} />
-      <Stack.Screen name="store/[id]" options={{ title: 'Store' }} />
-      <Stack.Screen name="cart" options={{ title: 'Cart' }} />
-      <Stack.Screen name="checkout" options={{ title: 'Checkout' }} />
-      <Stack.Screen name="orders" options={{ title: 'My orders' }} />
-    </Stack>
+    <SettingsProvider>
+      <AppNavigator />
+    </SettingsProvider>
   );
 }
+
+function AppNavigator() {
+  const { isDark, isRTL, colors, t } = useSettings();
+  const base = isDark ? DarkTheme : DefaultTheme;
+  const navigationTheme = {
+    ...base,
+    colors: {
+      ...base.colors,
+      primary: colors.tint,
+      background: colors.background,
+      card: colors.background,
+      text: colors.text,
+      border: colors.border,
+    },
+  };
+  const direction = isRTL ? 'rtl' : 'ltr';
+
+  return (
+    <ThemeProvider value={navigationTheme}>
+      <LocaleProvider direction={direction}>
+        <View style={[styles.root, { direction }]}>
+          <StatusBar style={isDark ? 'light' : 'dark'} />
+          <Stack>
+            <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+            <Stack.Screen name="sign-in" options={{ title: t('signIn') }} />
+            <Stack.Screen name="product/[id]" options={{ title: t('product') }} />
+            <Stack.Screen name="store/[id]" options={{ title: t('store') }} />
+            <Stack.Screen name="cart" options={{ title: t('cart') }} />
+            <Stack.Screen name="checkout" options={{ title: t('checkout') }} />
+            <Stack.Screen name="orders" options={{ title: t('myOrders') }} />
+          </Stack>
+        </View>
+      </LocaleProvider>
+    </ThemeProvider>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+  },
+});

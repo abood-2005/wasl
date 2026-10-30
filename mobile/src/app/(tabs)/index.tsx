@@ -1,14 +1,17 @@
 import ScreenPlaceholder from '@/components/screen-placeholder';
+import { useSettings } from '@/settings/settings-context';
 
 export default function HomeScreen() {
+  const { t } = useSettings();
+
   return (
     <ScreenPlaceholder
-      title="Home"
+      title={t('tabHome')}
       links={[
-        { label: 'Open a product', href: '/product/1' },
-        { label: 'Open a store', href: '/store/1' },
-        { label: 'Open the cart', href: '/cart' },
-        { label: 'Sign in', href: '/sign-in' },
+        { label: t('openProduct'), href: '/product/1' },
+        { label: t('openStore'), href: '/store/1' },
+        { label: t('openCart'), href: '/cart' },
+        { label: t('signIn'), href: '/sign-in' },
       ]}
     />
   );

@@ -3,6 +3,8 @@ import { Tabs } from 'expo-router/js-tabs';
 import type { ComponentProps } from 'react';
 import type { ColorValue } from 'react-native';
 
+import { useSettings } from '@/settings/settings-context';
+
 type IconName = ComponentProps<typeof Ionicons>['name'];
 
 function tabIcon(name: IconName) {
@@ -12,12 +14,14 @@ function tabIcon(name: IconName) {
 }
 
 export default function TabsLayout() {
+  const { colors, t } = useSettings();
+
   return (
-    <Tabs screenOptions={{ tabBarActiveTintColor: '#208AEF' }}>
-      <Tabs.Screen name="index" options={{ title: 'Home', tabBarIcon: tabIcon('home-outline') }} />
-      <Tabs.Screen name="search" options={{ title: 'Search', tabBarIcon: tabIcon('search-outline') }} />
-      <Tabs.Screen name="favorites" options={{ title: 'Favorites', tabBarIcon: tabIcon('heart-outline') }} />
-      <Tabs.Screen name="profile" options={{ title: 'Profile', tabBarIcon: tabIcon('person-outline') }} />
+    <Tabs screenOptions={{ tabBarActiveTintColor: colors.tint, tabBarInactiveTintColor: colors.muted }}>
+      <Tabs.Screen name="index" options={{ title: t('tabHome'), tabBarIcon: tabIcon('home-outline') }} />
+      <Tabs.Screen name="search" options={{ title: t('tabSearch'), tabBarIcon: tabIcon('search-outline') }} />
+      <Tabs.Screen name="favorites" options={{ title: t('tabFavorites'), tabBarIcon: tabIcon('heart-outline') }} />
+      <Tabs.Screen name="profile" options={{ title: t('tabProfile'), tabBarIcon: tabIcon('person-outline') }} />
     </Tabs>
   );
 }

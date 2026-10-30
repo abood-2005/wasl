@@ -1,5 +1,8 @@
 import ScreenPlaceholder from '@/components/screen-placeholder';
+import { useSettings } from '@/settings/settings-context';
 
 export default function CheckoutScreen() {
-  return <ScreenPlaceholder title="Checkout" links={[{ label: 'See my orders', href: '/orders' }]} />;
+  const { t } = useSettings();
+
+  return <ScreenPlaceholder title={t('checkout')} links={[{ label: t('seeMyOrders'), href: '/orders' }]} />;
 }
