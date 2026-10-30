@@ -32,9 +32,11 @@ export default function FavoritesScreen() {
   // Reload whenever something is saved or removed, anywhere in the app.
   useEffect(() => {
     let current = true;
-    fetchProductsByIds(productIds).then((found) => {
-      if (current) setProducts(found);
-    });
+    fetchProductsByIds(productIds)
+      .then((found) => {
+        if (current) setProducts(found);
+      })
+      .catch(() => {});
     return () => {
       current = false;
     };
@@ -42,9 +44,11 @@ export default function FavoritesScreen() {
 
   useEffect(() => {
     let current = true;
-    fetchStoresByIds(storeIds).then((found) => {
-      if (current) setStores(found);
-    });
+    fetchStoresByIds(storeIds)
+      .then((found) => {
+        if (current) setStores(found);
+      })
+      .catch(() => {});
     return () => {
       current = false;
     };

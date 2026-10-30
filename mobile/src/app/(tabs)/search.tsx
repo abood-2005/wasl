@@ -4,6 +4,7 @@ import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, TextInput, Vi
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import EmptyState from '@/components/empty-state';
+import ErrorState from '@/components/error-state';
 import { useTabBarSpace } from '@/components/floating-tab-bar';
 import StoreRow from '@/components/store-row';
 import { fetchStores } from '@/data/products-api';
@@ -20,6 +21,9 @@ export default function SearchScreen() {
   const [query, setQuery] = useState('');
   const [stores, setStores] = useState<Store[]>([]);
   const [loading, setLoading] = useState(true);
+    const [failed, setFailed] = useState(false);
+  // Raised by Try again, to search once more.
+  const [attempt, setAttempt] = useState(0);
 
   // Search a moment after the customer stops typing.
   useEffect(() => {
@@ -30,15 +34,23 @@ export default function SearchScreen() {
   useEffect(() => {
     let current = true;
     setLoading(true);
-    fetchStores(query).then((found) => {
-      if (!current) return;
-      setStores(found);
-      setLoading(false);
-    });
+    setFailed(false);
+    fetchStores(query)
+      .then((found) => {
+        if (!current) return;
+        setStores(found);
+        setLoading(false);
+      })
+      .catch(() => {
+        if (!current) return;
+        setStores([]);
+        setFailed(true);
+        setLoading(false);
+      });
     return () => {
       current = false;
     };
-  }, [query]);
+  }, [query, attempt]);
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.background, paddingTop: insets.top }]}>
@@ -77,6 +89,8 @@ export default function SearchScreen() {
         ListEmptyComponent={
           loading ? (
             <ActivityIndicator style={styles.spinner} color={colors.muted} />
+          ) : failed ? (
+            <ErrorState onRetry={() => setAttempt((n) => n + 1)} />
           ) : (
             <EmptyState icon="storefront-outline" title={t('noStoresFound')} hint={t('noStoresFoundHint')} />
           )

@@ -23,9 +23,11 @@ export default function RecentlyViewedScreen() {
 
   useEffect(() => {
     let current = true;
-    fetchProductsByIds(viewedIds).then((found) => {
-      if (current) setProducts(found);
-    });
+    fetchProductsByIds(viewedIds)
+      .then((found) => {
+        if (current) setProducts(found);
+      })
+      .catch(() => {});
     return () => {
       current = false;
     };

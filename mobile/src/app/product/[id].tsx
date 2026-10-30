@@ -15,6 +15,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useCart } from '@/cart/cart-context';
 import Chip from '@/components/chip';
+import ErrorState from '@/components/error-state';
 import PhotoCarousel from '@/components/photo-carousel';
 import ProductRail from '@/components/product-rail';
 import QuantityStepper from '@/components/quantity-stepper';
@@ -53,6 +54,9 @@ export default function ProductScreen() {
   const [quantity, setQuantity] = useState(1);
   const [added, setAdded] = useState(false);
   const [more, setMore] = useState<ProductCardItem[]>([]);
+  const [failed, setFailed] = useState(false);
+  // Raised by Try again, to load once more.
+  const [attempt, setAttempt] = useState(0);
   // Opening a product puts it first in "Recently viewed" on Home.
   useEffect(() => {
     if (id) {
@@ -63,17 +67,24 @@ export default function ProductScreen() {
   useEffect(() => {
     let current = true;
     setLoading(true);
-    fetchProduct(id).then((result) => {
-      if (!current) return;
-      setProduct(result);
-      setSize(null);
-      setQuantity(1);
-      setLoading(false);
-    });
+    setFailed(false);
+    fetchProduct(id)
+      .then((result) => {
+        if (!current) return;
+        setProduct(result);
+        setSize(null);
+        setQuantity(1);
+        setLoading(false);
+      })
+      .catch(() => {
+        if (!current) return;
+        setFailed(true);
+        setLoading(false);
+      });
     return () => {
       current = false;
     };
-  }, [id]);
+  }, [id, attempt]);
 
 
     // "More from this store", once the product (and so its store) is known.
@@ -81,9 +92,11 @@ export default function ProductScreen() {
   useEffect(() => {
     if (!storeId) return;
     let current = true;
-    fetchMoreFromStore(storeId, id).then((found) => {
-      if (current) setMore(found);
-    });
+    fetchMoreFromStore(storeId, id)
+      .then((found) => {
+        if (current) setMore(found);
+      })
+      .catch(() => {});
     return () => {
       current = false;
     };
@@ -116,6 +129,11 @@ export default function ProductScreen() {
       </View>
     );
   }
+
+    if (failed) {
+    return <ErrorState fill onRetry={() => setAttempt((n) => n + 1)} />;
+  }
+
 
   if (!product) {
     return (
@@ -245,7 +263,7 @@ export default function ProductScreen() {
           products={more}
           onSeeAll={() => router.push({ pathname: '/store/[id]', params: { id: store.id } })}
         />
-        
+
       </ScrollView>
 
       <View

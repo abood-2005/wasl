@@ -4,6 +4,7 @@ import { FlatList, StyleSheet, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import EmptyState from '@/components/empty-state';
+import ErrorState from '@/components/error-state';
 import ProductCard from '@/components/product-card';
 import { SkeletonGrid } from '@/components/skeleton';
 import { fetchFromSavedStores, fetchNewArrivals, fetchTrending } from '@/data/products-api';
@@ -36,27 +37,37 @@ export default function SectionScreen() {
   const cardWidth = (width - GUTTER * 2 - GAP) / 2;
   const [products, setProducts] = useState<ProductCardItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  // Raised by Try again, to load once more.
+  const [attempt, setAttempt] = useState(0);
   // New arrivals come in random order; the order is picked once when the page opens.
   const [seed] = useState(() => Date.now());
 
   useEffect(() => {
     let current = true;
     setLoading(true);
+    setFailed(false);
     const load =
       kind === 'trending'
         ? fetchTrending(FULL_LIST)
         : kind === 'new-arrivals'
           ? fetchNewArrivals(seed, FULL_LIST)
           : fetchFromSavedStores(storeIds, FULL_LIST);
-    load.then((found) => {
-      if (!current) return;
-      setProducts(found);
-      setLoading(false);
-    });
+    load
+      .then((found) => {
+        if (!current) return;
+        setProducts(found);
+        setLoading(false);
+      })
+      .catch(() => {
+        if (!current) return;
+        setFailed(true);
+        setLoading(false);
+      });
     return () => {
       current = false;
     };
-  }, [kind, seed, storeIds]);
+  }, [kind, seed, storeIds, attempt]);
 
   const title = TITLES[kind] ? t(TITLES[kind]) : '';
 
@@ -74,6 +85,8 @@ export default function SectionScreen() {
         ListEmptyComponent={
           loading ? (
             <SkeletonGrid cardWidth={cardWidth} />
+          ) : failed ? (
+            <ErrorState onRetry={() => setAttempt((n) => n + 1)} />
           ) : (
             <EmptyState icon="pricetags-outline" title={t('noProductsHere')} hint={t('noProductsHereHint')} />
           )

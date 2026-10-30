@@ -1,4 +1,5 @@
 import { PRODUCTS, STORES } from '@/data/sample-data';
+import { sampleDelay } from '@/data/sample-network';
 import type { Product, ProductCardItem, ProductDetails, ProductFilters, Size, SortOrder, Store } from '@/data/types';
 
 const PAGE_SIZE = 10;
@@ -202,5 +203,5 @@ function shuffled<T>(list: T[], seed: number): T[] {
 }
 
 function wait(ms: number) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+  return sampleDelay(ms);
 }

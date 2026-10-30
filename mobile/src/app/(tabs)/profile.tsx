@@ -1,13 +1,14 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import { useState, type ComponentProps } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet,  Switch, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/auth/auth-context';
 import { useAddresses } from '@/checkout/addresses-context';
 import ChoiceRow from '@/components/choice-row';
 import { useTabBarSpace } from '@/components/floating-tab-bar';
+import { isSampleFailing, setSampleFailure } from '@/data/sample-network';
 import type { Language } from '@/i18n/strings';
 import { useOrders } from '@/orders/orders-context';
 import { useSettings, type ThemeChoice } from '@/settings/settings-context';
@@ -35,6 +36,7 @@ export default function ProfileScreen() {
   const { customer, signOut, updateName } = useAuth();
   // The name being typed while editing it, or null when not editing.
   const [nameDraft, setNameDraft] = useState<string | null>(null);
+  const [sampleFailing, setSampleFailing] = useState(isSampleFailing);
   const { orders } = useOrders();
   const { addresses } = useAddresses();
   const insets = useSafeAreaInsets();
@@ -148,6 +150,23 @@ export default function ProfileScreen() {
         <Text style={[styles.heading, { color: colors.text, textAlign }]}>{t('language')}</Text>
         <ChoiceRow options={languageOptions} selected={language} onSelect={setLanguage} />
       </View>
+
+
+      {/* Development only: makes every sample request fail, to try the "Try again" screens. */}
+      {__DEV__ && (
+        <View style={[cardStyle, styles.sampleRow]}>
+          <Text style={[styles.sampleText, { color: colors.muted, textAlign }]}>{t('sampleFail')}</Text>
+          <Switch
+            value={sampleFailing}
+            onValueChange={(on) => {
+              setSampleFailure(on);
+              setSampleFailing(on);
+            }}
+            trackColor={{ true: colors.danger }}
+          />
+        </View>
+      )}
+
 
       {customer && (
         <Pressable onPress={confirmSignOut} style={[styles.signOut, { borderColor: colors.danger }]}>
@@ -268,6 +287,16 @@ const styles = StyleSheet.create({
   heading: {
     fontSize: 16,
     fontWeight: '700',
+  },
+  sampleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  sampleText: {
+    flex: 1,
+    fontSize: 14,
+    fontStyle: 'italic',
   },
   signOut: {
     flexDirection: 'row',

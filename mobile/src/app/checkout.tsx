@@ -16,6 +16,7 @@ import {
   type AddressDraft,
 } from '@/components/address-form';
 import { fetchCheckoutInfo, type CheckoutInfo } from '@/data/checkout-api';
+import ErrorState from '@/components/error-state';
 import { fetchCartProducts } from '@/data/products-api';
 import type { ProductDetails, Size } from '@/data/types';
 import type { StringKey } from '@/i18n/strings';
@@ -63,26 +64,41 @@ export default function CheckoutScreen() {
   const [draft, setDraft] = useState<AddressDraft>(EMPTY_DRAFT);
   const [saveAddress, setSaveAddress] = useState(true);
   const [placed, setPlaced] = useState<Order | null>(null);
+  const [failed, setFailed] = useState(false);
+  // Raised by Try again, to load once more.
+  const [attempt, setAttempt] = useState(0);
 
   // The products in the cart; looked up once when the page opens.
   useEffect(() => {
     let current = true;
     const ids = [...new Set(items.map((item) => item.productId))];
-    Promise.all([fetchCheckoutInfo(), fetchCartProducts(ids)]).then(([checkoutInfo, list]) => {
-      if (!current) return;
-      setInfo(checkoutInfo);
-      setProducts(Object.fromEntries(list.map((product) => [product.id, product])));
-      setLoading(false);
-    });
+    setFailed(false);
+    Promise.all([fetchCheckoutInfo(), fetchCartProducts(ids)])
+      .then(([checkoutInfo, list]) => {
+        if (!current) return;
+        setInfo(checkoutInfo);
+        setProducts(Object.fromEntries(list.map((product) => [product.id, product])));
+        setLoading(false);
+      })
+      .catch(() => {
+        if (!current) return;
+        setFailed(true);
+        setLoading(false);
+      });
     return () => {
       current = false;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- only the cart as it was when checkout opened
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only the cart as it was when checkout opened (or Try again)
+  }, [attempt]);
 
   if (placed) {
     return <OrderPlaced order={placed} />;
   }
+
+    if (failed) {
+    return <ErrorState fill onRetry={() => setAttempt((n) => n + 1)} />;
+  }
+
 
   if (loading || !info) {
     return (

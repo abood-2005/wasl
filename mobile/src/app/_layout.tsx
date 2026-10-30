@@ -6,6 +6,7 @@ import { AuthProvider } from '@/auth/auth-context';
 import { CartProvider } from '@/cart/cart-context';
 import { AddressesProvider } from '@/checkout/addresses-context';
 import CartButton from '@/components/cart-button';
+import OfflineBanner from '@/components/offline-banner';
 import { FavoritesProvider } from '@/favorites/favorites-context';
 import { RecentlyViewedProvider } from '@/history/recently-viewed-context';
 import { OrdersProvider } from '@/orders/orders-context';
@@ -86,6 +87,7 @@ function AppNavigator() {
             <Stack.Screen name="section/[kind]" options={{ title: '' }} />
             <Stack.Screen name="addresses" options={{ title: t('savedAddresses') }} />
           </Stack>
+          <OfflineBanner />
         </View>
       </LocaleProvider>
     </ThemeProvider>

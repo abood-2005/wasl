@@ -21,9 +21,12 @@ export default function AddressesScreen() {
 
   useEffect(() => {
     let current = true;
-    fetchCheckoutInfo().then((info) => {
-      if (current) setGovernorates(info.governorates);
-    });
+    // If this fails, the addresses just show without their governorate and region names.
+    fetchCheckoutInfo()
+      .then((info) => {
+        if (current) setGovernorates(info.governorates);
+      })
+      .catch(() => {});
     return () => {
       current = false;
     };

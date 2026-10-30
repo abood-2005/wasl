@@ -56,9 +56,12 @@ export default function OrderScreen() {
   // Needed for the address's governorate and region names, and for changing the address.
   useEffect(() => {
     let current = true;
-    fetchCheckoutInfo().then((info) => {
-      if (current) setGovernorates(info.governorates);
-    });
+    // If this fails, the addresses just show without their governorate and region names.
+    fetchCheckoutInfo()
+      .then((info) => {
+        if (current) setGovernorates(info.governorates);
+      })
+      .catch(() => {});
     return () => {
       current = false;
     };

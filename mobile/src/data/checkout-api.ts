@@ -1,3 +1,4 @@
+import { sampleDelay } from '@/data/sample-network';
 import type { Language } from '@/i18n/strings';
 
 export type Place = {
@@ -89,7 +90,7 @@ const GOVERNORATES: Governorate[] = [
 
 // Stands in for the Wasl API until the backend part is built.
 export async function fetchCheckoutInfo(): Promise<CheckoutInfo> {
-  await new Promise((resolve) => setTimeout(resolve, 200));
+  await sampleDelay(200);
   return { deliveryFee: DELIVERY_FEE, governorates: GOVERNORATES };
 }
 

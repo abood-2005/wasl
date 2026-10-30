@@ -5,6 +5,7 @@ import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, useWindowDime
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import FilterSheet from '@/components/filter-sheet';
+import ErrorState, { LoadMoreError } from '@/components/error-state';
 import { useTabBarSpace } from '@/components/floating-tab-bar';
 import ProductCard from '@/components/product-card';
 import ProductRail from '@/components/product-rail';
@@ -70,6 +71,11 @@ export default function HomeScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [showFilters, setShowFilters] = useState(false);
+  // The first page failed to load (shows Try again), or the next page did (a small line under the list).
+  const [failed, setFailed] = useState(false);
+  const [moreFailed, setMoreFailed] = useState(false);
+  // Raised by Try again, to load once more.
+  const [attempt, setAttempt] = useState(0);
   // Each load gets a number; an answer that arrives after a newer load started is ignored.
   const requestId = useRef(0);
 
@@ -77,18 +83,23 @@ export default function HomeScreen() {
   useEffect(() => {
     const id = ++requestId.current;
     setLoading(true);
+    setFailed(false);
+    setMoreFailed(false);
     fetchProducts(0, filters, seed)
       .then((page) => {
         if (id !== requestId.current) return;
         setItems(page.items);
         setNextPage(page.nextPage);
       })
+      .catch(() => {
+        if (id === requestId.current) setFailed(true);
+      })
       .finally(() => {
         if (id !== requestId.current) return;
         setLoading(false);
         setRefreshing(false);
       });
-  }, [filters, seed]);
+  }, [filters, seed, attempt]);
 
   // "Trending" and "New arrivals", loaded again (and New arrivals reshuffled) when the list is pulled to refresh.
   useEffect(() => {
@@ -97,7 +108,7 @@ export default function HomeScreen() {
       if (!current) return;
       setTrending(hot);
       setNewArrivals(fresh);
-    });
+    }).catch(() => {});
     return () => {
       current = false;
     };
@@ -106,9 +117,11 @@ export default function HomeScreen() {
   // "From stores you saved", loaded again when a store is saved or removed. With no saved store it stays hidden.
   useEffect(() => {
     let current = true;
-    fetchFromSavedStores(storeIds).then((products) => {
-      if (current) setFromSavedStores(products);
-    });
+    fetchFromSavedStores(storeIds)
+      .then((products) => {
+        if (current) setFromSavedStores(products);
+      })
+      .catch(() => {});
     return () => {
       current = false;
     };
@@ -117,9 +130,11 @@ export default function HomeScreen() {
   // Reload "Recently viewed" whenever a product is opened.
   useEffect(() => {
     let current = true;
-    fetchProductsByIds(viewedIds).then((products) => {
-      if (current) setRecent(products);
-    });
+    fetchProductsByIds(viewedIds)
+      .then((products) => {
+        if (current) setRecent(products);
+      })
+      .catch(() => {});
     return () => {
       current = false;
     };
@@ -129,11 +144,15 @@ export default function HomeScreen() {
     if (loading || nextPage === null) return;
     const id = ++requestId.current;
     setLoading(true);
+    setMoreFailed(false);
     fetchProducts(nextPage, filters, seed)
       .then((page) => {
         if (id !== requestId.current) return;
         setItems((current) => [...current, ...page.items]);
         setNextPage(page.nextPage);
+      })
+      .catch(() => {
+        if (id === requestId.current) setMoreFailed(true);
       })
       .finally(() => {
         if (id === requestId.current) setLoading(false);
@@ -237,12 +256,18 @@ export default function HomeScreen() {
         ListEmptyComponent={
           loading ? (
             <SkeletonGrid cardWidth={cardWidth} />
+          ) : failed ? (
+            <ErrorState onRetry={() => setAttempt((n) => n + 1)} />
           ) : (
             <Text style={[styles.empty, { color: colors.muted }]}>{t('noProducts')}</Text>
           )
         }
         ListFooterComponent={
-          loading && !refreshing ? <ActivityIndicator style={styles.spinner} color={colors.muted} /> : undefined
+          loading && !refreshing ? (
+            <ActivityIndicator style={styles.spinner} color={colors.muted} />
+          ) : moreFailed ? (
+            <LoadMoreError onRetry={loadMore} />
+          ) : undefined
         }
       />
 

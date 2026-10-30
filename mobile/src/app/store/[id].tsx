@@ -17,6 +17,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import CartButton from '@/components/cart-button';
 import ProductCard from '@/components/product-card';
+import ErrorState, { LoadMoreError } from '@/components/error-state';
 import { SkeletonBlock, SkeletonGrid } from '@/components/skeleton';
 import StoreRating from '@/components/store-rating';
 import { fetchBestSellers, fetchStore, fetchStoreProducts } from '@/data/products-api';
@@ -59,22 +60,34 @@ export default function StoreScreen() {
   const [items, setItems] = useState<ProductCardItem[]>([]);
   const [nextPage, setNextPage] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
+  // Loading the store or its products failed (shows Try again), or the next page did.
+  const [failed, setFailed] = useState(false);
+  const [moreFailed, setMoreFailed] = useState(false);
+  // Raised by Try again, to load once more.
+  const [attempt, setAttempt] = useState(0);
   // Each load gets a number; an answer that arrives after a newer load started is ignored.
   const requestId = useRef(0);
 
   useEffect(() => {
     let current = true;
     setStoreLoading(true);
-    Promise.all([fetchStore(id), fetchBestSellers(id)]).then(([found, best]) => {
-      if (!current) return;
-      setStore(found);
-      setBestSellers(best);
-      setStoreLoading(false);
-    });
+    setFailed(false);
+    Promise.all([fetchStore(id), fetchBestSellers(id)])
+      .then(([found, best]) => {
+        if (!current) return;
+        setStore(found);
+        setBestSellers(best);
+        setStoreLoading(false);
+      })
+      .catch(() => {
+        if (!current) return;
+        setFailed(true);
+        setStoreLoading(false);
+      });
     return () => {
       current = false;
     };
-  }, [id]);
+  }, [id, attempt]);
 
   // Search this store's products a moment after the customer stops typing.
   useEffect(() => {
@@ -86,26 +99,34 @@ export default function StoreScreen() {
   useEffect(() => {
     const request = ++requestId.current;
     setLoading(true);
+    setMoreFailed(false);
     fetchStoreProducts(id, 0, query)
       .then((page) => {
         if (request !== requestId.current) return;
         setItems(page.items);
         setNextPage(page.nextPage);
       })
+      .catch(() => {
+        if (request === requestId.current) setFailed(true);
+      })
       .finally(() => {
         if (request === requestId.current) setLoading(false);
       });
-  }, [id, query]);
+  }, [id, query, attempt]);
 
   function loadMore() {
     if (loading || nextPage === null) return;
     const request = ++requestId.current;
     setLoading(true);
+    setMoreFailed(false);
     fetchStoreProducts(id, nextPage, query)
       .then((page) => {
         if (request !== requestId.current) return;
         setItems((current) => [...current, ...page.items]);
         setNextPage(page.nextPage);
+      })
+      .catch(() => {
+        if (request === requestId.current) setMoreFailed(true);
       })
       .finally(() => {
         if (request === requestId.current) setLoading(false);
@@ -127,6 +148,10 @@ export default function StoreScreen() {
         </View>
       </View>
     );
+  }
+
+  if (failed && !store) {
+    return <ErrorState fill onRetry={() => setAttempt((n) => n + 1)} />;
   }
 
   if (!store) {
@@ -259,11 +284,19 @@ export default function StoreScreen() {
             <View style={styles.skeletonGrid}>
               <SkeletonGrid cardWidth={cardWidth} rows={2} />
             </View>
+          ) : failed ? (
+            <ErrorState onRetry={() => setAttempt((n) => n + 1)} />
           ) : (
             <Text style={[styles.message, { color: colors.muted }]}>{t('noStoreProducts')}</Text>
           )
         }
-        ListFooterComponent={loading ? <ActivityIndicator style={styles.spinner} color={colors.muted} /> : undefined}
+        ListFooterComponent={
+          loading ? (
+            <ActivityIndicator style={styles.spinner} color={colors.muted} />
+          ) : moreFailed ? (
+            <LoadMoreError onRetry={loadMore} />
+          ) : undefined
+        }
       />
     </View>
   );

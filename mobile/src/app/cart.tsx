@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '@/auth/auth-context';
 import { useCart, type CartItem } from '@/cart/cart-context';
 import StoreRating from '@/components/store-rating';
+import ErrorState from '@/components/error-state';
 import { fetchCartProducts } from '@/data/products-api';
 import type { ProductDetails, Size, Store } from '@/data/types';
 import type { StringKey } from '@/i18n/strings';
@@ -62,6 +63,9 @@ export default function CartScreen() {
   const insets = useSafeAreaInsets();
   const [products, setProducts] = useState<Record<string, ProductDetails>>({});
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  // Raised by Try again, to load once more.
+  const [attempt, setAttempt] = useState(0);
   const textAlign = 'left';
 
   // The products to look up; a change in quantity alone doesn't reload them.
@@ -70,15 +74,22 @@ export default function CartScreen() {
   useEffect(() => {
     let current = true;
     const ids = idsKey === '' ? [] : idsKey.split(',');
-    fetchCartProducts(ids).then((list) => {
-      if (!current) return;
-      setProducts(Object.fromEntries(list.map((product) => [product.id, product])));
-      setLoading(false);
-    });
+    setFailed(false);
+    fetchCartProducts(ids)
+      .then((list) => {
+        if (!current) return;
+        setProducts(Object.fromEntries(list.map((product) => [product.id, product])));
+        setLoading(false);
+      })
+      .catch(() => {
+        if (!current) return;
+        setFailed(true);
+        setLoading(false);
+      });
     return () => {
       current = false;
     };
-  }, [idsKey]);
+  }, [idsKey, attempt]);
 
   const groups = groupByStore(items, products);
 
@@ -108,6 +119,8 @@ export default function CartScreen() {
         </View>
       ) : loading ? (
         <ActivityIndicator style={styles.spinner} color={colors.muted} />
+      ) : failed ? (
+        <ErrorState onRetry={() => setAttempt((n) => n + 1)} />
       ) : (
         <ScrollView contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + 24 }]}>
           {groups.map((group) => (
