@@ -100,6 +100,19 @@ const en = {
   statusOnTheWay: 'On the way',
   statusDelivered: 'Delivered',
   statusCancelled: 'Cancelled',
+  searchStores: 'Search stores',
+  allStores: 'All stores',
+  noStoresFound: 'No stores found',
+  noStoresFoundHint: 'Try another name.',
+  favProducts: 'Products',
+  favStores: 'Stores',
+  noSavedProducts: 'No saved products yet',
+  noSavedProductsHint: 'Tap ♡ on a product to save it here.',
+  noSavedStores: 'No saved stores yet',
+  noSavedStoresHint: 'Tap ♡ on a store to save it here.',
+  guest: 'Guest',
+  guestHint: 'Sign in to keep your orders and addresses on any phone.',
+  savedAddresses: 'Saved addresses',
 };
 
 export type StringKey = keyof typeof en;
@@ -207,6 +220,19 @@ const ar: Record<StringKey, string> = {
   statusOnTheWay: 'في الطريق',
   statusDelivered: 'تم التوصيل',
   statusCancelled: 'ملغى',
+  searchStores: 'ابحث عن متجر',
+  allStores: 'كل المتاجر',
+  noStoresFound: 'لا توجد متاجر',
+  noStoresFoundHint: 'جرّب اسماً آخر.',
+  favProducts: 'المنتجات',
+  favStores: 'المتاجر',
+  noSavedProducts: 'لا توجد منتجات محفوظة بعد',
+  noSavedProductsHint: 'اضغط ♡ على أي منتج ليظهر هنا.',
+  noSavedStores: 'لا توجد متاجر محفوظة بعد',
+  noSavedStoresHint: 'اضغط ♡ على أي متجر ليظهر هنا.',
+  guest: 'زائر',
+  guestHint: 'سجّل الدخول لتبقى طلباتك وعناوينك معك على أي هاتف.',
+  savedAddresses: 'العناوين المحفوظة',
 };
 
 export const strings: Record<Language, Record<StringKey, string>> = { en, ar };

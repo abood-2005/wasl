@@ -48,6 +48,24 @@ export async function fetchStore(id: string): Promise<Store | null> {
   return STORES.find((s) => s.id === id) ?? null;
 }
 
+// Stores whose name contains `query` (all stores when it is empty), best rated first.
+export async function fetchStores(query: string): Promise<Store[]> {
+  await wait(200);
+  const words = query.trim().toLowerCase();
+  return STORES.filter((s) => words === '' || s.name.toLowerCase().includes(words)).sort(
+    (a, b) => b.rating - a.rating,
+  );
+}
+
+// The given stores in the same order; ids that no longer exist are left out.
+export async function fetchStoresByIds(ids: string[]): Promise<Store[]> {
+  await wait(150);
+  return ids.flatMap((id) => {
+    const store = STORES.find((s) => s.id === id);
+    return store ? [store] : [];
+  });
+}
+
 // The store's best sellers that are still in stock, most sold first.
 export async function fetchBestSellers(storeId: string, limit = 6): Promise<ProductCardItem[]> {
   await wait(250);
