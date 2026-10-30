@@ -1,0 +1,197 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { useState } from 'react';
+import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import Chip from '@/components/chip';
+import { listStores } from '@/data/products-api';
+import { EMPTY_FILTERS, SIZES, type ProductFilters, type Size } from '@/data/types';
+import type { StringKey } from '@/i18n/strings';
+import { useSettings } from '@/settings/settings-context';
+import { parseAmount } from '@/utils/format';
+
+const SIZE_LABELS: Record<Size, StringKey> = {
+  Small: 'sizeSmall',
+  Medium: 'sizeMedium',
+  Large: 'sizeLarge',
+  XLarge: 'sizeXLarge',
+};
+
+type Props = {
+  filters: ProductFilters;
+  onApply: (filters: ProductFilters) => void;
+  onClose: () => void;
+};
+
+// Adds the value if it isn't chosen yet, removes it if it is.
+function toggle<T>(list: T[], value: T): T[] {
+  return list.includes(value) ? list.filter((item) => item !== value) : [...list, value];
+}
+
+// Shown only while open, so each time it starts from the filters in use.
+export default function FilterSheet({ filters, onApply, onClose }: Props) {
+  const { colors, isRTL, t } = useSettings();
+  const insets = useSafeAreaInsets();
+  const [sizes, setSizes] = useState(filters.sizes);
+  const [storeIds, setStoreIds] = useState(filters.storeIds);
+  const [minText, setMinText] = useState(filters.minPrice === null ? '' : String(filters.minPrice));
+  const [maxText, setMaxText] = useState(filters.maxPrice === null ? '' : String(filters.maxPrice));
+  const textAlign = isRTL ? 'right' : 'left';
+
+  function apply() {
+    let minPrice = parseAmount(minText);
+    let maxPrice = parseAmount(maxText);
+    if (minPrice !== null && maxPrice !== null && minPrice > maxPrice) {
+      [minPrice, maxPrice] = [maxPrice, minPrice];
+    }
+    onApply({ sizes, storeIds, minPrice, maxPrice });
+  }
+
+  function clear() {
+    onApply(EMPTY_FILTERS);
+  }
+
+  return (
+    <Modal animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
+      {/* A modal is drawn outside the app's root view, so it needs its own direction. */}
+      <View
+        style={[
+          styles.sheet,
+          {
+            backgroundColor: colors.background,
+            direction: isRTL ? 'rtl' : 'ltr',
+            paddingTop: Platform.OS === 'ios' ? 0 : insets.top,
+            paddingBottom: insets.bottom + 12,
+          },
+        ]}>
+        <View style={[styles.header, { borderColor: colors.border }]}>
+          <Text style={[styles.title, { color: colors.text }]}>{t('filters')}</Text>
+          <Pressable onPress={onClose} hitSlop={12} accessibilityLabel={t('close')}>
+            <Ionicons name="close" size={26} color={colors.text} />
+          </Pressable>
+        </View>
+
+        <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+          <Text style={[styles.hint, { color: colors.muted, textAlign }]}>{t('chooseMany')}</Text>
+
+          <Text style={[styles.label, { color: colors.text, textAlign }]}>{t('size')}</Text>
+          <View style={styles.chips}>
+            <Chip label={t('all')} selected={sizes.length === 0} onPress={() => setSizes([])} />
+            {SIZES.map((option) => (
+              <Chip
+                key={option}
+                label={t(SIZE_LABELS[option])}
+                selected={sizes.includes(option)}
+                onPress={() => setSizes(toggle(sizes, option))}
+              />
+            ))}
+          </View>
+
+          <Text style={[styles.label, { color: colors.text, textAlign }]}>{t('store')}</Text>
+          <View style={styles.chips}>
+            <Chip label={t('all')} selected={storeIds.length === 0} onPress={() => setStoreIds([])} />
+            {listStores().map((store) => (
+              <Chip
+                key={store.id}
+                label={store.name}
+                selected={storeIds.includes(store.id)}
+                onPress={() => setStoreIds(toggle(storeIds, store.id))}
+              />
+            ))}
+          </View>
+
+          <Text style={[styles.label, { color: colors.text, textAlign }]}>{t('price')}</Text>
+          <View style={styles.priceRow}>
+            <TextInput
+              value={minText}
+              onChangeText={setMinText}
+              placeholder={t('priceFrom')}
+              placeholderTextColor={colors.muted}
+              keyboardType="number-pad"
+              style={[styles.priceInput, { color: colors.text, backgroundColor: colors.card, textAlign }]}
+            />
+            <TextInput
+              value={maxText}
+              onChangeText={setMaxText}
+              placeholder={t('priceTo')}
+              placeholderTextColor={colors.muted}
+              keyboardType="number-pad"
+              style={[styles.priceInput, { color: colors.text, backgroundColor: colors.card, textAlign }]}
+            />
+          </View>
+        </ScrollView>
+
+        <View style={styles.footer}>
+          <Pressable onPress={clear} style={[styles.button, { borderColor: colors.border }]}>
+            <Text style={[styles.buttonText, { color: colors.text }]}>{t('clear')}</Text>
+          </Pressable>
+          <Pressable onPress={apply} style={[styles.button, { backgroundColor: colors.tint, borderColor: colors.tint }]}>
+            <Text style={[styles.buttonText, { color: '#FFFFFF' }]}>{t('showResults')}</Text>
+          </Pressable>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  sheet: {
+    flex: 1,
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    padding: 16,
+    borderBottomWidth: 1,
+  },
+  title: {
+    fontSize: 18,
+    fontWeight: '600',
+  },
+  body: {
+    gap: 12,
+    padding: 16,
+  },
+  hint: {
+    fontSize: 14,
+  },
+  label: {
+    fontSize: 16,
+    fontWeight: '600',
+    marginTop: 8,
+  },
+  chips: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  priceRow: {
+    flexDirection: 'row',
+    gap: 12,
+  },
+  priceInput: {
+    flex: 1,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 16,
+  },
+  footer: {
+    flexDirection: 'row',
+    gap: 12,
+    paddingHorizontal: 16,
+    paddingTop: 12,
+  },
+  button: {
+    flex: 1,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingVertical: 12,
+  },
+  buttonText: {
+    fontSize: 16,
+    fontWeight: '600',
+  },
+});

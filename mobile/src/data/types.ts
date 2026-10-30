@@ -1,0 +1,40 @@
+export const SIZES = ['Small', 'Medium', 'Large', 'XLarge'] as const;
+export type Size = (typeof SIZES)[number];
+
+export type Area = 'karkh' | 'risafa';
+
+export type Store = {
+  id: string;
+  name: string;
+  photo: string;
+  rating: number;
+  area: Area;
+};
+
+export type Product = {
+  id: string;
+  storeId: string;
+  name: string;
+  price: number;
+  photo: string;
+  stock: number;
+  // Stock of each size for clothes; null for a product without sizes.
+  sizeStock: Record<Size, number> | null;
+};
+
+export type ProductCardItem = Product & { storeName: string };
+
+// An empty list means "all" (no filter on that part).
+export type ProductFilters = {
+  sizes: Size[];
+  storeIds: string[];
+  minPrice: number | null;
+  maxPrice: number | null;
+};
+
+export const EMPTY_FILTERS: ProductFilters = {
+  sizes: [],
+  storeIds: [],
+  minPrice: null,
+  maxPrice: null,
+};

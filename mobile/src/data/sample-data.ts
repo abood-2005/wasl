@@ -1,0 +1,56 @@
+import { SIZES, type Product, type Size, type Store } from '@/data/types';
+
+export const STORES: Store[] = [
+  { id: 's1', name: 'Mansour Boutique', photo: storePhoto(1), rating: 4.6, area: 'karkh' },
+  { id: 's2', name: 'Karrada Corner', photo: storePhoto(2), rating: 4.2, area: 'risafa' },
+  { id: 's3', name: 'Yarmouk Store', photo: storePhoto(3), rating: 3.9, area: 'karkh' },
+  { id: 's4', name: 'Adhamiya Fashion', photo: storePhoto(4), rating: 4.8, area: 'risafa' },
+  { id: 's5', name: 'Harthiya Gifts', photo: storePhoto(5), rating: 4.4, area: 'karkh' },
+  { id: 's6', name: 'Zayouna Market', photo: storePhoto(6), rating: 4.1, area: 'risafa' },
+];
+
+const ITEMS = [
+  { name: 'Cotton T-shirt', price: 15000, sizes: true },
+  { name: 'Denim jacket', price: 45000, sizes: true },
+  { name: 'Linen shirt', price: 30000, sizes: true },
+  { name: 'Hoodie', price: 35000, sizes: true },
+  { name: 'Abaya', price: 60000, sizes: true },
+  { name: 'Track pants', price: 25000, sizes: true },
+  { name: 'Leather wallet', price: 20000, sizes: false },
+  { name: 'Sports watch', price: 55000, sizes: false },
+  { name: 'Perfume 100ml', price: 40000, sizes: false },
+  { name: 'Sunglasses', price: 18000, sizes: false },
+  { name: 'Backpack', price: 32000, sizes: false },
+  { name: 'Phone case', price: 8000, sizes: false },
+];
+
+const PER_STORE = 8;
+
+// 8 products for each store, 48 in all: enough to test loading more pages.
+export const PRODUCTS: Product[] = Array.from({ length: STORES.length * PER_STORE }, (_, i) => {
+  const storeIndex = Math.floor(i / PER_STORE);
+  const item = ITEMS[i % ITEMS.length];
+  const soldOut = i % 9 === 4;
+  const sizeStock = item.sizes ? sampleSizes(i, soldOut) : null;
+
+  return {
+    id: `p${i + 1}`,
+    storeId: STORES[storeIndex].id,
+    name: item.name,
+    price: item.price + storeIndex * 1000,
+    photo: `https://picsum.photos/seed/wasl-product-${i + 1}/400/400`,
+    stock: sizeStock ? SIZES.reduce((sum, size) => sum + sizeStock[size], 0) : soldOut ? 0 : 3 + (i % 5),
+    sizeStock,
+  };
+});
+
+function sampleSizes(i: number, soldOut: boolean): Record<Size, number> {
+  if (soldOut) {
+    return { Small: 0, Medium: 0, Large: 0, XLarge: 0 };
+  }
+  return { Small: i % 3, Medium: 1 + (i % 4), Large: (i + 2) % 3, XLarge: i % 2 };
+}
+
+function storePhoto(n: number) {
+  return `https://picsum.photos/seed/wasl-store-${n}/200/200`;
+}
