@@ -21,7 +21,7 @@ type Props = {
 export default function OptionPicker({ title, options, selectedId, onSelect, onClose }: Props) {
   const { colors, isRTL, t } = useSettings();
   const insets = useSafeAreaInsets();
-  const textAlign = isRTL ? 'right' : 'left';
+  const textAlign = 'left';
 
   return (
     <Modal animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>

@@ -62,7 +62,7 @@ export default function CartScreen() {
   const insets = useSafeAreaInsets();
   const [products, setProducts] = useState<Record<string, ProductDetails>>({});
   const [loading, setLoading] = useState(true);
-  const textAlign = isRTL ? 'right' : 'left';
+  const textAlign = 'left';
 
   // The products to look up; a change in quantity alone doesn't reload them.
   const idsKey = [...new Set(items.map((item) => item.productId))].sort().join(',');
@@ -123,7 +123,7 @@ function StoreCart({ group }: { group: StoreGroup }) {
   const { colors, isRTL, t } = useSettings();
   const { customer } = useAuth();
   const { store, lines } = group;
-  const textAlign = isRTL ? 'right' : 'left';
+  const textAlign = 'left';
   const subtotal = lines.reduce((sum, line) => sum + line.product.price * line.item.quantity, 0);
   // Checkout waits until every line fits in the stock that is left.
   const ready = lines.every((line) => line.item.quantity <= line.available);
@@ -176,7 +176,7 @@ function CartLine({ line }: { line: Line }) {
   const { colors, isRTL, t } = useSettings();
   const { setQuantity, removeItem } = useCart();
   const { item, product, available } = line;
-  const textAlign = isRTL ? 'right' : 'left';
+  const textAlign = 'left';
   const tooMany = item.quantity > available;
 
   function openProduct() {

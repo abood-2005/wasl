@@ -43,7 +43,7 @@ export default function OrdersScreen() {
 
 function OrderCard({ order }: { order: Order }) {
   const { colors, isRTL, language, t } = useSettings();
-  const textAlign = isRTL ? 'right' : 'left';
+  const textAlign = 'left';
   // The sample orders don't copy the store's photo, so it is looked up; the backend will send it with the order.
   const storePhoto = listStores().find((store) => store.id === order.storeId)?.photo;
   const pieces = order.lines.reduce((sum, line) => sum + line.quantity, 0);

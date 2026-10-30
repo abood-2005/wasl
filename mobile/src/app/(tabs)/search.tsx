@@ -14,7 +14,7 @@ export default function SearchScreen() {
   const { colors, isRTL, t } = useSettings();
   const insets = useSafeAreaInsets();
   const tabBarSpace = useTabBarSpace();
-  const textAlign = isRTL ? 'right' : 'left';
+  const textAlign = 'left';
 
   const [text, setText] = useState('');
   const [query, setQuery] = useState('');

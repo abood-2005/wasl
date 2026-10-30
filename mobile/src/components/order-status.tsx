@@ -20,12 +20,17 @@ export function statusColor(status: OrderStatus, colors: Palette) {
 }
 
 // "12 Nov 2026" with Western digits in both languages, like the prices.
-export function formatOrderDate(order: Order, language: 'en' | 'ar') {
-  return new Date(order.createdAt).toLocaleDateString(language === 'ar' ? 'ar-u-nu-latn' : 'en-GB', {
+// "12 Nov 2026" with Western digits in both languages, like the prices.
+export function formatDate(iso: string, language: 'en' | 'ar') {
+  return new Date(iso).toLocaleDateString(language === 'ar' ? 'ar-u-nu-latn' : 'en-GB', {
     day: 'numeric',
     month: 'short',
     year: 'numeric',
   });
+}
+
+export function formatOrderDate(order: Order, language: 'en' | 'ar') {
+  return formatDate(order.createdAt, language);
 }
 
 // The small colored pill with the order's status.

@@ -13,7 +13,7 @@ export default function StoreRow({ store }: { store: Store }) {
   const { colors, isRTL, t } = useSettings();
   const { isFavoriteStore, toggleStore } = useFavorites();
   const favorite = isFavoriteStore(store.id);
-  const textAlign = isRTL ? 'right' : 'left';
+  const textAlign = 'left';
 
   return (
     <Pressable

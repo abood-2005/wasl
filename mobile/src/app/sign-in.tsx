@@ -32,7 +32,7 @@ export default function SignInScreen() {
   const { colors, isRTL, t } = useSettings();
   const { signIn } = useAuth();
   const insets = useSafeAreaInsets();
-  const textAlign = isRTL ? 'right' : 'left';
+  const textAlign = 'left';
 
   const [step, setStep] = useState<Step>('phone');
   const [digits, setDigits] = useState('');

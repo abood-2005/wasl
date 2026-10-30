@@ -36,7 +36,7 @@ export default function FilterSheet({ filters, onApply, onClose }: Props) {
   const [storeIds, setStoreIds] = useState(filters.storeIds);
   const [minText, setMinText] = useState(filters.minPrice === null ? '' : String(filters.minPrice));
   const [maxText, setMaxText] = useState(filters.maxPrice === null ? '' : String(filters.maxPrice));
-  const textAlign = isRTL ? 'right' : 'left';
+  const textAlign = 'left';
 
   function apply() {
     let minPrice = parseAmount(minText);

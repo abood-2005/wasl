@@ -131,6 +131,15 @@ const en = {
   signOut: 'Sign out',
   signOutQuestion: 'Sign out of Wasl on this phone?',
   cancel: 'Cancel',
+  trendingTitle: 'Trending this month',
+  savedStoresTitle: 'From stores you saved',
+  noRecentlyViewed: 'Nothing viewed yet',
+  noRecentlyViewedHint: 'Products you open will show here.',
+  changeAddress: 'Change the address',
+  newDeliveryAddress: 'New delivery address',
+  saveNewAddress: 'Use this address',
+  addressChangedNote: 'Address changed on {date}. The store has been told.',
+  addressLocked: 'The address can no longer change: the order has left the store.',
 };
 
 export type StringKey = keyof typeof en;
@@ -269,6 +278,16 @@ const ar: Record<StringKey, string> = {
   signOut: 'تسجيل الخروج',
   signOutQuestion: 'هل تريد تسجيل الخروج من وصل على هذا الهاتف؟',
   cancel: 'إلغاء',
+  trendingTitle: 'الأكثر رواجاً هذا الشهر',
+
+  savedStoresTitle: 'من المتاجر التي حفظتها',
+  noRecentlyViewed: 'لم تشاهد شيئاً بعد',
+  noRecentlyViewedHint: 'المنتجات التي تفتحها ستظهر هنا.',
+  changeAddress: 'تغيير العنوان',
+  newDeliveryAddress: 'عنوان التوصيل الجديد',
+  saveNewAddress: 'استخدم هذا العنوان',
+  addressChangedNote: 'تم تغيير العنوان في {date}. تم إبلاغ المتجر.',
+  addressLocked: 'لم يعد بالإمكان تغيير العنوان: خرج الطلب من المتجر.',
 };
 
 export const strings: Record<Language, Record<StringKey, string>> = { en, ar };

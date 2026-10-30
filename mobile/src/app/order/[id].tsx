@@ -5,12 +5,13 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import StatusBadge, { formatOrderDate, STATUS_LABELS } from '@/components/order-status';
+import AddressSheet from '@/components/address-sheet';
+import StatusBadge, { formatDate, formatOrderDate, STATUS_LABELS } from '@/components/order-status';
 import { fetchCheckoutInfo, placeNames, type Governorate } from '@/data/checkout-api';
 import { listStores } from '@/data/products-api';
 import type { Size } from '@/data/types';
 import type { StringKey } from '@/i18n/strings';
-import { orderKey, useOrders, type OrderStatus } from '@/orders/orders-context';
+import { canChangeAddress, orderKey, useOrders, type OrderStatus } from '@/orders/orders-context';
 import { useSettings } from '@/settings/settings-context';
 import { formatPrice } from '@/utils/format';
 
@@ -26,10 +27,10 @@ const STEPS: OrderStatus[] = ['pending', 'confirmed', 'onTheWay', 'delivered'];
 
 // A white rounded box with a heading, used for each part of the page.
 function Section({ title, children }: { title: string; children: ReactNode }) {
-  const { colors, isRTL } = useSettings();
+  const { colors } = useSettings();
   return (
     <View style={[styles.section, { backgroundColor: colors.card, borderColor: colors.border }]}>
-      <Text style={[styles.sectionTitle, { color: colors.text, textAlign: isRTL ? 'right' : 'left' }]}>{title}</Text>
+      <Text style={[styles.sectionTitle, { color: colors.text, textAlign: 'left' }]}>{title}</Text>
       {children}
     </View>
   );
@@ -38,12 +39,12 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 export default function OrderScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { colors, isRTL, language, t } = useSettings();
-  const { orders } = useOrders();
+  const { orders, changeAddress } = useOrders();
   const insets = useSafeAreaInsets();
   const [governorates, setGovernorates] = useState<Governorate[]>([]);
-  const textAlign = isRTL ? 'right' : 'left';
+  const [changing, setChanging] = useState(false);
 
-  // Only needed to show the address's governorate and region names.
+  // Needed for the address's governorate and region names, and for changing the address.
   useEffect(() => {
     let current = true;
     fetchCheckoutInfo().then((info) => {
@@ -70,6 +71,7 @@ export default function OrderScreen() {
   const storePhoto = listStores().find((store) => store.id === order.storeId)?.photo;
   const stepIndex = STEPS.indexOf(order.status);
   const place = placeNames(governorates, order.address.governorateId, order.address.regionId, language);
+  const changeable = canChangeAddress(order);
 
   return (
     <ScrollView
@@ -77,8 +79,8 @@ export default function OrderScreen() {
       contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 32 }]}>
       <View style={styles.heading}>
         <View style={styles.headingText}>
-          <Text style={[styles.reference, { color: colors.text, textAlign }]}>{order.reference}</Text>
-          <Text style={[styles.message, { color: colors.muted, textAlign }]}>
+          <Text style={[styles.reference, { color: colors.text, textAlign: 'left' }]}>{order.reference}</Text>
+          <Text style={[styles.message, { color: colors.muted, textAlign: 'left' }]}>
             {t('orderedOn').replace('{date}', formatOrderDate(order, language))}
           </Text>
         </View>
@@ -89,7 +91,7 @@ export default function OrderScreen() {
         {order.status === 'cancelled' ? (
           <View style={styles.stepRow}>
             <Ionicons name="close-circle" size={24} color={colors.danger} />
-            <Text style={[styles.stepLabel, { color: colors.danger, textAlign }]}>{t('statusCancelled')}</Text>
+            <Text style={[styles.stepLabel, { color: colors.danger, textAlign: 'left' }]}>{t('statusCancelled')}</Text>
           </View>
         ) : (
           STEPS.map((step, index) => {
@@ -109,7 +111,7 @@ export default function OrderScreen() {
                 <Text
                   style={[
                     styles.stepLabel,
-                    { color: done ? colors.text : colors.muted, textAlign },
+                    { color: done ? colors.text : colors.muted, textAlign: 'left' },
                     index === stepIndex && styles.stepCurrent,
                   ]}>
                   {t(STATUS_LABELS[step])}
@@ -125,7 +127,7 @@ export default function OrderScreen() {
           onPress={() => router.push({ pathname: '/store/[id]', params: { id: order.storeId } })}
           style={styles.storeRow}>
           {storePhoto && <Image source={{ uri: storePhoto }} style={styles.storePhoto} contentFit="cover" />}
-          <Text numberOfLines={1} style={[styles.storeName, { color: colors.text, textAlign }]}>
+          <Text numberOfLines={1} style={[styles.storeName, { color: colors.text, textAlign: 'left' }]}>
             {order.storeName}
           </Text>
           <Ionicons name={isRTL ? 'chevron-back' : 'chevron-forward'} size={20} color={colors.muted} />
@@ -138,10 +140,10 @@ export default function OrderScreen() {
             style={styles.line}>
             <Image source={{ uri: line.photo }} style={[styles.linePhoto, { backgroundColor: colors.surface }]} />
             <View style={styles.lineInfo}>
-              <Text numberOfLines={1} style={[styles.lineName, { color: colors.text, textAlign }]}>
+              <Text numberOfLines={1} style={[styles.lineName, { color: colors.text, textAlign: 'left' }]}>
                 {line.name}
               </Text>
-              <Text style={[styles.lineDetail, { color: colors.muted, textAlign }]}>
+              <Text style={[styles.lineDetail, { color: colors.muted, textAlign: 'left' }]}>
                 {line.size ? `${t(SIZE_LABELS[line.size])} · ` : ''}×{line.quantity}
               </Text>
             </View>
@@ -156,17 +158,37 @@ export default function OrderScreen() {
         <View style={styles.infoRow}>
           <Ionicons name="location-outline" size={22} color={colors.tint} />
           <View style={styles.infoText}>
-            {place !== '' && <Text style={[styles.infoTitle, { color: colors.text, textAlign }]}>{place}</Text>}
-            <Text style={[styles.infoDetail, { color: colors.muted, textAlign }]}>{order.address.street}</Text>
-            <Text style={[styles.infoDetail, { color: colors.muted, textAlign }]}>{order.address.landmark}</Text>
+            {place !== '' && <Text style={[styles.infoTitle, { color: colors.text, textAlign: 'left' }]}>{place}</Text>}
+            <Text style={[styles.infoDetail, { color: colors.muted, textAlign: 'left' }]}>{order.address.street}</Text>
+            <Text style={[styles.infoDetail, { color: colors.muted, textAlign: 'left' }]}>{order.address.landmark}</Text>
           </View>
         </View>
+
+        {order.addressChangedAt && (
+          <Text style={[styles.note, { color: colors.tint, textAlign: 'left' }]}>
+            {t('addressChangedNote').replace('{date}', formatDate(order.addressChangedAt, language))}
+          </Text>
+        )}
+
+        {changeable ? (
+          <Pressable
+            onPress={() => setChanging(true)}
+            disabled={governorates.length === 0}
+            style={[styles.changeButton, { borderColor: colors.tint }]}>
+            <Ionicons name="create-outline" size={18} color={colors.tint} />
+            <Text style={[styles.changeText, { color: colors.tint }]}>{t('changeAddress')}</Text>
+          </Pressable>
+        ) : (
+          order.status !== 'cancelled' && (
+            <Text style={[styles.note, { color: colors.muted, textAlign: 'left' }]}>{t('addressLocked')}</Text>
+          )
+        )}
       </Section>
 
       <Section title={t('payment')}>
         <View style={styles.infoRow}>
           <Ionicons name="cash-outline" size={22} color={colors.tint} />
-          <Text style={[styles.infoTitle, { color: colors.text, textAlign }]}>{t('cashOnDelivery')}</Text>
+          <Text style={[styles.infoTitle, { color: colors.text, textAlign: 'left' }]}>{t('cashOnDelivery')}</Text>
         </View>
         <View style={[styles.divider, { backgroundColor: colors.border }]} />
         <View style={styles.totalRow}>
@@ -184,6 +206,17 @@ export default function OrderScreen() {
           <Text style={[styles.grandValue, { color: colors.text }]}>{formatPrice(order.total, t('currency'))}</Text>
         </View>
       </Section>
+
+      {changing && (
+        <AddressSheet
+          governorates={governorates}
+          onSave={(address) => {
+            changeAddress(orderKey(order), address);
+            setChanging(false);
+          }}
+          onClose={() => setChanging(false)}
+        />
+      )}
     </ScrollView>
   );
 }
@@ -307,6 +340,23 @@ const styles = StyleSheet.create({
   },
   infoDetail: {
     fontSize: 13,
+  },
+  note: {
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  changeButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    height: 46,
+    borderWidth: 1.5,
+    borderRadius: 23,
+  },
+  changeText: {
+    fontSize: 15,
+    fontWeight: '700',
   },
   divider: {
     height: StyleSheet.hairlineWidth,

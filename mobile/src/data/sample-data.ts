@@ -47,6 +47,7 @@ export const PRODUCTS: Product[] = Array.from({ length: STORES.length * PER_STOR
     rating: 3.5 + ((i * 7) % 15) / 10,
     ratingCount: (i * 137) % 2400,
     sold: (i * 53) % 400,
+    soldLast30Days: (i * 31) % 90,
   };
 });
 

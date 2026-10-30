@@ -23,7 +23,7 @@ function LinkRow({ icon, label, count, onPress }: { icon: IconName; label: strin
       <View style={[styles.linkIcon, { backgroundColor: colors.surface }]}>
         <Ionicons name={icon} size={20} color={colors.text} />
       </View>
-      <Text style={[styles.linkLabel, { color: colors.text, textAlign: isRTL ? 'right' : 'left' }]}>{label}</Text>
+      <Text style={[styles.linkLabel, { color: colors.text, textAlign: 'left' }]}>{label}</Text>
       {count !== undefined && count > 0 && <Text style={[styles.count, { color: colors.muted }]}>{count}</Text>}
       <Ionicons name={isRTL ? 'chevron-back' : 'chevron-forward'} size={20} color={colors.muted} />
     </Pressable>
@@ -37,7 +37,7 @@ export default function ProfileScreen() {
   const { addresses } = useAddresses();
   const insets = useSafeAreaInsets();
   const tabBarSpace = useTabBarSpace();
-  const textAlign = isRTL ? 'right' : 'left';
+  const textAlign = 'left';
 
   const themeOptions: { value: ThemeChoice; label: string }[] = [
     { value: 'system', label: t('themeSystem') },

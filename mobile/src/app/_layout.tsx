@@ -5,6 +5,7 @@ import { StyleSheet, View } from 'react-native';
 import { AuthProvider } from '@/auth/auth-context';
 import { CartProvider } from '@/cart/cart-context';
 import { AddressesProvider } from '@/checkout/addresses-context';
+import CartButton from '@/components/cart-button';
 import { FavoritesProvider } from '@/favorites/favorites-context';
 import { RecentlyViewedProvider } from '@/history/recently-viewed-context';
 import { OrdersProvider } from '@/orders/orders-context';
@@ -44,19 +45,28 @@ function AppNavigator() {
       border: colors.border,
     },
   };
+  // With the direction set to right-to-left, React Native flips textAlign 'left' to the right side,
+  // so the screens use textAlign 'left' to mean "where the line starts" in both languages.
   const direction = isRTL ? 'rtl' : 'ltr';
+  const noCart = { headerRight: () => null };
 
   return (
     <ThemeProvider value={navigationTheme}>
       <LocaleProvider direction={direction}>
         <View style={[styles.root, { direction }]}>
           <StatusBar style={isDark ? 'light' : 'dark'} />
-          {/* "minimal" shows only the back arrow, without the previous screen's name. */}
-          <Stack screenOptions={{ headerShadowVisible: false, headerBackButtonDisplayMode: 'minimal' }}>
+          {/* "minimal" shows only the back arrow, without the previous screen's name.
+              Every page with a top bar shows the cart button on it. */}
+          <Stack
+            screenOptions={{
+              headerShadowVisible: false,
+              headerBackButtonDisplayMode: 'minimal',
+              headerRight: () => <CartButton />,
+            }}>
             <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-            <Stack.Screen name="sign-in" options={{ title: '' }} />
+            <Stack.Screen name="sign-in" options={{ title: '', ...noCart }} />
             <Stack.Screen name="product/[id]" options={{ title: '' }} />
-            {/* The store page draws its own back button on top of the store's photo. */}
+            {/* The store page draws its own buttons, the cart included, on top of the store's photo. */}
             <Stack.Screen name="store/[id]" options={{ headerShown: false }} />
             {/* The cart slides up as a sheet: most of the screen first, full height when pulled up.
                 Android shows it as a full page instead. */}
@@ -70,9 +80,10 @@ function AppNavigator() {
                 sheetCornerRadius: 28,
               }}
             />
-            <Stack.Screen name="checkout" options={{ title: t('checkout') }} />
+            <Stack.Screen name="checkout" options={{ title: t('checkout'), ...noCart }} />
             <Stack.Screen name="orders" options={{ title: t('myOrders') }} />
-            <Stack.Screen name="order/[id]" options={{ title: '' }} />
+            <Stack.Screen name="recently-viewed" options={{ title: t('recentlyViewed') }} />
+
           </Stack>
         </View>
       </LocaleProvider>

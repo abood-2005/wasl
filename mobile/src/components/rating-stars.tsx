@@ -8,9 +8,11 @@ type Props = {
   rating: number;
   count: number;
   size?: number;
+  // For the number of ratings; a lighter color on the dark Recently viewed box.
+  countColor?: string;
 };
 
-export default function RatingStars({ rating, count, size = 14 }: Props) {
+export default function RatingStars({ rating, count, size = 14, countColor }: Props) {
   const { colors, isRTL } = useSettings();
 
   return (
@@ -29,7 +31,9 @@ export default function RatingStars({ rating, count, size = 14 }: Props) {
           />
         );
       })}
-      <Text style={[styles.count, { color: colors.muted, fontSize: size - 1 }]}>({formatCount(count)})</Text>
+      <Text style={[styles.count, { color: countColor ?? colors.muted, fontSize: size - 1 }]}>
+        ({formatCount(count)})
+      </Text>
     </View>
   );
 }

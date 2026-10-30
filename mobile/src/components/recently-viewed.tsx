@@ -1,11 +1,10 @@
-import { Image } from 'expo-image';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import HeartButton from '@/components/heart-button';
+import ProductCard from '@/components/product-card';
 import type { ProductCardItem } from '@/data/types';
 import { useSettings } from '@/settings/settings-context';
-import { formatPrice } from '@/utils/format';
 
 const CARD_WIDTH = 150;
 
@@ -13,18 +12,19 @@ type Props = {
   products: ProductCardItem[];
 };
 
-// The dark "Recently viewed" box on Home, with a row of products that scrolls sideways.
+// The dark "Recently viewed" box on Home, laid out like the Shop app's: a small line on top,
+// a row of product cards that scrolls sideways and runs off the edge, then the big title
+// with a round arrow that opens the full list.
 export default function RecentlyViewed({ products }: Props) {
   const { colors, isDark, isRTL, t } = useSettings();
-  const textAlign = isRTL ? 'right' : 'left';
 
   if (products.length === 0) {
     return null;
   }
 
   return (
-    <View style={[styles.box, { backgroundColor: isDark ? colors.card : '#1B211E' }]}>
-      <Text style={[styles.small, { textAlign }]}>{t('jumpBackIn')}</Text>
+    <View style={[styles.box, { backgroundColor: isDark ? colors.card : '#1E1E1E' }]}>
+      <Text style={[styles.small, { textAlign: 'left' }]}>{t('jumpBackIn')}</Text>
 
       {/* A sideways list only flips properly with the phone's own right-to-left setting,
           so it stays left-to-right and is mirrored ("inverted") for Arabic instead. */}
@@ -37,19 +37,23 @@ export default function RecentlyViewed({ products }: Props) {
         style={styles.list}
         contentContainerStyle={styles.listContent}
         renderItem={({ item }) => (
-          <Pressable
-            onPress={() => router.push({ pathname: '/product/[id]', params: { id: item.id } })}
-            style={[styles.card, { backgroundColor: colors.surface, direction: isRTL ? 'rtl' : 'ltr' }]}>
-            <Image source={{ uri: item.photo }} style={styles.photo} contentFit="cover" transition={200} />
-            <View style={styles.price}>
-              <Text style={styles.priceText}>{formatPrice(item.price, t('currency'))}</Text>
-            </View>
-            <HeartButton productId={item.id} size={34} style={styles.heart} />
-          </Pressable>
+          // The same card as the other sections, with white text on the dark box.
+          <View style={{ direction: isRTL ? 'rtl' : 'ltr' }}>
+            <ProductCard product={item} width={CARD_WIDTH} onDark />
+          </View>
         )}
       />
 
-      <Text style={[styles.big, { textAlign }]}>{t('recentlyViewed')}</Text>
+      <View style={styles.bottom}>
+        <Text style={[styles.big, { textAlign: 'left' }]}>{t('recentlyViewed')}</Text>
+        <Pressable
+          onPress={() => router.push('/recently-viewed')}
+          hitSlop={8}
+          accessibilityLabel={t('recentlyViewed')}
+          style={styles.arrow}>
+          <Ionicons name={isRTL ? 'arrow-back' : 'arrow-forward'} size={20} color="#FFFFFF" />
+        </Pressable>
+      </View>
     </View>
   );
 }
@@ -57,55 +61,43 @@ export default function RecentlyViewed({ products }: Props) {
 const styles = StyleSheet.create({
   box: {
     borderRadius: 28,
-    paddingVertical: 18,
-    marginBottom: 8,
+    paddingTop: 16,
+    paddingBottom: 20,
+    marginBottom: 12,
   },
   small: {
-    color: 'rgba(255, 255, 255, 0.8)',
+    color: '#FFFFFF',
     fontSize: 15,
     paddingHorizontal: 18,
   },
   list: {
     direction: 'ltr',
-    marginVertical: 14,
+    marginTop: 32,
+    marginBottom: 36,
   },
+  // Space only at the start, so the last cards run off the box's edge.
   listContent: {
+    gap: 12,
+    paddingStart: 18,
+  },
+  bottom: {
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: 12,
     paddingHorizontal: 18,
   },
-  card: {
-    width: CARD_WIDTH,
-    height: CARD_WIDTH,
-    borderRadius: 20,
-    overflow: 'hidden',
-  },
-  photo: {
-    width: '100%',
-    height: '100%',
-  },
-  price: {
-    position: 'absolute',
-    top: 10,
-    start: 10,
-    borderRadius: 12,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    backgroundColor: 'rgba(0, 0, 0, 0.45)',
-  },
-  priceText: {
-    color: '#FFFFFF',
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  heart: {
-    position: 'absolute',
-    bottom: 10,
-    end: 10,
-  },
   big: {
+    flex: 1,
     color: '#FFFFFF',
     fontSize: 30,
-    fontWeight: '800',
-    paddingHorizontal: 18,
+    fontWeight: '700',
+  },
+  arrow: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: 'rgba(255, 255, 255, 0.25)',
   },
 });

@@ -52,7 +52,7 @@ export default function FavoritesScreen() {
 
   const header = (
     <View style={styles.header}>
-      <Text style={[styles.title, { color: colors.text, textAlign: isRTL ? 'right' : 'left' }]}>
+      <Text style={[styles.title, { color: colors.text, textAlign: 'left' }]}>
         {t('tabFavorites')}
       </Text>
       <ChoiceRow

@@ -26,17 +26,21 @@ export type Order = {
   deliveryFee: number;
   total: number;
   address: NewAddress;
+  // ISO date and time of the last address change, if the customer changed it.
+  addressChangedAt?: string;
   status: OrderStatus;
   // ISO date and time.
   createdAt: string;
 };
 
-export type NewOrder = Omit<Order, 'reference' | 'status' | 'createdAt'>;
+export type NewOrder = Omit<Order, 'reference' | 'status' | 'createdAt' | 'addressChangedAt'>;
 
 type Orders = {
   // Newest first.
   orders: Order[];
   placeOrder: (order: NewOrder) => Order;
+  // Returns false when the order is already on its way (or done), so the address can't change.
+  changeAddress: (key: string, address: NewAddress) => boolean;
 };
 
 const OrdersContext = createContext<Orders | null>(null);
@@ -44,6 +48,11 @@ const OrdersContext = createContext<Orders | null>(null);
 // References repeat between stores (each store has its own ORD-1001), so an order is found by both.
 export function orderKey(order: Pick<Order, 'storeId' | 'reference'>) {
   return `${order.storeId}-${order.reference}`;
+}
+
+// The address can change only before the driver has the order.
+export function canChangeAddress(order: Pick<Order, 'status'>) {
+  return order.status === 'pending' || order.status === 'confirmed';
 }
 
 function isOrder(value: unknown): value is Order {
@@ -79,7 +88,19 @@ export function OrdersProvider({ children }: PropsWithChildren) {
     return placed;
   }
 
-  return <OrdersContext.Provider value={{ orders, placeOrder }}>{children}</OrdersContext.Provider>;
+  // On sample data the change stays on the phone. With the backend, the API checks the status
+  // again, saves the new address and tells the store on the seller site.
+  function changeAddress(key: string, address: NewAddress) {
+    const order = orders.find((o) => orderKey(o) === key);
+    if (!order || !canChangeAddress(order)) return false;
+    const changedAt = new Date().toISOString();
+    setOrders((current) =>
+      current.map((o) => (orderKey(o) === key ? { ...o, address, addressChangedAt: changedAt } : o)),
+    );
+    return true;
+  }
+
+  return <OrdersContext.Provider value={{ orders, placeOrder, changeAddress }}>{children}</OrdersContext.Provider>;
 }
 
 export function useOrders() {

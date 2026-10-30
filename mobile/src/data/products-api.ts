@@ -75,6 +75,26 @@ export async function fetchBestSellers(storeId: string, limit = 6): Promise<Prod
     .map(withStoreName);
 }
 
+
+// Home's "Trending this month": products in stock that sold the most in the last 30 days.
+export async function fetchTrending(limit = 10): Promise<ProductCardItem[]> {
+  await wait(300);
+  return PRODUCTS.filter((p) => p.stock > 0 && p.soldLast30Days > 0)
+    .sort((a, b) => b.soldLast30Days - a.soldLast30Days)
+    .slice(0, limit)
+    .map(withStoreName);
+}
+
+// Home's "From stores you saved": the newest products in stock from the customer's favorite stores.
+// The sample list is oldest first, so it is turned around; the backend will sort by the date added.
+export async function fetchFromSavedStores(storeIds: string[], limit = 10): Promise<ProductCardItem[]> {
+  await wait(300);
+  return PRODUCTS.filter((p) => p.stock > 0 && storeIds.includes(p.storeId))
+    .reverse()
+    .slice(0, limit)
+    .map(withStoreName);
+}
+
 // The store's products in stock, newest first; with `query`, only names that contain it.
 export async function fetchStoreProducts(storeId: string, page: number, query: string): Promise<ProductPage> {
   await wait(300);

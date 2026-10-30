@@ -13,11 +13,14 @@ type Props = {
   width: number;
   // Off on the store's own page, where every card is from the same store.
   showStore?: boolean;
+  // White text, for the dark Recently viewed box.
+  onDark?: boolean;
 };
 
-export default function ProductCard({ product, width, showStore = true }: Props) {
-  const { colors, isRTL, t } = useSettings();
-  const textAlign = isRTL ? 'right' : 'left';
+export default function ProductCard({ product, width, showStore = true, onDark = false }: Props) {
+  const { colors, t } = useSettings();
+  const textColor = onDark ? '#FFFFFF' : colors.text;
+  const mutedColor = onDark ? 'rgba(255, 255, 255, 0.65)' : colors.muted;
 
   function openProduct() {
     router.push({ pathname: '/product/[id]', params: { id: product.id } });
@@ -32,15 +35,17 @@ export default function ProductCard({ product, width, showStore = true }: Props)
 
       <View style={styles.info}>
         {showStore && (
-          <Text numberOfLines={1} style={[styles.store, { color: colors.muted, textAlign }]}>
+          <Text numberOfLines={1} style={[styles.store, { color: mutedColor, textAlign: 'left' }]}>
             {product.storeName}
           </Text>
         )}
-        <Text numberOfLines={1} style={[styles.name, { color: colors.text, textAlign }]}>
+        <Text numberOfLines={1} style={[styles.name, { color: textColor, textAlign: 'left' }]}>
           {product.name}
         </Text>
-        <RatingStars rating={product.rating} count={product.ratingCount} size={13} />
-        <Text style={[styles.price, { color: colors.text, textAlign }]}>{formatPrice(product.price, t('currency'))}</Text>
+        <RatingStars rating={product.rating} count={product.ratingCount} size={13} countColor={mutedColor} />
+        <Text style={[styles.price, { color: textColor, textAlign: 'left' }]}>
+          {formatPrice(product.price, t('currency'))}
+        </Text>
       </View>
     </Pressable>
   );

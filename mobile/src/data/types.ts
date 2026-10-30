@@ -29,6 +29,8 @@ export type Product = {
   ratingCount: number;
   // Pieces sold in Delivered orders, for the store's "Most purchased" row.
   sold: number;
+  // Pieces sold in the last 30 days, for "Trending this month" on Home.
+  soldLast30Days: number;
 };
 
 export type ProductCardItem = Product & { storeName: string };

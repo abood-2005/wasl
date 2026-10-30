@@ -94,7 +94,7 @@ export default function ProductScreen() {
   }
 
   const { store, sizeStock } = product;
-  const textAlign = isRTL ? 'right' : 'left';
+  const textAlign = 'left';
   const favorite = isFavoriteProduct(product.id);
   // The most the customer can buy: the chosen size's stock, or all the stock for a product without sizes.
   const maxQuantity = sizeStock ? (size ? sizeStock[size] : 0) : product.stock;

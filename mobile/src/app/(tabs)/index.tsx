@@ -6,27 +6,54 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import FilterSheet from '@/components/filter-sheet';
 import { useTabBarSpace } from '@/components/floating-tab-bar';
 import ProductCard from '@/components/product-card';
+import ProductRail from '@/components/product-rail';
 import RecentlyViewed from '@/components/recently-viewed';
-import { fetchProducts, fetchProductsByIds } from '@/data/products-api';
+import { fetchFromSavedStores, fetchProducts, fetchProductsByIds, fetchTrending } from '@/data/products-api';
 import { EMPTY_FILTERS, type ProductCardItem, type ProductFilters } from '@/data/types';
+import { useFavorites } from '@/favorites/favorites-context';
 import { useRecentlyViewed } from '@/history/recently-viewed-context';
 import { useSettings } from '@/settings/settings-context';
 
 const GUTTER = 16;
 const GAP = 14;
 
+// The sideways rows sit between the grid's rows instead of one after another:
+// "Trending" after the 3rd row of products, "From stores you saved" after the 7th.
+const TRENDING_AFTER_ROW = 3;
+const SAVED_STORES_AFTER_ROW = 7;
+
+type Row =
+  | { kind: 'products'; key: string; items: ProductCardItem[] }
+  | { kind: 'trending' | 'savedStores'; key: string };
+
+function buildRows(items: ProductCardItem[], withRails: boolean): Row[] {
+  const rows: Row[] = [];
+  let productRows = 0;
+  for (let i = 0; i < items.length; i += 2) {
+    const pair = items.slice(i, i + 2);
+    rows.push({ kind: 'products', key: pair.map((p) => p.id).join('-'), items: pair });
+    productRows += 1;
+    if (withRails && productRows === TRENDING_AFTER_ROW) rows.push({ kind: 'trending', key: 'trending' });
+    if (withRails && productRows === SAVED_STORES_AFTER_ROW) rows.push({ kind: 'savedStores', key: 'savedStores' });
+  }
+  return rows;
+}
+
 export default function HomeScreen() {
-  const { colors, isRTL, t } = useSettings();
+  const { colors, t } = useSettings();
   const insets = useSafeAreaInsets();
   const tabBarSpace = useTabBarSpace();
   const { width } = useWindowDimensions();
   const cardWidth = (width - GUTTER * 2 - GAP) / 2;
   const { viewedIds } = useRecentlyViewed();
+  const { storeIds } = useFavorites();
 
   const [filters, setFilters] = useState<ProductFilters>(EMPTY_FILTERS);
   const [seed, setSeed] = useState(() => Date.now());
   const [items, setItems] = useState<ProductCardItem[]>([]);
   const [recent, setRecent] = useState<ProductCardItem[]>([]);
+  const [trending, setTrending] = useState<ProductCardItem[]>([]);
+  const [fromSavedStores, setFromSavedStores] = useState<ProductCardItem[]>([]);
   const [nextPage, setNextPage] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -50,6 +77,28 @@ export default function HomeScreen() {
         setRefreshing(false);
       });
   }, [filters, seed]);
+
+  // "Trending", loaded again when the list is pulled to refresh.
+  useEffect(() => {
+    let current = true;
+    fetchTrending().then((products) => {
+      if (current) setTrending(products);
+    });
+    return () => {
+      current = false;
+    };
+  }, [seed]);
+
+  // "From stores you saved", loaded again when a store is saved or removed. With no saved store it stays hidden.
+  useEffect(() => {
+    let current = true;
+    fetchFromSavedStores(storeIds).then((products) => {
+      if (current) setFromSavedStores(products);
+    });
+    return () => {
+      current = false;
+    };
+  }, [storeIds, seed]);
 
   // Reload "Recently viewed" whenever a product is opened.
   useEffect(() => {
@@ -88,6 +137,32 @@ export default function HomeScreen() {
     (filters.minPrice === null ? 0 : 1) +
     (filters.maxPrice === null ? 0 : 1);
   const filterColor = activeFilters > 0 ? '#FFFFFF' : colors.text;
+  // The sideways rows don't follow the filters, so they are hidden while filters are on.
+  const rows = buildRows(items, activeFilters === 0);
+
+  function renderRow({ item: row }: { item: Row }) {
+    if (row.kind === 'products') {
+      return (
+        <View style={styles.row}>
+          {row.items.map((product) => (
+            <ProductCard key={product.id} product={product} width={cardWidth} />
+          ))}
+        </View>
+      );
+    }
+    if (row.kind === 'trending') {
+      return (
+        <ProductRail icon="flame" title={t('trendingTitle')} products={trending} />
+      );
+    }
+    return (
+      <ProductRail
+        icon="storefront"
+        title={t('savedStoresTitle')}
+        products={fromSavedStores}
+      />
+    );
+  }
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.background, paddingTop: insets.top }]}>
@@ -107,12 +182,10 @@ export default function HomeScreen() {
       </View>
 
       <FlatList
-        data={items}
-        keyExtractor={(item) => item.id}
-        numColumns={2}
-        columnWrapperStyle={styles.row}
+        data={rows}
+        keyExtractor={(row) => row.key}
+        renderItem={renderRow}
         contentContainerStyle={[styles.list, { paddingBottom: tabBarSpace }]}
-        renderItem={({ item }) => <ProductCard product={item} width={cardWidth} />}
         onEndReached={loadMore}
         onEndReachedThreshold={0.5}
         refreshing={refreshing}
@@ -120,9 +193,7 @@ export default function HomeScreen() {
         ListHeaderComponent={
           <View>
             <RecentlyViewed products={recent} />
-            <Text style={[styles.section, { color: colors.text, textAlign: isRTL ? 'right' : 'left' }]}>
-              {t('forYou')}
-            </Text>
+            <Text style={[styles.section, { color: colors.text, textAlign: 'left' }]}>{t('forYou')}</Text>
           </View>
         }
         ListEmptyComponent={
@@ -187,6 +258,7 @@ const styles = StyleSheet.create({
     paddingTop: 8,
   },
   row: {
+    flexDirection: 'row',
     gap: GAP,
   },
   empty: {

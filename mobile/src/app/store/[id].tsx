@@ -15,7 +15,7 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-
+import CartButton from '@/components/cart-button';
 import ProductCard from '@/components/product-card';
 import StoreRating from '@/components/store-rating';
 import { fetchBestSellers, fetchStore, fetchStoreProducts } from '@/data/products-api';
@@ -47,7 +47,7 @@ export default function StoreScreen() {
   const { width } = useWindowDimensions();
   const cardWidth = (width - GUTTER * 2 - GAP) / 2;
   const direction = isRTL ? 'rtl' : 'ltr';
-  const textAlign = isRTL ? 'right' : 'left';
+  const textAlign = 'left';
 
   const [store, setStore] = useState<Store | null>(null);
   const [storeLoading, setStoreLoading] = useState(true);
@@ -158,6 +158,7 @@ export default function StoreScreen() {
           />
           <PhotoButton icon="search" label={t('searchInStore')} onPress={() => setSearchOpen(true)} />
           <View style={styles.spacer} />
+          <CartButton variant="photo" />
           <PhotoButton
             icon={favorite ? 'heart' : 'heart-outline'}
             color={favorite ? colors.tint : undefined}
@@ -339,8 +340,11 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
   },
   section: {
-    marginTop: 22,
-    gap: 12,
+    marginTop: 26,
+    // Space between the "Most purchased" title and the products.
+    gap: 22,
+    // Space under the products, before "All products".
+    marginBottom: 8,
   },
   sectionTitle: {
     fontSize: 22,
