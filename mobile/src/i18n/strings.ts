@@ -42,6 +42,13 @@ const en = {
   jumpBackIn: 'Pick up where you left off',
   recentlyViewed: 'Recently viewed',
   forYou: 'For you',
+  quantity: 'Quantity',
+  share: 'Share',
+  soldOut: 'Sold out',
+  chooseSize: 'Choose a size',
+  addToCart: 'Add to cart',
+  addedToCart: 'Added to cart',
+  productNotFound: 'This product is no longer available.',
 };
 
 export type StringKey = keyof typeof en;
@@ -91,6 +98,13 @@ const ar: Record<StringKey, string> = {
   jumpBackIn: 'أكمل من حيث توقفت',
   recentlyViewed: 'شوهدت مؤخراً',
   forYou: 'مختارات لك',
+  quantity: 'الكمية',
+  share: 'مشاركة',
+  soldOut: 'نفدت الكمية',
+  chooseSize: 'اختر المقاس',
+  addToCart: 'أضف إلى السلة',
+  addedToCart: 'أُضيف إلى السلة',
+  productNotFound: 'هذا المنتج لم يعد متوفراً.',
 };
 
 export const strings: Record<Language, Record<StringKey, string>> = { en, ar };

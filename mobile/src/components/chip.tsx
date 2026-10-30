@@ -6,19 +6,27 @@ type Props = {
   label: string;
   selected: boolean;
   onPress: () => void;
+  // Shown faded and crossed out, and can't be pressed (for example a sold-out size).
+  disabled?: boolean;
 };
 
-export default function Chip({ label, selected, onPress }: Props) {
+export default function Chip({ label, selected, onPress, disabled = false }: Props) {
   const { colors } = useSettings();
 
   return (
     <Pressable
       onPress={onPress}
+      disabled={disabled}
+      accessibilityState={{ selected, disabled }}
       style={[
         styles.chip,
         { borderColor: selected ? colors.tint : colors.border, backgroundColor: selected ? colors.tint : 'transparent' },
+        disabled && styles.disabled,
       ]}>
-      <Text style={[styles.label, { color: selected ? '#FFFFFF' : colors.text }]}>{label}</Text>
+      <Text
+        style={[styles.label, { color: selected ? '#FFFFFF' : colors.text }, disabled && styles.crossedOut]}>
+        {label}
+      </Text>
     </Pressable>
   );
 }
@@ -32,5 +40,11 @@ const styles = StyleSheet.create({
   },
   label: {
     fontSize: 14,
+  },
+  disabled: {
+    opacity: 0.4,
+  },
+  crossedOut: {
+    textDecorationLine: 'line-through',
   },
 });

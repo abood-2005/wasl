@@ -7,7 +7,9 @@ export type Store = {
   id: string;
   name: string;
   photo: string;
+  // Average stars from customers with a Delivered order, and how many rated.
   rating: number;
+  ratingCount: number;
   area: Area;
 };
 
@@ -16,7 +18,9 @@ export type Product = {
   storeId: string;
   name: string;
   price: number;
+  // The main photo, shown on cards; `photos` holds it first, then any others.
   photo: string;
+  photos: string[];
   stock: number;
   // Stock of each size for clothes; null for a product without sizes.
   sizeStock: Record<Size, number> | null;
@@ -26,6 +30,8 @@ export type Product = {
 };
 
 export type ProductCardItem = Product & { storeName: string };
+
+export type ProductDetails = Product & { store: Store };
 
 // An empty list means "all" (no filter on that part).
 export type ProductFilters = {

@@ -2,9 +2,10 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import type { BottomTabBarProps } from 'expo-router/js-tabs';
 import type { ComponentProps } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useCart } from '@/cart/cart-context';
 import { useSettings } from '@/settings/settings-context';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
@@ -31,6 +32,7 @@ export function useTabBarSpace() {
 
 export default function FloatingTabBar({ state, descriptors, emitter, navigateToTab }: BottomTabBarProps) {
   const { colors, t } = useSettings();
+  const { count } = useCart();
   const insets = useSafeAreaInsets();
 
   return (
@@ -63,9 +65,14 @@ export default function FloatingTabBar({ state, descriptors, emitter, navigateTo
 
       <Pressable
         onPress={() => router.push('/cart')}
-        accessibilityLabel={t('cart')}
+        accessibilityLabel={count > 0 ? `${t('cart')} (${count})` : t('cart')}
         style={[styles.round, { backgroundColor: colors.card, borderColor: colors.border }]}>
         <Ionicons name="cart-outline" size={24} color={colors.text} />
+        {count > 0 && (
+          <View style={[styles.badge, { backgroundColor: colors.tint }]}>
+            <Text style={styles.badgeText}>{count > 99 ? '99+' : count}</Text>
+          </View>
+        )}
       </Pressable>
     </View>
   );
@@ -105,5 +112,21 @@ const styles = StyleSheet.create({
     borderRadius: BAR_HEIGHT / 2,
     borderWidth: StyleSheet.hairlineWidth,
     boxShadow: SHADOW,
+  },
+  badge: {
+    position: 'absolute',
+    top: 6,
+    end: 6,
+    minWidth: 20,
+    height: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 10,
+    paddingHorizontal: 5,
+  },
+  badgeText: {
+    color: '#FFFFFF',
+    fontSize: 11,
+    fontWeight: '700',
   },
 });

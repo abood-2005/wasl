@@ -1,14 +1,56 @@
-import { useLocalSearchParams } from 'expo-router';
-import { useEffect } from 'react';
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { Image } from 'expo-image';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useEffect, useState } from 'react';
+import {
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  Share,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import ScreenPlaceholder from '@/components/screen-placeholder';
+import { useCart } from '@/cart/cart-context';
+import Chip from '@/components/chip';
+import PhotoCarousel from '@/components/photo-carousel';
+import QuantityStepper from '@/components/quantity-stepper';
+import RatingStars from '@/components/rating-stars';
+import StoreRating from '@/components/store-rating';
+import { fetchProduct } from '@/data/products-api';
+import { SIZES, type ProductDetails, type Size } from '@/data/types';
+import { useFavorites } from '@/favorites/favorites-context';
 import { useRecentlyViewed } from '@/history/recently-viewed-context';
+import type { StringKey } from '@/i18n/strings';
 import { useSettings } from '@/settings/settings-context';
+import { formatPrice } from '@/utils/format';
+
+const GUTTER = 16;
+
+const SIZE_LABELS: Record<Size, StringKey> = {
+  Small: 'sizeSmall',
+  Medium: 'sizeMedium',
+  Large: 'sizeLarge',
+  XLarge: 'sizeXLarge',
+};
 
 export default function ProductScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { t } = useSettings();
+  const { colors, isRTL, t } = useSettings();
   const { addViewed } = useRecentlyViewed();
+  const { isFavoriteProduct, toggleProduct } = useFavorites();
+  const { addItem } = useCart();
+  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+
+  const [product, setProduct] = useState<ProductDetails | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [size, setSize] = useState<Size | null>(null);
+  const [quantity, setQuantity] = useState(1);
+  const [added, setAdded] = useState(false);
 
   // Opening a product puts it first in "Recently viewed" on Home.
   useEffect(() => {
@@ -17,13 +59,265 @@ export default function ProductScreen() {
     }
   }, [id, addViewed]);
 
+  useEffect(() => {
+    let current = true;
+    setLoading(true);
+    fetchProduct(id).then((result) => {
+      if (!current) return;
+      setProduct(result);
+      setSize(null);
+      setQuantity(1);
+      setLoading(false);
+    });
+    return () => {
+      current = false;
+    };
+  }, [id]);
+
+  // "Added to cart" shows for two seconds, then the button goes back to normal.
+  useEffect(() => {
+    if (!added) return;
+    const timer = setTimeout(() => setAdded(false), 2000);
+    return () => clearTimeout(timer);
+  }, [added]);
+
+  if (loading || !product) {
+    return (
+      <View style={[styles.center, { backgroundColor: colors.background }]}>
+        {loading ? (
+          <ActivityIndicator color={colors.muted} />
+        ) : (
+          <Text style={[styles.message, { color: colors.muted }]}>{t('productNotFound')}</Text>
+        )}
+      </View>
+    );
+  }
+
+  const { store, sizeStock } = product;
+  const textAlign = isRTL ? 'right' : 'left';
+  const favorite = isFavoriteProduct(product.id);
+  // The most the customer can buy: the chosen size's stock, or all the stock for a product without sizes.
+  const maxQuantity = sizeStock ? (size ? sizeStock[size] : 0) : product.stock;
+  const needsSize = sizeStock !== null && size === null;
+  const canAdd = product.stock > 0 && !needsSize && maxQuantity > 0;
+
+  function chooseSize(option: Size) {
+    setSize(option);
+    if (sizeStock) {
+      setQuantity((current) => Math.max(1, Math.min(current, sizeStock[option])));
+    }
+  }
+
+  function addToCart() {
+    if (!product || !canAdd) return;
+    addItem({ productId: product.id, size: sizeStock ? size : null, quantity }, maxQuantity);
+    setAdded(true);
+  }
+
+  async function share() {
+    if (!product) return;
+    try {
+      await Share.share({
+        message: `${product.name} — ${formatPrice(product.price, t('currency'))}\n${store.name} · ${t('appName')}`,
+      });
+    } catch {
+      // The share sheet failed to open; nothing else to do.
+    }
+  }
+
+  let buttonLabel = `${t('addToCart')} · ${formatPrice(product.price * quantity, t('currency'))}`;
+  if (product.stock === 0) {
+    buttonLabel = t('soldOut');
+  } else if (needsSize) {
+    buttonLabel = t('chooseSize');
+  } else if (added) {
+    buttonLabel = t('addedToCart');
+  }
+
   return (
-    <ScreenPlaceholder
-      title={`${t('product')} ${id}`}
-      links={[
-        { label: t('goToStore'), href: '/store/1' },
-        { label: t('openCart'), href: '/cart' },
-      ]}
-    />
+    <View style={[styles.screen, { backgroundColor: colors.background }]}>
+      <ScrollView contentContainerStyle={styles.content}>
+        <Pressable
+          onPress={() => router.push({ pathname: '/store/[id]', params: { id: store.id } })}
+          accessibilityLabel={store.name}
+          style={styles.storeRow}>
+          <View style={[styles.storeRing, { borderColor: colors.tint }]}>
+            <Image source={{ uri: store.photo }} style={styles.storePhoto} contentFit="cover" />
+          </View>
+          <View style={styles.storeText}>
+            <Text numberOfLines={1} style={[styles.storeName, { color: colors.text, textAlign }]}>
+              {store.name}
+            </Text>
+            <StoreRating rating={store.rating} count={store.ratingCount} />
+          </View>
+          <Ionicons name={isRTL ? 'chevron-back' : 'chevron-forward'} size={22} color={colors.muted} />
+        </Pressable>
+
+        <PhotoCarousel photos={product.photos} size={width - GUTTER * 2} />
+
+        <View style={styles.titleRow}>
+          <View style={styles.titleText}>
+            <Text style={[styles.name, { color: colors.text, textAlign }]}>{product.name}</Text>
+            <RatingStars rating={product.rating} count={product.ratingCount} size={15} />
+          </View>
+          <Pressable
+            onPress={() => toggleProduct(product.id)}
+            accessibilityLabel={favorite ? t('removeFavorite') : t('addFavorite')}
+            style={[styles.roundButton, { borderColor: colors.border, backgroundColor: colors.card }]}>
+            <Ionicons
+              name={favorite ? 'heart' : 'heart-outline'}
+              size={24}
+              color={favorite ? colors.tint : colors.text}
+            />
+          </Pressable>
+          <Pressable
+            onPress={share}
+            accessibilityLabel={t('share')}
+            style={[styles.roundButton, { borderColor: colors.border, backgroundColor: colors.card }]}>
+            <Ionicons name="share-outline" size={24} color={colors.text} />
+          </Pressable>
+        </View>
+
+        <Text style={[styles.price, { color: colors.text, textAlign }]}>
+          {formatPrice(product.price, t('currency'))}
+        </Text>
+
+        {sizeStock && (
+          <View style={styles.section}>
+            <Text style={[styles.label, { color: colors.text, textAlign }]}>{t('size')}</Text>
+            <View style={styles.chips}>
+              {SIZES.map((option) => (
+                <Chip
+                  key={option}
+                  label={t(SIZE_LABELS[option])}
+                  selected={size === option}
+                  disabled={sizeStock[option] === 0}
+                  onPress={() => chooseSize(option)}
+                />
+              ))}
+            </View>
+          </View>
+        )}
+
+        {product.stock > 0 && (
+          <View style={styles.section}>
+            <Text style={[styles.label, { color: colors.text, textAlign }]}>{t('quantity')}</Text>
+            <QuantityStepper value={quantity} max={maxQuantity} onChange={setQuantity} />
+          </View>
+        )}
+      </ScrollView>
+
+      <View
+        style={[
+          styles.footer,
+          { borderColor: colors.border, backgroundColor: colors.background, paddingBottom: insets.bottom + 12 },
+        ]}>
+        <Pressable
+          onPress={addToCart}
+          disabled={!canAdd}
+          style={[styles.addButton, { backgroundColor: canAdd ? colors.tint : colors.surface }]}>
+          {added && <Ionicons name="checkmark" size={22} color="#FFFFFF" />}
+          <Text style={[styles.addText, { color: canAdd ? '#FFFFFF' : colors.muted }]}>{buttonLabel}</Text>
+        </Pressable>
+      </View>
+    </View>
   );
 }
+
+const styles = StyleSheet.create({
+  screen: {
+    flex: 1,
+  },
+  center: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+  },
+  message: {
+    fontSize: 16,
+    textAlign: 'center',
+  },
+  content: {
+    gap: 18,
+    padding: GUTTER,
+    paddingBottom: 32,
+  },
+  storeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  storeRing: {
+    padding: 2,
+    borderWidth: 2,
+    borderRadius: 32,
+  },
+  storePhoto: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+  },
+  storeText: {
+    flex: 1,
+    gap: 2,
+  },
+  storeName: {
+    fontSize: 18,
+    fontWeight: '700',
+  },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+  },
+  titleText: {
+    flex: 1,
+    gap: 6,
+  },
+  name: {
+    fontSize: 22,
+    fontWeight: '700',
+  },
+  roundButton: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: 50,
+    height: 50,
+    borderRadius: 25,
+    borderWidth: 1,
+  },
+  price: {
+    fontSize: 26,
+    fontWeight: '800',
+  },
+  section: {
+    gap: 10,
+  },
+  label: {
+    fontSize: 17,
+    fontWeight: '600',
+  },
+  chips: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  footer: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: GUTTER,
+    paddingTop: 12,
+  },
+  addButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    height: 56,
+    borderRadius: 28,
+  },
+  addText: {
+    fontSize: 17,
+    fontWeight: '700',
+  },
+});

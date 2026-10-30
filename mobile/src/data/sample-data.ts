@@ -1,12 +1,12 @@
 import { SIZES, type Product, type Size, type Store } from '@/data/types';
 
 export const STORES: Store[] = [
-  { id: 's1', name: 'Mansour Boutique', photo: storePhoto(1), rating: 4.6, area: 'karkh' },
-  { id: 's2', name: 'Karrada Corner', photo: storePhoto(2), rating: 4.2, area: 'risafa' },
-  { id: 's3', name: 'Yarmouk Store', photo: storePhoto(3), rating: 3.9, area: 'karkh' },
-  { id: 's4', name: 'Adhamiya Fashion', photo: storePhoto(4), rating: 4.8, area: 'risafa' },
-  { id: 's5', name: 'Harthiya Gifts', photo: storePhoto(5), rating: 4.4, area: 'karkh' },
-  { id: 's6', name: 'Zayouna Market', photo: storePhoto(6), rating: 4.1, area: 'risafa' },
+  { id: 's1', name: 'Mansour Boutique', photo: storePhoto(1), rating: 4.6, ratingCount: 1240, area: 'karkh' },
+  { id: 's2', name: 'Karrada Corner', photo: storePhoto(2), rating: 4.2, ratingCount: 386, area: 'risafa' },
+  { id: 's3', name: 'Yarmouk Store', photo: storePhoto(3), rating: 3.9, ratingCount: 97, area: 'karkh' },
+  { id: 's4', name: 'Adhamiya Fashion', photo: storePhoto(4), rating: 4.8, ratingCount: 5320, area: 'risafa' },
+  { id: 's5', name: 'Harthiya Gifts', photo: storePhoto(5), rating: 4.4, ratingCount: 712, area: 'karkh' },
+  { id: 's6', name: 'Zayouna Market', photo: storePhoto(6), rating: 4.1, ratingCount: 2055, area: 'risafa' },
 ];
 
 const ITEMS = [
@@ -32,13 +32,16 @@ export const PRODUCTS: Product[] = Array.from({ length: STORES.length * PER_STOR
   const item = ITEMS[i % ITEMS.length];
   const soldOut = i % 9 === 4;
   const sizeStock = item.sizes ? sampleSizes(i, soldOut) : null;
+  // 1 to 4 photos, so some products show the sideways photo row and some don't.
+  const photos = Array.from({ length: 1 + (i % 4) }, (_, n) => productPhoto(i + 1, n));
 
   return {
     id: `p${i + 1}`,
     storeId: STORES[storeIndex].id,
     name: item.name,
     price: item.price + storeIndex * 1000,
-    photo: `https://picsum.photos/seed/wasl-product-${i + 1}/400/400`,
+    photo: photos[0],
+    photos,
     stock: sizeStock ? SIZES.reduce((sum, size) => sum + sizeStock[size], 0) : soldOut ? 0 : 3 + (i % 5),
     sizeStock,
     rating: 3.5 + ((i * 7) % 15) / 10,
@@ -51,6 +54,11 @@ function sampleSizes(i: number, soldOut: boolean): Record<Size, number> {
     return { Small: 0, Medium: 0, Large: 0, XLarge: 0 };
   }
   return { Small: i % 3, Medium: 1 + (i % 4), Large: (i + 2) % 3, XLarge: i % 2 };
+}
+
+function productPhoto(product: number, n: number) {
+  const seed = n === 0 ? `wasl-product-${product}` : `wasl-product-${product}-${n}`;
+  return `https://picsum.photos/seed/${seed}/600/600`;
 }
 
 function storePhoto(n: number) {

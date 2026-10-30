@@ -2,6 +2,7 @@ import { DarkTheme, DefaultTheme, LocaleProvider, Stack, ThemeProvider } from 'e
 import { StatusBar } from 'expo-status-bar';
 import { StyleSheet, View } from 'react-native';
 
+import { CartProvider } from '@/cart/cart-context';
 import { FavoritesProvider } from '@/favorites/favorites-context';
 import { RecentlyViewedProvider } from '@/history/recently-viewed-context';
 import { SettingsProvider, useSettings } from '@/settings/settings-context';
@@ -11,7 +12,9 @@ export default function RootLayout() {
     <SettingsProvider>
       <FavoritesProvider>
         <RecentlyViewedProvider>
-          <AppNavigator />
+          <CartProvider>
+            <AppNavigator />
+          </CartProvider>
         </RecentlyViewedProvider>
       </FavoritesProvider>
     </SettingsProvider>
@@ -39,10 +42,11 @@ function AppNavigator() {
       <LocaleProvider direction={direction}>
         <View style={[styles.root, { direction }]}>
           <StatusBar style={isDark ? 'light' : 'dark'} />
-          <Stack screenOptions={{ headerShadowVisible: false }}>
+          {/* "minimal" shows only the back arrow, without the previous screen's name. */}
+          <Stack screenOptions={{ headerShadowVisible: false, headerBackButtonDisplayMode: 'minimal' }}>
             <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
             <Stack.Screen name="sign-in" options={{ title: t('signIn') }} />
-            <Stack.Screen name="product/[id]" options={{ title: t('product') }} />
+            <Stack.Screen name="product/[id]" options={{ title: '' }} />
             <Stack.Screen name="store/[id]" options={{ title: t('store') }} />
             <Stack.Screen name="cart" options={{ title: t('cart') }} />
             <Stack.Screen name="checkout" options={{ title: t('checkout') }} />

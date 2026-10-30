@@ -1,5 +1,5 @@
 import { PRODUCTS, STORES } from '@/data/sample-data';
-import type { Product, ProductCardItem, ProductFilters, Size, Store } from '@/data/types';
+import type { Product, ProductCardItem, ProductDetails, ProductFilters, Size, Store } from '@/data/types';
 
 const PAGE_SIZE = 10;
 
@@ -31,6 +31,14 @@ export async function fetchProductsByIds(ids: string[]): Promise<ProductCardItem
     const product = PRODUCTS.find((p) => p.id === id);
     return product ? [withStoreName(product)] : [];
   });
+}
+
+// One product with its store, or null when it no longer exists.
+export async function fetchProduct(id: string): Promise<ProductDetails | null> {
+  await wait(250);
+  const product = PRODUCTS.find((p) => p.id === id);
+  const store = product && STORES.find((s) => s.id === product.storeId);
+  return product && store ? { ...product, store } : null;
 }
 
 export function listStores(): Store[] {
