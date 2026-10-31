@@ -1,5 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { router } from 'expo-router';
+import { router, useScrollToTop } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -78,6 +78,9 @@ export default function HomeScreen() {
   const [attempt, setAttempt] = useState(0);
   // Each load gets a number; an answer that arrives after a newer load started is ignored.
   const requestId = useRef(0);
+  // Tapping the Home icon while already on Home scrolls back to the top.
+  const listRef = useRef<FlatList<Row>>(null);
+  useScrollToTop(listRef);
 
   // Load the first page again when the filters change or the list is pulled to refresh.
   useEffect(() => {
@@ -239,6 +242,7 @@ export default function HomeScreen() {
       </View>
 
       <FlatList
+        ref={listRef}
         data={rows}
         keyExtractor={(row) => row.key}
         renderItem={renderRow}
