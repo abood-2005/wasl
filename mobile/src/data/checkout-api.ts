@@ -94,6 +94,58 @@ export async function fetchCheckoutInfo(): Promise<CheckoutInfo> {
   return { deliveryFee: DELIVERY_FEE, governorates: GOVERNORATES };
 }
 
+export type Coupon = {
+  code: string;
+  // 'percent' takes `value` percent off the products; 'amount' takes `value` IQD off.
+  kind: 'percent' | 'amount';
+  value: number;
+  // The products must cost at least this much (IQD, before delivery).
+  minSubtotal: number;
+  // The most a percent coupon takes off, if it has a limit.
+  maxDiscount?: number;
+  // Only for this store's products; without it, the code works in every store.
+  storeId?: string;
+  // ISO date and time; the code stops working after it.
+  expiresAt?: string;
+};
+
+export type CouponProblem = 'notFound' | 'expired' | 'otherStore' | 'minimum';
+
+export type CouponCheck = { coupon: Coupon } | { problem: CouponProblem; minSubtotal?: number };
+
+// Sample codes. The real ones will come from the backend, made by the admin (for every store)
+// or by a seller (for their own store).
+const COUPONS: Coupon[] = [
+  { code: 'MOODA10', kind: 'percent', value: 10, minSubtotal: 0, maxDiscount: 15000 },
+  { code: 'WELCOME5', kind: 'amount', value: 5000, minSubtotal: 25000 },
+  { code: 'MANSOUR20', kind: 'percent', value: 20, minSubtotal: 0, storeId: 's1' },
+  { code: 'SUMMER25', kind: 'percent', value: 25, minSubtotal: 0, expiresAt: '2026-09-01T00:00:00Z' },
+];
+
+// The smallest Iraqi note; a percent discount is rounded down to it.
+const SMALLEST_NOTE = 250;
+
+// What the coupon takes off these products: never more than its limit or the products' price.
+export function couponDiscount(coupon: Coupon, subtotal: number): number {
+  const off =
+    coupon.kind === 'percent'
+      ? Math.floor((subtotal * coupon.value) / 100 / SMALLEST_NOTE) * SMALLEST_NOTE
+      : coupon.value;
+  return Math.min(off, coupon.maxDiscount ?? off, subtotal);
+}
+
+// Stands in for the Wasl API until the backend part is built. The backend will check the code
+// again when the order is placed, so a changed or expired code can't be used.
+export async function checkCoupon(code: string, storeId: string, subtotal: number): Promise<CouponCheck> {
+  await sampleDelay(400);
+  const coupon = COUPONS.find((c) => c.code === code.trim().toUpperCase());
+  if (!coupon) return { problem: 'notFound' };
+  if (coupon.expiresAt && Date.parse(coupon.expiresAt) < Date.now()) return { problem: 'expired' };
+  if (coupon.storeId && coupon.storeId !== storeId) return { problem: 'otherStore' };
+  if (subtotal < coupon.minSubtotal) return { problem: 'minimum', minSubtotal: coupon.minSubtotal };
+  return { coupon };
+}
+
 // "Baghdad, Karrada" in the app's language, or '' when a saved id is no longer in the lists.
 export function placeNames(
   governorates: Governorate[],

@@ -266,6 +266,17 @@ export default function OrderScreen() {
           <Text style={[styles.totalLabel, { color: colors.muted }]}>{t('subtotal')}</Text>
           <Text style={[styles.totalValue, { color: colors.text }]}>{formatPrice(order.subtotal, t('currency'))}</Text>
         </View>
+        {!!order.discount && (
+          <View style={styles.totalRow}>
+            <Text style={[styles.totalLabel, { color: colors.muted }]}>
+              {t('discount')}
+              {order.couponCode ? ` (${order.couponCode})` : ''}
+            </Text>
+            <Text style={[styles.totalValue, { color: colors.tint }]}>
+              −{formatPrice(order.discount, t('currency'))}
+            </Text>
+          </View>
+        )}
         <View style={styles.totalRow}>
           <Text style={[styles.totalLabel, { color: colors.muted }]}>{t('deliveryFee')}</Text>
           <Text style={[styles.totalValue, { color: colors.text }]}>

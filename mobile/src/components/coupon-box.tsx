@@ -1,0 +1,163 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { useState } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+
+import { checkCoupon, couponDiscount, type Coupon, type CouponProblem } from '@/data/checkout-api';
+import type { StringKey } from '@/i18n/strings';
+import { useSettings } from '@/settings/settings-context';
+import { formatPrice } from '@/utils/format';
+
+const PROBLEMS: Record<CouponProblem, StringKey> = {
+  notFound: 'couponNotFound',
+  expired: 'couponExpired',
+  otherStore: 'couponOtherStore',
+  minimum: 'couponMinimum',
+};
+
+type Props = {
+  storeId: string;
+  // The products' price, before delivery; the discount comes off this.
+  subtotal: number;
+  coupon: Coupon | null;
+  onChange: (coupon: Coupon | null) => void;
+};
+
+// The checkout's coupon code: typed in and checked, then shown with what it saves until removed.
+export default function CouponBox({ storeId, subtotal, coupon, onChange }: Props) {
+  const { colors, t } = useSettings();
+  const [code, setCode] = useState('');
+  const [checking, setChecking] = useState(false);
+  const [error, setError] = useState('');
+
+  async function apply() {
+    if (code.trim() === '' || checking) return;
+    setChecking(true);
+    setError('');
+    try {
+      const result = await checkCoupon(code, storeId, subtotal);
+      if ('coupon' in result) {
+        onChange(result.coupon);
+        setCode('');
+      } else {
+        setError(t(PROBLEMS[result.problem]).replace('{amount}', formatPrice(result.minSubtotal ?? 0, t('currency'))));
+      }
+    } catch {
+      setError(t('couponFailed'));
+    } finally {
+      setChecking(false);
+    }
+  }
+
+  if (coupon) {
+    return (
+      <View style={[styles.applied, { backgroundColor: colors.surface }]}>
+        <Ionicons name="pricetag" size={20} color={colors.tint} />
+        <View style={styles.appliedText}>
+          <Text style={[styles.appliedCode, { color: colors.text, textAlign: 'left' }]}>{coupon.code}</Text>
+          <Text style={[styles.saved, { color: colors.tint, textAlign: 'left' }]}>
+            {t('couponSaved').replace('{amount}', formatPrice(couponDiscount(coupon, subtotal), t('currency')))}
+          </Text>
+        </View>
+        <Pressable onPress={() => onChange(null)} hitSlop={8} accessibilityLabel={t('removeCoupon')}>
+          <Ionicons name="close-circle" size={22} color={colors.muted} />
+        </Pressable>
+      </View>
+    );
+  }
+
+  const canApply = code.trim() !== '' && !checking;
+
+  return (
+    <View style={styles.box}>
+      <View style={styles.row}>
+        <TextInput
+          value={code}
+          onChangeText={(next) => {
+            setCode(next);
+            setError('');
+          }}
+          onSubmitEditing={apply}
+          placeholder={t('couponHint')}
+          placeholderTextColor={colors.muted}
+          autoCapitalize="characters"
+          autoCorrect={false}
+          returnKeyType="done"
+          editable={!checking}
+          style={[
+            styles.input,
+            {
+              color: colors.text,
+              backgroundColor: colors.surface,
+              borderColor: error ? colors.danger : 'transparent',
+              textAlign: 'left',
+            },
+          ]}
+        />
+        <Pressable
+          onPress={apply}
+          disabled={!canApply}
+          style={[styles.apply, { backgroundColor: canApply || checking ? colors.tint : colors.surface }]}>
+          {checking ? (
+            <ActivityIndicator color="#FFFFFF" />
+          ) : (
+            <Text style={[styles.applyText, !canApply && { color: colors.muted }]}>{t('applyCoupon')}</Text>
+          )}
+        </Pressable>
+      </View>
+      {error !== '' && <Text style={[styles.error, { color: colors.danger, textAlign: 'left' }]}>{error}</Text>}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  box: {
+    gap: 8,
+  },
+  row: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  input: {
+    flex: 1,
+    borderRadius: 12,
+    borderWidth: 1,
+    paddingHorizontal: 14,
+    paddingVertical: 13,
+    fontSize: 16,
+  },
+  apply: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    minWidth: 88,
+    borderRadius: 12,
+    paddingHorizontal: 16,
+  },
+  applyText: {
+    color: '#FFFFFF',
+    fontSize: 16,
+    fontWeight: '700',
+  },
+  error: {
+    fontSize: 14,
+  },
+  applied: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    borderRadius: 14,
+    padding: 14,
+  },
+  appliedText: {
+    flex: 1,
+    gap: 2,
+  },
+  appliedCode: {
+    fontSize: 16,
+    fontWeight: '700',
+    letterSpacing: 0.5,
+  },
+  saved: {
+    fontSize: 14,
+    fontWeight: '600',
+  },
+});

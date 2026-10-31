@@ -32,6 +32,9 @@ export type Order = {
   storeName: string;
   lines: OrderLine[];
   subtotal: number;
+  // Taken off by a coupon code, if the customer used one.
+  discount?: number;
+  couponCode?: string;
   deliveryFee: number;
   total: number;
   address: NewAddress;

@@ -15,7 +15,8 @@ import {
   NEW_ADDRESS,
   type AddressDraft,
 } from '@/components/address-form';
-import { fetchCheckoutInfo, type CheckoutInfo } from '@/data/checkout-api';
+import { couponDiscount, fetchCheckoutInfo, type CheckoutInfo, type Coupon } from '@/data/checkout-api';
+import CouponBox from '@/components/coupon-box';
 import ErrorState from '@/components/error-state';
 import MarkLoader from '@/components/mark-loader';
 import { fetchCartProducts } from '@/data/products-api';
@@ -66,6 +67,7 @@ export default function CheckoutScreen() {
   const [addressChoice, setAddressChoice] = useState<string | null>(null);
   const [draft, setDraft] = useState<AddressDraft>(EMPTY_DRAFT);
   const [saveAddress, setSaveAddress] = useState(true);
+  const [coupon, setCoupon] = useState<Coupon | null>(null);
   // The order being sent (the M traces), then placed ("Order placed" shows).
   const [sending, setSending] = useState<Order | null>(null);
   const [sent, setSent] = useState(false);
@@ -155,7 +157,8 @@ export default function CheckoutScreen() {
   const address: NewAddress | null = choice === NEW_ADDRESS ? completeAddress(draft) : savedAddress;
 
   const subtotal = lines.reduce((sum, line) => sum + line.product.price * line.item.quantity, 0);
-  const total = subtotal + info.deliveryFee;
+  const discount = coupon ? couponDiscount(coupon, subtotal) : 0;
+  const total = subtotal - discount + info.deliveryFee;
   const stockReady = lines.every((line) => line.item.quantity <= line.available);
   const ready = address !== null && stockReady;
 
@@ -175,6 +178,8 @@ export default function CheckoutScreen() {
         price: product.price,
       })),
       subtotal,
+      discount: coupon ? discount : undefined,
+      couponCode: coupon?.code,
       deliveryFee: info?.deliveryFee ?? 0,
       total,
       address: {
@@ -253,11 +258,25 @@ export default function CheckoutScreen() {
           </View>
         </Section>
 
+        <Section title={t('couponCode')}>
+          <CouponBox storeId={store.id} subtotal={subtotal} coupon={coupon} onChange={setCoupon} />
+        </Section>
+
         <Section title={t('total')}>
           <View style={styles.totalRow}>
             <Text style={[styles.totalLabel, { color: colors.muted }]}>{t('subtotal')}</Text>
             <Text style={[styles.totalValue, { color: colors.text }]}>{formatPrice(subtotal, t('currency'))}</Text>
           </View>
+          {coupon && (
+            <View style={styles.totalRow}>
+              <Text style={[styles.totalLabel, { color: colors.muted }]}>
+                {t('discount')} ({coupon.code})
+              </Text>
+              <Text style={[styles.totalValue, { color: colors.tint }]}>
+                −{formatPrice(discount, t('currency'))}
+              </Text>
+            </View>
+          )}
           <View style={styles.totalRow}>
             <Text style={[styles.totalLabel, { color: colors.muted }]}>{t('deliveryFee')}</Text>
             <Text style={[styles.totalValue, { color: colors.text }]}>
