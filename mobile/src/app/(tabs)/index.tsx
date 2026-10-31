@@ -22,6 +22,7 @@ import { EMPTY_FILTERS, type ProductCardItem, type ProductFilters } from '@/data
 import { useFavorites } from '@/favorites/favorites-context';
 import { useRecentlyViewed } from '@/history/recently-viewed-context';
 import { useSettings } from '@/settings/settings-context';
+import { markHomeReady } from '@/utils/opening-gate';
 import type { SectionKind } from '../section/[kind]';
 const GUTTER = 16;
 const GAP = 14;
@@ -98,6 +99,8 @@ export default function HomeScreen() {
         if (id === requestId.current) setFailed(true);
       })
       .finally(() => {
+        // The opening screen can fade away now that Home has something to show.
+        markHomeReady();
         if (id !== requestId.current) return;
         setLoading(false);
         setRefreshing(false);

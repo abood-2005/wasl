@@ -1,6 +1,6 @@
 // The app's colors, from the Reseda / Van Dyke / Isabelline / Pink Lavender palette.
-// Van Dyke brown: buttons, prices and links (the light `tint`).
-export const BRAND = '#48372F';
+// Taupe, the same as the Mooda wordmark: buttons, prices and links.
+export const BRAND = '#9C8C7B';
 // Reseda green: the Home section boxes, in light and dark mode (their text is white).
 export const SECTION = '#6D6943';
 
@@ -43,8 +43,7 @@ export const palettes: Record<'light' | 'dark', Palette> = {
     text: '#F4F3EE',
     muted: '#A89D95',
     border: '#3A2F29',
-    // A lighter Van Dyke, because the dark brown disappears on black.
-    tint: '#8E6F62',
+    tint: BRAND,
     accent: '#C8A1B1',
     star: '#D9B456',
     danger: '#F2726A',

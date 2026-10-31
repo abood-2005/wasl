@@ -1,6 +1,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useEffect, useState, type Dispatch, type SetStateAction } from 'react';
 
+import { holdOpening } from '@/utils/opening-gate';
+
 // State that is kept on the phone: read once when the app opens, then saved after every change.
 // `read` checks what was saved and returns null for anything it doesn't accept,
 // so a damaged or old value is ignored and `initial` is used instead.
@@ -13,6 +15,8 @@ export function useStoredState<T>(
   const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
+    // The opening screen stays until this has been read.
+    const release = holdOpening();
     AsyncStorage.getItem(key)
       .then((text) => {
         if (!text) return;
@@ -23,7 +27,10 @@ export function useStoredState<T>(
           // Not valid JSON: keep `initial`.
         }
       })
-      .finally(() => setLoaded(true));
+      .finally(() => {
+        setLoaded(true);
+        release();
+      });
   }, [key, read]);
 
   // Save after every change, but not before the saved value was read.

@@ -1,5 +1,5 @@
 const en = {
-  appName: 'Wasl',
+  appName: 'Mooda',
   tabHome: 'Home',
   tabSearch: 'Search',
   tabFavorites: 'Favorites',
@@ -129,7 +129,7 @@ const en = {
   namePlaceholder: 'Your name',
   continue: 'Continue',
   signOut: 'Sign out',
-  signOutQuestion: 'Sign out of Wasl on this phone?',
+  signOutQuestion: 'Sign out of Mooda on this phone?',
   cancel: 'Cancel',
   trendingTitle: 'Trending this month',
   savedStoresTitle: 'From stores you saved',
@@ -185,7 +185,7 @@ export type StringKey = keyof typeof en;
 export type Language = 'en' | 'ar';
 
 const ar: Record<StringKey, string> = {
-  appName: 'وصل',
+  appName: 'Mooda',
   tabHome: 'الرئيسية',
   tabSearch: 'البحث',
   tabFavorites: 'المفضلة',
@@ -315,7 +315,7 @@ const ar: Record<StringKey, string> = {
   namePlaceholder: 'اسمك',
   continue: 'متابعة',
   signOut: 'تسجيل الخروج',
-  signOutQuestion: 'هل تريد تسجيل الخروج من وصل على هذا الهاتف؟',
+  signOutQuestion: "هل تريد تسجيل الخروج من Mooda على هذا الهاتف؟",
   cancel: 'إلغاء',
   trendingTitle: 'الأكثر رواجاً هذا الشهر',
   savedStoresTitle: 'من المتاجر التي حفظتها',

@@ -7,6 +7,7 @@ import { CartProvider } from '@/cart/cart-context';
 import { AddressesProvider } from '@/checkout/addresses-context';
 import CartButton from '@/components/cart-button';
 import OfflineBanner from '@/components/offline-banner';
+import OpeningScreen from '@/components/opening-screen';
 import { FavoritesProvider } from '@/favorites/favorites-context';
 import { RecentlyViewedProvider } from '@/history/recently-viewed-context';
 import { OrdersProvider } from '@/orders/orders-context';
@@ -88,6 +89,8 @@ function AppNavigator() {
             <Stack.Screen name="addresses" options={{ title: t('savedAddresses') }} />
           </Stack>
           <OfflineBanner />
+          {/* Last, so it covers everything while the app opens. */}
+          <OpeningScreen />
         </View>
       </LocaleProvider>
     </ThemeProvider>
