@@ -1,3 +1,8 @@
+import type Ionicons from '@expo/vector-icons/Ionicons';
+import type { ComponentProps } from 'react';
+
+import type { Language } from '@/i18n/strings';
+
 export const SIZES = ['Small', 'Medium', 'Large', 'XLarge'] as const;
 export type Size = (typeof SIZES)[number];
 
@@ -13,9 +18,18 @@ export type Store = {
   area: Area;
 };
 
+// A kind of product, such as T-shirts or Sunglasses. Sellers will pick one for each product
+// on the seller site; the list itself will come from the backend.
+export type Category = {
+  id: string;
+  name: Record<Language, string>;
+  icon: ComponentProps<typeof Ionicons>['name'];
+};
+
 export type Product = {
   id: string;
   storeId: string;
+  categoryId: string;
   name: string;
   price: number;
   // The main photo, shown on cards; `photos` holds it first, then any others.

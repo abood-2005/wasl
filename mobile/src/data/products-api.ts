@@ -1,7 +1,15 @@
-import { PRODUCTS, STORES } from '@/data/sample-data';
+import { CATEGORIES, PRODUCTS, STORES } from '@/data/sample-data';
 import { sampleDelay } from '@/data/sample-network';
-import type { Product, ProductCardItem, ProductDetails, ProductFilters, Size, SortOrder, Store } from '@/data/types';
-
+import type {
+  Category,
+  Product,
+  ProductCardItem,
+  ProductDetails,
+  ProductFilters,
+  Size,
+  SortOrder,
+  Store,
+} from '@/data/types';
 const PAGE_SIZE = 10;
 
 export type ProductPage = {
@@ -138,12 +146,29 @@ export async function fetchMoreFromStore(storeId: string, exceptProductId: strin
 }
 
 
-// The store's products in stock, newest first; with `query`, only names that contain it.
-export async function fetchStoreProducts(storeId: string, page: number, query: string): Promise<ProductPage> {
+// The categories the store has products in stock in, in the app's category order, for the store page's chips.
+export async function fetchStoreCategories(storeId: string): Promise<Category[]> {
+  await wait(250);
+  const inStock = PRODUCTS.filter((p) => p.storeId === storeId && p.stock > 0);
+  return CATEGORIES.filter((category) => inStock.some((p) => p.categoryId === category.id));
+}
+
+// The store's products in stock, newest first; with `query`, only names that contain it,
+// and with `categoryId`, only that category.
+export async function fetchStoreProducts(
+  storeId: string,
+  page: number,
+  query: string,
+  categoryId: string | null,
+): Promise<ProductPage> {
   await wait(300);
   const words = query.toLowerCase();
   const matching = PRODUCTS.filter(
-    (p) => p.storeId === storeId && p.stock > 0 && (words === '' || p.name.toLowerCase().includes(words)),
+    (p) =>
+      p.storeId === storeId &&
+      p.stock > 0 &&
+      (categoryId === null || p.categoryId === categoryId) &&
+      (words === '' || p.name.toLowerCase().includes(words)),
   ).reverse();
   return pageOf(matching, page);
 }

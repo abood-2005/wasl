@@ -15,13 +15,19 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import CartButton from '@/components/cart-button';
+import Chip from '@/components/chip';
 import ProductCard from '@/components/product-card';
 import ErrorState, { LoadMoreError } from '@/components/error-state';
 import MarkLoader from '@/components/mark-loader';
 import { SkeletonBlock, SkeletonGrid } from '@/components/skeleton';
 import StoreRating from '@/components/store-rating';
-import { fetchBestSellers, fetchStore, fetchStoreProducts } from '@/data/products-api';
-import type { ProductCardItem, Store } from '@/data/types';
+import {
+  fetchBestSellers,
+  fetchStore,
+  fetchStoreCategories,
+  fetchStoreProducts,
+} from '@/data/products-api';
+import type { Category, ProductCardItem, Store } from '@/data/types';
 import { useFavorites } from '@/favorites/favorites-context';
 import { useSettings } from '@/settings/settings-context';
 
@@ -31,6 +37,7 @@ const GUTTER = 16;
 const GAP = 14;
 const HERO_HEIGHT = 320;
 const ROW_CARD_WIDTH = 160;
+
 
 // A round white button on top of the store's photo.
 function PhotoButton({ icon, label, onPress, color }: { icon: IconName; label: string; onPress: () => void; color?: string }) {
@@ -43,7 +50,7 @@ function PhotoButton({ icon, label, onPress, color }: { icon: IconName; label: s
 
 export default function StoreScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { colors, isRTL, t } = useSettings();
+  const { colors, isRTL, language, t } = useSettings();
   const { isFavoriteStore, toggleStore } = useFavorites();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
@@ -54,6 +61,9 @@ export default function StoreScreen() {
   const [store, setStore] = useState<Store | null>(null);
   const [storeLoading, setStoreLoading] = useState(true);
   const [bestSellers, setBestSellers] = useState<ProductCardItem[]>([]);
+  const [categories, setCategories] = useState<Category[]>([]);
+  // The category chosen from the chips; null shows all of the store's products.
+  const [categoryId, setCategoryId] = useState<string | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchText, setSearchText] = useState('');
   const [query, setQuery] = useState('');
@@ -72,11 +82,12 @@ export default function StoreScreen() {
     let current = true;
     setStoreLoading(true);
     setFailed(false);
-    Promise.all([fetchStore(id), fetchBestSellers(id)])
-      .then(([found, best]) => {
+    Promise.all([fetchStore(id), fetchBestSellers(id), fetchStoreCategories(id)])
+      .then(([found, best, groups]) => {
         if (!current) return;
         setStore(found);
         setBestSellers(best);
+        setCategories(groups);
         setStoreLoading(false);
       })
       .catch(() => {
@@ -95,12 +106,12 @@ export default function StoreScreen() {
     return () => clearTimeout(timer);
   }, [searchText]);
 
-  // Load the first page again when the store or the search words change.
+  // Load the first page again when the store, the search words or the category change.
   useEffect(() => {
     const request = ++requestId.current;
     setLoading(true);
     setMoreFailed(false);
-    fetchStoreProducts(id, 0, query)
+    fetchStoreProducts(id, 0, query, categoryId)
       .then((page) => {
         if (request !== requestId.current) return;
         setItems(page.items);
@@ -112,14 +123,14 @@ export default function StoreScreen() {
       .finally(() => {
         if (request === requestId.current) setLoading(false);
       });
-  }, [id, query, attempt]);
+  }, [id, query, categoryId, attempt]);
 
   function loadMore() {
     if (loading || nextPage === null) return;
     const request = ++requestId.current;
     setLoading(true);
     setMoreFailed(false);
-    fetchStoreProducts(id, nextPage, query)
+    fetchStoreProducts(id, nextPage, query, categoryId)
       .then((page) => {
         if (request !== requestId.current) return;
         setItems((current) => [...current, ...page.items]);
@@ -172,7 +183,9 @@ export default function StoreScreen() {
   }
 
   const favorite = isFavoriteStore(store.id);
-
+  const chosenCategory = categories.find((category) => category.id === categoryId);
+  // "All" first, then the store's categories.
+  const chips: (Category | null)[] = [null, ...categories];
   async function share() {
     if (!store) return;
     try {
@@ -236,7 +249,29 @@ export default function StoreScreen() {
         </View>
       )}
 
-      {query === '' && bestSellers.length > 0 && (
+      {/* Choosing a category shows only its products below. */}
+      {categories.length > 1 && (
+        <FlatList
+          horizontal
+          inverted={isRTL}
+          data={chips}
+          keyExtractor={(category) => category?.id ?? 'all'}
+          showsHorizontalScrollIndicator={false}
+          style={[styles.row, styles.chips]}
+          contentContainerStyle={styles.chipsContent}
+          renderItem={({ item }) => (
+            <View style={{ direction }}>
+              <Chip
+                label={item ? item.name[language] : t('all')}
+                selected={(item?.id ?? null) === categoryId}
+                onPress={() => setCategoryId(item?.id ?? null)}
+              />
+            </View>
+          )}
+        />
+      )}
+
+      {query === '' && categoryId === null && bestSellers.length > 0 && (
         <View style={styles.section}>
           <Text style={[styles.sectionTitle, { color: colors.text, textAlign }]}>{t('mostPurchased')}</Text>
           {/* Like the Recently viewed row: left-to-right, mirrored ("inverted") for Arabic. */}
@@ -258,7 +293,7 @@ export default function StoreScreen() {
       )}
 
       <Text style={[styles.sectionTitle, styles.allTitle, { color: colors.text, textAlign }]}>
-        {query === '' ? t('allProducts') : t('searchResults')}
+        {query !== '' ? t('searchResults') : (chosenCategory?.name[language] ?? t('allProducts'))}
       </Text>
     </View>
   );
@@ -412,6 +447,13 @@ const styles = StyleSheet.create({
   },
   rowContent: {
     gap: GAP,
+    paddingHorizontal: GUTTER,
+  },
+  chips: {
+    marginTop: 18,
+  },
+  chipsContent: {
+    gap: 8,
     paddingHorizontal: GUTTER,
   },
   list: {
