@@ -160,6 +160,8 @@ export default function CheckoutScreen() {
         regionId: chosen.regionId,
         street: chosen.street,
         landmark: chosen.landmark,
+        location: chosen.location,
+        placeName: chosen.placeName,
       },
     });
     for (const line of lines) {

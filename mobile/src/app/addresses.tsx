@@ -5,9 +5,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAddresses, type Address } from '@/checkout/addresses-context';
 import AddressEditSheet from '@/components/address-edit-sheet';
-import { EMPTY_DRAFT } from '@/components/address-form';
+import { addressTitle, draftFrom, EMPTY_DRAFT } from '@/components/address-form';
 import EmptyState from '@/components/empty-state';
-import { fetchCheckoutInfo, placeNames, type Governorate } from '@/data/checkout-api';
+import { fetchCheckoutInfo, type Governorate } from '@/data/checkout-api';
 import { useSettings } from '@/settings/settings-context';
 
 // Profile → Saved addresses: see, add, edit and delete the addresses used at checkout.
@@ -33,7 +33,7 @@ export default function AddressesScreen() {
   }, []);
 
   function confirmDelete(address: Address) {
-    Alert.alert(t('deleteAddressQuestion'), placeNames(governorates, address.governorateId, address.regionId, language), [
+    Alert.alert(t('deleteAddressQuestion'), addressTitle(address, governorates, language, t('pinnedLocation')), [
       { text: t('cancel'), style: 'cancel' },
       { text: t('deleteAddress'), style: 'destructive', onPress: () => removeAddress(address.id) },
     ]);
@@ -51,10 +51,14 @@ export default function AddressesScreen() {
               <Ionicons name="location-outline" size={22} color={colors.tint} />
               <View style={styles.cardText}>
                 <Text style={[styles.place, { color: colors.text, textAlign: 'left' }]}>
-                  {placeNames(governorates, item.governorateId, item.regionId, language)}
+                  {addressTitle(item, governorates, language, t('pinnedLocation'))}
                 </Text>
-                <Text style={[styles.detail, { color: colors.muted, textAlign: 'left' }]}>{item.street}</Text>
-                <Text style={[styles.detail, { color: colors.muted, textAlign: 'left' }]}>{item.landmark}</Text>
+                {item.street !== '' && (
+                  <Text style={[styles.detail, { color: colors.muted, textAlign: 'left' }]}>{item.street}</Text>
+                )}
+                {item.landmark !== '' && (
+                  <Text style={[styles.detail, { color: colors.muted, textAlign: 'left' }]}>{item.landmark}</Text>
+                )}
               </View>
             </View>
             <View style={styles.actions}>
@@ -89,7 +93,7 @@ export default function AddressesScreen() {
         <AddressEditSheet
           title={editing === 'new' ? t('addAddress') : t('editAddress')}
           governorates={governorates}
-          initial={editing === 'new' ? EMPTY_DRAFT : editing}
+          initial={editing === 'new' ? EMPTY_DRAFT : draftFrom(editing)}
           onSave={(address) => {
             if (editing === 'new') {
               addAddress(address);

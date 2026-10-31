@@ -2,13 +2,22 @@ import { createContext, useContext, type PropsWithChildren } from 'react';
 
 import { useStoredState } from '@/utils/use-stored-state';
 
+// A point on the map.
+export type Coords = { latitude: number; longitude: number };
+
+// Either pinned on the map (`location`, with `street` holding optional extra details),
+// or typed in (`governorateId`, `regionId`, `street` and `landmark`).
 export type Address = {
   id: string;
-  governorateId: string;
-  regionId: string;
-  // Street, alley and house number.
+  governorateId?: string;
+  regionId?: string;
+  // Street, alley and house number; for a pinned address, the optional extra details.
   street: string;
   landmark: string;
+  // The door's pin on the map; the driver can open it in a maps app.
+  location?: Coords;
+  // The area's name around the pin, such as "Karrada, Baghdad".
+  placeName?: string;
 };
 
 export type NewAddress = Omit<Address, 'id'>;
@@ -27,7 +36,19 @@ const AddressesContext = createContext<Addresses | null>(null);
 function isAddress(value: unknown): value is Address {
   if (typeof value !== 'object' || value === null) return false;
   const a = value as Record<string, unknown>;
-  return ['id', 'governorateId', 'regionId', 'street', 'landmark'].every((field) => typeof a[field] === 'string');
+  if (!['id', 'street', 'landmark'].every((field) => typeof a[field] === 'string')) return false;
+  if (!['governorateId', 'regionId', 'placeName'].every((field) => a[field] === undefined || typeof a[field] === 'string')) {
+    return false;
+  }
+  if (a.location !== undefined) return isCoords(a.location);
+  // Without a pin, the governorate and region are needed.
+  return typeof a.governorateId === 'string' && typeof a.regionId === 'string';
+}
+
+function isCoords(value: unknown): value is Coords {
+  if (typeof value !== 'object' || value === null) return false;
+  const c = value as Record<string, unknown>;
+  return typeof c.latitude === 'number' && typeof c.longitude === 'number';
 }
 
 function readAddresses(saved: unknown): Address[] | null {
@@ -39,7 +60,9 @@ function sameAddress(a: NewAddress, b: NewAddress) {
     a.governorateId === b.governorateId &&
     a.regionId === b.regionId &&
     a.street === b.street &&
-    a.landmark === b.landmark
+    a.landmark === b.landmark &&
+    a.location?.latitude === b.location?.latitude &&
+    a.location?.longitude === b.location?.longitude
   );
 }
 

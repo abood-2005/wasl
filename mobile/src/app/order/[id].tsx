@@ -5,10 +5,11 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { addressTitle } from '@/components/address-form';
 import AddressSheet from '@/components/address-sheet';
 import StatusBadge, { formatDate, formatOrderDate, STATUS_LABELS } from '@/components/order-status';
 import StarPicker from '@/components/star-picker';
-import { fetchCheckoutInfo, placeNames, type Governorate } from '@/data/checkout-api';
+import { fetchCheckoutInfo, type Governorate } from '@/data/checkout-api';
 import { listStores } from '@/data/products-api';
 import type { Size } from '@/data/types';
 import type { StringKey } from '@/i18n/strings';
@@ -83,7 +84,7 @@ export default function OrderScreen() {
   const key = orderKey(order);
   const storePhoto = listStores().find((store) => store.id === order.storeId)?.photo;
   const stepIndex = STEPS.indexOf(order.status);
-  const place = placeNames(governorates, order.address.governorateId, order.address.regionId, language);
+  const place = addressTitle(order.address, governorates, language, t('pinnedLocation'));
   const changeable = canChangeAddress(order);
 
   function confirmCancel() {
@@ -225,8 +226,12 @@ export default function OrderScreen() {
           <Ionicons name="location-outline" size={22} color={colors.tint} />
           <View style={styles.infoText}>
             {place !== '' && <Text style={[styles.infoTitle, { color: colors.text, textAlign: 'left' }]}>{place}</Text>}
-            <Text style={[styles.infoDetail, { color: colors.muted, textAlign: 'left' }]}>{order.address.street}</Text>
-            <Text style={[styles.infoDetail, { color: colors.muted, textAlign: 'left' }]}>{order.address.landmark}</Text>
+            {order.address.street !== '' && (
+              <Text style={[styles.infoDetail, { color: colors.muted, textAlign: 'left' }]}>{order.address.street}</Text>
+            )}
+            {order.address.landmark !== '' && (
+              <Text style={[styles.infoDetail, { color: colors.muted, textAlign: 'left' }]}>{order.address.landmark}</Text>
+            )}
           </View>
         </View>
 

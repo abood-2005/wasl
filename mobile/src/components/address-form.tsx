@@ -1,13 +1,17 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import type { Address, NewAddress } from '@/checkout/addresses-context';
+import type { Address, Coords, NewAddress } from '@/checkout/addresses-context';
+import LocationPicker, { askForLocation, PinPreview, placeNameAt } from '@/components/location-picker';
 import OptionPicker from '@/components/option-picker';
 import { placeNames, type Governorate } from '@/data/checkout-api';
+import type { Language } from '@/i18n/strings';
 import { useSettings } from '@/settings/settings-context';
 
-// The address parts used by Checkout and by "Change address" on an order.
+// The address parts used by Checkout, Saved addresses and by "Change address" on an order.
+// An address is either pinned on the map (the pin plus optional details), or typed in
+// (governorate, region, street and landmark).
 
 // What `AddressChoices` returns when the customer picks "New address" instead of a saved one.
 export const NEW_ADDRESS = 'new';
@@ -15,18 +19,54 @@ export const NEW_ADDRESS = 'new';
 export type AddressDraft = {
   governorateId: string | null;
   regionId: string | null;
+  // Street, alley and house number; for a pinned address, the optional extra details.
   street: string;
   landmark: string;
+  location?: Coords;
+  placeName?: string;
 };
 
 export const EMPTY_DRAFT: AddressDraft = { governorateId: null, regionId: null, street: '', landmark: '' };
 
+// A saved address as a draft, to edit it.
+export function draftFrom(address: NewAddress): AddressDraft {
+  return {
+    governorateId: address.governorateId ?? null,
+    regionId: address.regionId ?? null,
+    street: address.street,
+    landmark: address.landmark,
+    location: address.location,
+    placeName: address.placeName,
+  };
+}
+
 // The finished address, or null while something is still missing.
 export function completeAddress(draft: AddressDraft): NewAddress | null {
   const street = draft.street.trim();
+
+  // A pin is enough on its own; the details only help the driver find the door.
+  if (draft.location) {
+    const pinned: NewAddress = { street, landmark: '', location: draft.location };
+    if (draft.placeName) pinned.placeName = draft.placeName;
+    return pinned;
+  }
+
   const landmark = draft.landmark.trim();
   if (!draft.governorateId || !draft.regionId || street.length < 3 || landmark.length < 2) return null;
   return { governorateId: draft.governorateId, regionId: draft.regionId, street, landmark };
+}
+
+// The address's first line: "Baghdad, Karrada" for a typed address, the area's name for a pinned one.
+export function addressTitle(
+  address: NewAddress,
+  governorates: Governorate[],
+  language: Language,
+  pinnedFallback: string,
+): string {
+  if (address.governorateId && address.regionId) {
+    return placeNames(governorates, address.governorateId, address.regionId, language);
+  }
+  return address.placeName ?? pinnedFallback;
 }
 
 // The saved addresses to pick from, plus "New address".
@@ -65,18 +105,17 @@ export function AddressChoices({
               color={selected ? colors.tint : colors.muted}
             />
             <View style={styles.choiceText}>
-              <Text style={[styles.choiceTitle, { color: colors.text, textAlign: 'left' }]}>
-                {address
-                  ? placeNames(governorates, address.governorateId, address.regionId, language)
-                  : t('newAddress')}
-              </Text>
-              {address && (
-                <>
-                  <Text style={[styles.choiceDetail, { color: colors.muted, textAlign: 'left' }]}>{address.street}</Text>
-                  <Text style={[styles.choiceDetail, { color: colors.muted, textAlign: 'left' }]}>
-                    {address.landmark}
-                  </Text>
-                </>
+              <View style={styles.choiceTitleRow}>
+                {address?.location && <Ionicons name="location" size={15} color={colors.tint} />}
+                <Text style={[styles.choiceTitle, { color: colors.text, textAlign: 'left' }]}>
+                  {address ? addressTitle(address, governorates, language, t('pinnedLocation')) : t('newAddress')}
+                </Text>
+              </View>
+              {address && address.street !== '' && (
+                <Text style={[styles.choiceDetail, { color: colors.muted, textAlign: 'left' }]}>{address.street}</Text>
+              )}
+              {address && address.landmark !== '' && (
+                <Text style={[styles.choiceDetail, { color: colors.muted, textAlign: 'left' }]}>{address.landmark}</Text>
               )}
             </View>
           </Pressable>
@@ -86,7 +125,8 @@ export function AddressChoices({
   );
 }
 
-// Governorate, then a region in it, street details and the nearest landmark.
+// "Use my current location" (a pin on the map), or the typed address: governorate, region,
+// street details and the nearest landmark.
 export function AddressFields({
   governorates,
   draft,
@@ -97,12 +137,84 @@ export function AddressFields({
   onChange: (draft: AddressDraft) => void;
 }) {
   const { colors, language, t } = useSettings();
-  const [picker, setPicker] = useState<'governorate' | 'region' | null>(null);
+  const [picker, setPicker] = useState<'governorate' | 'region' | 'map' | null>(null);
+  const [asking, setAsking] = useState(false);
+  const [naming, setNaming] = useState(false);
   const governorate = governorates.find((g) => g.id === draft.governorateId) ?? null;
   const region = governorate?.regions.find((r) => r.id === draft.regionId) ?? null;
 
+  // The map opens only when location is allowed; otherwise the customer stays on this page.
+  async function openMap() {
+    setAsking(true);
+    const allowed = await askForLocation(t);
+    setAsking(false);
+    if (allowed) setPicker('map');
+  }
+
+  async function usePin(location: Coords) {
+    setPicker(null);
+    onChange({ ...draft, location, placeName: undefined });
+    setNaming(true);
+    const placeName = await placeNameAt(location);
+    setNaming(false);
+    onChange({ ...draft, location, placeName });
+  }
+
+  const mapPicker = picker === 'map' && (
+    <LocationPicker initial={draft.location} onConfirm={usePin} onClose={() => setPicker(null)} />
+  );
+
+  if (draft.location) {
+    return (
+      <View style={styles.form}>
+        <View style={[styles.pinned, { backgroundColor: colors.surface }]}>
+          <PinPreview location={draft.location} />
+          <View style={styles.pinnedRow}>
+            <Ionicons name="location" size={20} color={colors.tint} />
+            {naming ? (
+              <ActivityIndicator style={styles.pinnedName} color={colors.muted} />
+            ) : (
+              <Text style={[styles.pinnedName, { color: colors.text, textAlign: 'left' }]}>
+                {draft.placeName ?? t('pinnedLocation')}
+              </Text>
+            )}
+            <Pressable onPress={openMap} disabled={asking} hitSlop={8}>
+              <Text style={[styles.pinnedAction, { color: colors.tint }]}>{t('changeLocation')}</Text>
+            </Pressable>
+            <Pressable
+              onPress={() => onChange({ ...draft, location: undefined, placeName: undefined })}
+              hitSlop={8}
+              accessibilityLabel={t('removeLocation')}>
+              <Ionicons name="close-circle" size={22} color={colors.muted} />
+            </Pressable>
+          </View>
+        </View>
+
+        <Text style={[styles.label, { color: colors.text, textAlign: 'left' }]}>{t('extraDetails')}</Text>
+        <TextInput
+          value={draft.street}
+          onChangeText={(street) => onChange({ ...draft, street })}
+          placeholder={t('extraDetailsHint')}
+          placeholderTextColor={colors.muted}
+          style={[styles.input, { color: colors.text, backgroundColor: colors.surface, textAlign: 'left' }]}
+        />
+        {mapPicker}
+      </View>
+    );
+  }
+
   return (
     <View style={styles.form}>
+      <Pressable onPress={openMap} disabled={asking} style={[styles.useLocation, { borderColor: colors.tint }]}>
+        {asking ? <ActivityIndicator color={colors.tint} /> : <Ionicons name="navigate" size={22} color={colors.tint} />}
+        <View style={styles.useLocationText}>
+          <Text style={[styles.useLocationTitle, { color: colors.tint, textAlign: 'left' }]}>{t('useMyLocation')}</Text>
+          <Text style={[styles.useLocationHint, { color: colors.muted, textAlign: 'left' }]}>{t('useMyLocationHint')}</Text>
+        </View>
+      </Pressable>
+
+      <Text style={[styles.or, { color: colors.muted }]}>{t('orEnterAddress')}</Text>
+
       <Text style={[styles.label, { color: colors.text, textAlign: 'left' }]}>{t('governorate')}</Text>
       <Pressable onPress={() => setPicker('governorate')} style={[styles.select, { backgroundColor: colors.surface }]}>
         <Text style={[styles.selectText, { color: governorate ? colors.text : colors.muted, textAlign: 'left' }]}>
@@ -140,6 +252,7 @@ export function AddressFields({
         style={[styles.input, { color: colors.text, backgroundColor: colors.surface, textAlign: 'left' }]}
       />
 
+      {mapPicker}
       {picker === 'governorate' && (
         <OptionPicker
           title={t('chooseGovernorate')}
@@ -185,7 +298,13 @@ const styles = StyleSheet.create({
     flex: 1,
     gap: 2,
   },
+  choiceTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
   choiceTitle: {
+    flexShrink: 1,
     fontSize: 15,
     fontWeight: '600',
   },
@@ -194,6 +313,52 @@ const styles = StyleSheet.create({
   },
   form: {
     gap: 8,
+  },
+  useLocation: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderRadius: 14,
+    padding: 14,
+  },
+  useLocationText: {
+    flex: 1,
+    gap: 2,
+  },
+  useLocationTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  useLocationHint: {
+    fontSize: 13,
+  },
+  or: {
+    fontSize: 13,
+    textAlign: 'center',
+    marginTop: 6,
+  },
+  pinned: {
+    gap: 12,
+    borderRadius: 16,
+    padding: 10,
+  },
+  pinnedRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 4,
+    paddingBottom: 2,
+  },
+  pinnedName: {
+    flex: 1,
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  pinnedAction: {
+    fontSize: 15,
+    fontWeight: '700',
   },
   label: {
     fontSize: 14,
