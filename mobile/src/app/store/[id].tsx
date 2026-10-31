@@ -4,7 +4,6 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef, useState, type ComponentProps } from 'react';
 import {
-  ActivityIndicator,
   FlatList,
   Pressable,
   Share,
@@ -18,6 +17,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import CartButton from '@/components/cart-button';
 import ProductCard from '@/components/product-card';
 import ErrorState, { LoadMoreError } from '@/components/error-state';
+import MarkLoader from '@/components/mark-loader';
 import { SkeletonBlock, SkeletonGrid } from '@/components/skeleton';
 import StoreRating from '@/components/store-rating';
 import { fetchBestSellers, fetchStore, fetchStoreProducts } from '@/data/products-api';
@@ -158,7 +158,7 @@ export default function StoreScreen() {
     return (
       <View style={[styles.center, { backgroundColor: colors.background }]}>
         {storeLoading ? (
-          <ActivityIndicator color={colors.muted} />
+          <MarkLoader />
         ) : (
           <>
             <Text style={[styles.message, { color: colors.muted }]}>{t('storeNotFound')}</Text>
@@ -292,7 +292,7 @@ export default function StoreScreen() {
         }
         ListFooterComponent={
           loading ? (
-            <ActivityIndicator style={styles.spinner} color={colors.muted} />
+            <MarkLoader style={styles.spinner} />
           ) : moreFailed ? (
             <LoadMoreError onRetry={loadMore} />
           ) : undefined

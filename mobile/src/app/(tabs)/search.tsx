@@ -1,11 +1,12 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import EmptyState from '@/components/empty-state';
 import ErrorState from '@/components/error-state';
 import { useTabBarSpace } from '@/components/floating-tab-bar';
+import MarkLoader from '@/components/mark-loader';
 import StoreRow from '@/components/store-row';
 import { fetchStores } from '@/data/products-api';
 import type { Store } from '@/data/types';
@@ -88,7 +89,7 @@ export default function SearchScreen() {
         }
         ListEmptyComponent={
           loading ? (
-            <ActivityIndicator style={styles.spinner} color={colors.muted} />
+<MarkLoader style={styles.spinner} />
           ) : failed ? (
             <ErrorState onRetry={() => setAttempt((n) => n + 1)} />
           ) : (

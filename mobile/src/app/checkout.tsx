@@ -2,7 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useCart, type CartItem } from '@/cart/cart-context';
@@ -17,6 +17,7 @@ import {
 } from '@/components/address-form';
 import { fetchCheckoutInfo, type CheckoutInfo } from '@/data/checkout-api';
 import ErrorState from '@/components/error-state';
+import MarkLoader from '@/components/mark-loader';
 import { fetchCartProducts } from '@/data/products-api';
 import type { ProductDetails, Size } from '@/data/types';
 import type { StringKey } from '@/i18n/strings';
@@ -30,6 +31,8 @@ const SIZE_LABELS: Record<Size, StringKey> = {
   Large: 'sizeLarge',
   XLarge: 'sizeXLarge',
 };
+// Orders are kept on the phone for now, so this short wait stands in for sending the order to the store.
+const SEND_TIME = 1200;
 
 type Line = {
   item: CartItem;
@@ -63,6 +66,9 @@ export default function CheckoutScreen() {
   const [addressChoice, setAddressChoice] = useState<string | null>(null);
   const [draft, setDraft] = useState<AddressDraft>(EMPTY_DRAFT);
   const [saveAddress, setSaveAddress] = useState(true);
+  // The order being sent (the M traces), then placed ("Order placed" shows).
+  const [sending, setSending] = useState<Order | null>(null);
+  const [sent, setSent] = useState(false);
   const [placed, setPlaced] = useState<Order | null>(null);
   const [failed, setFailed] = useState(false);
   // Raised by Try again, to load once more.
@@ -91,8 +97,24 @@ export default function CheckoutScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only the cart as it was when checkout opened (or Try again)
   }, [attempt]);
 
+  // The M closes and fills in once the order is sent, then "Order placed" shows.
+  useEffect(() => {
+    if (!sending) return;
+    const timer = setTimeout(() => setSent(true), SEND_TIME);
+    return () => clearTimeout(timer);
+  }, [sending]);
+
   if (placed) {
     return <OrderPlaced order={placed} />;
+  }
+
+  if (sending) {
+    return (
+      <View style={[styles.center, { backgroundColor: colors.background }]}>
+        <MarkLoader size={84} done={sent} onFinished={() => setPlaced(sending)} />
+        <Text style={[styles.message, { color: colors.muted }]}>{t('placingOrder')}</Text>
+      </View>
+    );
   }
 
     if (failed) {
@@ -103,7 +125,7 @@ export default function CheckoutScreen() {
   if (loading || !info) {
     return (
       <View style={[styles.center, { backgroundColor: colors.background }]}>
-        <ActivityIndicator color={colors.muted} />
+        <MarkLoader />
       </View>
     );
   }
@@ -167,7 +189,7 @@ export default function CheckoutScreen() {
     for (const line of lines) {
       removeItem(line.item.productId, line.item.size);
     }
-    setPlaced(order);
+    setSending(order);
   }
 
   return (

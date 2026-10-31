@@ -1,12 +1,23 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useScrollToTop } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Animated,
+  FlatList,
+  Platform,
+  Pressable,
+  RefreshControl,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import FilterSheet from '@/components/filter-sheet';
 import ErrorState, { LoadMoreError } from '@/components/error-state';
 import { useTabBarSpace } from '@/components/floating-tab-bar';
+import MarkLoader from '@/components/mark-loader';
 import ProductCard from '@/components/product-card';
 import ProductRail from '@/components/product-rail';
 import RecentlyViewed from '@/components/recently-viewed';
@@ -82,6 +93,12 @@ export default function HomeScreen() {
   // Tapping the Home icon while already on Home scrolls back to the top.
   const listRef = useRef<FlatList<Row>>(null);
   useScrollToTop(listRef);
+  // How far the list is pulled down past its top; shows the M behind it (iPhone).
+  const pull = useRef(new Animated.Value(0)).current;
+  const pullMarkOpacity = useMemo(
+    () => pull.interpolate({ inputRange: [10, 60], outputRange: [0, 1], extrapolate: 'clamp' }),
+    [pull],
+  );
 
   // Load the first page again when the filters change or the list is pulled to refresh.
   useEffect(() => {
@@ -244,39 +261,56 @@ export default function HomeScreen() {
         </Pressable>
       </View>
 
-      <FlatList
-        ref={listRef}
-        data={rows}
-        keyExtractor={(row) => row.key}
-        renderItem={renderRow}
-        contentContainerStyle={[styles.list, { paddingBottom: tabBarSpace }]}
-        onEndReached={loadMore}
-        onEndReachedThreshold={0.5}
-        refreshing={refreshing}
-        onRefresh={refresh}
-        ListHeaderComponent={
-          <View>
-            <RecentlyViewed products={recent} />
-            <Text style={[styles.section, { color: colors.text, textAlign: 'left' }]}>{t('forYou')}</Text>
-          </View>
-        }
-        ListEmptyComponent={
-          loading ? (
-            <SkeletonGrid cardWidth={cardWidth} />
-          ) : failed ? (
-            <ErrorState onRetry={() => setAttempt((n) => n + 1)} />
-          ) : (
-            <Text style={[styles.empty, { color: colors.muted }]}>{t('noProducts')}</Text>
-          )
-        }
-        ListFooterComponent={
-          loading && !refreshing ? (
-            <ActivityIndicator style={styles.spinner} color={colors.muted} />
-          ) : moreFailed ? (
-            <LoadMoreError onRetry={loadMore} />
-          ) : undefined
-        }
-      />
+      <View style={styles.listArea}>
+        {/* On iPhone, pulling the list down uncovers this M; its line runs while Home refreshes.
+            Android draws its own circle over the list instead. */}
+        {Platform.OS === 'ios' && (
+          <Animated.View style={[styles.pullMark, { opacity: pullMarkOpacity }]}>
+            <MarkLoader size={34} running={refreshing} />
+          </Animated.View>
+        )}
+        <FlatList
+          ref={listRef}
+          data={rows}
+          keyExtractor={(row) => row.key}
+          renderItem={renderRow}
+          contentContainerStyle={[styles.list, { paddingBottom: tabBarSpace }]}
+          onEndReached={loadMore}
+          onEndReachedThreshold={0.5}
+          onScroll={(event) => pull.setValue(-event.nativeEvent.contentOffset.y)}
+          scrollEventThrottle={16}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={refresh}
+              tintColor={Platform.OS === 'ios' ? 'transparent' : colors.tint}
+              colors={[colors.tint]}
+            />
+          }
+          ListHeaderComponent={
+            <View>
+              <RecentlyViewed products={recent} />
+              <Text style={[styles.section, { color: colors.text, textAlign: 'left' }]}>{t('forYou')}</Text>
+            </View>
+          }
+          ListEmptyComponent={
+            loading ? (
+              <SkeletonGrid cardWidth={cardWidth} />
+            ) : failed ? (
+              <ErrorState onRetry={() => setAttempt((n) => n + 1)} />
+            ) : (
+              <Text style={[styles.empty, { color: colors.muted }]}>{t('noProducts')}</Text>
+            )
+          }
+          ListFooterComponent={
+            loading && !refreshing ? (
+              <MarkLoader style={styles.spinner} />
+            ) : moreFailed ? (
+              <LoadMoreError onRetry={loadMore} />
+            ) : undefined
+          }
+        />
+      </View>
 
       {showFilters && (
         <FilterSheet
@@ -325,6 +359,16 @@ const styles = StyleSheet.create({
     fontSize: 24,
     fontWeight: '800',
     marginTop: 8,
+  },
+  listArea: {
+    flex: 1,
+  },
+  pullMark: {
+    position: 'absolute',
+    top: 16,
+    left: 0,
+    right: 0,
+    alignItems: 'center',
   },
   list: {
     gap: 20,

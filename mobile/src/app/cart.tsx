@@ -2,12 +2,13 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '@/auth/auth-context';
 import { useCart, type CartItem } from '@/cart/cart-context';
 import StoreRating from '@/components/store-rating';
 import ErrorState from '@/components/error-state';
+import MarkLoader from '@/components/mark-loader';
 import { fetchCartProducts } from '@/data/products-api';
 import type { ProductDetails, Size, Store } from '@/data/types';
 import type { StringKey } from '@/i18n/strings';
@@ -118,7 +119,7 @@ export default function CartScreen() {
           </Pressable>
         </View>
       ) : loading ? (
-        <ActivityIndicator style={styles.spinner} color={colors.muted} />
+        <MarkLoader style={styles.spinner} />
       ) : failed ? (
         <ErrorState onRetry={() => setAttempt((n) => n + 1)} />
       ) : (
