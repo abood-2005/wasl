@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import HeartButton from '@/components/heart-button';
+import { usePeek } from '@/components/photo-peek';
 import RatingStars from '@/components/rating-stars';
 import type { ProductCardItem } from '@/data/types';
 import { useSettings } from '@/settings/settings-context';
@@ -21,13 +22,20 @@ export default function ProductCard({ product, width, showStore = true, onDark =
   const { colors, t } = useSettings();
   const textColor = onDark ? '#FFFFFF' : colors.text;
   const mutedColor = onDark ? 'rgba(255, 255, 255, 0.65)' : colors.muted;
+  const peek = usePeek();
 
   function openProduct() {
     router.push({ pathname: '/product/[id]', params: { id: product.id } });
   }
 
   return (
-    <Pressable onPress={openProduct} style={{ width }}>
+    // Holding the card shows its photo big until the finger lets go.
+    <Pressable
+      onPress={openProduct}
+      onLongPress={() => peek.show(product)}
+      onPressOut={peek.hide}
+      delayLongPress={300}
+      style={{ width }}>
       <View style={[styles.photoBox, { backgroundColor: colors.surface }]}>
         <Image source={{ uri: product.photo }} style={styles.photo} contentFit="cover" transition={200} />
         <HeartButton productId={product.id} style={styles.heart} />

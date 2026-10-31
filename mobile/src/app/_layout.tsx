@@ -8,6 +8,7 @@ import { AddressesProvider } from '@/checkout/addresses-context';
 import CartButton from '@/components/cart-button';
 import OfflineBanner from '@/components/offline-banner';
 import OpeningScreen from '@/components/opening-screen';
+import { PeekOverlay, PeekProvider } from '@/components/photo-peek';
 import { FavoritesProvider } from '@/favorites/favorites-context';
 import { RecentlyViewedProvider } from '@/history/recently-viewed-context';
 import { OrdersProvider } from '@/orders/orders-context';
@@ -22,7 +23,9 @@ export default function RootLayout() {
             <CartProvider>
               <AddressesProvider>
                 <OrdersProvider>
-                  <AppNavigator />
+                  <PeekProvider>
+                    <AppNavigator />
+                  </PeekProvider>
                 </OrdersProvider>
               </AddressesProvider>
             </CartProvider>
@@ -88,6 +91,8 @@ function AppNavigator() {
             <Stack.Screen name="section/[kind]" options={{ title: '' }} />
             <Stack.Screen name="addresses" options={{ title: t('savedAddresses') }} />
           </Stack>
+          {/* Holding a product card shows its photo here, over every screen. */}
+          <PeekOverlay />
           <OfflineBanner />
           {/* Last, so it covers everything while the app opens. */}
           <OpeningScreen />
