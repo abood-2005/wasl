@@ -95,7 +95,7 @@ export default function HeartButton({ productId, size = 38, style }: Props) {
             width: size,
             height: size,
             borderRadius: size / 2,
-            backgroundColor: fill.interpolate({ inputRange: [0, 1], outputRange: [DARK, colors.tint] }),
+            backgroundColor: fill.interpolate({ inputRange: [0, 1], outputRange: [DARK, colors.accent] }),
             transform: [{ scale: press }],
           },
         ]}>

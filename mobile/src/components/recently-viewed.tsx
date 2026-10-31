@@ -4,6 +4,7 @@ import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import ProductCard from '@/components/product-card';
 import type { ProductCardItem } from '@/data/types';
+import { SECTION } from '@/constants/colors';
 import { useSettings } from '@/settings/settings-context';
 
 const CARD_WIDTH = 150;
@@ -23,8 +24,8 @@ export default function RecentlyViewed({ products }: Props) {
   }
 
   return (
-    // Wasl green, like the other sections on Home.
-    <View style={[styles.box, { backgroundColor: '#116E54' }]}>
+    // Reseda green, like the other sections on Home.
+    <View style={[styles.box, { backgroundColor: SECTION }]}>
       <Text style={[styles.small, { textAlign: 'left' }]}>{t('jumpBackIn')}</Text>
 
       {/* A sideways list only flips properly with the phone's own right-to-left setting,

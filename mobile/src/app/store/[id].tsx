@@ -199,7 +199,7 @@ export default function StoreScreen() {
           <CartButton variant="photo" />
           <PhotoButton
             icon={favorite ? 'heart' : 'heart-outline'}
-            color={favorite ? colors.tint : undefined}
+            color={favorite ? colors.accent : undefined}
             label={favorite ? t('removeFavorite') : t('addFavorite')}
             onPress={() => toggleStore(store.id)}
           />

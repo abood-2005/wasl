@@ -218,7 +218,7 @@ export default function ProductScreen() {
             <Ionicons
               name={favorite ? 'heart' : 'heart-outline'}
               size={24}
-              color={favorite ? colors.tint : colors.text}
+              color={favorite ? colors.accent : colors.text}
             />
           </Pressable>
           <Pressable

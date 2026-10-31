@@ -38,7 +38,7 @@ export default function StoreRow({ store }: { store: Store }) {
         onPress={() => toggleStore(store.id)}
         hitSlop={8}
         accessibilityLabel={favorite ? t('removeFavorite') : t('addFavorite')}
-        style={[styles.heart, { backgroundColor: favorite ? colors.tint : colors.surface }]}>
+        style={[styles.heart, { backgroundColor: favorite ? colors.accent : colors.surface }]}>
         <Ionicons name={favorite ? 'heart' : 'heart-outline'} size={20} color={favorite ? '#FFFFFF' : colors.text} />
       </Pressable>
     </Pressable>

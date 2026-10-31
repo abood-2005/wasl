@@ -1,3 +1,9 @@
+// The app's colors, from the Reseda / Van Dyke / Isabelline / Pink Lavender palette.
+// Van Dyke brown: buttons, prices and links (the light `tint`).
+export const BRAND = '#48372F';
+// Reseda green: the Home section boxes, in light and dark mode (their text is white).
+export const SECTION = '#6D6943';
+
 export type Palette = {
   // Screen background, behind the cards.
   background: string;
@@ -8,34 +14,39 @@ export type Palette = {
   text: string;
   muted: string;
   border: string;
-  // Wasl green, the same as the seller and admin sites.
+  // The brand color: buttons, links and prices.
   tint: string;
+  // Pink lavender: the saved heart.
+  accent: string;
   star: string;
-  // Warnings such as "Only 2 left" (the red of the seller site).
+  // Errors and warnings such as "Only 2 left".
   danger: string;
 };
 
 export const palettes: Record<'light' | 'dark', Palette> = {
   light: {
-    background: '#F3F4F2',
+    background: '#F4F3EE',
     card: '#FFFFFF',
-    surface: '#E9ECE8',
-    text: '#141A17',
-    muted: '#6A736E',
-    border: '#E0E4DF',
-    tint: '#116E54',
-    star: '#F0A400',
-    danger: '#A12D2D',
+    surface: '#EAE7DF',
+    text: '#33261F',
+    muted: '#7D726B',
+    border: '#E4E0D6',
+    tint: BRAND,
+    accent: '#C8A1B1',
+    star: '#C9A23F',
+    danger: '#B3261E',
   },
   dark: {
-    background: '#0D110F',
-    card: '#181D1A',
-    surface: '#222824',
-    text: '#EDF1EE',
-    muted: '#9AA49F',
-    border: '#2B322E',
-    tint: '#34A57F',
-    star: '#F5B829',
-    danger: '#E5675F',
+    background: '#1A1512',
+    card: '#251E1A',
+    surface: '#2F2621',
+    text: '#F4F3EE',
+    muted: '#A89D95',
+    border: '#3A2F29',
+    // A lighter Van Dyke, because the dark brown disappears on black.
+    tint: '#8E6F62',
+    accent: '#C8A1B1',
+    star: '#D9B456',
+    danger: '#F2726A',
   },
 };
