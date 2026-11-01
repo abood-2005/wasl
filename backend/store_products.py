@@ -22,6 +22,33 @@ from backend.store_helpers import (
 
 router = APIRouter(prefix="/api/store", tags=["store"])
 
+UNKNOWN_CATEGORY = "Choose a category from the list."
+
+
+@router.get("/categories")
+def list_categories(_identity: dict = Depends(require_permission(Permission.VIEW_PRODUCTS))):
+    """The categories a product can be in, in the order the lists show them."""
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT id, name_en, name_ar, icon FROM wasl_categories ORDER BY position"
+            )
+            rows = cursor.fetchall()
+
+    return [
+        {"id": category_id, "name": {"en": name_en, "ar": name_ar}, "icon": icon}
+        for category_id, name_en, name_ar, icon in rows
+    ]
+
+
+def check_category(cursor, category_id: str | None) -> None:
+    """Raise 422 unless the category is empty or one of wasl_categories."""
+    if category_id is None:
+        return
+    cursor.execute("SELECT 1 FROM wasl_categories WHERE id = %s", (category_id,))
+    if cursor.fetchone() is None:
+        raise HTTPException(status_code=422, detail=UNKNOWN_CATEGORY)
+
 
 @router.get("/products")
 def list_products(identity: dict = Depends(require_permission(Permission.VIEW_PRODUCTS))):
@@ -55,6 +82,7 @@ ProductSku = Annotated[str, StringConstraints(strip_whitespace=True, min_length=
 ProductDescription = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)
 ]
+CategoryId = Annotated[str, StringConstraints(min_length=1, max_length=40)]
 
 
 class SizeStock(BaseModel):
@@ -82,6 +110,8 @@ class CreateProductRequest(BaseModel):
     description: ProductDescription
     # For clothes: the stock of each size. Left out or null: no sizes.
     sizeStock: SizeStock | None = None
+    # One of GET /api/store/categories. Null: no category. On an edit, left out: unchanged.
+    categoryId: CategoryId | None = None
 
     @model_validator(mode="after")
     def stock_is_total_of_sizes(self):
@@ -115,6 +145,10 @@ def describe_product_changes(old: dict, new: dict) -> list[str]:
         )
     if old.get("description") != new.get("description"):
         changes.append("description changed")
+    if old.get("categoryId") != new.get("categoryId"):
+        changes.append(
+            f"category {old.get('categoryId') or 'none'} → {new.get('categoryId') or 'none'}"
+        )
     return changes
 
 
@@ -131,6 +165,7 @@ def create_product(
         "stock": request.stock,
         "sizeStock": dump_sizes(request.sizeStock),
         "description": request.description,
+        "categoryId": request.categoryId,
         "imageUrl": None,
         "createdAt": datetime.now(timezone.utc).isoformat(),
     }
@@ -138,6 +173,7 @@ def create_product(
     with open_database() as connection:
         with connection.cursor() as cursor:
             lock_active_store(cursor, identity["store_id"], lock="update")
+            check_category(cursor, request.categoryId)
 
             cursor.execute(
                 """
@@ -185,10 +221,14 @@ def update_product(
         "priceIqd": request.priceIqd,
         "description": request.description,
     }
+    # Older seller pages don't send a category; their edits keep the one already set.
+    if "categoryId" in request.model_fields_set:
+        changes["categoryId"] = request.categoryId
 
     with open_database() as connection:
         with connection.cursor() as cursor:
             lock_active_store(cursor, identity["store_id"], lock="update")
+            check_category(cursor, request.categoryId)
 
             # Lock the product so an order cannot change its stock between this
             # read and the update below (order creation locks the same row).
