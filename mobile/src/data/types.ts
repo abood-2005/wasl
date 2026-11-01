@@ -11,11 +11,13 @@ export type Area = 'karkh' | 'risafa';
 export type Store = {
   id: string;
   name: string;
-  photo: string;
+  // Null when the store has no photo yet.
+  photo: string | null;
   // Average stars from customers with a Delivered order, and how many rated.
   rating: number;
   ratingCount: number;
-  area: Area;
+  // Null until the store chooses it on the seller site.
+  area: Area | null;
 };
 
 // A kind of product, such as T-shirts or Sunglasses. Sellers will pick one for each product
@@ -29,11 +31,12 @@ export type Category = {
 export type Product = {
   id: string;
   storeId: string;
-  categoryId: string;
+  // Null for products added before categories, until the seller chooses one.
+  categoryId: string | null;
   name: string;
   price: number;
-  // The main photo, shown on cards; `photos` holds it first, then any others.
-  photo: string;
+  // The main photo, shown on cards (null when there is none); `photos` holds it first, then any others.
+  photo: string | null;
   photos: string[];
   stock: number;
   // Stock of each size for clothes; null for a product without sizes.
@@ -43,10 +46,8 @@ export type Product = {
   ratingCount: number;
   // Pieces sold in Delivered orders, for the store's "Most purchased" row.
   sold: number;
-  // Pieces sold in the last 30 days, for "Trending this month" on Home.
-  soldLast30Days: number;
-  // When the store added the product (ISO date and time), for "New arrivals" on Home.
-  addedAt: string;
+  // When the store added the product (ISO date and time).
+  addedAt: string | null;
 };
 
 export type ProductCardItem = Product & { storeName: string };

@@ -8,7 +8,7 @@ import { useStoredState } from '@/utils/use-stored-state';
 export type OrderLine = {
   productId: string;
   name: string;
-  photo: string;
+  photo: string | null;
   size: Size | null;
   quantity: number;
   price: number;
@@ -30,6 +30,7 @@ export type Order = {
   reference: string;
   storeId: string;
   storeName: string;
+  storePhoto?: string | null;
   lines: OrderLine[];
   subtotal: number;
   // Taken off by a coupon code, if the customer used one.

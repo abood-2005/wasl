@@ -93,7 +93,7 @@ export function PeekOverlay() {
           {product.storeName}
         </Text>
         <Image
-          source={{ uri: product.photo }}
+          source={product.photo}
           style={[styles.photo, { backgroundColor: colors.surface }]}
           contentFit="cover"
         />

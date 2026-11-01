@@ -60,7 +60,7 @@ function leaveCartFor(go: () => void) {
 
 export default function CartScreen() {
   const { colors, isRTL, t } = useSettings();
-  const { items, count } = useCart();
+  const { items, count, removeItem } = useCart();
   const insets = useSafeAreaInsets();
   const [products, setProducts] = useState<Record<string, ProductDetails>>({});
   const [loading, setLoading] = useState(true);
@@ -81,6 +81,11 @@ export default function CartScreen() {
         if (!current) return;
         setProducts(Object.fromEntries(list.map((product) => [product.id, product])));
         setLoading(false);
+        // A product the store deleted can't be bought, so it leaves the cart.
+        const found = new Set(list.map((product) => product.id));
+        for (const item of items) {
+          if (!found.has(item.productId)) removeItem(item.productId, item.size);
+        }
       })
       .catch(() => {
         if (!current) return;
@@ -90,6 +95,7 @@ export default function CartScreen() {
     return () => {
       current = false;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reloads only when the products in the cart change
   }, [idsKey, attempt]);
 
   const groups = groupByStore(items, products);
@@ -149,7 +155,7 @@ function StoreCart({ group }: { group: StoreGroup }) {
         accessibilityLabel={store.name}
         style={styles.storeRow}>
         <View style={[styles.storeRing, { borderColor: colors.tint }]}>
-          <Image source={{ uri: store.photo }} style={styles.storePhoto} contentFit="cover" />
+          <Image source={store.photo} style={styles.storePhoto} contentFit="cover" />
         </View>
         <View style={styles.storeText}>
           <Text numberOfLines={1} style={[styles.storeName, { color: colors.text, textAlign }]}>
@@ -200,7 +206,7 @@ function CartLine({ line }: { line: Line }) {
   return (
     <View style={styles.line}>
       <Pressable onPress={openProduct}>
-        <Image source={{ uri: product.photo }} style={[styles.linePhoto, { backgroundColor: colors.surface }]} />
+        <Image source={product.photo} style={[styles.linePhoto, { backgroundColor: colors.surface }]} />
       </Pressable>
 
       <View style={styles.lineInfo}>

@@ -150,7 +150,7 @@ export default function HomeScreen() {
     };
   }, [storeIds, seed]);
 
-  // Reload "Recently viewed" whenever a product is opened.
+  // Reload "Recently viewed" whenever a product is opened, and when Home is pulled to refresh.
   useEffect(() => {
     let current = true;
     fetchProductsByIds(viewedIds)
@@ -161,7 +161,7 @@ export default function HomeScreen() {
     return () => {
       current = false;
     };
-  }, [viewedIds]);
+  }, [viewedIds, seed]);
 
   function loadMore() {
     if (loading || nextPage === null) return;

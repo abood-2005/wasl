@@ -37,7 +37,7 @@ export default function ProductCard({ product, width, showStore = true, onDark =
       delayLongPress={300}
       style={{ width }}>
       <View style={[styles.photoBox, { backgroundColor: colors.surface }]}>
-        <Image source={{ uri: product.photo }} style={styles.photo} contentFit="cover" transition={200} />
+        <Image source={product.photo} style={styles.photo} contentFit="cover" transition={200} />
         <HeartButton productId={product.id} style={styles.heart} />
       </View>
 

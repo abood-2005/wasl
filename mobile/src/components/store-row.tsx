@@ -20,7 +20,7 @@ export default function StoreRow({ store }: { store: Store }) {
       onPress={() => router.push({ pathname: '/store/[id]', params: { id: store.id } })}
       style={[styles.row, { backgroundColor: colors.card, borderColor: colors.border }]}>
       <View style={[styles.ring, { borderColor: colors.tint }]}>
-        <Image source={{ uri: store.photo }} style={styles.photo} contentFit="cover" />
+        <Image source={store.photo} style={styles.photo} contentFit="cover" />
       </View>
 
       <View style={styles.text}>
@@ -28,10 +28,12 @@ export default function StoreRow({ store }: { store: Store }) {
           {store.name}
         </Text>
         <StoreRating rating={store.rating} count={store.ratingCount} size={14} />
-        <View style={styles.area}>
-          <Ionicons name="location-outline" size={13} color={colors.muted} />
-          <Text style={[styles.areaText, { color: colors.muted }]}>{t(store.area)}</Text>
-        </View>
+        {store.area && (
+          <View style={styles.area}>
+            <Ionicons name="location-outline" size={13} color={colors.muted} />
+            <Text style={[styles.areaText, { color: colors.muted }]}>{t(store.area)}</Text>
+          </View>
+        )}
       </View>
 
       <Pressable

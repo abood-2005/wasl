@@ -193,7 +193,7 @@ export default function ProductScreen() {
           accessibilityLabel={store.name}
           style={styles.storeRow}>
           <View style={[styles.storeRing, { borderColor: colors.tint }]}>
-            <Image source={{ uri: store.photo }} style={styles.storePhoto} contentFit="cover" />
+            <Image source={store.photo} style={styles.storePhoto} contentFit="cover" />
           </View>
           <View style={styles.storeText}>
             <Text numberOfLines={1} style={[styles.storeName, { color: colors.text, textAlign }]}>

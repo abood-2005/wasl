@@ -10,7 +10,6 @@ import AddressSheet from '@/components/address-sheet';
 import StatusBadge, { formatDate, formatOrderDate, STATUS_LABELS } from '@/components/order-status';
 import StarPicker from '@/components/star-picker';
 import { fetchCheckoutInfo, type Governorate } from '@/data/checkout-api';
-import { listStores } from '@/data/products-api';
 import type { Size } from '@/data/types';
 import type { StringKey } from '@/i18n/strings';
 import {
@@ -82,7 +81,6 @@ export default function OrderScreen() {
   }
 
   const key = orderKey(order);
-  const storePhoto = listStores().find((store) => store.id === order.storeId)?.photo;
   const stepIndex = STEPS.indexOf(order.status);
   const place = addressTitle(order.address, governorates, language, t('pinnedLocation'));
   const changeable = canChangeAddress(order);
@@ -193,7 +191,7 @@ export default function OrderScreen() {
         <Pressable
           onPress={() => router.push({ pathname: '/store/[id]', params: { id: order.storeId } })}
           style={styles.storeRow}>
-          {storePhoto && <Image source={{ uri: storePhoto }} style={styles.storePhoto} contentFit="cover" />}
+          {order.storePhoto && <Image source={order.storePhoto} style={styles.storePhoto} contentFit="cover" />}
           <Text numberOfLines={1} style={[styles.storeName, { color: colors.text, textAlign: 'left' }]}>
             {order.storeName}
           </Text>
@@ -205,7 +203,7 @@ export default function OrderScreen() {
             key={`${line.productId}-${line.size ?? ''}`}
             onPress={() => router.push({ pathname: '/product/[id]', params: { id: line.productId } })}
             style={styles.line}>
-            <Image source={{ uri: line.photo }} style={[styles.linePhoto, { backgroundColor: colors.surface }]} />
+            <Image source={line.photo} style={[styles.linePhoto, { backgroundColor: colors.surface }]} />
             <View style={styles.lineInfo}>
               <Text numberOfLines={1} style={[styles.lineName, { color: colors.text, textAlign: 'left' }]}>
                 {line.name}
@@ -330,7 +328,7 @@ function RateOrder({ order }: { order: Order }) {
       <Text style={[styles.rateLabel, { color: colors.text, textAlign: 'left' }]}>{t('rateProducts')}</Text>
       {products.map((line) => (
         <View key={line.productId} style={styles.rateProduct}>
-          <Image source={{ uri: line.photo }} style={[styles.ratePhoto, { backgroundColor: colors.surface }]} />
+          <Image source={line.photo} style={[styles.ratePhoto, { backgroundColor: colors.surface }]} />
           <View style={styles.rateProductText}>
             <Text numberOfLines={1} style={[styles.lineName, { color: colors.text, textAlign: 'left' }]}>
               {line.name}

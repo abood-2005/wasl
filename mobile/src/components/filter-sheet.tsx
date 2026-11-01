@@ -1,11 +1,11 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import Chip from '@/components/chip';
-import { listStores } from '@/data/products-api';
-import { EMPTY_FILTERS, SIZES, type ProductFilters, type Size, type SortOrder } from '@/data/types';
+import { fetchStores } from '@/data/products-api';
+import { EMPTY_FILTERS, SIZES, type ProductFilters, type Size, type SortOrder, type Store } from '@/data/types';
 import type { StringKey } from '@/i18n/strings';
 import { useSettings } from '@/settings/settings-context';
 import { parseAmount } from '@/utils/format';
@@ -45,6 +45,20 @@ export default function FilterSheet({ filters, onApply, onClose }: Props) {
   const [storeIds, setStoreIds] = useState(filters.storeIds);
   const [minText, setMinText] = useState(filters.minPrice === null ? '' : String(filters.minPrice));
   const [maxText, setMaxText] = useState(filters.maxPrice === null ? '' : String(filters.maxPrice));
+  // The stores to choose from, loaded when the sheet opens; without an answer the Store row shows only "All".
+  const [stores, setStores] = useState<Store[]>([]);
+
+  useEffect(() => {
+    let current = true;
+    fetchStores('')
+      .then((list) => {
+        if (current) setStores(list);
+      })
+      .catch(() => {});
+    return () => {
+      current = false;
+    };
+  }, []);
   const textAlign = 'left';
 
   function apply() {
@@ -111,7 +125,7 @@ export default function FilterSheet({ filters, onApply, onClose }: Props) {
           <Text style={[styles.label, { color: colors.text, textAlign }]}>{t('store')}</Text>
           <View style={styles.chips}>
             <Chip label={t('all')} selected={storeIds.length === 0} onPress={() => setStoreIds([])} />
-            {listStores().map((store) => (
+            {stores.map((store) => (
               <Chip
                 key={store.id}
                 label={store.name}

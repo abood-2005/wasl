@@ -5,7 +5,6 @@ import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import StatusBadge, { formatOrderDate } from '@/components/order-status';
-import { listStores } from '@/data/products-api';
 import { orderKey, useOrders, type Order } from '@/orders/orders-context';
 import { useSettings } from '@/settings/settings-context';
 import { formatPrice } from '@/utils/format';
@@ -44,8 +43,6 @@ export default function OrdersScreen() {
 function OrderCard({ order }: { order: Order }) {
   const { colors, isRTL, language, t } = useSettings();
   const textAlign = 'left';
-  // The sample orders don't copy the store's photo, so it is looked up; the backend will send it with the order.
-  const storePhoto = listStores().find((store) => store.id === order.storeId)?.photo;
   const pieces = order.lines.reduce((sum, line) => sum + line.quantity, 0);
   const extra = order.lines.length - MAX_THUMBNAILS;
 
@@ -54,7 +51,7 @@ function OrderCard({ order }: { order: Order }) {
       onPress={() => router.push({ pathname: '/order/[id]', params: { id: orderKey(order) } })}
       style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
       <View style={styles.top}>
-        {storePhoto && <Image source={{ uri: storePhoto }} style={styles.storePhoto} contentFit="cover" />}
+        {order.storePhoto && <Image source={order.storePhoto} style={styles.storePhoto} contentFit="cover" />}
         <View style={styles.topText}>
           <Text numberOfLines={1} style={[styles.storeName, { color: colors.text, textAlign }]}>
             {order.storeName}
@@ -70,7 +67,7 @@ function OrderCard({ order }: { order: Order }) {
         {order.lines.slice(0, MAX_THUMBNAILS).map((line) => (
           <Image
             key={`${line.productId}-${line.size ?? ''}`}
-            source={{ uri: line.photo }}
+            source={line.photo}
             style={[styles.thumbnail, { backgroundColor: colors.surface }]}
             contentFit="cover"
           />

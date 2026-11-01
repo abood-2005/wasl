@@ -2,10 +2,13 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useRef, useState, type ComponentProps } from 'react';
+import { useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
 import {
+  Animated,
   FlatList,
+  Platform,
   Pressable,
+  RefreshControl,
   Share,
   StyleSheet,
   Text,
@@ -75,8 +78,15 @@ export default function StoreScreen() {
   const [moreFailed, setMoreFailed] = useState(false);
   // Raised by Try again, to load once more.
   const [attempt, setAttempt] = useState(0);
+  const [refreshing, setRefreshing] = useState(false);
   // Each load gets a number; an answer that arrives after a newer load started is ignored.
   const requestId = useRef(0);
+  // How far the page is pulled down past its top; shows the M while refreshing (iPhone), like Home.
+  const pull = useRef(new Animated.Value(0)).current;
+  const pullMarkOpacity = useMemo(
+    () => pull.interpolate({ inputRange: [10, 60], outputRange: [0, 1], extrapolate: 'clamp' }),
+    [pull],
+  );
 
   useEffect(() => {
     let current = true;
@@ -144,6 +154,31 @@ export default function StoreScreen() {
       });
   }
 
+  // Pulling the page down loads the store, its rows and the first page of products again,
+  // keeping what is shown until the new answers arrive (and if they fail).
+  function refresh() {
+    setRefreshing(true);
+    const request = ++requestId.current;
+    Promise.all([
+      fetchStore(id),
+      fetchBestSellers(id),
+      fetchStoreCategories(id),
+      fetchStoreProducts(id, 0, query, categoryId),
+    ])
+      .then(([found, best, groups, page]) => {
+        setStore(found);
+        setBestSellers(best);
+        setCategories(groups);
+        if (request !== requestId.current) return;
+        setItems(page.items);
+        setNextPage(page.nextPage);
+        setFailed(false);
+        setMoreFailed(false);
+      })
+      .catch(() => {})
+      .finally(() => setRefreshing(false));
+  }
+
   function closeSearch() {
     setSearchOpen(false);
     setSearchText('');
@@ -189,7 +224,8 @@ export default function StoreScreen() {
   async function share() {
     if (!store) return;
     try {
-      await Share.share({ message: `${store.name} · ${t('appName')}\n${store.rating.toFixed(1)} ★ — ${t(store.area)}` });
+      const area = store.area ? ` — ${t(store.area)}` : '';
+      await Share.share({ message: `${store.name} · ${t('appName')}\n${store.rating.toFixed(1)} ★${area}` });
     } catch {
       // The share sheet failed to open; nothing else to do.
     }
@@ -198,7 +234,7 @@ export default function StoreScreen() {
   const header = (
     <View>
       <View style={[styles.hero, { height: HERO_HEIGHT + insets.top }]}>
-        <Image source={{ uri: store.photo }} style={StyleSheet.absoluteFill} contentFit="cover" transition={200} />
+        <Image source={store.photo} style={StyleSheet.absoluteFill} contentFit="cover" transition={200} />
         <View style={[StyleSheet.absoluteFill, styles.shade]} />
 
         <View style={[styles.topRow, { top: insets.top + 8 }]}>
@@ -224,10 +260,12 @@ export default function StoreScreen() {
             {store.name}
           </Text>
           <StoreRating rating={store.rating} count={store.ratingCount} size={16} color="#FFFFFF" />
-          <View style={styles.area}>
-            <Ionicons name="location-outline" size={15} color="#FFFFFF" />
-            <Text style={styles.areaText}>{t(store.area)}</Text>
-          </View>
+          {store.area && (
+            <View style={styles.area}>
+              <Ionicons name="location-outline" size={15} color="#FFFFFF" />
+              <Text style={styles.areaText}>{t(store.area)}</Text>
+            </View>
+          )}
         </View>
       </View>
 
@@ -313,6 +351,16 @@ export default function StoreScreen() {
         onEndReachedThreshold={0.5}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
+        onScroll={(event) => pull.setValue(-event.nativeEvent.contentOffset.y)}
+        scrollEventThrottle={16}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={refresh}
+            tintColor={Platform.OS === 'ios' ? 'transparent' : colors.tint}
+            colors={[colors.tint]}
+          />
+        }
         ListHeaderComponent={header}
         ListEmptyComponent={
           loading ? (
@@ -333,6 +381,16 @@ export default function StoreScreen() {
           ) : undefined
         }
       />
+
+      {/* On iPhone, pulling the page down shows this M under the photo's buttons; its line runs
+          while the store reloads. Android draws its own circle instead. */}
+      {Platform.OS === 'ios' && (
+        <Animated.View style={[styles.pullMark, { top: insets.top + 64, opacity: pullMarkOpacity }]}>
+          <View style={styles.pullMarkBubble}>
+            <MarkLoader size={30} color="#FFFFFF" running={refreshing} />
+          </View>
+        </Animated.View>
+      )}
     </View>
   );
 }
@@ -374,6 +432,22 @@ const styles = StyleSheet.create({
   },
   spacer: {
     flex: 1,
+  },
+  pullMark: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    alignItems: 'center',
+    pointerEvents: 'none',
+  },
+  // A dark round backing, so the white M shows on the photo and on the light page alike.
+  pullMarkBubble: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: 'rgba(0, 0, 0, 0.35)',
   },
   photoButton: {
     alignItems: 'center',

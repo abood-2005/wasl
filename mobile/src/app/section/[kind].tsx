@@ -15,8 +15,8 @@ import { useSettings } from '@/settings/settings-context';
 
 const GUTTER = 16;
 const GAP = 14;
-// How many products the full list shows.
-const FULL_LIST = 50;
+// How many products the full list shows (the most the API sends for one row).
+const FULL_LIST = 20;
 
 // The sections on Home that have a full list (the round arrow on each section's box).
 export type SectionKind = 'trending' | 'saved-stores' | 'new-arrivals';

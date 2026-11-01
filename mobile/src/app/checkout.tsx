@@ -169,6 +169,7 @@ export default function CheckoutScreen() {
     const order = placeOrder({
       storeId: store.id,
       storeName: store.name,
+      storePhoto: store.photo,
       lines: lines.map(({ item, product }) => ({
         productId: product.id,
         name: product.name,
@@ -202,14 +203,14 @@ export default function CheckoutScreen() {
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <Section title={t('yourOrder')}>
           <View style={styles.storeRow}>
-            <Image source={{ uri: store.photo }} style={styles.storePhoto} contentFit="cover" />
+            <Image source={store.photo} style={styles.storePhoto} contentFit="cover" />
             <Text numberOfLines={1} style={[styles.storeName, { color: colors.text, textAlign: 'left' }]}>
               {store.name}
             </Text>
           </View>
           {lines.map(({ item, product, available }) => (
             <View key={`${product.id}-${item.size ?? ''}`} style={styles.line}>
-              <Image source={{ uri: product.photo }} style={[styles.linePhoto, { backgroundColor: colors.surface }]} />
+              <Image source={product.photo} style={[styles.linePhoto, { backgroundColor: colors.surface }]} />
               <View style={styles.lineInfo}>
                 <Text numberOfLines={1} style={[styles.lineName, { color: colors.text, textAlign: 'left' }]}>
                   {product.name}
