@@ -7,6 +7,7 @@ from backend.admin_activity import router as admin_activity_router
 from backend.admin_stores import router as admin_stores_router
 from backend.admin_two_factor import router as admin_two_factor_router
 from backend.auth import router as auth_router
+from backend.customer_stores import router as customer_stores_router
 from backend.database import close_pool, database_is_available, open_pool
 from backend.observability import RequestContextMiddleware, configure_logging, logger
 from backend.order_models import OrderPreviewResponse, OrderRequest
@@ -70,6 +71,7 @@ app.include_router(store_accounts_router)
 app.include_router(store_reports_router)
 app.include_router(store_activity_router)
 app.include_router(store_two_factor_router)
+app.include_router(customer_stores_router)
 
 
 @app.get("/health")

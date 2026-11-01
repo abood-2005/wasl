@@ -1,0 +1,281 @@
+"""What the Mooda customer app reads: stores, their categories and products, and photos.
+
+No sign-in: anyone with the app can browse. Only stores that are not deleted
+and products that are not deleted and in stock are shown. Ratings come from
+customer orders, which don't exist yet, so they are 0 for now.
+"""
+
+from typing import Annotated
+
+from fastapi import APIRouter, Header, HTTPException, Query
+
+from backend.database import open_database
+from backend.store_helpers import photo_response
+
+router = APIRouter(prefix="/api/customer", tags=["customer"])
+
+PAGE_SIZE = 10
+STORE_NOT_FOUND = "Store not found."
+
+SearchText = Annotated[str, Query(max_length=100)]
+PhotoVersion = Annotated[str | None, Query(max_length=64)]
+
+# The columns `product_json` reads, in its order. Used after "FROM wasl_products AS p
+# JOIN wasl_stores AS s ON s.id = p.store_id"; `sold` counts delivered pieces.
+PRODUCT_COLUMNS = """
+    p.id, p.store_id, s.name, p.category_id, p.name, p.price_iqd, p.stock,
+    p.data, p.photo_bytes IS NOT NULL, p.photo_version, p.created_at,
+    COALESCE((
+        SELECT sum(o.quantity) FROM wasl_orders AS o
+        WHERE o.store_id = p.store_id AND o.product_id = p.id AND o.status = 'Delivered'
+    ), 0) AS sold
+"""
+# A product the customer may see and buy.
+SHOWN_PRODUCT = "p.deleted_at IS NULL AND s.deleted_at IS NULL AND p.stock > 0"
+
+
+def like_pattern(text: str) -> str:
+    """'50%' -> '%50\\%%': matches names that contain the text, % and _ included."""
+    escaped = text.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return f"%{escaped}%"
+
+
+def photo_url(path: str, has_photo: bool, version: str | None) -> str | None:
+    if not has_photo:
+        return None
+    return f"{path}?v={version}" if version else path
+
+
+def store_json(row) -> dict:
+    store_id, name, profile, has_photo, version = row
+    profile = profile if isinstance(profile, dict) else {}
+    area = profile.get("area")
+    return {
+        "id": store_id,
+        "name": name,
+        "photoUrl": photo_url(f"/api/customer/stores/{store_id}/photo", has_photo, version),
+        "rating": 0,
+        "ratingCount": 0,
+        # Karkh or Risafa, once the store sets it on the seller site; null until then.
+        "area": area if area in ("karkh", "risafa") else None,
+    }
+
+
+def product_json(row) -> dict:
+    (
+        product_id,
+        store_id,
+        store_name,
+        category_id,
+        name,
+        price,
+        stock,
+        data,
+        has_photo,
+        version,
+        created_at,
+        sold,
+    ) = row
+    photo = photo_url(
+        f"/api/customer/stores/{store_id}/products/{product_id}/photo", has_photo, version
+    )
+    return {
+        "id": product_id,
+        "storeId": store_id,
+        "storeName": store_name,
+        "categoryId": category_id,
+        "name": name,
+        "price": price,
+        "description": data.get("description") or "",
+        "photoUrl": photo,
+        "photos": [photo] if photo else [],
+        "stock": stock,
+        "sizeStock": data.get("sizeStock"),
+        "rating": 0,
+        "ratingCount": 0,
+        "sold": int(sold),
+        "addedAt": created_at.isoformat() if created_at else None,
+    }
+
+
+STORE_COLUMNS = "id, name, seller_profile, photo_bytes IS NOT NULL, photo_version"
+
+
+@router.get("/stores")
+def list_stores(
+    query: SearchText = "",
+    ids: Annotated[list[str] | None, Query()] = None,
+):
+    """Stores whose name contains `query` (all stores when empty), A to Z.
+    With `ids` (favorites), only those stores."""
+    conditions = ["deleted_at IS NULL"]
+    values: list = []
+    if query.strip():
+        conditions.append("name ILIKE %s")
+        values.append(like_pattern(query))
+    if ids is not None:
+        conditions.append("id = ANY(%s)")
+        values.append(ids[:100])
+
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                f"""
+                SELECT {STORE_COLUMNS} FROM wasl_stores
+                WHERE {" AND ".join(conditions)}
+                ORDER BY lower(name)
+                LIMIT 100
+                """,
+                values,
+            )
+            rows = cursor.fetchall()
+    return [store_json(row) for row in rows]
+
+
+def find_store(cursor, store_id: str):
+    cursor.execute(
+        f"SELECT {STORE_COLUMNS} FROM wasl_stores WHERE id = %s AND deleted_at IS NULL",
+        (store_id,),
+    )
+    row = cursor.fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail=STORE_NOT_FOUND)
+    return row
+
+
+@router.get("/stores/{store_id}")
+def get_store(store_id: str):
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            return store_json(find_store(cursor, store_id))
+
+
+@router.get("/stores/{store_id}/categories")
+def list_store_categories(store_id: str):
+    """The categories the store has products in stock in, in the usual category order."""
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            find_store(cursor, store_id)
+            cursor.execute(
+                """
+                SELECT c.id, c.name_en, c.name_ar, c.icon
+                FROM wasl_categories AS c
+                WHERE EXISTS (
+                    SELECT 1 FROM wasl_products AS p
+                    WHERE p.store_id = %s AND p.category_id = c.id
+                      AND p.deleted_at IS NULL AND p.stock > 0
+                )
+                ORDER BY c.position
+                """,
+                (store_id,),
+            )
+            rows = cursor.fetchall()
+    return [
+        {"id": category_id, "name": {"en": name_en, "ar": name_ar}, "icon": icon}
+        for category_id, name_en, name_ar, icon in rows
+    ]
+
+
+@router.get("/stores/{store_id}/products")
+def list_store_products(
+    store_id: str,
+    page: Annotated[int, Query(ge=0, le=1000)] = 0,
+    query: SearchText = "",
+    categoryId: Annotated[str | None, Query(max_length=40)] = None,
+):
+    """The store's products, newest first, 10 a page; `nextPage` is null on the last page."""
+    conditions = [SHOWN_PRODUCT, "p.store_id = %s"]
+    values: list = [store_id]
+    if query.strip():
+        conditions.append("p.name ILIKE %s")
+        values.append(like_pattern(query))
+    if categoryId:
+        conditions.append("p.category_id = %s")
+        values.append(categoryId)
+
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            find_store(cursor, store_id)
+            # One more than a page, to know whether another page follows.
+            cursor.execute(
+                f"""
+                SELECT {PRODUCT_COLUMNS}
+                FROM wasl_products AS p JOIN wasl_stores AS s ON s.id = p.store_id
+                WHERE {" AND ".join(conditions)}
+                ORDER BY p.created_at DESC NULLS LAST, p.id
+                LIMIT %s OFFSET %s
+                """,
+                [*values, PAGE_SIZE + 1, page * PAGE_SIZE],
+            )
+            rows = cursor.fetchall()
+    return {
+        "items": [product_json(row) for row in rows[:PAGE_SIZE]],
+        "nextPage": page + 1 if len(rows) > PAGE_SIZE else None,
+    }
+
+
+@router.get("/stores/{store_id}/best-sellers")
+def list_best_sellers(store_id: str, limit: Annotated[int, Query(ge=1, le=20)] = 6):
+    """The store's page "Most purchased": its products with the most delivered pieces."""
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            find_store(cursor, store_id)
+            cursor.execute(
+                f"""
+                SELECT {PRODUCT_COLUMNS}
+                FROM wasl_products AS p JOIN wasl_stores AS s ON s.id = p.store_id
+                WHERE {SHOWN_PRODUCT} AND p.store_id = %s
+                ORDER BY sold DESC, p.created_at DESC NULLS LAST, p.id
+                LIMIT %s
+                """,
+                (store_id, limit),
+            )
+            rows = cursor.fetchall()
+    # Products nobody has bought yet are not "most purchased".
+    return [product_json(row) for row in rows if row[-1] > 0]
+
+
+@router.get("/stores/{store_id}/photo")
+def get_store_photo(
+    store_id: str, v: PhotoVersion = None, if_none_match: str | None = Header(default=None)
+):
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT photo_bytes, photo_content_type, photo_version
+                FROM wasl_stores WHERE id = %s AND deleted_at IS NULL
+                """,
+                (store_id,),
+            )
+            photo = cursor.fetchone()
+    return photo_response(
+        photo, requested_version=v, if_none_match=if_none_match, not_found="Store photo not found."
+    )
+
+
+@router.get("/stores/{store_id}/products/{product_id}/photo")
+def get_product_photo(
+    store_id: str,
+    product_id: str,
+    v: PhotoVersion = None,
+    if_none_match: str | None = Header(default=None),
+):
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT p.photo_bytes, p.photo_content_type, p.photo_version
+                FROM wasl_products AS p JOIN wasl_stores AS s ON s.id = p.store_id
+                WHERE p.store_id = %s AND p.id = %s
+                  AND p.deleted_at IS NULL AND s.deleted_at IS NULL
+                """,
+                (store_id, product_id),
+            )
+            photo = cursor.fetchone()
+    return photo_response(
+        photo,
+        requested_version=v,
+        if_none_match=if_none_match,
+        not_found="Product photo not found.",
+    )
