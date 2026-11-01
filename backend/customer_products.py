@@ -1,0 +1,214 @@
+"""What the Mooda customer app reads about products: Home's list and rows, and product pages.
+
+No sign-in, like customer_stores.py, whose columns and JSON shapes this reuses.
+"""
+
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, HTTPException, Query
+
+from backend.customer_stores import (
+    PAGE_SIZE,
+    PRODUCT_COLUMNS,
+    SHOWN_PRODUCT,
+    product_json,
+    store_json,
+)
+from backend.database import open_database
+from backend.store_helpers import Size
+
+router = APIRouter(prefix="/api/customer", tags=["customer"])
+
+Sort = Literal["random", "priceLow", "priceHigh", "newest", "rating"]
+# Keeps Home's random order the same from page to page until the list is pulled to refresh.
+Seed = Annotated[int, Query(ge=0, le=2**53)]
+RowLimit = Annotated[int, Query(ge=1, le=20)]
+Ids = Annotated[list[str], Query()]
+
+FROM_PRODUCTS = "FROM wasl_products AS p JOIN wasl_stores AS s ON s.id = p.store_id"
+# Products and stores that still exist; sold-out products included (product pages, favorites).
+EXISTING = "p.deleted_at IS NULL AND s.deleted_at IS NULL"
+# A product page also shows its store, so these follow PRODUCT_COLUMNS there.
+STORE_COLUMNS = "s.id, s.name, s.seller_profile, s.photo_bytes IS NOT NULL, s.photo_version"
+NEWEST = "p.created_at DESC NULLS LAST, p.id"
+SHUFFLED = "md5(p.id || %s::text)"
+
+ORDERS = {
+    "priceLow": "p.price_iqd, p.id",
+    "priceHigh": "p.price_iqd DESC, p.id",
+    "newest": NEWEST,
+    # Customers can't rate yet; until they can, the newest come first.
+    "rating": NEWEST,
+}
+
+
+def details_json(row) -> dict:
+    """A product (the first 12 columns) with its store (the last 5)."""
+    return {**product_json(row[:12]), "store": store_json(row[12:])}
+
+
+def fetch_products(conditions: list[str], values: list, order: str, limit: int) -> list[dict]:
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                f"""
+                SELECT {PRODUCT_COLUMNS} {FROM_PRODUCTS}
+                WHERE {" AND ".join(conditions)}
+                ORDER BY {order}
+                LIMIT %s
+                """,
+                [*values, limit],
+            )
+            return [product_json(row) for row in cursor.fetchall()]
+
+
+@router.get("/products")
+def list_products(
+    page: Annotated[int, Query(ge=0, le=1000)] = 0,
+    seed: Seed = 0,
+    sort: Sort = "random",
+    sizes: Annotated[list[Size] | None, Query()] = None,
+    storeIds: Annotated[list[str] | None, Query()] = None,
+    minPrice: Annotated[int | None, Query(ge=0)] = None,
+    maxPrice: Annotated[int | None, Query(ge=0)] = None,
+):
+    """Home's list with the filter sheet's choices, 10 a page; `nextPage` is null on the last."""
+    conditions = [SHOWN_PRODUCT]
+    values: list = []
+    if sizes:
+        # In stock in at least one of the chosen sizes.
+        conditions.append("""EXISTS (
+            SELECT 1 FROM jsonb_each_text(
+                CASE WHEN jsonb_typeof(p.data -> 'sizeStock') = 'object'
+                     THEN p.data -> 'sizeStock' ELSE '{}'::jsonb END
+            ) AS size (name, pieces)
+            WHERE size.name = ANY(%s) AND size.pieces ~ '^[0-9]+$' AND size.pieces::int > 0
+        )""")
+        values.append(sizes)
+    if storeIds:
+        conditions.append("p.store_id = ANY(%s)")
+        values.append(storeIds[:100])
+    if minPrice is not None:
+        conditions.append("p.price_iqd >= %s")
+        values.append(minPrice)
+    if maxPrice is not None:
+        conditions.append("p.price_iqd <= %s")
+        values.append(maxPrice)
+
+    if sort == "random":
+        order, order_values = f"{SHUFFLED}, p.id", [str(seed)]
+    else:
+        order, order_values = ORDERS[sort], []
+
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            # One more than a page, to know whether another page follows.
+            cursor.execute(
+                f"""
+                SELECT {PRODUCT_COLUMNS} {FROM_PRODUCTS}
+                WHERE {" AND ".join(conditions)}
+                ORDER BY {order}
+                LIMIT %s OFFSET %s
+                """,
+                [*values, *order_values, PAGE_SIZE + 1, page * PAGE_SIZE],
+            )
+            rows = cursor.fetchall()
+    return {
+        "items": [product_json(row) for row in rows[:PAGE_SIZE]],
+        "nextPage": page + 1 if len(rows) > PAGE_SIZE else None,
+    }
+
+
+@router.get("/products/by-ids")
+def list_products_by_ids(ids: Ids):
+    """Favorites, Recently viewed and the cart: these products with their stores, in the
+    given order. Sold-out products are included; deleted ones are left out."""
+    ids = ids[:100]
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                f"""
+                SELECT {PRODUCT_COLUMNS}, {STORE_COLUMNS} {FROM_PRODUCTS}
+                WHERE {EXISTING} AND p.id = ANY(%s)
+                """,
+                (ids,),
+            )
+            found = {row[0]: details_json(row) for row in cursor.fetchall()}
+    return [found[product_id] for product_id in ids if product_id in found]
+
+
+@router.get("/products/trending")
+def list_trending(limit: RowLimit = 10):
+    """Home's "Trending this month": the most pieces in delivered orders of the last 30 days."""
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                f"""
+                WITH recent AS (
+                    SELECT store_id, product_id, sum(quantity) AS pieces
+                    FROM wasl_orders
+                    WHERE status = 'Delivered' AND created_at >= now() - interval '30 days'
+                    GROUP BY store_id, product_id
+                )
+                SELECT {PRODUCT_COLUMNS}
+                FROM recent AS r
+                JOIN wasl_products AS p ON p.store_id = r.store_id AND p.id = r.product_id
+                JOIN wasl_stores AS s ON s.id = p.store_id
+                WHERE {SHOWN_PRODUCT}
+                ORDER BY r.pieces DESC, p.id
+                LIMIT %s
+                """,
+                (limit,),
+            )
+            return [product_json(row) for row in cursor.fetchall()]
+
+
+@router.get("/products/new-arrivals")
+def list_new_arrivals(seed: Seed = 0, limit: RowLimit = 10):
+    """Home's "New arrivals": products added in the last 7 days, from all stores, shuffled."""
+    return fetch_products(
+        [SHOWN_PRODUCT, "p.created_at >= now() - interval '7 days'"],
+        [str(seed)],
+        f"{SHUFFLED}, p.id",
+        limit,
+    )
+
+
+@router.get("/products/from-stores")
+def list_from_stores(storeIds: Ids, limit: RowLimit = 10):
+    """Home's "From stores you saved": the newest products of these stores."""
+    return fetch_products([SHOWN_PRODUCT, "p.store_id = ANY(%s)"], [storeIds[:100]], NEWEST, limit)
+
+
+@router.get("/products/{product_id}")
+def get_product(product_id: str):
+    """A product page: the product (sold out or not) with its store."""
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                f"""
+                SELECT {PRODUCT_COLUMNS}, {STORE_COLUMNS} {FROM_PRODUCTS}
+                WHERE {EXISTING} AND p.id = %s
+                LIMIT 1
+                """,
+                (product_id,),
+            )
+            row = cursor.fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail="Product not found.")
+    return details_json(row)
+
+
+@router.get("/products/{product_id}/more-from-store")
+def list_more_from_store(product_id: str, limit: RowLimit = 10):
+    """A product page's "More from this store": the store's other products, newest first."""
+    return fetch_products(
+        [
+            SHOWN_PRODUCT,
+            "p.id <> %s",
+            "p.store_id = (SELECT store_id FROM wasl_products WHERE id = %s LIMIT 1)",
+        ],
+        [product_id, product_id],
+        NEWEST,
+        limit,
+    )
