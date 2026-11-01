@@ -51,6 +51,7 @@ portal.render();
 portal.loadStorePhoto();
 portal.loadSettings();
 portal.loadProducts();
+portal.loadCategories();
 portal.loadOrders();
 portal.loadOverview();
 portal.loadAccounts();

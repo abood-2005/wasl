@@ -25,6 +25,8 @@ export class SellerPortal {
     };
 
     this.products = [];
+    // The categories a product can be in (GET /api/store/categories).
+    this.categories = [];
     this.orders = [];
     this.nextOrdersOffset = null;
     this.ordersLoading = false;

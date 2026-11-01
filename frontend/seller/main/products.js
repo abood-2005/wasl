@@ -45,6 +45,31 @@ function uploadProductPhoto(productId, file) {
 }
 
 export const productMethods = {
+  // The category list for the product form's menu, loaded once when the page opens.
+  async loadCategories() {
+    try {
+      const categories = await sellerApi.request("/api/store/categories");
+      if (!Array.isArray(categories)) throw new Error("Invalid categories response.");
+      this.categories = categories;
+    } catch {
+      // The menu stays empty; saving then asks to refresh the page.
+      this.categories = [];
+    }
+
+    const select = document.querySelector("#product-category");
+    const chosen = select.value;
+    select.replaceChildren(new Option("Choose a category", ""));
+    for (const category of this.categories) {
+      select.append(new Option(category.name.en, category.id));
+    }
+    select.value = chosen;
+    this.renderProducts();
+  },
+
+  categoryName(categoryId) {
+    return this.categories.find((category) => category.id === categoryId)?.name.en ?? "";
+  },
+
   async loadProducts() {
     try {
       const products = await sellerApi.request("/api/store/products");
@@ -136,6 +161,8 @@ export const productMethods = {
 
       const sku = document.createElement("small");
       sku.textContent = `SKU: ${product.sku}`;
+      const category = this.categoryName(product.categoryId);
+      if (category) sku.textContent += ` · ${category}`;
 
       const description = document.createElement("p");
       description.textContent = product.description;
@@ -193,6 +220,7 @@ export const productMethods = {
         form.elements.namedItem(field).value = product[field];
       }
     }
+    form.elements.namedItem("categoryId").value = product?.categoryId ?? "";
     form.elements.namedItem("hasSizes").checked = Boolean(product?.sizeStock);
     for (const size of sizes) {
       form.elements.namedItem(`size${size}`).value = product?.sizeStock?.[size] ?? 0;
@@ -242,6 +270,7 @@ export const productMethods = {
     const name = String(data.get("name")).trim();
     const sku = String(data.get("sku")).trim();
     const description = String(data.get("description")).trim();
+    const categoryId = String(data.get("categoryId") ?? "");
     const priceIqd = Number(data.get("priceIqd"));
     const sizeStock =
       data.get("hasSizes") === "on"
@@ -257,6 +286,15 @@ export const productMethods = {
       return showMessage(
         "#product-message",
         "Complete the product name, SKU, and description.",
+        true
+      );
+    }
+    if (!categoryId) {
+      return showMessage(
+        "#product-message",
+        this.categories.length
+          ? "Choose a category."
+          : "Could not load the categories. Refresh the page and try again.",
         true
       );
     }
@@ -297,6 +335,7 @@ export const productMethods = {
             stock,
             sizeStock,
             description,
+            categoryId,
             ...(existing
               ? {
                   expectedStock: this.editingProductStock,
