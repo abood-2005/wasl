@@ -35,6 +35,8 @@ export type Product = {
   categoryId: string | null;
   name: string;
   price: number;
+  // The seller's words about the product, shown on its page ('' when there are none).
+  description: string;
   // The main photo, shown on cards (null when there is none); `photos` holds it first, then any others.
   photo: string | null;
   photos: string[];

@@ -233,6 +233,10 @@ export default function ProductScreen() {
           {formatPrice(product.price, t('currency'))}
         </Text>
 
+        {product.description !== '' && (
+          <Text style={[styles.description, { color: colors.text, textAlign }]}>{product.description}</Text>
+        )}
+
         {sizeStock && (
           <View style={styles.section}>
             <Text style={[styles.label, { color: colors.text, textAlign }]}>{t('size')}</Text>
@@ -349,6 +353,10 @@ const styles = StyleSheet.create({
   price: {
     fontSize: 26,
     fontWeight: '800',
+  },
+  description: {
+    fontSize: 16,
+    lineHeight: 24,
   },
   section: {
     gap: 10,

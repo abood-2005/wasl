@@ -175,9 +175,32 @@ def list_new_arrivals(seed: Seed = 0, limit: RowLimit = 10):
 
 
 @router.get("/products/from-stores")
-def list_from_stores(storeIds: Ids, limit: RowLimit = 10):
-    """Home's "From stores you saved": the newest products of these stores."""
-    return fetch_products([SHOWN_PRODUCT, "p.store_id = ANY(%s)"], [storeIds[:100]], NEWEST, limit)
+def list_from_stores(
+    storeIds: Ids,
+    perStore: Annotated[int, Query(ge=1, le=10)] = 3,
+    limit: RowLimit = 10,
+):
+    """Home's "From stores you saved": the newest few products (`perStore`) of each of these
+    stores. Each store's newest comes first, then each one's second newest, and so on, so
+    one store with many products doesn't fill the row."""
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                f"""
+                SELECT * FROM (
+                    SELECT {PRODUCT_COLUMNS},
+                        row_number() OVER (PARTITION BY p.store_id ORDER BY {NEWEST}) AS place
+                    {FROM_PRODUCTS}
+                    WHERE {SHOWN_PRODUCT} AND p.store_id = ANY(%s)
+                ) AS newest
+                WHERE place <= %s
+                ORDER BY place, created_at DESC NULLS LAST, id
+                LIMIT %s
+                """,
+                (storeIds[:100], perStore, limit),
+            )
+            # The first 12 columns are the product's; the last one is its place in its store.
+            return [product_json(row[:12]) for row in cursor.fetchall()]
 
 
 @router.get("/products/{product_id}")

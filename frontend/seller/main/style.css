@@ -504,21 +504,20 @@ input[type="file"] {
   position: relative;
   display: grid;
   place-items: center;
-  height: 145px;
+  min-height: 145px;
   overflow: hidden;
   color: var(--green);
   background: #e1f1e9;
   font-size: 38px;
   font-weight: bold;
 }
-/* The photo fills its own box only, so it never covers the name and description. */
+/* The whole photo at its own shape, never cropped, as tall as it needs (up to 320px). */
 .product-image img {
-  position: absolute;
-  inset: 0;
   display: block;
   width: 100%;
-  height: 100%;
-  object-fit: cover;
+  height: auto;
+  max-height: 320px;
+  object-fit: contain;
 }
 .product-sizes {
   margin: -4px 0 12px;
