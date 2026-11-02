@@ -380,6 +380,11 @@ const databasePreviewView = new DatabasePreviewView(
     databasePreviewView.render();
     refreshOverview();
     return result;
+  },
+  async (store, account) => {
+    await storeService.deleteAccountForever(store, account);
+    databaseStores = storeService.listAllStores();
+    databasePreviewView.render();
   }
 );
 

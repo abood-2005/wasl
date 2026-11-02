@@ -1,7 +1,9 @@
-"""Permanent removal for the platform admin: a deleted store for good, or a store's test data.
+"""Permanent removal for the platform admin: a deleted store or account for good, or a
+store's test data.
 
-Both can't be undone, so the admin types the store's name to confirm. Stores are first
-deleted the usual way (they can be restored); only a deleted store can be removed for good.
+None of it can be undone, so the admin types the store's name to confirm a store or its
+data. Stores and accounts are first deleted the usual way (they can be restored); only a
+deleted one can be removed for good.
 """
 
 from typing import Annotated
@@ -13,6 +15,7 @@ from backend.admin_activity import record_admin_activity
 from backend.auth import require_admin
 from backend.database import open_database
 from backend.observability import logger
+from backend.store_helpers import lock_active_store
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
 
@@ -99,6 +102,42 @@ def delete_store_forever(
         products,
     )
     return {"deletedOrders": orders, "deletedProducts": products}
+
+
+@router.post("/stores/{store_id}/accounts/{email}/delete-forever")
+def delete_account_forever(
+    store_id: str,
+    email: str,
+    actor_email: str = Depends(require_admin),
+):
+    """Remove a deleted store account for good, and end its sessions. The store's records
+    of what it did (activity log, receipts) keep its email."""
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            lock_active_store(cursor, store_id, lock="update")
+            cursor.execute(
+                """
+                DELETE FROM wasl_store_accounts
+                WHERE store_id = %s AND lower(email) = lower(%s) AND deleted_at IS NOT NULL
+                RETURNING email
+                """,
+                (store_id, email),
+            )
+            row = cursor.fetchone()
+            if row is None:
+                raise HTTPException(
+                    status_code=404,
+                    detail="Only a deleted account can be deleted for good. Delete it first.",
+                )
+            cursor.execute(
+                """
+                DELETE FROM wasl_sessions
+                WHERE subject_type = 'store' AND store_id = %s AND email = %s
+                """,
+                (store_id, row[0]),
+            )
+            record_admin_activity(cursor, store_id, actor_email, "Account deleted forever", row[0])
+    return {"email": row[0]}
 
 
 @router.post("/stores/{store_id}/wipe-test-data")

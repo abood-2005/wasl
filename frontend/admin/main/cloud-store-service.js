@@ -53,6 +53,15 @@ export class CloudStoreService {
     return result;
   }
 
+  // Only a deleted account of a live store. Can't be undone.
+  async deleteAccountForever(store, account) {
+    await apiRequest(
+      `/api/admin/stores/${encodeURIComponent(store.id)}/accounts/${encodeURIComponent(account.email)}/delete-forever`,
+      { method: "POST" }
+    );
+    await this.load();
+  }
+
   // A live store's test "orders" (with settlements) or "products", removed for good.
   async wipeTestData(storeId, confirmName, what) {
     const result = await apiRequest(

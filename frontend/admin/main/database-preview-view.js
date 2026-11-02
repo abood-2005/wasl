@@ -5,7 +5,8 @@ export class DatabasePreviewView {
     onRestoreAccount,
     onRestoreStore,
     onDeleteStoreForever,
-    onWipeTestData
+    onWipeTestData,
+    onDeleteAccountForever
   ) {
     this.panel = panel;
     this.getStores = getStores;
@@ -13,6 +14,7 @@ export class DatabasePreviewView {
     this.onRestoreStore = onRestoreStore;
     this.onDeleteStoreForever = onDeleteStoreForever;
     this.onWipeTestData = onWipeTestData;
+    this.onDeleteAccountForever = onDeleteAccountForever;
     this.search = panel.querySelector("#database-search");
     this.filter = panel.querySelector("#database-search-filter");
     this.message = panel.querySelector("#database-message");
@@ -250,7 +252,16 @@ export class DatabasePreviewView {
             button.disabled = false;
           }
         });
-        actionCell.append(button);
+        actionCell.append(
+          button,
+          this.actionButton("Delete forever", async () => {
+            const confirmed = window.confirm(
+              `Delete ${account.email} in ${store.name} forever? It can't be restored. ` +
+                "The store's activity log and receipts keep the email."
+            );
+            if (confirmed) await this.onDeleteAccountForever(store, account);
+          })
+        );
       }
     }
   }
