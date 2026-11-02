@@ -1,0 +1,331 @@
+"""Customer sign-in for the Mooda app: a phone number and a one-time code.
+
+1. POST /api/customer/auth/code sends a 6-digit code to the phone (WhatsApp or SMS).
+2. POST /api/customer/auth/verify checks it and returns a session token. A new phone
+   number becomes a customer here, with no name yet; the app then asks for it.
+3. The app sends the token as "Authorization: Bearer ..." on the customer's requests.
+
+Codes are kept only as hashes, last CODE_MINUTES, and allow MAX_ATTEMPTS tries. A phone
+can ask for a code once every RESEND_SECONDS and PHONE_LIMIT times a day; an internet
+address IP_LIMIT times an hour.
+
+No WhatsApp or SMS provider is connected yet. When CUSTOMER_TEST_CODE is set (the test
+environment only), every code is that number and nothing is sent; without it, asking for
+a code answers 503.
+"""
+
+import hashlib
+import hmac
+import os
+import re
+import secrets
+from typing import Annotated, Literal
+from uuid import uuid4
+
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from pydantic import BaseModel, ConfigDict, StringConstraints, field_validator
+
+from backend.database import open_database
+from backend.login_limits import client_ip
+
+router = APIRouter(prefix="/api/customer", tags=["customer"])
+bearer = HTTPBearer(auto_error=False)
+
+CODE_MINUTES = 10
+MAX_ATTEMPTS = 5
+RESEND_SECONDS = 60
+PHONE_LIMIT = 10
+IP_LIMIT = 30
+# A phone stays signed in until it goes this long without using the app, or signs out.
+IDLE_DAYS = 90
+
+WRONG_CODE = "The code is wrong or has expired. Ask for a new one."
+SIGN_IN_REQUIRED = "Sign in required."
+
+
+def iraqi_mobile(text: str) -> str:
+    """'0770 123 4567', '770-123-4567', '+964 770…' or '00964770…' -> '+9647701234567'."""
+    digits = re.sub(r"[\s\-()]", "", text)
+    for prefix in ("+964", "00964", "964", "0"):
+        if digits.startswith(prefix):
+            digits = digits[len(prefix) :]
+            break
+    if not re.fullmatch(r"7\d{9}", digits):
+        raise ValueError("Enter an Iraqi mobile number, such as 0770 123 4567.")
+    return f"+964{digits}"
+
+
+def code_hash(phone: str, code: str) -> str:
+    return hashlib.sha256(f"{phone}:{code}".encode("utf-8")).hexdigest()
+
+
+def test_code() -> str | None:
+    """CUSTOMER_TEST_CODE, never in production: there it would let anyone sign in as anyone."""
+    code = os.getenv("CUSTOMER_TEST_CODE")
+    if code and os.getenv("RAILWAY_ENVIRONMENT_NAME") != "production":
+        return code
+    return None
+
+
+def new_code() -> str | None:
+    """The code to send, or None when no way to send codes is set up."""
+    # A WhatsApp or SMS provider goes here: return f"{secrets.randbelow(10**6):06d}".
+    return test_code()
+
+
+def send_code(phone: str, channel: str, code: str) -> None:
+    """Send the code by WhatsApp or SMS. In test-code mode nothing is sent."""
+    if test_code():
+        return
+    raise HTTPException(status_code=503, detail="Sign-in by phone isn't available yet.")
+
+
+class PhoneModel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    phone: Annotated[str, StringConstraints(max_length=30)]
+
+    @field_validator("phone")
+    @classmethod
+    def normal_phone(cls, value: str) -> str:
+        return iraqi_mobile(value)
+
+
+class CodeRequest(PhoneModel):
+    channel: Literal["whatsapp", "sms"] = "whatsapp"
+
+
+class VerifyRequest(PhoneModel):
+    code: Annotated[str, StringConstraints(strip_whitespace=True, pattern=r"^\d{6}$")]
+
+
+CustomerName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=60)]
+
+
+class NameRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: CustomerName
+
+
+def customer_json(customer_id: str, phone: str, name: str | None) -> dict:
+    return {"id": customer_id, "phone": phone, "name": name}
+
+
+@router.post("/auth/code")
+def request_code(request: CodeRequest, http_request: Request):
+    """Send a sign-in code. Answers how many seconds to wait before asking again."""
+    phone = request.phone
+    ip = client_ip(http_request)
+    code = new_code()
+    if code is None:
+        raise HTTPException(status_code=503, detail="Sign-in by phone isn't available yet.")
+
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            # One request per phone at a time, so two quick taps can't both pass the checks.
+            cursor.execute(
+                "SELECT pg_advisory_xact_lock(hashtext(%s))", (f"customer-code:{phone}",)
+            )
+            cursor.execute(
+                "DELETE FROM wasl_customer_code_requests WHERE at < now() - interval '1 day'"
+            )
+            cursor.execute(
+                """
+                SELECT
+                    count(*) FILTER (WHERE phone = %(phone)s),
+                    extract(epoch FROM max(at) FILTER (WHERE phone = %(phone)s)
+                            + make_interval(secs => %(resend)s) - now()),
+                    count(*) FILTER (WHERE ip = %(ip)s AND at > now() - interval '1 hour')
+                FROM wasl_customer_code_requests
+                WHERE phone = %(phone)s OR ip = %(ip)s
+                """,
+                {"phone": phone, "ip": ip, "resend": RESEND_SECONDS},
+            )
+            phone_count, resend_wait, ip_count = cursor.fetchone()
+            if resend_wait is not None and resend_wait > 0:
+                seconds = max(1, int(resend_wait) + 1)
+                raise HTTPException(
+                    status_code=429,
+                    detail=f"Wait {seconds} seconds before asking for a new code.",
+                    headers={"Retry-After": str(seconds)},
+                )
+            if phone_count >= PHONE_LIMIT or ip_count >= IP_LIMIT:
+                raise HTTPException(
+                    status_code=429,
+                    detail="Too many codes asked for. Try again later.",
+                    headers={"Retry-After": "3600"},
+                )
+
+            send_code(phone, request.channel, code)
+            cursor.execute(
+                "INSERT INTO wasl_customer_code_requests (phone, ip) VALUES (%s, %s)", (phone, ip)
+            )
+            # A new code replaces the last one, and its tries start again.
+            cursor.execute(
+                """
+                INSERT INTO wasl_customer_codes (phone, code_hash, channel, expires_at)
+                VALUES (%s, %s, %s, now() + make_interval(mins => %s))
+                ON CONFLICT (phone) DO UPDATE SET
+                    code_hash = EXCLUDED.code_hash,
+                    channel = EXCLUDED.channel,
+                    attempts = 0,
+                    sent_at = now(),
+                    expires_at = EXCLUDED.expires_at
+                """,
+                (phone, code_hash(phone, code), request.channel, CODE_MINUTES),
+            )
+
+    return {"phone": phone, "resendAfterSeconds": RESEND_SECONDS}
+
+
+def wrong_code(cursor, phone: str) -> HTTPException:
+    """Count a wrong try (the code stops working after MAX_ATTEMPTS) and return the error."""
+    cursor.execute(
+        """
+        UPDATE wasl_customer_codes SET attempts = attempts + 1 WHERE phone = %s
+        RETURNING attempts
+        """,
+        (phone,),
+    )
+    row = cursor.fetchone()
+    if row is not None and row[0] >= MAX_ATTEMPTS:
+        cursor.execute("DELETE FROM wasl_customer_codes WHERE phone = %s", (phone,))
+    return HTTPException(status_code=400, detail=WRONG_CODE)
+
+
+@router.post("/auth/verify")
+def verify_code(request: VerifyRequest):
+    """Check the code. Answers a session token and the customer (`name` null when new)."""
+    phone = request.phone
+    error: HTTPException | None = None
+
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT code_hash, attempts, expires_at > now()
+                FROM wasl_customer_codes WHERE phone = %s
+                FOR UPDATE
+                """,
+                (phone,),
+            )
+            row = cursor.fetchone()
+            if row is None or not row[2] or row[1] >= MAX_ATTEMPTS:
+                raise HTTPException(status_code=400, detail=WRONG_CODE)
+            if not hmac.compare_digest(row[0], code_hash(phone, request.code)):
+                # Raised after the block, so the counted try is saved.
+                error = wrong_code(cursor, phone)
+            else:
+                cursor.execute("DELETE FROM wasl_customer_codes WHERE phone = %s", (phone,))
+                cursor.execute(
+                    """
+                    INSERT INTO wasl_customers (id, phone) VALUES (%s, %s)
+                    ON CONFLICT (phone) WHERE deleted_at IS NULL DO NOTHING
+                    """,
+                    (str(uuid4()), phone),
+                )
+                cursor.execute(
+                    "SELECT id, name FROM wasl_customers WHERE phone = %s AND deleted_at IS NULL",
+                    (phone,),
+                )
+                customer_id, name = cursor.fetchone()
+
+                cursor.execute(
+                    "DELETE FROM wasl_customer_sessions"
+                    " WHERE last_used_at < now() - make_interval(days => %s)",
+                    (IDLE_DAYS,),
+                )
+                token = secrets.token_urlsafe(32)
+                cursor.execute(
+                    "INSERT INTO wasl_customer_sessions (token_hash, customer_id) VALUES (%s, %s)",
+                    (hashlib.sha256(token.encode("utf-8")).hexdigest(), customer_id),
+                )
+
+    if error is not None:
+        raise error
+    return {"token": token, "customer": customer_json(customer_id, phone, name)}
+
+
+def require_customer(
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
+) -> dict:
+    """The signed-in customer: {"id", "phone", "name", "token_hash"}; 401 when signed out."""
+    if credentials is None:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=SIGN_IN_REQUIRED)
+    token_hash = hashlib.sha256(credentials.credentials.encode("utf-8")).hexdigest()
+
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT c.id, c.phone, c.name
+                FROM wasl_customer_sessions AS s
+                JOIN wasl_customers AS c ON c.id = s.customer_id
+                WHERE s.token_hash = %s
+                  AND s.last_used_at > now() - make_interval(days => %s)
+                  AND c.deleted_at IS NULL
+                """,
+                (token_hash, IDLE_DAYS),
+            )
+            row = cursor.fetchone()
+            if row is not None:
+                # At most once an hour, so reading pages doesn't write on every request.
+                cursor.execute(
+                    """
+                    UPDATE wasl_customer_sessions SET last_used_at = now()
+                    WHERE token_hash = %s AND last_used_at < now() - interval '1 hour'
+                    """,
+                    (token_hash,),
+                )
+
+    if row is None:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=SIGN_IN_REQUIRED)
+    return {"id": row[0], "phone": row[1], "name": row[2], "token_hash": token_hash}
+
+
+@router.get("/me")
+def get_me(customer: dict = Depends(require_customer)):
+    return customer_json(customer["id"], customer["phone"], customer["name"])
+
+
+@router.put("/me")
+def update_me(request: NameRequest, customer: dict = Depends(require_customer)):
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "UPDATE wasl_customers SET name = %s WHERE id = %s AND deleted_at IS NULL",
+                (request.name, customer["id"]),
+            )
+    return customer_json(customer["id"], customer["phone"], request.name)
+
+
+@router.post("/auth/sign-out", status_code=status.HTTP_204_NO_CONTENT)
+def sign_out(customer: dict = Depends(require_customer)):
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "DELETE FROM wasl_customer_sessions WHERE token_hash = %s",
+                (customer["token_hash"],),
+            )
+
+
+@router.delete("/me", status_code=status.HTTP_204_NO_CONTENT)
+def delete_me(customer: dict = Depends(require_customer)):
+    """Delete the account (the app stores require this): the phone number and name are
+    removed and every session ends. The row stays, so past orders keep a customer."""
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "DELETE FROM wasl_customer_sessions WHERE customer_id = %s", (customer["id"],)
+            )
+            cursor.execute("DELETE FROM wasl_customer_codes WHERE phone = %s", (customer["phone"],))
+            cursor.execute(
+                """
+                UPDATE wasl_customers
+                SET phone = 'deleted:' || id, name = NULL, deleted_at = now()
+                WHERE id = %s AND deleted_at IS NULL
+                """,
+                (customer["id"],),
+            )
