@@ -9,10 +9,12 @@ from fastapi import APIRouter, HTTPException, Query
 
 from backend.customer_stores import (
     PAGE_SIZE,
+    PRODUCT_COLUMN_COUNT,
     PRODUCT_COLUMNS,
     SHOWN_PRODUCT,
     product_json,
     store_json,
+    store_rating_columns,
 )
 from backend.database import open_database
 from backend.store_helpers import Size
@@ -29,7 +31,9 @@ FROM_PRODUCTS = "FROM wasl_products AS p JOIN wasl_stores AS s ON s.id = p.store
 # Products and stores that still exist; sold-out products included (product pages, favorites).
 EXISTING = "p.deleted_at IS NULL AND s.deleted_at IS NULL"
 # A product page also shows its store, so these follow PRODUCT_COLUMNS there.
-STORE_COLUMNS = "s.id, s.name, s.seller_profile, s.photo_bytes IS NOT NULL, s.photo_version"
+STORE_COLUMNS = "s.id, s.name, s.seller_profile, s.photo_bytes IS NOT NULL, s.photo_version, " + (
+    store_rating_columns("s.id")
+)
 NEWEST = "p.created_at DESC NULLS LAST, p.id"
 SHUFFLED = "md5(p.id || %s::text)"
 
@@ -37,14 +41,17 @@ ORDERS = {
     "priceLow": "p.price_iqd, p.id",
     "priceHigh": "p.price_iqd DESC, p.id",
     "newest": NEWEST,
-    # Customers can't rate yet; until they can, the newest come first.
-    "rating": NEWEST,
+    # The best rated first; products nobody rated yet after them, newest first.
+    "rating": "rating DESC NULLS LAST, rating_count DESC, " + NEWEST,
 }
 
 
 def details_json(row) -> dict:
-    """A product (the first 12 columns) with its store (the last 5)."""
-    return {**product_json(row[:12]), "store": store_json(row[12:])}
+    """A product (PRODUCT_COLUMNS) with its store (STORE_COLUMNS, after them)."""
+    return {
+        **product_json(row[:PRODUCT_COLUMN_COUNT]),
+        "store": store_json(row[PRODUCT_COLUMN_COUNT:]),
+    }
 
 
 def fetch_products(conditions: list[str], values: list, order: str, limit: int) -> list[dict]:
@@ -201,8 +208,8 @@ def list_from_stores(
                 """,
                 (storeIds[:100], perStore, limit),
             )
-            # The first 12 columns are the product's; the last one is its place in its store.
-            return [product_json(row[:12]) for row in cursor.fetchall()]
+            # The product's columns, then its place in its store.
+            return [product_json(row[:PRODUCT_COLUMN_COUNT]) for row in cursor.fetchall()]
 
 
 @router.get("/products/{product_id}")

@@ -1,5 +1,6 @@
-import { createContext, useContext, type PropsWithChildren } from 'react';
+import { createContext, useContext, useEffect, useRef, type PropsWithChildren } from 'react';
 
+import { useAuth } from '@/auth/auth-context';
 import { useStoredState } from '@/utils/use-stored-state';
 
 // A point on the map.
@@ -69,6 +70,16 @@ function sameAddress(a: NewAddress, b: NewAddress) {
 // The customer's saved addresses, kept on the phone for now; the backend keeps them once sign-in is built.
 export function AddressesProvider({ children }: PropsWithChildren) {
   const [addresses, setAddresses] = useStoredState<Address[]>('wasl.addresses', [], readAddresses);
+  const { customer } = useAuth();
+  const signedIn = customer !== null;
+
+  // Signing out or deleting the account removes the saved addresses from this phone for good,
+  // so the next person who uses it can't see them.
+  const wasSignedIn = useRef(signedIn);
+  useEffect(() => {
+    if (wasSignedIn.current && !signedIn) setAddresses([]);
+    wasSignedIn.current = signedIn;
+  }, [signedIn, setAddresses]);
 
   function addAddress(address: NewAddress): Address {
     const existing = addresses.find((saved) => sameAddress(saved, address));

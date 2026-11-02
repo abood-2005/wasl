@@ -1,8 +1,8 @@
 """What the Mooda customer app reads: stores, their categories and products, and photos.
 
 No sign-in: anyone with the app can browse. Only stores that are not deleted
-and products that are not deleted and in stock are shown. Ratings come from
-customer orders, which don't exist yet, so they are 0 for now.
+and products that are not deleted and in stock are shown. Ratings are the averages
+of the stars customers gave in their rated orders (a delivered order is rated once).
 """
 
 from typing import Annotated
@@ -22,15 +22,27 @@ PhotoVersion = Annotated[str | None, Query(max_length=64)]
 
 # The columns `product_json` reads, in its order. Used after "FROM wasl_products AS p
 # JOIN wasl_stores AS s ON s.id = p.store_id"; `sold` counts pieces in delivered orders.
+# The columns `product_json` reads, in its order. Used after "FROM wasl_products AS p
+# JOIN wasl_stores AS s ON s.id = p.store_id". `rating` and `rating_count`: the product's
+# stars in rated orders; `sold` (always last): pieces in delivered orders.
 PRODUCT_COLUMNS = """
     p.id, p.store_id, s.name, p.category_id, p.name, p.price_iqd, p.stock,
     p.data, p.photo_bytes IS NOT NULL, p.photo_version, p.created_at,
+    (SELECT round(avg((o.data #>> ARRAY['rating', 'products', p.id])::numeric), 1)
+     FROM wasl_orders AS o
+     WHERE o.store_id = p.store_id
+       AND jsonb_typeof(o.data #> ARRAY['rating', 'products', p.id]) = 'number') AS rating,
+    (SELECT count(*)
+     FROM wasl_orders AS o
+     WHERE o.store_id = p.store_id
+       AND jsonb_typeof(o.data #> ARRAY['rating', 'products', p.id]) = 'number') AS rating_count,
     COALESCE((
         SELECT sum(l.quantity) FROM wasl_order_lines AS l
         JOIN wasl_orders AS o ON o.store_id = l.store_id AND o.reference = l.order_reference
         WHERE l.store_id = p.store_id AND l.product_id = p.id AND o.status = 'Delivered'
     ), 0) AS sold
 """
+PRODUCT_COLUMN_COUNT = 14
 # A product the customer may see and buy.
 SHOWN_PRODUCT = "p.deleted_at IS NULL AND s.deleted_at IS NULL AND p.stock > 0"
 
@@ -47,8 +59,23 @@ def photo_url(path: str, has_photo: bool, version: str | None) -> str | None:
     return f"{path}?v={version}" if version else path
 
 
+def store_rating_columns(store_id: str) -> str:
+    """The store's average stars and how many rated, for `store_json`. `store_id` is fixed
+    text from the code, such as "s.id", never user input."""
+    rated = f"o.store_id = {store_id} AND jsonb_typeof(o.data #> '{{rating,store}}') = 'number'"
+    return f"""
+        (SELECT round(avg((o.data #>> '{{rating,store}}')::numeric), 1)
+         FROM wasl_orders AS o WHERE {rated}),
+        (SELECT count(*) FROM wasl_orders AS o WHERE {rated})
+    """
+
+
+def stars(rating) -> float:
+    return float(rating) if rating is not None else 0
+
+
 def store_json(row) -> dict:
-    store_id, name, profile, has_photo, version = row
+    store_id, name, profile, has_photo, version, rating, rating_count = row
     profile = profile if isinstance(profile, dict) else {}
     area = profile.get("area")
     # The store's delivery fee from the seller site's Settings; null until it sets one,
@@ -60,8 +87,8 @@ def store_json(row) -> dict:
         "id": store_id,
         "name": name,
         "photoUrl": photo_url(f"/api/customer/stores/{store_id}/photo", has_photo, version),
-        "rating": 0,
-        "ratingCount": 0,
+        "rating": stars(rating),
+        "ratingCount": rating_count,
         # Karkh or Risafa, once the store sets it on the seller site; null until then.
         "area": area if area in ("karkh", "risafa") else None,
         "deliveryFee": fee,
@@ -81,6 +108,8 @@ def product_json(row) -> dict:
         has_photo,
         version,
         created_at,
+        rating,
+        rating_count,
         sold,
     ) = row
     photo = photo_url(
@@ -98,14 +127,16 @@ def product_json(row) -> dict:
         "photos": [photo] if photo else [],
         "stock": stock,
         "sizeStock": data.get("sizeStock"),
-        "rating": 0,
-        "ratingCount": 0,
+        "rating": stars(rating),
+        "ratingCount": rating_count,
         "sold": int(sold),
         "addedAt": created_at.isoformat() if created_at else None,
     }
 
 
-STORE_COLUMNS = "id, name, seller_profile, photo_bytes IS NOT NULL, photo_version"
+STORE_COLUMNS = "id, name, seller_profile, photo_bytes IS NOT NULL, photo_version, " + (
+    store_rating_columns("wasl_stores.id")
+)
 
 
 @router.get("/stores")

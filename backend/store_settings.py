@@ -1,7 +1,8 @@
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException
 from psycopg.errors import UniqueViolation
+from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from backend.auth import require_permission, require_ready_store
@@ -26,6 +27,8 @@ class UpdateStoreSettingsRequest(BaseModel):
     deliveryFeeIqd: int = Field(strict=True, ge=0)
     # Every account of the store must use two-step sign-in. Left out: unchanged.
     requireTwoFactor: bool | None = None
+    # Where in Baghdad the store is, shown in the Mooda app. Left out: unchanged.
+    area: Literal["karkh", "risafa"] | None = None
 
 
 @router.get("/settings")
@@ -50,7 +53,13 @@ def get_store_settings(identity: dict = Depends(require_ready_store)):
     if isinstance(fee, bool) or not isinstance(fee, int) or fee < 0:
         fee = None
 
-    return {"storeName": row[0], "deliveryFeeIqd": fee, "requireTwoFactor": row[2]}
+    area = profile.get("area")
+    return {
+        "storeName": row[0],
+        "deliveryFeeIqd": fee,
+        "requireTwoFactor": row[2],
+        "area": area if area in ("karkh", "risafa") else None,
+    }
 
 
 @router.put("/settings")
@@ -67,6 +76,11 @@ def update_store_settings(
                 columns="name, seller_profile, two_factor_required",
             )
             old_fee = (old_profile or {}).get("deliveryFeeIqd")
+            old_area = (old_profile or {}).get("area")
+            area = request.area if request.area is not None else old_area
+            profile_change = {"deliveryFeeIqd": request.deliveryFeeIqd}
+            if request.area is not None:
+                profile_change["area"] = request.area
             required = (
                 old_required if request.requireTwoFactor is None else request.requireTwoFactor
             )
@@ -101,13 +115,11 @@ def update_store_settings(
                     """
                     UPDATE wasl_stores
                     SET name = %s,
-                        seller_profile =
-                            COALESCE(seller_profile, '{}'::jsonb)
-                            || jsonb_build_object('deliveryFeeIqd', %s),
+                        seller_profile = COALESCE(seller_profile, '{}'::jsonb) || %s,
                         two_factor_required = %s
                     WHERE id = %s
                     """,
-                    (request.storeName, request.deliveryFeeIqd, required, identity["store_id"]),
+                    (request.storeName, Jsonb(profile_change), required, identity["store_id"]),
                 )
             except UniqueViolation:
                 raise HTTPException(status_code=409, detail=NAME_TAKEN) from None
@@ -133,6 +145,11 @@ def update_store_settings(
             if old_fee != request.deliveryFeeIqd:
                 before = iqd(old_fee) if isinstance(old_fee, int) else "not set"
                 what_changed.append(f"delivery fee {before} → {iqd(request.deliveryFeeIqd)}")
+            if area != old_area:
+                names = {"karkh": "Karkh", "risafa": "Risafa"}
+                what_changed.append(
+                    f"area {names.get(old_area, 'not set')} → {names.get(area, 'not set')}"
+                )
             if required != old_required:
                 what_changed.append(
                     "two-step sign-in required for everyone"
@@ -148,4 +165,5 @@ def update_store_settings(
         "storeName": request.storeName,
         "deliveryFeeIqd": request.deliveryFeeIqd,
         "requireTwoFactor": required,
+        "area": area if area in ("karkh", "risafa") else None,
     }
