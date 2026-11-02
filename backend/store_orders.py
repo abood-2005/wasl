@@ -1,7 +1,6 @@
 from datetime import datetime, timezone
 from typing import Annotated, Literal
 
-
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
@@ -193,6 +192,18 @@ def create_store_order(
                 "productId": request.productId,
                 "quantity": request.quantity,
                 **({"size": request.size} if request.size else {}),
+                # Like the app's orders, so the order keeps its product's name and SKU
+                # even if the product is deleted for good later.
+                "lines": [
+                    {
+                        "productId": request.productId,
+                        "name": product.get("name"),
+                        "sku": product.get("sku"),
+                        "size": request.size,
+                        "quantity": request.quantity,
+                        "priceIqd": price,
+                    }
+                ],
                 "productValueIqd": price * request.quantity,
                 "deliveryFeeIqd": delivery_fee,
                 "status": "New",
@@ -217,13 +228,16 @@ def create_store_order(
             cursor.execute(
                 """
                 INSERT INTO wasl_order_lines
-                    (store_id, order_reference, line, product_id, size, quantity, price_iqd)
-                VALUES (%s, %s, 1, %s, %s, %s, %s)
+                    (store_id, order_reference, line, product_id, name, sku, size, quantity,
+                     price_iqd)
+                VALUES (%s, %s, 1, %s, %s, %s, %s, %s, %s)
                 """,
                 (
                     identity["store_id"],
                     reference,
                     request.productId,
+                    product.get("name"),
+                    product.get("sku"),
                     request.size,
                     request.quantity,
                     price,
@@ -326,7 +340,7 @@ def update_store_order_status(
                 if kept:
                     stock_note += (
                         f"; not returned to stock: {', '.join(kept)}"
-                        " (the product has sizes now, add it by hand)"
+                        " (its product was deleted, or has sizes now)"
                     )
             elif reopening:
                 action = "Order reopened"

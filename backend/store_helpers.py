@@ -46,16 +46,14 @@ def order_lines(cursor, store_id: str, reference: str) -> list[dict]:
     """
     cursor.execute(
         """
-        SELECT l.product_id, p.name, l.size, l.quantity
-        FROM wasl_order_lines AS l
-        LEFT JOIN wasl_products AS p ON p.store_id = l.store_id AND p.id = l.product_id
-        WHERE l.store_id = %s AND l.order_reference = %s
-        ORDER BY l.product_id, l.line
+        SELECT product_id, name, size, quantity FROM wasl_order_lines
+        WHERE store_id = %s AND order_reference = %s
+        ORDER BY product_id, line
         """,
         (store_id, reference),
     )
     return [
-        {"productId": product_id, "name": name or product_id, "size": size, "quantity": quantity}
+        {"productId": product_id, "name": name, "size": size, "quantity": quantity}
         for product_id, name, size, quantity in cursor.fetchall()
     ]
 
@@ -64,9 +62,9 @@ def move_line_stock(cursor, store_id: str, line: dict, *, reopening: bool) -> bo
     """Put an order line's pieces back in stock (an order cancelled), or take them
     again (a cancelled order reopened).
 
-    Returns False when cancelling could not put them back: the product got sizes after
-    the order was made, so the size is unknown and the seller adds them by hand.
-    Raises 409 when reopening isn't possible.
+    Returns False when cancelling could not put them back: the product was deleted for
+    good, or it got sizes after the order was made (its size is unknown, so the seller adds
+    them by hand). Raises 409 when reopening isn't possible.
     """
     cursor.execute(
         """
@@ -78,7 +76,13 @@ def move_line_stock(cursor, store_id: str, line: dict, *, reopening: bool) -> bo
     )
     product_row = cursor.fetchone()
     if product_row is None:
-        raise HTTPException(status_code=409, detail="Product not found.")
+        # Deleted for good: its pieces have nowhere to go back to.
+        if reopening:
+            raise HTTPException(
+                status_code=409,
+                detail="A product of this order was deleted for good, so it can't be reopened.",
+            )
+        return False
 
     product, product_deleted_at = product_row
     quantity = line["quantity"]

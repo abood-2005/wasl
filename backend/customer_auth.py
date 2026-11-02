@@ -328,19 +328,17 @@ def sign_out(customer: dict = Depends(require_customer)):
 
 @router.delete("/me", status_code=status.HTTP_204_NO_CONTENT)
 def delete_me(customer: dict = Depends(require_customer)):
-    """Delete the account (the app stores require this): the phone number and name are
-    removed and every session ends. The row stays, so past orders keep a customer."""
+    """Delete the account for good (the app stores require this): the customer, their
+    sessions and codes are removed. Their past orders stay with the stores (who sold what,
+    to which name and address) but no longer belong to an account."""
     with open_database() as connection:
         with connection.cursor() as cursor:
+            cursor.execute(
+                "UPDATE wasl_orders SET customer_id = NULL WHERE customer_id = %s",
+                (customer["id"],),
+            )
             cursor.execute(
                 "DELETE FROM wasl_customer_sessions WHERE customer_id = %s", (customer["id"],)
             )
             cursor.execute("DELETE FROM wasl_customer_codes WHERE phone = %s", (customer["phone"],))
-            cursor.execute(
-                """
-                UPDATE wasl_customers
-                SET phone = 'deleted:' || id, name = NULL, deleted_at = now()
-                WHERE id = %s AND deleted_at IS NULL
-                """,
-                (customer["id"],),
-            )
+            cursor.execute("DELETE FROM wasl_customers WHERE id = %s", (customer["id"],))

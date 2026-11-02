@@ -311,8 +311,9 @@ def place_order(request: PlaceOrderRequest, customer: dict = Depends(require_cus
             cursor.executemany(
                 """
                 INSERT INTO wasl_order_lines
-                    (store_id, order_reference, line, product_id, size, quantity, price_iqd)
-                VALUES (%s, %s, %s, %s, %s, %s, %s)
+                    (store_id, order_reference, line, product_id, name, sku, size, quantity,
+                     price_iqd)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
                 """,
                 [
                     (
@@ -320,6 +321,8 @@ def place_order(request: PlaceOrderRequest, customer: dict = Depends(require_cus
                         reference,
                         number,
                         line["productId"],
+                        line["name"],
+                        line["sku"],
                         line["size"],
                         line["quantity"],
                         line["priceIqd"],

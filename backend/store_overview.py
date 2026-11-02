@@ -68,7 +68,7 @@ def get_store_overview(
             cursor.execute(
                 """
                 SELECT l.product_id,
-                    coalesce(p.name, l.product_id) AS name,
+                    coalesce(p.name, max(l.name)) AS name,
                     sum(l.quantity) AS quantity_sold
                 FROM wasl_order_lines AS l
                 JOIN wasl_orders AS o

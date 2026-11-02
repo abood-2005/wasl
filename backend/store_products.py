@@ -326,6 +326,34 @@ def delete_product(
             record_store_activity(cursor, identity, "Product deleted", f"{row[0]} ({row[1]}).")
 
 
+@router.delete("/products/{product_id}/forever", status_code=status.HTTP_204_NO_CONTENT)
+def delete_product_forever(
+    product_id: str,
+    identity: dict = Depends(require_permission(Permission.DELETE_PRODUCTS)),
+):
+    """Remove a deleted product and its photo for good. Its orders keep its name and SKU."""
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            lock_active_store(cursor, identity["store_id"], lock="update")
+            cursor.execute(
+                """
+                DELETE FROM wasl_products
+                WHERE store_id = %s AND id = %s AND deleted_at IS NOT NULL
+                RETURNING name, sku
+                """,
+                (identity["store_id"], product_id),
+            )
+            row = cursor.fetchone()
+            if row is None:
+                raise HTTPException(
+                    status_code=404,
+                    detail="Only a deleted product can be deleted for good. Delete it first.",
+                )
+            record_store_activity(
+                cursor, identity, "Product deleted forever", f"{row[0]} ({row[1]})."
+            )
+
+
 @router.post("/products/{product_id}/restore")
 def restore_product(
     product_id: str,

@@ -142,20 +142,17 @@ def settlement_report(
                 """
                 SELECT r.reference, r.order_reference,
                        o.data ->> 'customer',
-                       (SELECT string_agg(p.sku, ', ' ORDER BY l.line)
+                       (SELECT string_agg(l.sku, ', ' ORDER BY l.line)
                         FROM wasl_order_lines AS l
-                        JOIN wasl_products AS p
-                          ON p.store_id = l.store_id AND p.id = l.product_id
                         WHERE l.store_id = o.store_id AND l.order_reference = o.reference),
-                       -- "T-shirt (Medium) × 2, Cap": each product, its size and pieces.
+                       -- "T-shirt (Medium) × 2, Cap": each product, its size and pieces,
+                       -- as named when it was ordered.
                        (SELECT string_agg(
-                                   p.name || coalesce(' (' || l.size || ')', '')
+                                   l.name || coalesce(' (' || l.size || ')', '')
                                    || CASE WHEN l.quantity > 1 THEN ' × ' || l.quantity
                                            ELSE '' END,
                                    ', ' ORDER BY l.line)
                         FROM wasl_order_lines AS l
-                        JOIN wasl_products AS p
-                          ON p.store_id = l.store_id AND p.id = l.product_id
                         WHERE l.store_id = o.store_id AND l.order_reference = o.reference),
                        o.product_value_iqd, o.delivery_fee_iqd, r.amount_iqd,
                        (r.confirmed_at AT TIME ZONE 'Asia/Baghdad')::timestamp(0)
