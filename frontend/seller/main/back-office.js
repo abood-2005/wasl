@@ -1,6 +1,5 @@
 import { sellerApi } from "../api.js";
-import { emptyRow, formatIqd, orderStatusSelect } from "./helpers.js";
-
+import { emptyRow, formatIqd, orderLines, orderStatusSelect } from "./helpers.js";
 export const backOfficeMethods = {
   backOfficeQuery() {
     return document.querySelector("#back-office-search").value.trim();
@@ -68,9 +67,13 @@ export const backOfficeMethods = {
       row.insertCell().textContent = order.reference;
       row.insertCell().textContent = new Date(order.createdAt).toLocaleString("en-GB");
       row.insertCell().textContent = order.customer;
-      row.insertCell().textContent =
-        (this.product(order.productId)?.sku ?? "Unknown product") +
-        (order.size ? ` · ${order.size}` : "");
+      row.insertCell().textContent = orderLines(order)
+        .map(
+          (line) =>
+            (line.sku ?? this.product(line.productId)?.sku ?? "Unknown product") +
+            (line.size ? ` · ${line.size}` : "")
+        )
+        .join(", ");
       row.insertCell().append(orderStatusSelect(this, order));
       row.insertCell().textContent = formatIqd(order.productValueIqd);
       row.insertCell().textContent = formatIqd(order.deliveryFeeIqd);

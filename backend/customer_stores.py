@@ -21,13 +21,14 @@ SearchText = Annotated[str, Query(max_length=100)]
 PhotoVersion = Annotated[str | None, Query(max_length=64)]
 
 # The columns `product_json` reads, in its order. Used after "FROM wasl_products AS p
-# JOIN wasl_stores AS s ON s.id = p.store_id"; `sold` counts delivered pieces.
+# JOIN wasl_stores AS s ON s.id = p.store_id"; `sold` counts pieces in delivered orders.
 PRODUCT_COLUMNS = """
     p.id, p.store_id, s.name, p.category_id, p.name, p.price_iqd, p.stock,
     p.data, p.photo_bytes IS NOT NULL, p.photo_version, p.created_at,
     COALESCE((
-        SELECT sum(o.quantity) FROM wasl_orders AS o
-        WHERE o.store_id = p.store_id AND o.product_id = p.id AND o.status = 'Delivered'
+        SELECT sum(l.quantity) FROM wasl_order_lines AS l
+        JOIN wasl_orders AS o ON o.store_id = l.store_id AND o.reference = l.order_reference
+        WHERE l.store_id = p.store_id AND l.product_id = p.id AND o.status = 'Delivered'
     ), 0) AS sold
 """
 # A product the customer may see and buy.

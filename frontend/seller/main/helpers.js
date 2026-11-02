@@ -10,10 +10,20 @@ export function sizeStockText(sizeStock) {
   return sizes.map((size) => `${shortSizes[size]} ${sizeStock[size]}`).join(" · ");
 }
 
-// "T-shirt (Medium) x 2" for an order row.
+// An order's products: `lines` for an order from the Mooda app (several products, their
+// names kept from when it was ordered), else the one product of a seller-site order.
+export function orderLines(order) {
+  return order.lines ?? [{ productId: order.productId, size: order.size, quantity: order.quantity }];
+}
+
+// "T-shirt (Medium) x 2, Cap x 1" for an order row.
 export function orderItemText(portal, order) {
-  const name = portal.product(order.productId)?.name ?? "Unknown product";
-  return `${name}${order.size ? ` (${order.size})` : ""} x ${order.quantity}`;
+  return orderLines(order)
+    .map((line) => {
+      const name = line.name ?? portal.product(line.productId)?.name ?? "Unknown product";
+      return `${name}${line.size ? ` (${line.size})` : ""} x ${line.quantity}`;
+    })
+    .join(", ");
 }
 
 export const statusOptions = ["New", "Confirmed", "With courier", "Delivered", "Cancelled"];

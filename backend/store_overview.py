@@ -67,20 +67,21 @@ def get_store_overview(
                 receipts_today = cursor.fetchone()[0]
             cursor.execute(
                 """
-                SELECT o.product_id,
-                    coalesce(p.name, o.product_id) AS name,
-                    sum(o.quantity) AS quantity_sold
-                FROM wasl_orders AS o
+                SELECT l.product_id,
+                    coalesce(p.name, l.product_id) AS name,
+                    sum(l.quantity) AS quantity_sold
+                FROM wasl_order_lines AS l
+                JOIN wasl_orders AS o
+                  ON o.store_id = l.store_id
+                 AND o.reference = l.order_reference
                 LEFT JOIN wasl_products AS p
-                  ON p.store_id = o.store_id
-                 AND p.id = o.product_id
-                WHERE o.store_id = %s
+                  ON p.store_id = l.store_id
+                 AND p.id = l.product_id
+                WHERE l.store_id = %s
                   AND o.deleted_at IS NULL
                   AND o.status IS DISTINCT FROM 'Cancelled'
-                  AND o.product_id IS NOT NULL
-                  AND o.quantity IS NOT NULL
-                GROUP BY o.product_id, p.name
-                ORDER BY quantity_sold DESC, product_id
+                GROUP BY l.product_id, p.name
+                ORDER BY quantity_sold DESC, l.product_id
                 LIMIT 5
                 """,
                 (store_id,),

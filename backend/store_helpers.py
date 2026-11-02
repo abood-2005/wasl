@@ -4,6 +4,7 @@ import hashlib
 from typing import Literal
 
 from fastapi import HTTPException, Response
+from psycopg.types.json import Jsonb
 
 from backend.admin_activity import record_activity
 
@@ -35,6 +36,92 @@ def sizes_text(sizes: dict | None) -> str:
     if not sizes:
         return "none"
     return ", ".join(f"{size} {sizes[size]}" for size in SIZES)
+
+
+def order_lines(cursor, store_id: str, reference: str) -> list[dict]:
+    """The order's products from wasl_order_lines: [{"productId", "name", "size", "quantity"}].
+
+    Sorted by product, so requests that lock several products lock them in the same
+    order and can't wait for each other forever.
+    """
+    cursor.execute(
+        """
+        SELECT l.product_id, p.name, l.size, l.quantity
+        FROM wasl_order_lines AS l
+        LEFT JOIN wasl_products AS p ON p.store_id = l.store_id AND p.id = l.product_id
+        WHERE l.store_id = %s AND l.order_reference = %s
+        ORDER BY l.product_id, l.line
+        """,
+        (store_id, reference),
+    )
+    return [
+        {"productId": product_id, "name": name or product_id, "size": size, "quantity": quantity}
+        for product_id, name, size, quantity in cursor.fetchall()
+    ]
+
+
+def move_line_stock(cursor, store_id: str, line: dict, *, reopening: bool) -> bool:
+    """Put an order line's pieces back in stock (an order cancelled), or take them
+    again (a cancelled order reopened).
+
+    Returns False when cancelling could not put them back: the product got sizes after
+    the order was made, so the size is unknown and the seller adds them by hand.
+    Raises 409 when reopening isn't possible.
+    """
+    cursor.execute(
+        """
+        SELECT data, deleted_at FROM wasl_products
+        WHERE store_id = %s AND id = %s
+        FOR UPDATE
+        """,
+        (store_id, line["productId"]),
+    )
+    product_row = cursor.fetchone()
+    if product_row is None:
+        raise HTTPException(status_code=409, detail="Product not found.")
+
+    product, product_deleted_at = product_row
+    quantity = line["quantity"]
+    stock = product.get("stock")
+    if isinstance(stock, bool) or not isinstance(stock, int) or stock < 0:
+        raise HTTPException(status_code=409, detail="Product stock is invalid.")
+
+    if reopening:
+        if product_deleted_at is not None:
+            raise HTTPException(status_code=409, detail="Restore the product first.")
+        if stock < quantity:
+            raise HTTPException(status_code=409, detail="Not enough stock.")
+        change = -quantity
+    else:
+        change = quantity
+
+    stock_change = {"stock": stock + change}
+    sizes = size_stock(product)
+    size = line["size"]
+    if sizes is not None and size in sizes:
+        if sizes[size] + change < 0:
+            raise HTTPException(status_code=409, detail=f"Not enough stock in size {size}.")
+        stock_change["sizeStock"] = {**sizes, size: sizes[size] + change}
+    elif sizes is not None:
+        # The product got sizes after this order was made, so its size is unknown.
+        if reopening:
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    "This product has sizes now, so this older order can't be "
+                    "reopened. Create a new order instead."
+                ),
+            )
+        return False
+
+    cursor.execute(
+        """
+        UPDATE wasl_products SET data = data || %s
+        WHERE store_id = %s AND id = %s
+        """,
+        (Jsonb(stock_change), store_id, line["productId"]),
+    )
+    return True
 
 
 def lock_active_store(

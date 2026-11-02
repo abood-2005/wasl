@@ -141,15 +141,27 @@ def settlement_report(
             cursor.execute(
                 """
                 SELECT r.reference, r.order_reference,
-                       o.data ->> 'customer', p.sku,
-                       p.name || coalesce(' (' || (o.data ->> 'size') || ')', ''),
+                       o.data ->> 'customer',
+                       (SELECT string_agg(p.sku, ', ' ORDER BY l.line)
+                        FROM wasl_order_lines AS l
+                        JOIN wasl_products AS p
+                          ON p.store_id = l.store_id AND p.id = l.product_id
+                        WHERE l.store_id = o.store_id AND l.order_reference = o.reference),
+                       -- "T-shirt (Medium) × 2, Cap": each product, its size and pieces.
+                       (SELECT string_agg(
+                                   p.name || coalesce(' (' || l.size || ')', '')
+                                   || CASE WHEN l.quantity > 1 THEN ' × ' || l.quantity
+                                           ELSE '' END,
+                                   ', ' ORDER BY l.line)
+                        FROM wasl_order_lines AS l
+                        JOIN wasl_products AS p
+                          ON p.store_id = l.store_id AND p.id = l.product_id
+                        WHERE l.store_id = o.store_id AND l.order_reference = o.reference),
                        o.product_value_iqd, o.delivery_fee_iqd, r.amount_iqd,
                        (r.confirmed_at AT TIME ZONE 'Asia/Baghdad')::timestamp(0)
                 FROM wasl_receipts AS r
                 LEFT JOIN wasl_orders AS o
                   ON o.store_id = r.store_id AND o.reference = r.order_reference
-                LEFT JOIN wasl_products AS p
-                  ON p.store_id = o.store_id AND p.id = o.product_id
                 WHERE r.store_id = %s
                   AND r.deleted_at IS NULL
                   AND r.confirmed_at >= (%s::timestamp AT TIME ZONE 'Asia/Baghdad')

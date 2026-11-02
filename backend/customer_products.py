@@ -145,10 +145,12 @@ def list_trending(limit: RowLimit = 10):
             cursor.execute(
                 f"""
                 WITH recent AS (
-                    SELECT store_id, product_id, sum(quantity) AS pieces
-                    FROM wasl_orders
-                    WHERE status = 'Delivered' AND created_at >= now() - interval '30 days'
-                    GROUP BY store_id, product_id
+                    SELECT l.store_id, l.product_id, sum(l.quantity) AS pieces
+                    FROM wasl_order_lines AS l
+                    JOIN wasl_orders AS o
+                      ON o.store_id = l.store_id AND o.reference = l.order_reference
+                    WHERE o.status = 'Delivered' AND o.created_at >= now() - interval '30 days'
+                    GROUP BY l.store_id, l.product_id
                 )
                 SELECT {PRODUCT_COLUMNS}
                 FROM recent AS r
