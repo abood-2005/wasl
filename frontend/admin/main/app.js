@@ -366,6 +366,20 @@ const databasePreviewView = new DatabasePreviewView(
     storeListView.render(storeService.listStores());
     subscriptionListView.render(storeService.listStores());
     refreshOverview();
+  },
+  async (store, confirmName) => {
+    const result = await storeService.deleteStoreForever(store.id, confirmName);
+    databaseStores = storeService.listAllStores();
+    databasePreviewView.render();
+    refreshOverview();
+    return result;
+  },
+  async (store, confirmName, what) => {
+    const result = await storeService.wipeTestData(store.id, confirmName, what);
+    databaseStores = storeService.listAllStores();
+    databasePreviewView.render();
+    refreshOverview();
+    return result;
   }
 );
 

@@ -1,9 +1,18 @@
 export class DatabasePreviewView {
-  constructor(panel, getStores, onRestoreAccount, onRestoreStore) {
+  constructor(
+    panel,
+    getStores,
+    onRestoreAccount,
+    onRestoreStore,
+    onDeleteStoreForever,
+    onWipeTestData
+  ) {
     this.panel = panel;
     this.getStores = getStores;
     this.onRestoreAccount = onRestoreAccount;
     this.onRestoreStore = onRestoreStore;
+    this.onDeleteStoreForever = onDeleteStoreForever;
+    this.onWipeTestData = onWipeTestData;
     this.search = panel.querySelector("#database-search");
     this.filter = panel.querySelector("#database-search-filter");
     this.message = panel.querySelector("#database-message");
@@ -124,9 +133,78 @@ export class DatabasePreviewView {
             button.disabled = false;
           }
         });
-        actionCell.append(button);
+         actionCell.append(button);
+        actionCell.append(
+          this.actionButton("Delete forever", async () => {
+            const name = this.confirmStoreName(
+              store,
+              `Delete "${store.name}" forever, with its accounts, products, photos, orders, ` +
+                "settlements and activity log? This can't be undone."
+            );
+            if (!name) return;
+            const result = await this.onDeleteStoreForever(store, name);
+            window.alert(
+              `"${store.name}" was deleted forever ` +
+                `(${result.deletedOrders} orders, ${result.deletedProducts} products).`
+            );
+          })
+        );
+      } else {
+        // Before a store starts selling: its test orders or products, removed for good.
+        actionCell.append(
+          this.actionButton("Wipe test orders", async () => {
+            const name = this.confirmStoreName(
+              store,
+              `Remove all orders and settlements of "${store.name}" for good? ` +
+                "Order numbers start again at ORD-1001. This can't be undone."
+            );
+            if (!name) return;
+            const result = await this.onWipeTestData(store, name, "orders");
+            window.alert(`${result.deletedOrders} orders of "${store.name}" were removed.`);
+          }),
+          this.actionButton("Wipe test products", async () => {
+            const name = this.confirmStoreName(
+              store,
+              `Remove all products of "${store.name}" and their photos for good, deleted ones ` +
+                "too? Orders keep their names. This can't be undone."
+            );
+            if (!name) return;
+            const result = await this.onWipeTestData(store, name, "products");
+            window.alert(`${result.deletedProducts} products of "${store.name}" were removed.`);
+          })
+        );
       }
     }
+  }
+
+  // A table button that turns off while its action runs and shows the error if it fails.
+  actionButton(label, action) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "table-action";
+    button.textContent = label;
+    button.addEventListener("click", async () => {
+      button.disabled = true;
+      try {
+        await action();
+      } catch (error) {
+        window.alert(error.message || "Could not do that.");
+      } finally {
+        button.disabled = false;
+      }
+    });
+    return button;
+  }
+
+  // Asks the admin to type the store's name; returns it, or null when cancelled or different.
+  confirmStoreName(store, warning) {
+    const typed = window.prompt(`${warning}\n\nType the store's name to confirm: ${store.name}`);
+    if (typed === null) return null;
+    if (typed.trim().toLowerCase() !== store.name.toLowerCase()) {
+      window.alert("The name didn't match, so nothing was removed.");
+      return null;
+    }
+    return typed.trim();
   }
 
   renderAccounts(accounts, searched) {

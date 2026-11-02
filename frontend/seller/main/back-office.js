@@ -112,7 +112,12 @@ export const backOfficeMethods = {
         restoreButton.className = "table-action";
         restoreButton.textContent = "Restore";
         restoreButton.addEventListener("click", () => this.restoreProduct(product));
-        actionCell.append(restoreButton);
+        const foreverButton = document.createElement("button");
+        foreverButton.type = "button";
+        foreverButton.className = "table-action";
+        foreverButton.textContent = "Delete forever";
+        foreverButton.addEventListener("click", () => this.deleteProductForever(product));
+        actionCell.append(restoreButton, foreverButton);
       }
     });
     if (showProducts && !products.length) emptyRow(productsBody, 5, "No products found.");

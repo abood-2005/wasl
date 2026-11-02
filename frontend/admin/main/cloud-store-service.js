@@ -43,6 +43,29 @@ export class CloudStoreService {
     await this.load();
   }
 
+  // Only a deleted store; `confirmName` is its name, typed again. Can't be undone.
+  async deleteStoreForever(storeId, confirmName) {
+    const result = await apiRequest(
+      `/api/admin/stores/${encodeURIComponent(storeId)}/delete-forever`,
+      { method: "POST", body: { confirmName } }
+    );
+    await this.load();
+    return result;
+  }
+
+  // A live store's test "orders" (with settlements) or "products", removed for good.
+  async wipeTestData(storeId, confirmName, what) {
+    const result = await apiRequest(
+      `/api/admin/stores/${encodeURIComponent(storeId)}/wipe-test-data`,
+      {
+        method: "POST",
+        body: { confirmName, orders: what === "orders", products: what === "products" }
+      }
+    );
+    await this.load();
+    return result;
+  }
+
   async restoreStore(storeId) {
     await apiRequest(`/api/admin/stores/${encodeURIComponent(storeId)}/restore`, {
       method: "POST"

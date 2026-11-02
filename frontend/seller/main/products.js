@@ -400,6 +400,29 @@ export const productMethods = {
     }
   },
 
+  // Back office: removes a deleted product and its photo for good. Its orders keep its name.
+  async deleteProductForever(product) {
+    if (!this.can("productDelete") || !product.deletedAt) return;
+    const confirmed = window.confirm(
+      `Delete ${product.name} (${product.sku}) forever?\n\n` +
+        "Its photo is removed too and it can't be restored. Orders keep its name."
+    );
+    if (!confirmed) return;
+
+    try {
+      await sellerApi.request(`/api/store/products/${encodeURIComponent(product.id)}/forever`, {
+        method: "DELETE",
+        responseType: "none"
+      });
+      if (product.imageUrl?.startsWith("blob:")) URL.revokeObjectURL(product.imageUrl);
+      this.products = this.products.filter((item) => item !== product);
+      this.renderBackOffice();
+      this.renderOrderFilterOptions();
+    } catch (error) {
+      window.alert(error.message || "Could not delete the product.");
+    }
+  },
+
   async restoreProduct(product) {
     if (!this.can("productDelete") || !product.deletedAt) return;
 
