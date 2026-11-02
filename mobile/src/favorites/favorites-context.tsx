@@ -11,6 +11,9 @@ type Favorites = Saved & {
   isFavoriteStore: (id: string) => boolean;
   toggleProduct: (id: string) => void;
   toggleStore: (id: string) => void;
+  // Removes saved products or stores that no longer exist (their store deleted them).
+  forgetProducts: (ids: string[]) => void;
+  forgetStores: (ids: string[]) => void;
 };
 
 const STORAGE_KEY = 'wasl.favorites';
@@ -64,6 +67,12 @@ export function FavoritesProvider({ children }: PropsWithChildren) {
     toggleStore: (id) => {
       tapFeedback();
       setSaved((current) => ({ ...current, storeIds: toggle(current.storeIds, id) }));
+    },
+    forgetProducts: (ids) => {
+      setSaved((current) => ({ ...current, productIds: current.productIds.filter((id) => !ids.includes(id)) }));
+    },
+    forgetStores: (ids) => {
+      setSaved((current) => ({ ...current, storeIds: current.storeIds.filter((id) => !ids.includes(id)) }));
     },
   };
 

@@ -19,7 +19,7 @@ type Kind = 'products' | 'stores';
 
 export default function FavoritesScreen() {
   const { colors, isRTL, t } = useSettings();
-  const { productIds, storeIds } = useFavorites();
+  const { productIds, storeIds, forgetProducts, forgetStores } = useFavorites();
   const insets = useSafeAreaInsets();
   const tabBarSpace = useTabBarSpace();
   const { width } = useWindowDimensions();
@@ -29,29 +29,38 @@ export default function FavoritesScreen() {
   const [products, setProducts] = useState<ProductCardItem[]>([]);
   const [stores, setStores] = useState<Store[]>([]);
 
-  // Reload whenever something is saved or removed, anywhere in the app.
+  // Reload whenever something is saved or removed, anywhere in the app. Saved products and
+  // stores the server no longer has (deleted) are removed from the lists and their counts.
   useEffect(() => {
     let current = true;
     fetchProductsByIds(productIds)
       .then((found) => {
-        if (current) setProducts(found);
+        if (!current) return;
+        setProducts(found);
+        const gone = productIds.filter((id) => !found.some((product) => product.id === id));
+        if (gone.length > 0) forgetProducts(gone);
       })
       .catch(() => {});
     return () => {
       current = false;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reloads only when the saved products change
   }, [productIds]);
 
   useEffect(() => {
     let current = true;
     fetchStoresByIds(storeIds)
       .then((found) => {
-        if (current) setStores(found);
+        if (!current) return;
+        setStores(found);
+        const gone = storeIds.filter((id) => !found.some((store) => store.id === id));
+        if (gone.length > 0) forgetStores(gone);
       })
       .catch(() => {});
     return () => {
       current = false;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reloads only when the saved stores change
   }, [storeIds]);
 
   const header = (
