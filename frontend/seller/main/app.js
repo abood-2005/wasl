@@ -72,6 +72,10 @@ scheduleMidnightRefresh();
 
 // Keeps the 24-hour lists current while the page stays open.
 window.setInterval(() => portal.render(), 60_000);
+// New orders (from the Mooda app too) show without reloading the page.
+window.setInterval(() => portal.checkNewOrders(), 30_000);
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden) portal.render();
+  if (document.hidden) return;
+  portal.render();
+  portal.checkNewOrders();
 });

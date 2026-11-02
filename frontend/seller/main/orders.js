@@ -11,15 +11,19 @@ import {
 
 export const orderMethods = {
   // Orders from the last 24 hours, 40 at a time, filtered by the API.
-  async loadOrders({ append = false } = {}) {
-    const offset = append ? this.nextOrdersOffset : 0;
-    if (offset == null) return;
-
+  // The orders list's address with the chosen filters, from `offset`.
+  ordersQuery(offset) {
     const params = new URLSearchParams({ offset: String(offset), period: "recent" });
     const status = document.querySelector("#orders-status-filter").value;
     const productId = document.querySelector("#orders-product-filter").value;
     if (status) params.set("status", status);
     if (productId) params.set("productId", productId);
+    return `/api/store/orders?${params}`;
+  },
+
+  async loadOrders({ append = false } = {}) {
+    const offset = append ? this.nextOrdersOffset : 0;
+    if (offset == null) return;
 
     const requestId = (this.ordersRequestId ?? 0) + 1;
     this.ordersRequestId = requestId;
@@ -37,7 +41,7 @@ export const orderMethods = {
     showMessage("#orders-list-message", append ? "Loading next 40 orders..." : "Loading orders...");
 
     try {
-      const page = await sellerApi.request(`/api/store/orders?${params}`);
+      const page = await sellerApi.request(this.ordersQuery(offset));
       if (requestId !== this.ordersRequestId) return;
       if (
         !Array.isArray(page?.items) ||
@@ -62,6 +66,38 @@ export const orderMethods = {
         body.replaceChildren();
         emptyRow(body, 6, this.ordersLoadError);
       }
+    }
+  },
+
+  // The page asks every 30 seconds (app.js): orders placed meanwhile, in the Mooda app or by
+  // another account, appear at the top, and orders a customer cancelled show their new status.
+  async checkNewOrders() {
+    if (this.ordersLoading || document.hidden) return;
+    const requestId = this.ordersRequestId;
+    try {
+      const page = await sellerApi.request(this.ordersQuery(0), { background: true });
+      // A filter changed or the list reloaded meanwhile: that answer is newer.
+      if (requestId !== this.ordersRequestId || !Array.isArray(page?.items)) return;
+
+      const latest = new Map(page.items.map((order) => [order.reference, order]));
+      const known = new Set(this.orders.map((order) => order.reference));
+      const arrived = page.items.filter((order) => !known.has(order.reference));
+      const updated = this.orders.map((order) => latest.get(order.reference) ?? order);
+      const changed = updated.some((order, index) => order !== this.orders[index]);
+      if (!arrived.length && !changed) return;
+
+      this.orders = [...arrived, ...updated];
+      this.renderOrders();
+      if (arrived.length) {
+        showMessage(
+          "#orders-list-message",
+          arrived.length === 1 ? "1 new order arrived." : `${arrived.length} new orders arrived.`
+        );
+        // Their pieces left stock, and "Orders today" changed.
+        this.loadOverview({ background: true });
+      }
+    } catch {
+      // No answer this time (offline, for example): the next check tries again.
     }
   },
 
