@@ -96,6 +96,8 @@ def list_admin_activity(
             # Store users show with their role, e.g. "seller@shop.iq (Seller)".
             "actor": "Wasl (automatic)"
             if actor_type == "system"
+            else f"Customer {actor_email}"
+            if actor_type == "customer"
             else f"{actor_email} ({actor_role})"
             if actor_type == "store" and actor_role
             else actor_email,

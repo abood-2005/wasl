@@ -15,6 +15,9 @@ def who(actor_type: str, actor_email: str) -> str:
         return "Wasl (automatic)"
     if actor_type == "admin":
         return "Wasl"
+    # A Mooda app customer, by their phone number.
+    if actor_type == "customer":
+        return f"Customer {actor_email}"
     return actor_email
 
 

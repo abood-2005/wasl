@@ -1,0 +1,500 @@
+"""Orders the customer places in the Mooda app, and what they can do with them.
+
+An order is one store's products. The server, not the app, decides the prices (the
+products' prices now) and the delivery fee (the store's own, from the seller site's
+Settings), takes the pieces from stock, and gives the order the store's next reference
+(ORD-1001, ...). The store sees it on the seller site like the orders it makes itself.
+
+The customer can cancel it while it is New, change its address while it is New or
+Confirmed, and rate it once it is Delivered. Each of these shows in the store's
+activity log, done by "Customer +964...".
+
+Errors the app explains to the customer have a `code`, such as
+{"code": "not_enough_stock", "message": "...", "productId": "...", "available": 2}.
+"""
+
+from datetime import datetime, timezone
+from typing import Annotated
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from psycopg.errors import UniqueViolation
+from psycopg.types.json import Jsonb
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+
+from backend.admin_activity import record_activity
+from backend.customer_auth import require_customer
+from backend.customer_stores import photo_url
+from backend.database import open_database
+from backend.store_helpers import (
+    Size,
+    iqd,
+    lock_active_store,
+    move_line_stock,
+    next_reference,
+    order_lines,
+    size_stock,
+)
+
+router = APIRouter(prefix="/api/customer", tags=["customer"])
+
+MAX_LINES = 50
+MAX_PIECES = 50
+
+Text = Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)]
+Id = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=128)]
+
+
+class ApiModel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class Coords(ApiModel):
+    latitude: float = Field(ge=-90, le=90)
+    longitude: float = Field(ge=-180, le=180)
+
+
+class AddressDetails(ApiModel):
+    """The address as the app keeps it: a pin on the map, or typed in."""
+
+    governorateId: Annotated[str, StringConstraints(max_length=40)] | None = None
+    regionId: Annotated[str, StringConstraints(max_length=40)] | None = None
+    street: Text = ""
+    landmark: Text = ""
+    location: Coords | None = None
+    placeName: Annotated[str, StringConstraints(max_length=120)] | None = None
+
+
+class OrderAddress(ApiModel):
+    # What the store reads, such as "Baghdad, Karrada — street 12, near the school".
+    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=250)]
+    details: AddressDetails
+
+
+class OrderLineRequest(ApiModel):
+    productId: Id
+    size: Size | None = None
+    quantity: int = Field(strict=True, ge=1, le=MAX_PIECES)
+
+
+class PlaceOrderRequest(ApiModel):
+    # A new one for every order the app places; sending it again returns the same order.
+    requestId: UUID
+    storeId: Id
+    lines: list[OrderLineRequest] = Field(min_length=1, max_length=MAX_LINES)
+    address: OrderAddress
+    # The products' total the app showed. When prices changed since, the order isn't
+    # placed, so the customer never pays a total they didn't see.
+    expectedSubtotal: int | None = Field(default=None, ge=0)
+
+
+Stars = Annotated[int, Field(strict=True, ge=1, le=5)]
+
+
+class RateOrderRequest(ApiModel):
+    store: Stars
+    # Stars for some of the order's products, by product id.
+    products: dict[Id, Stars] = Field(default_factory=dict, max_length=MAX_LINES)
+    comment: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)] = ""
+
+
+def problem(status_code: int, code: str, message: str, **extra) -> HTTPException:
+    return HTTPException(
+        status_code=status_code, detail={"code": code, "message": message, **extra}
+    )
+
+
+def lines_text(lines: list[dict]) -> str:
+    """'2 × T-shirt (size Large), 1 × Cap' for the activity log."""
+    return ", ".join(
+        f"{line['quantity']} × {line['name']}" + (f" (size {line['size']})" if line["size"] else "")
+        for line in lines
+    )
+
+
+def order_json(row) -> dict:
+    """An order for the app. `row` is (store_id, store name, store has photo, photo
+    version, reference, data)."""
+    store_id, store_name, has_photo, version, reference, data = row
+    subtotal = data.get("productValueIqd") or 0
+    fee = data.get("deliveryFeeIqd") or 0
+    return {
+        "reference": reference,
+        "storeId": store_id,
+        "storeName": store_name,
+        "storePhotoUrl": photo_url(f"/api/customer/stores/{store_id}/photo", has_photo, version),
+        "status": data.get("status"),
+        "lines": data.get("lines") or [],
+        "subtotal": subtotal,
+        "deliveryFee": fee,
+        "total": subtotal + fee,
+        "address": data.get("address"),
+        "addressDetails": data.get("addressDetails"),
+        "createdAt": data.get("createdAt"),
+        "addressChangedAt": data.get("addressChangedAt"),
+        "cancelledAt": data.get("cancelledAt"),
+        "rating": data.get("rating"),
+    }
+
+
+ORDER_SELECT = """
+    SELECT o.store_id, s.name, s.photo_bytes IS NOT NULL, s.photo_version, o.reference, o.data
+    FROM wasl_orders AS o JOIN wasl_stores AS s ON s.id = o.store_id
+"""
+
+
+def record_customer_activity(cursor, store_id: str, customer: dict, action: str, details: str):
+    record_activity(cursor, store_id, customer["phone"], action, details, actor_type="customer")
+
+
+def take_from_stock(cursor, store_id: str, wanted: dict) -> list[dict]:
+    """Take the wanted pieces ({(productId, size): quantity}) from stock and return the
+    order's lines with today's names, SKUs and prices. Raises 409 when one can't be had."""
+    lines = []
+    # Each product locked once, in the same order as everywhere else (order_lines).
+    for product_id in sorted({product_id for product_id, _ in wanted}):
+        cursor.execute(
+            """
+            SELECT data FROM wasl_products
+            WHERE store_id = %s AND id = %s AND deleted_at IS NULL
+            FOR UPDATE
+            """,
+            (store_id, product_id),
+        )
+        row = cursor.fetchone()
+        if row is None:
+            raise problem(
+                409,
+                "product_unavailable",
+                "A product in your cart is no longer available.",
+                productId=product_id,
+            )
+        product = row[0]
+        name = product.get("name") or "Product"
+        price = product.get("priceIqd")
+        stock = product.get("stock")
+        if (
+            isinstance(price, bool)
+            or not isinstance(price, int)
+            or price < 0
+            or isinstance(stock, bool)
+            or not isinstance(stock, int)
+            or stock < 0
+        ):
+            raise problem(
+                409,
+                "product_unavailable",
+                f"{name} can't be ordered right now.",
+                productId=product_id,
+            )
+        sizes = size_stock(product)
+        left = dict(sizes) if sizes is not None else None
+
+        for (line_product, size), quantity in wanted.items():
+            if line_product != product_id:
+                continue
+            if sizes is not None and size is None:
+                raise problem(
+                    409, "choose_size", f"Choose a size for {name}.", productId=product_id
+                )
+            if sizes is None and size is not None:
+                raise problem(409, "no_sizes", f"{name} has no sizes.", productId=product_id)
+            available = left[size] if left is not None else stock
+            if available < quantity or stock < quantity:
+                raise problem(
+                    409,
+                    "not_enough_stock",
+                    f"Only {min(available, stock)} left of {name}"
+                    + (f" in size {size}." if size else "."),
+                    productId=product_id,
+                    size=size,
+                    available=min(available, stock),
+                )
+            stock -= quantity
+            if left is not None:
+                left[size] -= quantity
+            lines.append(
+                {
+                    "productId": product_id,
+                    "name": name,
+                    "sku": product.get("sku"),
+                    "size": size,
+                    "quantity": quantity,
+                    "priceIqd": price,
+                }
+            )
+
+        change = {"stock": stock}
+        if left is not None:
+            change["sizeStock"] = left
+        cursor.execute(
+            "UPDATE wasl_products SET data = data || %s WHERE store_id = %s AND id = %s",
+            (Jsonb(change), store_id, product_id),
+        )
+    return lines
+
+
+@router.post("/orders", status_code=status.HTTP_201_CREATED)
+def place_order(request: PlaceOrderRequest, customer: dict = Depends(require_customer)):
+    if not customer["name"]:
+        raise problem(409, "name_required", "Add your name before ordering.")
+
+    # The same product and size twice in the list counts as one line.
+    wanted: dict[tuple[str, str | None], int] = {}
+    for line in request.lines:
+        key = (line.productId, line.size)
+        wanted[key] = wanted.get(key, 0) + line.quantity
+    if any(quantity > MAX_PIECES for quantity in wanted.values()):
+        raise problem(422, "too_many_pieces", f"At most {MAX_PIECES} pieces of one product.")
+
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            # A retried request (its first answer was lost) gets the order it already placed.
+            cursor.execute(
+                ORDER_SELECT + " WHERE o.customer_id = %s AND o.request_id = %s",
+                (customer["id"], request.requestId),
+            )
+            placed = cursor.fetchone()
+            if placed is not None:
+                return order_json(placed)
+
+            store = lock_active_store(
+                cursor, request.storeId, lock="share", columns="seller_profile"
+            )
+            profile = store[0] if isinstance(store[0], dict) else {}
+            fee = profile.get("deliveryFeeIqd")
+            if isinstance(fee, bool) or not isinstance(fee, int) or fee < 0:
+                raise problem(409, "store_not_ready", "This store isn't taking orders yet.")
+
+            lines = take_from_stock(cursor, request.storeId, wanted)
+            # Back in the order the customer added them.
+            order = list(wanted)
+            lines.sort(key=lambda line: order.index((line["productId"], line["size"])))
+            subtotal = sum(line["priceIqd"] * line["quantity"] for line in lines)
+            if request.expectedSubtotal is not None and request.expectedSubtotal != subtotal:
+                raise problem(
+                    409,
+                    "prices_changed",
+                    "Prices changed since you opened your cart. Check the new total.",
+                    subtotal=subtotal,
+                )
+
+            reference = next_reference(cursor, request.storeId, "order")
+            data = {
+                "customer": customer["name"],
+                "phone": customer["phone"],
+                "address": request.address.text,
+                "addressDetails": request.address.details.model_dump(),
+                "source": "app",
+                "lines": lines,
+                "productValueIqd": subtotal,
+                "deliveryFeeIqd": fee,
+                "status": "New",
+                "createdAt": datetime.now(timezone.utc).isoformat(),
+            }
+            try:
+                cursor.execute(
+                    """
+                    INSERT INTO wasl_orders (store_id, reference, data, customer_id, request_id)
+                    VALUES (%s, %s, %s, %s, %s)
+                    """,
+                    (request.storeId, reference, Jsonb(data), customer["id"], request.requestId),
+                )
+            except UniqueViolation:
+                # The same request at the same moment: the other one placed it.
+                raise problem(409, "already_placed", "This order was already placed.") from None
+            cursor.executemany(
+                """
+                INSERT INTO wasl_order_lines
+                    (store_id, order_reference, line, product_id, size, quantity, price_iqd)
+                VALUES (%s, %s, %s, %s, %s, %s, %s)
+                """,
+                [
+                    (
+                        request.storeId,
+                        reference,
+                        number,
+                        line["productId"],
+                        line["size"],
+                        line["quantity"],
+                        line["priceIqd"],
+                    )
+                    for number, line in enumerate(lines, start=1)
+                ],
+            )
+            record_customer_activity(
+                cursor,
+                request.storeId,
+                customer,
+                "Order placed",
+                f"{reference} from the Mooda app: {lines_text(lines)}, "
+                f"{iqd(subtotal)} + {iqd(fee)} delivery.",
+            )
+            cursor.execute(
+                ORDER_SELECT + " WHERE o.store_id = %s AND o.reference = %s",
+                (request.storeId, reference),
+            )
+            return order_json(cursor.fetchone())
+
+
+@router.get("/orders")
+def list_my_orders(customer: dict = Depends(require_customer)):
+    """The customer's orders, newest first (the last 100)."""
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                ORDER_SELECT
+                + """
+                WHERE o.customer_id = %s
+                ORDER BY o.created_at DESC, o.reference DESC
+                LIMIT 100
+                """,
+                (customer["id"],),
+            )
+            return [order_json(row) for row in cursor.fetchall()]
+
+
+def lock_my_order(cursor, customer: dict, store_id: str, reference: str) -> dict:
+    """The customer's order, locked until the request ends; 404 when it isn't theirs."""
+    cursor.execute(
+        """
+        SELECT data FROM wasl_orders
+        WHERE store_id = %s AND reference = %s AND customer_id = %s AND deleted_at IS NULL
+        FOR UPDATE
+        """,
+        (store_id, reference, customer["id"]),
+    )
+    row = cursor.fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail="Order not found.")
+    return row[0]
+
+
+def save_order(cursor, store_id: str, reference: str, change: dict) -> dict:
+    cursor.execute(
+        "UPDATE wasl_orders SET data = data || %s WHERE store_id = %s AND reference = %s",
+        (Jsonb(change), store_id, reference),
+    )
+    cursor.execute(
+        ORDER_SELECT + " WHERE o.store_id = %s AND o.reference = %s", (store_id, reference)
+    )
+    return order_json(cursor.fetchone())
+
+
+@router.get("/orders/{store_id}/{reference}")
+def get_my_order(store_id: str, reference: str, customer: dict = Depends(require_customer)):
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                ORDER_SELECT + " WHERE o.store_id = %s AND o.reference = %s AND o.customer_id = %s",
+                (store_id, reference, customer["id"]),
+            )
+            row = cursor.fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail="Order not found.")
+    return order_json(row)
+
+
+@router.post("/orders/{store_id}/{reference}/cancel")
+def cancel_my_order(store_id: str, reference: str, customer: dict = Depends(require_customer)):
+    """Cancel while the store hasn't confirmed it yet; its pieces go back in stock."""
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            lock_active_store(cursor, store_id, lock="share")
+            order = lock_my_order(cursor, customer, store_id, reference)
+            if order.get("status") != "New":
+                raise problem(
+                    409,
+                    "cannot_cancel",
+                    "The store already confirmed this order, so it can't be cancelled.",
+                )
+            lines = order_lines(cursor, store_id, reference)
+            for line in lines:
+                move_line_stock(cursor, store_id, line, reopening=False)
+            record_customer_activity(
+                cursor,
+                store_id,
+                customer,
+                "Order cancelled",
+                f"{reference}: cancelled by the customer; {lines_text(lines)} returned to stock.",
+            )
+            return save_order(
+                cursor,
+                store_id,
+                reference,
+                {"status": "Cancelled", "cancelledAt": datetime.now(timezone.utc).isoformat()},
+            )
+
+
+@router.put("/orders/{store_id}/{reference}/address")
+def change_my_order_address(
+    store_id: str,
+    reference: str,
+    request: OrderAddress,
+    customer: dict = Depends(require_customer),
+):
+    """Change where it goes, until the store hands it to the courier."""
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            lock_active_store(cursor, store_id, lock="share")
+            order = lock_my_order(cursor, customer, store_id, reference)
+            if order.get("status") not in ("New", "Confirmed"):
+                raise problem(
+                    409,
+                    "cannot_change_address",
+                    "This order is already on its way, so its address can't change.",
+                )
+            record_customer_activity(
+                cursor,
+                store_id,
+                customer,
+                "Address changed",
+                f"{reference}: {order.get('address')} → {request.text}.",
+            )
+            return save_order(
+                cursor,
+                store_id,
+                reference,
+                {
+                    "address": request.text,
+                    "addressDetails": request.details.model_dump(),
+                    "addressChangedAt": datetime.now(timezone.utc).isoformat(),
+                },
+            )
+
+
+@router.post("/orders/{store_id}/{reference}/rating")
+def rate_my_order(
+    store_id: str,
+    reference: str,
+    request: RateOrderRequest,
+    customer: dict = Depends(require_customer),
+):
+    """Stars for the store and the products, once, after delivery."""
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            lock_active_store(cursor, store_id, lock="share")
+            order = lock_my_order(cursor, customer, store_id, reference)
+            if order.get("status") != "Delivered" or order.get("rating"):
+                raise problem(
+                    409, "cannot_rate", "Only a delivered order can be rated, and only once."
+                )
+            in_order = {line["productId"] for line in order_lines(cursor, store_id, reference)}
+            rating = {
+                "store": request.store,
+                "products": {
+                    product_id: stars
+                    for product_id, stars in request.products.items()
+                    if product_id in in_order
+                },
+                "comment": request.comment,
+                "ratedAt": datetime.now(timezone.utc).isoformat(),
+            }
+            record_customer_activity(
+                cursor,
+                store_id,
+                customer,
+                "Order rated",
+                f"{reference}: {request.store} ★ for the store.",
+            )
+            return save_order(cursor, store_id, reference, {"rating": rating})
