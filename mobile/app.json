@@ -41,7 +41,8 @@
         {
           "locationWhenInUsePermission": "Your location is used to pin your delivery address on the map."
         }
-      ]
+      ],
+      "expo-secure-store"
     ],
     "experiments": {
       "typedRoutes": true,

@@ -33,7 +33,7 @@ function LinkRow({ icon, label, count, onPress }: { icon: IconName; label: strin
 
 export default function ProfileScreen() {
   const { theme, language, isRTL, colors, t, setTheme, setLanguage } = useSettings();
-  const { customer, signOut, updateName } = useAuth();
+  const { customer, signOut, updateName, deleteMyAccount } = useAuth();
   // The name being typed while editing it, or null when not editing.
   const [nameDraft, setNameDraft] = useState<string | null>(null);
   const [sampleFailing, setSampleFailing] = useState(isSampleFailing);
@@ -58,6 +58,20 @@ export default function ProfileScreen() {
     Alert.alert(t('signOutQuestion'), undefined, [
       { text: t('cancel'), style: 'cancel' },
       { text: t('signOut'), style: 'destructive', onPress: signOut },
+    ]);
+  }
+
+  // The app stores require a way to delete the account from inside the app.
+  function confirmDeleteAccount() {
+    Alert.alert(t('deleteAccountQuestion'), t('deleteAccountHint'), [
+      { text: t('cancel'), style: 'cancel' },
+      {
+        text: t('deleteAccount'),
+        style: 'destructive',
+        onPress: () => {
+          deleteMyAccount().catch(() => Alert.alert(t('errorTitle'), t('deleteAccountFailed')));
+        },
+      },
     ]);
   }
 
@@ -113,8 +127,9 @@ export default function ProfileScreen() {
           </Pressable>
           <Pressable
             onPress={() => {
-              updateName(nameDraft.trim());
-              setNameDraft(null);
+              updateName(nameDraft.trim())
+                .then(() => setNameDraft(null))
+                .catch(() => Alert.alert(t('errorTitle'), t('nameSaveFailed')));
             }}
             disabled={nameDraft.trim().length < 2}
             style={[
@@ -172,6 +187,11 @@ export default function ProfileScreen() {
         <Pressable onPress={confirmSignOut} style={[styles.signOut, { borderColor: colors.danger }]}>
           <Ionicons name="log-out-outline" size={20} color={colors.danger} />
           <Text style={[styles.signOutText, { color: colors.danger }]}>{t('signOut')}</Text>
+        </Pressable>
+      )}
+      {customer && (
+        <Pressable onPress={confirmDeleteAccount} hitSlop={6} style={styles.deleteAccount}>
+          <Text style={[styles.deleteAccountText, { color: colors.muted }]}>{t('deleteAccount')}</Text>
         </Pressable>
       )}
     </ScrollView>
@@ -310,5 +330,14 @@ const styles = StyleSheet.create({
   signOutText: {
     fontSize: 16,
     fontWeight: '700',
+  },
+  deleteAccount: {
+    alignSelf: 'center',
+    paddingVertical: 6,
+  },
+  deleteAccountText: {
+    fontSize: 15,
+    fontWeight: '600',
+    textDecorationLine: 'underline',
   },
 });

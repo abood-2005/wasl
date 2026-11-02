@@ -1,10 +1,12 @@
-import { createContext, useContext, type PropsWithChildren } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as SecureStore from 'expo-secure-store';
+import { createContext, useContext, useEffect, useState, type PropsWithChildren } from 'react';
 
-import type { Customer } from '@/data/auth-api';
-import { useStoredState } from '@/utils/use-stored-state';
+import { deleteAccount, endSession, fetchMe, saveName, type Customer } from '@/data/auth-api';
+import { holdOpening } from '@/utils/opening-gate';
 
 type Session = Customer & {
-  // Sent with every request once the backend is connected.
+  // Sent with the customer's requests ("Authorization: Bearer …").
   token: string;
 };
 
@@ -13,11 +15,18 @@ type Auth = {
   customer: Session | null;
   signIn: (session: Session) => void;
   signOut: () => void;
-  // Changes the name stores see on orders. With the backend, the API saves it too.
-  updateName: (name: string) => void;
+  // Changes the name stores see on orders. Rejects when the API couldn't save it.
+  updateName: (name: string) => Promise<void>;
+  // Deletes the account on the server, then signs out. Rejects when the API couldn't.
+  deleteMyAccount: () => Promise<void>;
 };
 
 const AuthContext = createContext<Auth | null>(null);
+
+// In the phone's secure storage (the iPhone Keychain, Android's Keystore), because the token signs in.
+const SESSION_KEY = 'mooda.session';
+// Where the sample sign-in used to keep it; removed when the app opens.
+const OLD_SESSION_KEY = 'wasl.session';
 
 function readSession(saved: unknown): Session | null {
   if (typeof saved !== 'object' || saved === null) return null;
@@ -29,17 +38,62 @@ function readSession(saved: unknown): Session | null {
 
 // The signed-in customer stays saved on the phone, so they stay signed in until they sign out.
 export function AuthProvider({ children }: PropsWithChildren) {
-  const [customer, setCustomer] = useStoredState<Session | null>('wasl.session', null, readSession);
+  const [customer, setCustomer] = useState<Session | null>(null);
 
-  function updateName(name: string) {
-    setCustomer((current) => (current ? { ...current, name } : current));
+  function keep(session: Session | null) {
+    setCustomer(session);
+    const saving = session
+      ? SecureStore.setItemAsync(SESSION_KEY, JSON.stringify(session))
+      : SecureStore.deleteItemAsync(SESSION_KEY);
+    saving.catch(() => {});
   }
 
-  return (
-    <AuthContext.Provider value={{ customer, signIn: setCustomer, signOut: () => setCustomer(null), updateName }}>
-      {children}
-    </AuthContext.Provider>
-  );
+  // Read the saved sign-in when the app opens (the opening screen waits for it), then ask the
+  // API whether it still works: signed out elsewhere or deleted ends it here; a new name is kept.
+  useEffect(() => {
+    const release = holdOpening();
+    AsyncStorage.removeItem(OLD_SESSION_KEY).catch(() => {});
+    SecureStore.getItemAsync(SESSION_KEY)
+      .then((text) => {
+        const saved = text ? readSession(JSON.parse(text)) : null;
+        if (!saved) return;
+        setCustomer(saved);
+        fetchMe(saved.token)
+          .then((me) => {
+            if (me === null) keep(null);
+            else if (me.name && me.name !== saved.name) keep({ ...saved, name: me.name });
+          })
+          // No answer (offline, for example): stay signed in.
+          .catch(() => {});
+      })
+      .catch(() => {})
+      .finally(release);
+    // Only when the app opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const value: Auth = {
+    customer,
+    signIn: keep,
+    signOut: () => {
+      const token = customer?.token;
+      keep(null);
+      // Ends the sign-in on the server too; signed out here even when that fails.
+      if (token) endSession(token).catch(() => {});
+    },
+    updateName: async (name) => {
+      if (!customer) return;
+      await saveName(customer.token, name);
+      keep({ ...customer, name });
+    },
+    deleteMyAccount: async () => {
+      if (!customer) return;
+      await deleteAccount(customer.token);
+      keep(null);
+    },
+  };
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
 export function useAuth() {

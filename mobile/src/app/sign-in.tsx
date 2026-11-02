@@ -15,7 +15,9 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/auth/auth-context';
-import { requestCode, SAMPLE_CODE, saveName, verifyCode, type Channel } from '@/data/auth-api';
+import { ApiError } from '@/data/api-client';
+import { requestCode, saveName, TEST_CODE, verifyCode, type Channel } from '@/data/auth-api';
+import type { StringKey } from '@/i18n/strings';
 import { useSettings } from '@/settings/settings-context';
 import { toWesternDigits } from '@/utils/format';
 import { displayPhone, fullPhone, groupLocal, isValidLocal, localDigits } from '@/utils/phone';
@@ -23,8 +25,13 @@ import { displayPhone, fullPhone, groupLocal, isValidLocal, localDigits } from '
 type Step = 'phone' | 'code' | 'name';
 
 const CODE_LENGTH = 6;
-// How long before the code can be sent again.
-const RESEND_SECONDS = 60;
+
+// What to tell the customer when the server couldn't send or check a code.
+function problem(error: unknown): StringKey {
+  if (error instanceof ApiError && error.status === 429) return 'tooManyCodes';
+  if (error instanceof ApiError && error.status === 503) return 'signInUnavailable';
+  return 'signInFailed';
+}
 
 export default function SignInScreen() {
   // Set when the customer came from "Continue to checkout", so they go back there afterwards.
@@ -65,18 +72,32 @@ export default function SignInScreen() {
   async function sendCode(how: Channel) {
     setBusy(true);
     setError('');
-    await requestCode(phone, how);
-    setChannel(how);
-    setCode('');
-    setSecondsLeft(RESEND_SECONDS);
-    setStep('code');
-    setBusy(false);
+    try {
+      // The server says how long until another code can be asked for.
+      const wait = await requestCode(phone, how);
+      setChannel(how);
+      setCode('');
+      setSecondsLeft(wait);
+      setStep('code');
+    } catch (failure) {
+      setError(t(problem(failure)));
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function checkCode(entered: string) {
     setBusy(true);
     setError('');
-    const result = await verifyCode(phone, entered);
+    let result: Awaited<ReturnType<typeof verifyCode>>;
+    try {
+      result = await verifyCode(phone, entered);
+    } catch (failure) {
+      setBusy(false);
+      setError(t(problem(failure)));
+      setCode('');
+      return;
+    }
     setBusy(false);
     if (!result.ok) {
       setError(t('wrongCode'));
@@ -101,9 +122,15 @@ export default function SignInScreen() {
 
   async function submitName() {
     setBusy(true);
-    const customer = await saveName(phone, name.trim());
-    setBusy(false);
-    finish({ ...customer, token });
+    setError('');
+    try {
+      const customer = await saveName(token, name.trim());
+      finish({ phone, name: customer.name, token });
+    } catch {
+      setError(t('nameSaveFailed'));
+    } finally {
+      setBusy(false);
+    }
   }
 
   const button = (label: string, onPress: () => void, enabled: boolean) => (
@@ -154,6 +181,7 @@ export default function SignInScreen() {
                 style={[styles.phoneInput, { color: colors.text }]}
               />
             </View>
+            {error !== '' && <Text style={[styles.error, { color: colors.danger, textAlign }]}>{error}</Text>}
 
             {button(t('sendCode'), () => sendCode('whatsapp'), isValidLocal(digits))}
           </>
@@ -185,10 +213,12 @@ export default function SignInScreen() {
             {error !== '' && <Text style={[styles.error, { color: colors.danger, textAlign }]}>{error}</Text>}
             {busy && <ActivityIndicator color={colors.muted} />}
 
-            {/* Sample only: the real code arrives by WhatsApp or SMS. */}
-            <Text style={[styles.sample, { color: colors.muted, textAlign }]}>
-              {t('sampleCode').replace('{code}', SAMPLE_CODE)}
-            </Text>
+            {/* Development only: the test server's code. The real code arrives by WhatsApp or SMS. */}
+            {__DEV__ && (
+              <Text style={[styles.sample, { color: colors.muted, textAlign }]}>
+                {t('sampleCode').replace('{code}', TEST_CODE)}
+              </Text>
+            )}
 
             {secondsLeft > 0 ? (
               <Text style={[styles.hint, { color: colors.muted, textAlign }]}>
@@ -231,6 +261,7 @@ export default function SignInScreen() {
               maxLength={60}
               style={[styles.input, { color: colors.text, backgroundColor: colors.card, borderColor: colors.border, textAlign }]}
             />
+            {error !== '' && <Text style={[styles.error, { color: colors.danger, textAlign }]}>{error}</Text>}
             {button(t('continue'), submitName, name.trim().length >= 2)}
           </>
         )}

@@ -1,5 +1,6 @@
-// Stands in for the Wasl API until the backend part is built. The real backend sends
-// the code by WhatsApp (SMS as the backup) and remembers customers in the database.
+import { ApiError, apiGet, apiSend } from '@/data/api-client';
+
+// Sign-in with a phone number and a one-time code (backend/customer_auth.py).
 
 export type Channel = 'whatsapp' | 'sms';
 
@@ -13,33 +14,59 @@ export type VerifyResult =
   // `customer` is null for a new phone number: the app then asks for the name.
   | { ok: true; token: string; customer: Customer | null };
 
-// Every sample code is this one; the real code comes by WhatsApp or SMS.
-export const SAMPLE_CODE = '123456';
+// The test server's code (CUSTOMER_TEST_CODE on its API), shown on the sign-in screen in development only.
+export const TEST_CODE = '123456';
 
-// Customers who finished sign-in while the app is open (sample only).
-const known = new Map<string, string>();
+type ApiCustomer = { id: string; phone: string; name: string | null };
 
-function wait(ms: number) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-export async function requestCode(phone: string, channel: Channel): Promise<void> {
-  void phone;
-  void channel;
-  await wait(600);
+// Asks for a code by WhatsApp or SMS. Answers how many seconds before another one can be asked for.
+export async function requestCode(phone: string, channel: Channel): Promise<number> {
+  const answer = await apiSend<{ resendAfterSeconds: number }>('/api/customer/auth/code', {
+    method: 'POST',
+    body: { phone, channel },
+  });
+  return answer?.resendAfterSeconds ?? 60;
 }
 
 export async function verifyCode(phone: string, code: string): Promise<VerifyResult> {
-  await wait(500);
-  if (code !== SAMPLE_CODE) {
-    return { ok: false };
+  try {
+    const answer = await apiSend<{ token: string; customer: ApiCustomer }>('/api/customer/auth/verify', {
+      method: 'POST',
+      body: { phone, code },
+    });
+    if (!answer) return { ok: false };
+    const { token, customer } = answer;
+    return { ok: true, token, customer: customer.name ? { phone: customer.phone, name: customer.name } : null };
+  } catch (error) {
+    // A wrong, old or used-up code.
+    if (error instanceof ApiError && error.status === 400) return { ok: false };
+    throw error;
   }
-  const name = known.get(phone);
-  return { ok: true, token: `sample-${Date.now()}`, customer: name ? { phone, name } : null };
 }
 
-export async function saveName(phone: string, name: string): Promise<Customer> {
-  await wait(300);
-  known.set(phone, name);
-  return { phone, name };
+export async function saveName(token: string, name: string): Promise<Customer> {
+  const customer = await apiSend<ApiCustomer>('/api/customer/me', { method: 'PUT', body: { name }, token });
+  return { phone: customer?.phone ?? '', name: customer?.name ?? name };
+}
+
+// The customer as the API knows them now, or null when the sign-in no longer works
+// (signed out, or the account was deleted on another phone).
+export async function fetchMe(token: string): Promise<Customer | null> {
+  try {
+    const customer = await apiGet<ApiCustomer>('/api/customer/me', {}, token);
+    return { phone: customer.phone, name: customer.name ?? '' };
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401) return null;
+    throw error;
+  }
+}
+
+// Ends this phone's sign-in on the server too.
+export async function endSession(token: string): Promise<void> {
+  await apiSend('/api/customer/auth/sign-out', { method: 'POST', token });
+}
+
+// Deletes the account: the server removes the phone number and name and ends every sign-in.
+export async function deleteAccount(token: string): Promise<void> {
+  await apiSend('/api/customer/me', { method: 'DELETE', token });
 }
