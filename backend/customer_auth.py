@@ -9,9 +9,10 @@ Codes are kept only as hashes, last CODE_MINUTES, and allow MAX_ATTEMPTS tries. 
 can ask for a code once every RESEND_SECONDS and PHONE_LIMIT times a day; an internet
 address IP_LIMIT times an hour.
 
-No WhatsApp or SMS provider is connected yet. When CUSTOMER_TEST_CODE is set (the test
-environment only), every code is that number and nothing is sent; without it, asking for
-a code answers 503.
+No WhatsApp or SMS provider is connected yet. When CUSTOMER_TEST_CODE is set, the code is
+that number and nothing is sent: on the test environment for every phone, on production
+only for the numbers in CUSTOMER_TEST_PHONES (the owner's test phone, and later the App
+Store and Google Play reviewers'). Any other phone gets 503.
 """
 
 import hashlib
@@ -60,23 +61,37 @@ def code_hash(phone: str, code: str) -> str:
     return hashlib.sha256(f"{phone}:{code}".encode("utf-8")).hexdigest()
 
 
-def test_code() -> str | None:
-    """CUSTOMER_TEST_CODE, never in production: there it would let anyone sign in as anyone."""
+def test_phones() -> set[str]:
+    """CUSTOMER_TEST_PHONES: numbers separated by commas, such as "07701234567,07809876543"."""
+    phones = set()
+    for text in os.getenv("CUSTOMER_TEST_PHONES", "").split(","):
+        try:
+            phones.add(iraqi_mobile(text))
+        except ValueError:
+            continue
+    return phones
+
+
+def test_code(phone: str) -> str | None:
+    """CUSTOMER_TEST_CODE for this phone, or None. On production only for the test phones:
+    for every phone it would let anyone sign in as anyone."""
     code = os.getenv("CUSTOMER_TEST_CODE")
-    if code and os.getenv("RAILWAY_ENVIRONMENT_NAME") != "production":
+    if not code:
+        return None
+    if os.getenv("RAILWAY_ENVIRONMENT_NAME") != "production" or phone in test_phones():
         return code
     return None
 
 
-def new_code() -> str | None:
+def new_code(phone: str) -> str | None:
     """The code to send, or None when no way to send codes is set up."""
     # A WhatsApp or SMS provider goes here: return f"{secrets.randbelow(10**6):06d}".
-    return test_code()
+    return test_code(phone)
 
 
 def send_code(phone: str, channel: str, code: str) -> None:
     """Send the code by WhatsApp or SMS. In test-code mode nothing is sent."""
-    if test_code():
+    if test_code(phone):
         return
     raise HTTPException(status_code=503, detail="Sign-in by phone isn't available yet.")
 
@@ -118,7 +133,7 @@ def request_code(request: CodeRequest, http_request: Request):
     """Send a sign-in code. Answers how many seconds to wait before asking again."""
     phone = request.phone
     ip = client_ip(http_request)
-    code = new_code()
+    code = new_code(phone)
     if code is None:
         raise HTTPException(status_code=503, detail="Sign-in by phone isn't available yet.")
 
