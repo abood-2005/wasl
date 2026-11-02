@@ -1,9 +1,12 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
-import { router } from 'expo-router';
-import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback } from 'react';
+import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import ErrorState from '@/components/error-state';
+import MarkLoader from '@/components/mark-loader';
 import StatusBadge, { formatOrderDate } from '@/components/order-status';
 import { orderKey, useOrders, type Order } from '@/orders/orders-context';
 import { useSettings } from '@/settings/settings-context';
@@ -13,8 +16,27 @@ const MAX_THUMBNAILS = 4;
 
 export default function OrdersScreen() {
   const { colors, t } = useSettings();
-  const { orders } = useOrders();
+  const { orders, loading, failed, reload } = useOrders();
   const insets = useSafeAreaInsets();
+
+  // Loaded again each time the page opens, so a status the store changed shows.
+  useFocusEffect(
+    useCallback(() => {
+      reload();
+    }, [reload]),
+  );
+
+  if (orders.length === 0 && loading) {
+    return (
+      <View style={[styles.empty, { backgroundColor: colors.background }]}>
+        <MarkLoader />
+      </View>
+    );
+  }
+
+  if (orders.length === 0 && failed) {
+    return <ErrorState fill onRetry={reload} />;
+  }
 
   if (orders.length === 0) {
     return (
@@ -33,6 +55,9 @@ export default function OrdersScreen() {
     <FlatList
       data={orders}
       keyExtractor={orderKey}
+      refreshControl={
+        <RefreshControl refreshing={loading} onRefresh={reload} tintColor={colors.tint} colors={[colors.tint]} />
+      }
       style={{ backgroundColor: colors.background }}
       contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + 24 }]}
       renderItem={({ item }) => <OrderCard order={item} />}

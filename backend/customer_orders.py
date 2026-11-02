@@ -155,7 +155,7 @@ def take_from_stock(cursor, store_id: str, wanted: dict) -> list[dict]:
     for product_id in sorted({product_id for product_id, _ in wanted}):
         cursor.execute(
             """
-            SELECT data FROM wasl_products
+            SELECT data, photo_bytes IS NOT NULL, photo_version FROM wasl_products
             WHERE store_id = %s AND id = %s AND deleted_at IS NULL
             FOR UPDATE
             """,
@@ -169,8 +169,12 @@ def take_from_stock(cursor, store_id: str, wanted: dict) -> list[dict]:
                 "A product in your cart is no longer available.",
                 productId=product_id,
             )
-        product = row[0]
+        product, has_photo, version = row
         name = product.get("name") or "Product"
+        # The order keeps the photo's address, so My orders shows it.
+        photo = photo_url(
+            f"/api/customer/stores/{store_id}/products/{product_id}/photo", has_photo, version
+        )
         price = product.get("priceIqd")
         stock = product.get("stock")
         if (
@@ -221,6 +225,7 @@ def take_from_stock(cursor, store_id: str, wanted: dict) -> list[dict]:
                     "size": size,
                     "quantity": quantity,
                     "priceIqd": price,
+                    "photoUrl": photo,
                 }
             )
 

@@ -8,10 +8,13 @@ export const API_URL = process.env.EXPO_PUBLIC_API_URL ?? 'https://waslapi-test.
 const TIMEOUT = 15000;
 
 // A request the API answered with an error (404 Not found, for example), or that never got an answer (status 0).
+// Errors the app explains to the customer also have a `code` (such as 'not_enough_stock') and its details.
 export class ApiError extends Error {
   constructor(
     readonly status: number,
     message: string,
+    readonly code?: string,
+    readonly details: Record<string, unknown> = {},
   ) {
     super(message);
   }
@@ -57,8 +60,14 @@ async function request<T>(url: string, init: RequestInit, token?: string): Promi
 
   if (!response.ok) {
     const body = await response.json().catch(() => null);
-    const detail = typeof body?.detail === 'string' ? body.detail : `Request failed (${response.status}).`;
-    throw new ApiError(response.status, detail);
+    const detail = body?.detail;
+    if (detail && typeof detail === 'object' && typeof detail.code === 'string') {
+      throw new ApiError(response.status, String(detail.message ?? detail.code), detail.code, detail);
+    }
+    throw new ApiError(
+      response.status,
+      typeof detail === 'string' ? detail : `Request failed (${response.status}).`,
+    );
   }
   if (response.status === 204) return null;
   return (await response.json()) as T;

@@ -51,6 +51,11 @@ def store_json(row) -> dict:
     store_id, name, profile, has_photo, version = row
     profile = profile if isinstance(profile, dict) else {}
     area = profile.get("area")
+    # The store's delivery fee from the seller site's Settings; null until it sets one,
+    # and until then the store can't take orders.
+    fee = profile.get("deliveryFeeIqd")
+    if isinstance(fee, bool) or not isinstance(fee, int) or fee < 0:
+        fee = None
     return {
         "id": store_id,
         "name": name,
@@ -59,6 +64,7 @@ def store_json(row) -> dict:
         "ratingCount": 0,
         # Karkh or Risafa, once the store sets it on the seller site; null until then.
         "area": area if area in ("karkh", "risafa") else None,
+        "deliveryFee": fee,
     }
 
 

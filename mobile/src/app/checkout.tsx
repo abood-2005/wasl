@@ -2,7 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState, type ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useCart, type CartItem } from '@/cart/cart-context';
@@ -10,21 +10,24 @@ import { useAddresses, type NewAddress } from '@/checkout/addresses-context';
 import {
   AddressChoices,
   AddressFields,
+  addressText,
   completeAddress,
   EMPTY_DRAFT,
   NEW_ADDRESS,
   type AddressDraft,
 } from '@/components/address-form';
-import { couponDiscount, fetchCheckoutInfo, type CheckoutInfo, type Coupon } from '@/data/checkout-api';
-import CouponBox from '@/components/coupon-box';
 import ErrorState from '@/components/error-state';
 import MarkLoader from '@/components/mark-loader';
+import { ApiError } from '@/data/api-client';
+import { fetchCheckoutInfo, type CheckoutInfo } from '@/data/checkout-api';
 import { fetchCartProducts } from '@/data/products-api';
 import type { ProductDetails, Size } from '@/data/types';
 import type { StringKey } from '@/i18n/strings';
+import { orderProblem } from '@/orders/order-problems';
 import { useOrders, type Order } from '@/orders/orders-context';
 import { useSettings } from '@/settings/settings-context';
 import { formatPrice } from '@/utils/format';
+import { randomId } from '@/utils/random-id';
 
 const SIZE_LABELS: Record<Size, StringKey> = {
   Small: 'sizeSmall',
@@ -32,8 +35,8 @@ const SIZE_LABELS: Record<Size, StringKey> = {
   Large: 'sizeLarge',
   XLarge: 'sizeXLarge',
 };
-// Orders are kept on the phone for now, so this short wait stands in for sending the order to the store.
-const SEND_TIME = 1200;
+// After these, the page loads the cart's products again, so it shows the new stock and prices.
+const RELOAD_AFTER = ['not_enough_stock', 'prices_changed', 'product_unavailable'];
 
 type Line = {
   item: CartItem;
@@ -54,7 +57,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 
 export default function CheckoutScreen() {
   const { storeId } = useLocalSearchParams<{ storeId: string }>();
-  const { colors, t } = useSettings();
+  const { colors, language, t } = useSettings();
   const { items, removeItem } = useCart();
   const { addresses, addAddress } = useAddresses();
   const { placeOrder } = useOrders();
@@ -67,10 +70,13 @@ export default function CheckoutScreen() {
   const [addressChoice, setAddressChoice] = useState<string | null>(null);
   const [draft, setDraft] = useState<AddressDraft>(EMPTY_DRAFT);
   const [saveAddress, setSaveAddress] = useState(true);
-  const [coupon, setCoupon] = useState<Coupon | null>(null);
-  // The order being sent (the M traces), then placed ("Order placed" shows).
-  const [sending, setSending] = useState<Order | null>(null);
-  const [sent, setSent] = useState(false);
+  // Sent with the order; the same one again when the customer tries again after a failure,
+  // so an order that did reach the store (only its answer was lost) isn't placed twice.
+  const [requestId] = useState(randomId);
+  // While the order is being sent the M traces; once the API answers it fills in,
+  // then "Order placed" shows.
+  const [sending, setSending] = useState(false);
+  const [answer, setAnswer] = useState<Order | null>(null);
   const [placed, setPlaced] = useState<Order | null>(null);
   const [failed, setFailed] = useState(false);
   // Raised by Try again, to load once more.
@@ -99,13 +105,6 @@ export default function CheckoutScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only the cart as it was when checkout opened (or Try again)
   }, [attempt]);
 
-  // The M closes and fills in once the order is sent, then "Order placed" shows.
-  useEffect(() => {
-    if (!sending) return;
-    const timer = setTimeout(() => setSent(true), SEND_TIME);
-    return () => clearTimeout(timer);
-  }, [sending]);
-
   if (placed) {
     return <OrderPlaced order={placed} />;
   }
@@ -113,16 +112,15 @@ export default function CheckoutScreen() {
   if (sending) {
     return (
       <View style={[styles.center, { backgroundColor: colors.background }]}>
-        <MarkLoader size={84} done={sent} onFinished={() => setPlaced(sending)} />
+        <MarkLoader size={84} done={answer !== null} onFinished={() => setPlaced(answer)} />
         <Text style={[styles.message, { color: colors.muted }]}>{t('placingOrder')}</Text>
       </View>
     );
   }
 
-    if (failed) {
+  if (failed) {
     return <ErrorState fill onRetry={() => setAttempt((n) => n + 1)} />;
   }
-
 
   if (loading || !info) {
     return (
@@ -156,46 +154,38 @@ export default function CheckoutScreen() {
   const savedAddress = addresses.find((address) => address.id === choice) ?? null;
   const address: NewAddress | null = choice === NEW_ADDRESS ? completeAddress(draft) : savedAddress;
 
+  // The store's own delivery fee; a store that hasn't set one can't take orders yet.
+  const deliveryFee = store.deliveryFee;
   const subtotal = lines.reduce((sum, line) => sum + line.product.price * line.item.quantity, 0);
-  const discount = coupon ? couponDiscount(coupon, subtotal) : 0;
-  const total = subtotal - discount + info.deliveryFee;
+  const total = subtotal + (deliveryFee ?? 0);
   const stockReady = lines.every((line) => line.item.quantity <= line.available);
-  const ready = address !== null && stockReady;
+  const ready = address !== null && stockReady && deliveryFee !== null;
 
-  function submit() {
-    if (!ready || !address) return;
-    const chosen = choice === NEW_ADDRESS && saveAddress ? addAddress(address) : address;
-
-    const order = placeOrder({
-      storeId: store.id,
-      storeName: store.name,
-      storePhoto: store.photo,
-      lines: lines.map(({ item, product }) => ({
-        productId: product.id,
-        name: product.name,
-        photo: product.photo,
-        size: item.size,
-        quantity: item.quantity,
-        price: product.price,
-      })),
-      subtotal,
-      discount: coupon ? discount : undefined,
-      couponCode: coupon?.code,
-      deliveryFee: info?.deliveryFee ?? 0,
-      total,
-      address: {
-        governorateId: chosen.governorateId,
-        regionId: chosen.regionId,
-        street: chosen.street,
-        landmark: chosen.landmark,
-        location: chosen.location,
-        placeName: chosen.placeName,
-      },
-    });
-    for (const line of lines) {
-      removeItem(line.item.productId, line.item.size);
+  // Sends the order to the API, which checks the stock and prices again and gives it to the store.
+  async function submit() {
+    if (!ready || !address || !info) return;
+    setSending(true);
+    try {
+      const order = await placeOrder({
+        requestId,
+        storeId: store.id,
+        lines: lines.map(({ item }) => ({ productId: item.productId, size: item.size, quantity: item.quantity })),
+        address: { text: addressText(address, info.governorates, language, t('pinnedLocation')), details: address },
+        expectedSubtotal: subtotal,
+      });
+      if (choice === NEW_ADDRESS && saveAddress) addAddress(address);
+      for (const line of lines) {
+        removeItem(line.item.productId, line.item.size);
+      }
+      setAnswer(order);
+    } catch (error) {
+      setSending(false);
+      const nameOf = (id: string) => products[id]?.name ?? '';
+      Alert.alert(t('orderFailedTitle'), orderProblem(error, t, nameOf));
+      if (error instanceof ApiError && error.code && RELOAD_AFTER.includes(error.code)) {
+        setAttempt((n) => n + 1);
+      }
     }
-    setSending(order);
   }
 
   return (
@@ -259,31 +249,20 @@ export default function CheckoutScreen() {
           </View>
         </Section>
 
-        <Section title={t('couponCode')}>
-          <CouponBox storeId={store.id} subtotal={subtotal} coupon={coupon} onChange={setCoupon} />
-        </Section>
-
         <Section title={t('total')}>
           <View style={styles.totalRow}>
             <Text style={[styles.totalLabel, { color: colors.muted }]}>{t('subtotal')}</Text>
             <Text style={[styles.totalValue, { color: colors.text }]}>{formatPrice(subtotal, t('currency'))}</Text>
           </View>
-          {coupon && (
-            <View style={styles.totalRow}>
-              <Text style={[styles.totalLabel, { color: colors.muted }]}>
-                {t('discount')} ({coupon.code})
-              </Text>
-              <Text style={[styles.totalValue, { color: colors.tint }]}>
-                −{formatPrice(discount, t('currency'))}
-              </Text>
-            </View>
-          )}
           <View style={styles.totalRow}>
             <Text style={[styles.totalLabel, { color: colors.muted }]}>{t('deliveryFee')}</Text>
             <Text style={[styles.totalValue, { color: colors.text }]}>
-              {formatPrice(info.deliveryFee, t('currency'))}
+              {deliveryFee === null ? '—' : formatPrice(deliveryFee, t('currency'))}
             </Text>
           </View>
+          {deliveryFee === null && (
+            <Text style={[styles.totalLabel, { color: colors.danger, textAlign: 'left' }]}>{t('storeNotReady')}</Text>
+          )}
           <View style={[styles.divider, { backgroundColor: colors.border }]} />
           <View style={styles.totalRow}>
             <Text style={[styles.grandLabel, { color: colors.text }]}>{t('total')}</Text>

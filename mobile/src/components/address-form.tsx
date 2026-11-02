@@ -69,6 +69,24 @@ export function addressTitle(
   return address.placeName ?? pinnedFallback;
 }
 
+// The address as the store reads it on the seller site: the place, then the street and
+// landmark, and for a pin on the map a Google Maps link to it.
+export function addressText(
+  address: NewAddress,
+  governorates: Governorate[],
+  language: Language,
+  pinnedFallback: string,
+): string {
+  const parts = [addressTitle(address, governorates, language, pinnedFallback), address.street, address.landmark]
+    .map((part) => part.trim())
+    .filter(Boolean);
+  const link = address.location
+    ? ` https://maps.google.com/?q=${address.location.latitude.toFixed(6)},${address.location.longitude.toFixed(6)}`
+    : '';
+  // The API takes up to 250 letters; the link always fits.
+  return parts.join(' — ').slice(0, 250 - link.length) + link;
+}
+
 // The saved addresses to pick from, plus "New address".
 export function AddressChoices({
   addresses,

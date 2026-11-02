@@ -18,6 +18,8 @@ export type Store = {
   ratingCount: number;
   // Null until the store chooses it on the seller site.
   area: Area | null;
+  // The store's own delivery fee (IQD); null until it sets one, and until then it can't take orders.
+  deliveryFee: number | null;
 };
 
 // A kind of product, such as T-shirts or Sunglasses. Sellers will pick one for each product

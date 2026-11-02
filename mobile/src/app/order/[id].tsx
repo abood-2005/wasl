@@ -4,14 +4,14 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-
-import { addressTitle } from '@/components/address-form';
+import { addressText, addressTitle } from '@/components/address-form';
 import AddressSheet from '@/components/address-sheet';
 import StatusBadge, { formatDate, formatOrderDate, STATUS_LABELS } from '@/components/order-status';
 import StarPicker from '@/components/star-picker';
 import { fetchCheckoutInfo, type Governorate } from '@/data/checkout-api';
 import type { Size } from '@/data/types';
 import type { StringKey } from '@/i18n/strings';
+import { orderProblem } from '@/orders/order-problems';
 import {
   canCancel,
   canChangeAddress,
@@ -48,7 +48,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 export default function OrderScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { colors, isRTL, language, t } = useSettings();
-  const { orders, changeAddress, cancelOrder, markDeliveredSample } = useOrders();
+  const { orders, changeAddress, cancelOrder } = useOrders();
   const insets = useSafeAreaInsets();
   const [governorates, setGovernorates] = useState<Governorate[]>([]);
   const [changing, setChanging] = useState(false);
@@ -88,7 +88,13 @@ export default function OrderScreen() {
   function confirmCancel() {
     Alert.alert(t('cancelQuestion'), t('cancelHint'), [
       { text: t('keepOrder'), style: 'cancel' },
-      { text: t('cancelOrder'), style: 'destructive', onPress: () => cancelOrder(key) },
+      {
+        text: t('cancelOrder'),
+        style: 'destructive',
+        onPress: () => {
+          cancelOrder(key).catch((error) => Alert.alert(t('errorTitle'), orderProblem(error, t)));
+        },
+      },
     ]);
   }
 
@@ -157,12 +163,7 @@ export default function OrderScreen() {
           </Pressable>
         )}
 
-        {/* Sample only, while orders live on the phone: stores can't move them forward yet. */}
-        {__DEV__ && order.status !== 'delivered' && order.status !== 'cancelled' && (
-          <Pressable onPress={() => markDeliveredSample(key)} hitSlop={6}>
-            <Text style={[styles.sample, { color: colors.muted, textAlign: 'left' }]}>{t('sampleDeliver')}</Text>
-          </Pressable>
-        )}
+
       </Section>
 
       {order.rating && (
@@ -291,8 +292,10 @@ export default function OrderScreen() {
         <AddressSheet
           governorates={governorates}
           onSave={(address) => {
-            changeAddress(key, address);
-            setChanging(false);
+            const text = addressText(address, governorates, language, t('pinnedLocation'));
+            changeAddress(key, { text, details: address })
+              .then(() => setChanging(false))
+              .catch((error) => Alert.alert(t('errorTitle'), orderProblem(error, t)));
           }}
           onClose={() => setChanging(false)}
         />
@@ -315,7 +318,9 @@ function RateOrder({ order }: { order: Order }) {
   );
 
   function send() {
-    rateOrder(orderKey(order), { store: storeStars, products: productStars, comment: comment.trim() });
+    rateOrder(orderKey(order), { store: storeStars, products: productStars, comment: comment.trim() }).catch(
+      (error) => Alert.alert(t('errorTitle'), orderProblem(error, t)),
+    );
   }
 
   return (

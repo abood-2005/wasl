@@ -1,8 +1,10 @@
-import { createContext, useContext, type PropsWithChildren } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type PropsWithChildren } from 'react';
 
+import { useAuth } from '@/auth/auth-context';
 import type { NewAddress } from '@/checkout/addresses-context';
+import * as api from '@/data/orders-api';
 import type { Size } from '@/data/types';
-import { useStoredState } from '@/utils/use-stored-state';
 
 // What the customer bought, copied at the moment of ordering, so later price changes don't alter it.
 export type OrderLine = {
@@ -41,7 +43,7 @@ export type Order = {
   address: NewAddress;
   // ISO date and time of the last address change, if the customer changed it.
   addressChangedAt?: string;
-  // ISO date and time, if the customer cancelled the order.
+  // ISO date and time, if the order was cancelled.
   cancelledAt?: string;
   rating?: OrderRating;
   status: OrderStatus;
@@ -49,21 +51,25 @@ export type Order = {
   createdAt: string;
 };
 
-export type NewOrder = Omit<Order, 'reference' | 'status' | 'createdAt' | 'addressChangedAt' | 'cancelledAt' | 'rating'>;
-
 type Orders = {
-  // Newest first.
+  // The signed-in customer's orders, newest first; empty while nobody is signed in.
   orders: Order[];
-  placeOrder: (order: NewOrder) => Order;
-  // Each returns false when the order's status no longer allows it.
-  changeAddress: (key: string, address: NewAddress) => boolean;
-  cancelOrder: (key: string) => boolean;
-  rateOrder: (key: string, rating: Omit<OrderRating, 'ratedAt'>) => boolean;
-  // Sample only: moves an order to Delivered, to try rating before stores can deliver real orders.
-  markDeliveredSample: (key: string) => void;
+  loading: boolean;
+  // Loading them failed (no internet, for example): My orders shows Try again.
+  failed: boolean;
+  reload: () => Promise<void>;
+  // Each sends the change to the API and rejects with its error (an ApiError) when refused,
+  // for example when the store confirmed the order a moment before it was cancelled.
+  placeOrder: (request: api.PlaceOrderRequest) => Promise<Order>;
+  changeAddress: (key: string, address: api.OrderAddress) => Promise<void>;
+  cancelOrder: (key: string) => Promise<void>;
+  rateOrder: (key: string, rating: Omit<OrderRating, 'ratedAt'>) => Promise<void>;
 };
 
 const OrdersContext = createContext<Orders | null>(null);
+
+// Where the app kept its sample orders before they came from the API; removed when the app opens.
+const OLD_ORDERS_KEY = 'wasl.orders';
 
 // References repeat between stores (each store has its own ORD-1001), so an order is found by both.
 export function orderKey(order: Pick<Order, 'storeId' | 'reference'>) {
@@ -85,82 +91,84 @@ export function canRate(order: Pick<Order, 'status' | 'rating'>) {
   return order.status === 'delivered' && !order.rating;
 }
 
-function isOrder(value: unknown): value is Order {
-  if (typeof value !== 'object' || value === null) return false;
-  const o = value as Record<string, unknown>;
-  return (
-    typeof o.reference === 'string' &&
-    typeof o.storeId === 'string' &&
-    Array.isArray(o.lines) &&
-    typeof o.total === 'number' &&
-    typeof o.createdAt === 'string'
-  );
-}
-
-function readOrders(saved: unknown): Order[] | null {
-  return Array.isArray(saved) ? saved.filter(isOrder) : null;
-}
-
-// Orders kept on the phone for now, so "My orders" works on sample data. Once the backend part
-// is built, these changes go to the API, which checks the status again and tells the store
-// on the seller site (new order, new address, cancelled, rated).
+// The customer's orders on the Wasl API. The store sees each one on the seller site, and the
+// API checks every change again (stock, prices, status) before it is made.
 export function OrdersProvider({ children }: PropsWithChildren) {
-  const [orders, setOrders] = useStoredState<Order[]>('wasl.orders', [], readOrders);
+  const { customer } = useAuth();
+  const token = customer?.token ?? null;
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [failed, setFailed] = useState(false);
+  // The token the latest load was for, so an answer for someone who signed out is ignored.
+  const latestToken = useRef(token);
+  useEffect(() => {
+    latestToken.current = token;
+  }, [token]);
 
-  function update(key: string, change: (order: Order) => Order) {
-    setOrders((current) => current.map((o) => (orderKey(o) === key ? change(o) : o)));
+  useEffect(() => {
+    AsyncStorage.removeItem(OLD_ORDERS_KEY).catch(() => {});
+  }, []);
+
+  const reload = useCallback(async () => {
+    if (!token) {
+      setOrders([]);
+      setFailed(false);
+      return;
+    }
+    setLoading(true);
+    setFailed(false);
+    try {
+      const mine = await api.fetchMyOrders(token);
+      if (latestToken.current === token) setOrders(mine);
+    } catch {
+      if (latestToken.current === token) setFailed(true);
+    } finally {
+      setLoading(false);
+    }
+  }, [token]);
+
+  // Loaded when someone signs in, emptied when they sign out.
+  useEffect(() => {
+    reload();
+  }, [reload]);
+
+  function signedIn(): string {
+    if (!token) throw new Error('Sign in first.');
+    return token;
   }
 
-  function find(key: string) {
-    return orders.find((o) => orderKey(o) === key);
+  function find(key: string): Order {
+    const order = orders.find((o) => orderKey(o) === key);
+    if (!order) throw new Error('Order not found.');
+    return order;
   }
 
-  function placeOrder(order: NewOrder): Order {
-    const storeCount = orders.filter((o) => o.storeId === order.storeId).length;
-    const placed: Order = {
-      ...order,
-      reference: `ORD-${1001 + storeCount}`,
-      status: 'pending',
-      createdAt: new Date().toISOString(),
-    };
-    setOrders((current) => [placed, ...current]);
-    return placed;
+  function replace(changed: Order) {
+    setOrders((current) => current.map((o) => (orderKey(o) === orderKey(changed) ? changed : o)));
   }
 
-  function changeAddress(key: string, address: NewAddress) {
-    const order = find(key);
-    if (!order || !canChangeAddress(order)) return false;
-    const changedAt = new Date().toISOString();
-    update(key, (o) => ({ ...o, address, addressChangedAt: changedAt }));
-    return true;
-  }
+  const value: Orders = {
+    orders,
+    loading,
+    failed,
+    reload,
+    placeOrder: async (request) => {
+      const placed = await api.placeOrder(signedIn(), request);
+      setOrders((current) => [placed, ...current.filter((o) => orderKey(o) !== orderKey(placed))]);
+      return placed;
+    },
+    changeAddress: async (key, address) => {
+      replace(await api.changeOrderAddress(signedIn(), find(key), address));
+    },
+    cancelOrder: async (key) => {
+      replace(await api.cancelOrder(signedIn(), find(key)));
+    },
+    rateOrder: async (key, rating) => {
+      replace(await api.rateOrder(signedIn(), find(key), rating));
+    },
+  };
 
-  function cancelOrder(key: string) {
-    const order = find(key);
-    if (!order || !canCancel(order)) return false;
-    const cancelledAt = new Date().toISOString();
-    update(key, (o) => ({ ...o, status: 'cancelled', cancelledAt }));
-    return true;
-  }
-
-  function rateOrder(key: string, rating: Omit<OrderRating, 'ratedAt'>) {
-    const order = find(key);
-    if (!order || !canRate(order)) return false;
-    const ratedAt = new Date().toISOString();
-    update(key, (o) => ({ ...o, rating: { ...rating, ratedAt } }));
-    return true;
-  }
-
-  function markDeliveredSample(key: string) {
-    update(key, (o) => (o.status === 'cancelled' ? o : { ...o, status: 'delivered' }));
-  }
-
-  return (
-    <OrdersContext.Provider
-      value={{ orders, placeOrder, changeAddress, cancelOrder, rateOrder, markDeliveredSample }}>
-      {children}
-    </OrdersContext.Provider>
-  );
+  return <OrdersContext.Provider value={value}>{children}</OrdersContext.Provider>;
 }
 
 export function useOrders() {
