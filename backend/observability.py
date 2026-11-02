@@ -10,6 +10,12 @@ Each log line is one JSON object, so Railway's log view can filter by its fields
   @level:error            problems only
   @status:>=400           requests that failed
   @requestId:3f9c1a2b...  everything about one request
+  @actor:seller           who made it (seller, admin, customer or guest); sellers also have
+                          storeId and role, customers customerId; never emails or phones
+  @route:/api/store/orders/{reference}/status   the same action, whichever order it was
+  @errorCode:prices_changed   why a request was refused (reason: the message, for others)
+  @event:order_placed     business events: order_placed, order_status_changed, signed_in,
+                          sign_in_failed, sign_in_code_sent, ... (see log_event's callers)
 The page's own background checks (X-Wasl-Background) are logged at debug level, so they
 show only with LOG_LEVEL=DEBUG, unless they fail or are slow.
 LOG_FORMAT=text gives the older plain lines, easier to read in a local terminal.
@@ -30,6 +36,10 @@ from psycopg_pool import PoolTimeout
 request_id_var: contextvars.ContextVar[str] = contextvars.ContextVar("request_id", default="-")
 # Which part of Wasl a request is for; lines outside a request are "system".
 section_var: contextvars.ContextVar[str] = contextvars.ContextVar("section", default="system")
+# Fields every line of the current request gets (who made it, why it was refused).
+log_fields_var: contextvars.ContextVar[dict | None] = contextvars.ContextVar(
+    "log_fields", default=None
+)
 logger = logging.getLogger("wasl")
 
 _INCOMING_ID = re.compile(r"^[A-Za-z0-9._-]{8,64}$")
@@ -48,6 +58,20 @@ _SECTIONS = (
 _LEVELS = {"DEBUG": "debug", "INFO": "info", "WARNING": "warn"}
 
 
+def log_context(**fields) -> None:
+    """Add fields to the current request's log lines, such as who made it. Empty values are
+    left out. Never pass emails, phone numbers or other personal data."""
+    current = log_fields_var.get()
+    if current is not None:
+        current.update({name: value for name, value in fields.items() if value is not None})
+
+
+def log_event(event: str, message: str, **fields) -> None:
+    """A business event (an order placed, a sign-in…), found in Railway with @event:<name>.
+    Never pass emails, phone numbers or other personal data."""
+    logger.info(message, extra={"fields": {"event": event, **fields}})
+
+
 def section_of(path: str) -> str:
     return next((name for prefix, name in _SECTIONS if path.startswith(prefix)), "system")
 
@@ -56,6 +80,7 @@ class _RequestIdFilter(logging.Filter):
     def filter(self, record: logging.LogRecord) -> bool:
         record.request_id = request_id_var.get()
         record.section = section_var.get()
+        record.context = dict(log_fields_var.get() or {})
         return True
 
 
@@ -69,6 +94,7 @@ class _JsonFormatter(logging.Formatter):
             "level": _LEVELS.get(record.levelname, "error"),
             "section": getattr(record, "section", "system"),
             "requestId": getattr(record, "request_id", "-"),
+            **getattr(record, "context", {}),
             **getattr(record, "fields", {}),
         }
         if record.exc_info:
@@ -142,6 +168,8 @@ class RequestContextMiddleware:
         background = headers.get(b"x-wasl-background") == b"1"
         token = request_id_var.set(request_id)
         section_token = section_var.set(section_of(scope["path"]))
+        # Someone signed in becomes "seller", "admin" or "customer" (backend/auth.py).
+        fields_token = log_fields_var.set({"actor": "guest"})
         started = time.perf_counter()
         status = 500
         response_started = False
@@ -186,6 +214,8 @@ class RequestContextMiddleware:
             else:
                 level = logging.INFO
             path = _safe_path(scope["path"])
+            # The matched route ("/api/store/orders/{reference}/status"), once routing ran.
+            route = getattr(scope.get("route"), "path", None)
             logger.log(
                 level,
                 "%s %s -> %s in %.0f ms",
@@ -197,11 +227,13 @@ class RequestContextMiddleware:
                     "fields": {
                         "method": scope["method"],
                         "path": path,
+                        **({"route": route} if route else {}),
                         "status": status,
                         "durationMs": round(duration_ms),
                         "background": background,
                     }
                 },
             )
+            log_fields_var.reset(fields_token)
             section_var.reset(section_token)
             request_id_var.reset(token)

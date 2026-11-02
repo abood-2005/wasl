@@ -26,6 +26,7 @@ from backend.admin_activity import record_activity
 from backend.customer_auth import require_customer
 from backend.customer_stores import photo_url
 from backend.database import open_database
+from backend.observability import log_event
 from backend.store_helpers import (
     Size,
     iqd,
@@ -338,6 +339,17 @@ def place_order(request: PlaceOrderRequest, customer: dict = Depends(require_cus
                 f"{reference} from the Mooda app: {lines_text(lines)}, "
                 f"{iqd(subtotal)} + {iqd(fee)} delivery.",
             )
+            log_event(
+                "order_placed",
+                f"Order {reference} placed in the Mooda app",
+                storeId=request.storeId,
+                reference=reference,
+                source="app",
+                products=len(lines),
+                pieces=sum(line["quantity"] for line in lines),
+                subtotalIqd=subtotal,
+                deliveryFeeIqd=fee,
+            )
             cursor.execute(
                 ORDER_SELECT + " WHERE o.store_id = %s AND o.reference = %s",
                 (request.storeId, reference),
@@ -426,6 +438,15 @@ def cancel_my_order(store_id: str, reference: str, customer: dict = Depends(requ
                 "Order cancelled",
                 f"{reference}: cancelled by the customer; {lines_text(lines)} returned to stock.",
             )
+            log_event(
+                "order_status_changed",
+                f"Order {reference} cancelled by the customer",
+                storeId=store_id,
+                reference=reference,
+                fromStatus="New",
+                toStatus="Cancelled",
+                by="customer",
+            )
             return save_order(
                 cursor,
                 store_id,
@@ -458,6 +479,12 @@ def change_my_order_address(
                 customer,
                 "Address changed",
                 f"{reference}: {order.get('address')} → {request.text}.",
+            )
+            log_event(
+                "order_address_changed",
+                f"Order {reference}: the customer changed the address",
+                storeId=store_id,
+                reference=reference,
             )
             return save_order(
                 cursor,
@@ -504,5 +531,12 @@ def rate_my_order(
                 customer,
                 "Order rated",
                 f"{reference}: {request.store} ★ for the store.",
+            )
+            log_event(
+                "order_rated",
+                f"Order {reference} rated {request.store} stars",
+                storeId=store_id,
+                reference=reference,
+                stars=request.store,
             )
             return save_order(cursor, store_id, reference, {"rating": rating})

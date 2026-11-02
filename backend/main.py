@@ -1,6 +1,11 @@
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException, status
+from fastapi import FastAPI, HTTPException, Request, status
+from fastapi.exception_handlers import (
+    http_exception_handler,
+    request_validation_exception_handler,
+)
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 
 from backend.admin_activity import router as admin_activity_router
@@ -13,7 +18,12 @@ from backend.customer_orders import router as customer_orders_router
 from backend.customer_products import router as customer_products_router
 from backend.customer_stores import router as customer_stores_router
 from backend.database import close_pool, database_is_available, open_pool
-from backend.observability import RequestContextMiddleware, configure_logging, logger
+from backend.observability import (
+    RequestContextMiddleware,
+    configure_logging,
+    log_context,
+    logger,
+)
 from backend.order_models import OrderPreviewResponse, OrderRequest
 from backend.security_headers import SecurityHeadersMiddleware
 from backend.store_accounts import router as store_accounts_router
@@ -42,6 +52,26 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Wasl Admin API", lifespan=lifespan)
+
+
+@app.exception_handler(HTTPException)
+async def log_refusal(request: Request, error: HTTPException):
+    """Adds why a request was refused to its log line, then answers as usual."""
+    detail = error.detail
+    if isinstance(detail, dict) and isinstance(detail.get("code"), str):
+        log_context(errorCode=detail["code"])
+    elif isinstance(detail, str):
+        log_context(reason=detail[:160])
+    return await http_exception_handler(request, error)
+
+
+@app.exception_handler(RequestValidationError)
+async def log_invalid_request(request: Request, error: RequestValidationError):
+    """Which fields were wrong (never the values sent, which may be personal)."""
+    fields = ", ".join(".".join(str(part) for part in item["loc"]) for item in error.errors())
+    log_context(errorCode="invalid_request", reason=fields[:160])
+    return await request_validation_exception_handler(request, error)
+
 
 # Added first so CORS wraps it: error responses it creates still get CORS
 # headers, and the browser shows the message instead of a network error.

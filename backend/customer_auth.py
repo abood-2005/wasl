@@ -29,6 +29,7 @@ from pydantic import BaseModel, ConfigDict, StringConstraints, field_validator
 
 from backend.database import open_database
 from backend.login_limits import client_ip
+from backend.observability import log_context, log_event
 
 router = APIRouter(prefix="/api/customer", tags=["customer"])
 bearer = HTTPBearer(auto_error=False)
@@ -192,6 +193,7 @@ def request_code(request: CodeRequest, http_request: Request):
                 (phone, code_hash(phone, code), request.channel, CODE_MINUTES),
             )
 
+    log_event("sign_in_code_sent", "Sign-in code sent", actor="customer", channel=request.channel)
     return {"phone": phone, "resendAfterSeconds": RESEND_SECONDS}
 
 
@@ -259,7 +261,15 @@ def verify_code(request: VerifyRequest):
                 )
 
     if error is not None:
+        log_event("sign_in_failed", "Customer typed a wrong code", actor="customer", why="code")
         raise error
+    log_event(
+        "signed_in",
+        "Customer signed in",
+        actor="customer",
+        customerId=customer_id,
+        newCustomer=name is None,
+    )
     return {"token": token, "customer": customer_json(customer_id, phone, name)}
 
 
@@ -297,6 +307,7 @@ def require_customer(
 
     if row is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=SIGN_IN_REQUIRED)
+    log_context(actor="customer", customerId=row[0])
     return {"id": row[0], "phone": row[1], "name": row[2], "token_hash": token_hash}
 
 
@@ -342,3 +353,4 @@ def delete_me(customer: dict = Depends(require_customer)):
             )
             cursor.execute("DELETE FROM wasl_customer_codes WHERE phone = %s", (customer["phone"],))
             cursor.execute("DELETE FROM wasl_customers WHERE id = %s", (customer["id"],))
+    log_event("customer_account_deleted", "Customer deleted their account", actor="customer")

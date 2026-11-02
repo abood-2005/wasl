@@ -14,7 +14,7 @@ from pydantic import BaseModel, ConfigDict, StringConstraints
 from backend.admin_activity import record_admin_activity
 from backend.auth import require_admin
 from backend.database import open_database
-from backend.observability import logger
+from backend.observability import log_event
 from backend.store_helpers import lock_active_store
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
@@ -93,13 +93,12 @@ def delete_store_forever(
             cursor.execute("DELETE FROM wasl_stores WHERE id = %s", (store_id,))
 
     # The store's activity log is gone with it, so the server's log keeps the record.
-    logger.info(
-        "Store deleted forever by %s: %s (%s), %d orders, %d products",
-        actor_email,
-        name,
-        store_id,
-        orders,
-        products,
+    log_event(
+        "store_deleted_forever",
+        f"Store deleted forever: {name}",
+        storeId=store_id,
+        orders=orders,
+        products=products,
     )
     return {"deletedOrders": orders, "deletedProducts": products}
 
@@ -137,6 +136,7 @@ def delete_account_forever(
                 (store_id, row[0]),
             )
             record_admin_activity(cursor, store_id, actor_email, "Account deleted forever", row[0])
+    log_event("account_deleted_forever", "Store account deleted forever", storeId=store_id)
     return {"email": row[0]}
 
 
@@ -173,4 +173,11 @@ def wipe_test_data(
                 "Test data wiped",
                 "Removed for good: " + "; ".join(what) + ".",
             )
+    log_event(
+        "test_data_wiped",
+        "Test data wiped",
+        storeId=store_id,
+        orders=orders,
+        products=products,
+    )
     return {"deletedOrders": orders, "deletedProducts": products}

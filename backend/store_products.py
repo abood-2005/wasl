@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_vali
 
 from backend.auth import require_permission
 from backend.database import open_database
+from backend.observability import log_event
 from backend.permissions import Permission
 from backend.photos import read_photo_upload
 from backend.store_helpers import (
@@ -352,6 +353,7 @@ def delete_product_forever(
             record_store_activity(
                 cursor, identity, "Product deleted forever", f"{row[0]} ({row[1]})."
             )
+            log_event("product_deleted_forever", "Product deleted forever", productId=product_id)
 
 
 @router.post("/products/{product_id}/restore")

@@ -16,6 +16,7 @@ from backend.login_limits import (
     record_failure,
     refuse_if_limited,
 )
+from backend.observability import log_context, log_event
 from backend.permissions import Permission, policy
 from backend.security import hash_password, verify_password
 from backend.totp import WRONG_CODE, matching_step
@@ -157,14 +158,17 @@ def admin_login(request: AdminLoginRequest, http_request: Request) -> AdminLogin
                 token = start_session(cursor, "admin", None, email)
 
     if not password_ok:
+        log_event("sign_in_failed", "Admin sign-in failed", actor="admin", why="password")
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid email or password",
         )
     if not code_ok:
+        log_event("sign_in_failed", "Admin sign-in failed", actor="admin", why="code")
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=WRONG_CODE)
     if code_needed:
         return AdminLoginResponse(two_factor_required=True)
+    log_event("signed_in", "Admin signed in", actor="admin")
     return AdminLoginResponse(access_token=token)
 
 
@@ -241,8 +245,10 @@ def store_login(request: StoreLoginRequest, http_request: Request) -> StoreLogin
                 token = start_session(cursor, "store", store_id, saved_email)
 
     if blocked:
+        log_event("sign_in_failed", "Seller sign-in refused", actor="seller", why="blocked")
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=BLOCKED_MESSAGE)
     if not matches:
+        log_event("sign_in_failed", "Seller sign-in failed", actor="seller", why="password")
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid email or password",
@@ -255,9 +261,11 @@ def store_login(request: StoreLoginRequest, http_request: Request) -> StoreLogin
             ]
         )
     if not code_ok:
+        log_event("sign_in_failed", "Seller sign-in failed", actor="seller", why="code")
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=WRONG_CODE)
     if code_needed:
         return StoreLoginResponse(two_factor_required=True)
+    log_event("signed_in", "Seller signed in", actor="seller", storeId=matches[0][0])
     return StoreLoginResponse(access_token=token)
 
 
@@ -322,6 +330,7 @@ def require_store(
             detail="Store session expired or invalid",
         )
 
+    log_context(actor="seller", storeId=account[0], role=account[2])
     return {
         "store_id": account[0],
         "email": account[1],
@@ -486,6 +495,7 @@ def require_admin(
             detail="Session expired or invalid",
         )
 
+    log_context(actor="admin")
     return row[0]
 
 

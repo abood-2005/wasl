@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from backend.auth import require_permission
 from backend.database import open_database
+from backend.observability import log_event
 from backend.permissions import Permission
 from backend.store_helpers import (
     Size,
@@ -251,6 +252,17 @@ def create_store_order(
                 + (f", size {request.size}" if request.size else "")
                 + f", {iqd(order_data['productValueIqd'])} + {iqd(delivery_fee)} delivery.",
             )
+            log_event(
+                "order_placed",
+                f"Order {reference} made on the seller site",
+                storeId=identity["store_id"],
+                reference=reference,
+                source="seller",
+                products=1,
+                pieces=request.quantity,
+                subtotalIqd=order_data["productValueIqd"],
+                deliveryFeeIqd=delivery_fee,
+            )
 
     return {"reference": reference, **order_data}
 
@@ -352,6 +364,14 @@ def update_store_order_status(
                 identity,
                 action,
                 f"{reference}: {old_status} → {request.status}{stock_note}.",
+            )
+            log_event(
+                "order_status_changed",
+                f"Order {reference}: {old_status} → {request.status}",
+                reference=reference,
+                fromStatus=old_status,
+                toStatus=request.status,
+                by="seller",
             )
 
     return {"reference": reference, **order, "status": request.status}
