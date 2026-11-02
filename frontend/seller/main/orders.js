@@ -73,6 +73,11 @@ export const orderMethods = {
   // another account, appear at the top, and orders a customer cancelled show their new status.
   async checkNewOrders() {
     if (this.ordersLoading || document.hidden) return;
+    // Only while Orders or Overview is on screen: nothing to show it on elsewhere.
+    const showing = ["orders", "overview"].some(
+      (page) => !document.querySelector(`[data-view="${page}"]`).hidden
+    );
+    if (!showing) return;
     const requestId = this.ordersRequestId;
     try {
       const page = await sellerApi.request(this.ordersQuery(0), { background: true });

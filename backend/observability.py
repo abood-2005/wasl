@@ -4,6 +4,15 @@ Every request gets an ID. It is sent back in the X-Request-ID header, added
 to every log line written while handling the request, and shown to the user
 in the message of any unexpected error, so a report like "it failed with
 reference 3f9c1a2b" points straight at the log lines.
+
+Each log line is one JSON object, so Railway's log view can filter by its fields:
+  @section:seller-site    the seller site (also customer-app, admin-site, sign-in, system)
+  @level:error            problems only
+  @status:>=400           requests that failed
+  @requestId:3f9c1a2b...  everything about one request
+The page's own background checks (X-Wasl-Background) are logged at debug level, so they
+show only with LOG_LEVEL=DEBUG, unless they fail or are slow.
+LOG_FORMAT=text gives the older plain lines, easier to read in a local terminal.
 """
 
 import contextvars
@@ -19,16 +28,52 @@ import psycopg
 from psycopg_pool import PoolTimeout
 
 request_id_var: contextvars.ContextVar[str] = contextvars.ContextVar("request_id", default="-")
+# Which part of Wasl a request is for; lines outside a request are "system".
+section_var: contextvars.ContextVar[str] = contextvars.ContextVar("section", default="system")
 logger = logging.getLogger("wasl")
 
 _INCOMING_ID = re.compile(r"^[A-Za-z0-9._-]{8,64}$")
 _EMAIL_IN_PATH = re.compile(r"[^/@]+@[^/]+")
 
 
+# The first part of the path that matches decides the section.
+_SECTIONS = (
+    ("/api/customer/auth/", "sign-in"),
+    ("/api/auth/", "sign-in"),
+    ("/api/customer/", "customer-app"),
+    ("/api/store/", "seller-site"),
+    ("/api/admin/", "admin-site"),
+)
+
+_LEVELS = {"DEBUG": "debug", "INFO": "info", "WARNING": "warn"}
+
+
+def section_of(path: str) -> str:
+    return next((name for prefix, name in _SECTIONS if path.startswith(prefix)), "system")
+
+
 class _RequestIdFilter(logging.Filter):
     def filter(self, record: logging.LogRecord) -> bool:
         record.request_id = request_id_var.get()
+        record.section = section_var.get()
         return True
+
+
+class _JsonFormatter(logging.Formatter):
+    """One JSON object per line: message, level, section, requestId, and the request's
+    method, path, status and durationMs when it is a request line."""
+
+    def format(self, record: logging.LogRecord) -> str:
+        entry = {
+            "message": record.getMessage(),
+            "level": _LEVELS.get(record.levelname, "error"),
+            "section": getattr(record, "section", "system"),
+            "requestId": getattr(record, "request_id", "-"),
+            **getattr(record, "fields", {}),
+        }
+        if record.exc_info:
+            entry["error"] = self.formatException(record.exc_info)
+        return json.dumps(entry, ensure_ascii=False, default=str)
 
 
 def _split_handlers(format: str) -> list[logging.Handler]:
@@ -41,9 +86,14 @@ def _split_handlers(format: str) -> list[logging.Handler]:
     normal.addFilter(lambda record: record.levelno < logging.WARNING)
     problems = logging.StreamHandler(sys.stderr)
     problems.setLevel(logging.WARNING)
+    formatter = (
+        logging.Formatter(format)
+        if os.getenv("LOG_FORMAT", "json").lower() == "text"
+        else _JsonFormatter()
+    )
     for handler in (normal, problems):
         handler.addFilter(_RequestIdFilter())
-        handler.setFormatter(logging.Formatter(format))
+        handler.setFormatter(formatter)
     return [normal, problems]
 
 
@@ -85,9 +135,13 @@ class RequestContextMiddleware:
             await self.app(scope, receive, send)
             return
 
-        incoming = dict(scope["headers"]).get(b"x-request-id", b"").decode("latin-1")
+        headers = dict(scope["headers"])
+        incoming = headers.get(b"x-request-id", b"").decode("latin-1")
         request_id = incoming if _INCOMING_ID.match(incoming) else uuid.uuid4().hex
+        # The seller and admin sites' own timers: not someone using the site.
+        background = headers.get(b"x-wasl-background") == b"1"
         token = request_id_var.set(request_id)
+        section_token = section_var.set(section_of(scope["path"]))
         started = time.perf_counter()
         status = 500
         response_started = False
@@ -125,13 +179,29 @@ class RequestContextMiddleware:
             await send({"type": "http.response.body", "body": body})
         finally:
             duration_ms = (time.perf_counter() - started) * 1000
-            level = logging.WARNING if status >= 500 or duration_ms > 1000 else logging.INFO
+            if status >= 500 or duration_ms > 1000:
+                level = logging.WARNING
+            elif background:
+                level = logging.DEBUG
+            else:
+                level = logging.INFO
+            path = _safe_path(scope["path"])
             logger.log(
                 level,
                 "%s %s -> %s in %.0f ms",
                 scope["method"],
-                _safe_path(scope["path"]),
+                path,
                 status,
                 duration_ms,
+                extra={
+                    "fields": {
+                        "method": scope["method"],
+                        "path": path,
+                        "status": status,
+                        "durationMs": round(duration_ms),
+                        "background": background,
+                    }
+                },
             )
+            section_var.reset(section_token)
             request_id_var.reset(token)
