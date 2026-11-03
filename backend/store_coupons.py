@@ -7,7 +7,8 @@ backend/customer_coupons.py.
 
 Dates are Baghdad days: a coupon works from the start of startsOn to the end of endsOn.
 A deleted coupon stops working at once, and its code can be used again; orders keep the
-coupon's details.
+coupon's details. A deleted coupon, or one whose last day has passed, drops off this list
+and shows in Back office instead (archivedItems, archivedMoodaItems).
 """
 
 import uuid
@@ -118,21 +119,21 @@ LIST_SQL = """
            count(o.reference),
            coalesce(sum((o.data ->> 'discountIqd')::bigint), 0),
            coalesce(sum((o.data -> 'coupon' ->> 'storePaysIqd')::bigint), 0),
-           c.only_store_ids IS NOT NULL
+           c.only_store_ids IS NOT NULL,
+           c.deleted_at
     FROM wasl_coupons AS c
     LEFT JOIN wasl_orders AS o
       ON o.coupon_id = c.id
      AND o.store_id = %(store_id)s
      AND o.deleted_at IS NULL
      AND o.status IS DISTINCT FROM 'Cancelled'
-    WHERE c.deleted_at IS NULL
-      AND (
-          c.store_id = %(store_id)s
-          OR (
-              c.store_id IS NULL
-              AND (c.only_store_ids IS NULL OR %(store_id)s = ANY(c.only_store_ids))
-          )
-      )
+    WHERE (
+        c.store_id = %(store_id)s
+        OR (
+            c.store_id IS NULL
+            AND (c.only_store_ids IS NULL OR %(store_id)s = ANY(c.only_store_ids))
+        )
+    )
     GROUP BY c.id
     ORDER BY c.created_at DESC, c.code
 """
@@ -159,6 +160,7 @@ def coupon_json(row) -> dict:
         discount_given,
         store_paid,
         for_chosen_stores,
+        deleted_at,
     ) = row
     return {
         "id": coupon_id,
@@ -182,6 +184,9 @@ def coupon_json(row) -> dict:
         "storePaidIqd": store_paid,
         # A Mooda coupon made for chosen stores, this one among them.
         "forChosenStores": for_chosen_stores,
+        # Deleted, or its last day passed: off this list, kept in Back office.
+        "deleted": deleted_at is not None,
+        "deletedAt": deleted_at.isoformat() if deleted_at else None,
     }
 
 
@@ -209,16 +214,26 @@ def lock_store_coupon(cursor, store_id: str, coupon_id: str) -> str:
     return row[0]
 
 
+def is_archived(coupon: dict) -> bool:
+    """Deleted, or its last day has passed: off the live list, shown in Back office."""
+    return coupon["deleted"] or coupon["expired"]
+
+
 @router.get("/coupons")
 def list_store_coupons(identity: dict = Depends(require_permission(Permission.MANAGE_COUPONS))):
-    """The store's own coupons, and the Mooda coupons that work in it."""
+    """The store's own coupons, and the Mooda coupons that work in it, each split into
+    those still live and those archived (deleted, or their last day has passed)."""
     with open_database() as connection:
         with connection.cursor() as cursor:
             cursor.execute(LIST_SQL, {"store_id": identity["store_id"]})
             coupons = [coupon_json(row) for row in cursor.fetchall()]
+    own = [coupon for coupon in coupons if not coupon["fromMooda"]]
+    mooda = [coupon for coupon in coupons if coupon["fromMooda"]]
     return {
-        "items": [coupon for coupon in coupons if not coupon["fromMooda"]],
-        "moodaItems": [coupon for coupon in coupons if coupon["fromMooda"]],
+        "items": [coupon for coupon in own if not is_archived(coupon)],
+        "moodaItems": [coupon for coupon in mooda if not is_archived(coupon)],
+        "archivedItems": [coupon for coupon in own if is_archived(coupon)],
+        "archivedMoodaItems": [coupon for coupon in mooda if is_archived(coupon)],
     }
 
 

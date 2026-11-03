@@ -8,6 +8,9 @@ placed with, so changing it later only changes new orders.
 The page also shows what Mooda owes each store for those discounts: on delivered orders
 (the customer has paid), and on orders still on their way.
 
+A deleted coupon, or one whose last day has passed, drops off the main list and shows in
+the Database page instead (archivedItems).
+
 The rules a coupon can have are the same as a store's own (backend/store_coupons.py).
 Mooda coupons belong to no store, so their changes are in the server logs (coupon_*
 events), not a store's activity log.
@@ -88,13 +91,14 @@ LIST_SQL = """
                )
                FROM wasl_stores AS s
                WHERE s.id = ANY(c.only_store_ids)
-           ) END
+           ) END,
+           c.deleted_at
     FROM wasl_coupons AS c
     LEFT JOIN wasl_orders AS o
       ON o.coupon_id = c.id
      AND o.deleted_at IS NULL
      AND o.status IS DISTINCT FROM 'Cancelled'
-    WHERE c.store_id IS NULL AND c.deleted_at IS NULL
+    WHERE c.store_id IS NULL
     GROUP BY c.id
     ORDER BY c.created_at DESC, c.code
 """
@@ -143,6 +147,7 @@ def coupon_json(row) -> dict:
         mooda_paid,
         stores_with_own_code,
         only_stores,
+        deleted_at,
     ) = row
     return {
         "id": coupon_id,
@@ -166,6 +171,9 @@ def coupon_json(row) -> dict:
         "moodaPaidIqd": mooda_paid,
         "storesWithOwnCode": stores_with_own_code,
         "onlyStores": only_stores,
+        # Deleted, or its last day passed: off the main list, kept in Database.
+        "deleted": deleted_at is not None,
+        "deletedAt": deleted_at.isoformat() if deleted_at else None,
     }
 
 
@@ -213,6 +221,8 @@ def lock_mooda_coupon(cursor, coupon_id: str) -> tuple[str, list[str] | None]:
 
 @router.get("/coupons")
 def list_mooda_coupons(email: str = Depends(require_admin)):
+    """Mooda coupons: those still live, and what Mooda owes each store. Deleted and
+    ended coupons are in archivedItems instead (see the Database page)."""
     with open_database() as connection:
         with connection.cursor() as cursor:
             cursor.execute(LIST_SQL)
@@ -232,7 +242,11 @@ def list_mooda_coupons(email: str = Depends(require_admin)):
                     cursor.fetchall()
                 )
             ]
-    return {"items": coupons, "owed": owed}
+    return {
+        "items": [coupon for coupon in coupons if not coupon["deleted"] and not coupon["expired"]],
+        "archivedItems": [coupon for coupon in coupons if coupon["deleted"] or coupon["expired"]],
+        "owed": owed,
+    }
 
 
 @router.post("/coupons", status_code=status.HTTP_201_CREATED)

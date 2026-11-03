@@ -479,8 +479,9 @@
         <section data-view="back-office" hidden>
           <h1>Back office</h1>
           <p class="page-description">
-            All orders, including those older than 24 hours, and all products, including deleted
-            ones. Search orders by reference. Owners and Admins can restore deleted products.
+            All orders, including those older than 24 hours, all products, including deleted ones,
+            and coupons that were deleted or have ended. Search orders by reference. Owners and
+            Admins can restore deleted products.
           </p>
           <div class="content-card editor-form form-grid">
             <label for="back-office-search"
@@ -498,6 +499,7 @@
                 <option value="all">All records</option>
                 <option value="orders">Orders</option>
                 <option value="products">Products</option>
+                <option value="coupons">Coupons</option>
               </select>
             </label>
           </div>
@@ -517,6 +519,14 @@
               aria-pressed="false"
             >
               All products
+            </button>
+            <button
+              class="table-action"
+              type="button"
+              data-back-office-view="coupons"
+              aria-pressed="false"
+            >
+              Deleted &amp; ended coupons
             </button>
           </div>
           <p id="back-office-intro" class="muted">
@@ -561,6 +571,29 @@
                   </tr>
                 </thead>
                 <tbody id="back-office-products-body"></tbody>
+              </table>
+            </div>
+          </div>
+          <div id="back-office-coupons-card" class="content-card settlement-card" hidden>
+            <h2>Deleted &amp; ended coupons</h2>
+            <p class="page-description">
+              Coupons no longer working: deleted ones, and ones whose last day has passed. Working
+              coupons are in Settings.
+            </p>
+            <div class="table-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Code</th>
+                    <th scope="col">From</th>
+                    <th scope="col">Discount</th>
+                    <th scope="col">Rules</th>
+                    <th scope="col">Who pays</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Used</th>
+                  </tr>
+                </thead>
+                <tbody id="back-office-coupons-body"></tbody>
               </table>
             </div>
           </div>

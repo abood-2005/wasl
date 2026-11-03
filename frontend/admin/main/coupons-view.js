@@ -2,17 +2,17 @@
 // discount, and what Mooda owes each store for its part of those discounts.
 import { apiRequest } from "../api.js";
 
-const whoPays = {
+export const whoPays = {
   100: "The store",
   50: "Half each",
   0: "Mooda"
 };
 
-function iqd(amount) {
+export function iqd(amount) {
   return `${amount.toLocaleString("en-US")} IQD`;
 }
 
-function discountText(coupon) {
+export function discountText(coupon) {
   if (coupon.kind === "percent") {
     return coupon.maxDiscountIqd
       ? `${coupon.value}% off (at most ${iqd(coupon.maxDiscountIqd)})`
@@ -29,7 +29,7 @@ function whereText(coupon) {
   return `Only ${names.length} stores: ${names.slice(0, 3).join(", ")}…`;
 }
 
-function rulesText(coupon) {
+export function rulesText(coupon) {
   const rules = [];
   if (coupon.onlyStores) rules.push(whereText(coupon));
   if (coupon.minOrderIqd) rules.push(`Products from ${iqd(coupon.minOrderIqd)}`);
@@ -60,7 +60,7 @@ function statusText(coupon) {
   return "Working";
 }
 
-function usesText(coupon) {
+export function usesText(coupon) {
   if (!coupon.uses) return "0 orders";
   const orders = coupon.uses === 1 ? "1 order" : `${coupon.uses} orders`;
   const stores = coupon.storesUsed === 1 ? "1 store" : `${coupon.storesUsed} stores`;

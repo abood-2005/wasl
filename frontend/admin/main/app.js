@@ -348,10 +348,12 @@ document.querySelector('[data-page="profile"]').addEventListener("click", () => 
   twoFactorView.load();
 });
 let databaseStores = [];
+let databaseCoupons = [];
 
 const databasePreviewView = new DatabasePreviewView(
   document.querySelector('[data-view="database"]'),
   () => databaseStores,
+  () => databaseCoupons,
   async (store, account) => {
     await storeService.restoreAccount(store, account);
     databaseStores = storeService.listAllStores();
@@ -392,18 +394,27 @@ const databasePreviewView = new DatabasePreviewView(
 document.querySelector('[data-page="database"]').addEventListener("click", async () => {
   databasePreviewView.storeSection.hidden = true;
   databasePreviewView.accountSection.hidden = true;
+  databasePreviewView.couponSection.hidden = true;
   databasePreviewView.message.hidden = false;
   databasePreviewView.message.textContent = "Loading database records...";
 
   try {
-    const stores = await apiRequest("/api/admin/stores");
-    if (!Array.isArray(stores)) throw new Error("Unexpected response");
+    const [stores, coupons] = await Promise.all([
+      apiRequest("/api/admin/stores"),
+      apiRequest("/api/admin/coupons")
+    ]);
+    if (!Array.isArray(stores) || !Array.isArray(coupons?.archivedItems)) {
+      throw new Error("Unexpected response");
+    }
     databaseStores = stores;
+    databaseCoupons = coupons.archivedItems;
     databasePreviewView.render();
   } catch (error) {
     databaseStores = [];
+    databaseCoupons = [];
     databasePreviewView.storeSection.hidden = true;
     databasePreviewView.accountSection.hidden = true;
+    databasePreviewView.couponSection.hidden = true;
     databasePreviewView.message.hidden = false;
     databasePreviewView.message.textContent =
       error.status === 401

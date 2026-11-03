@@ -589,9 +589,10 @@
             <label for="database-search-filter"
               >Search in
               <select id="database-search-filter">
-                <option value="all">Stores and accounts</option>
+                <option value="all">Stores, accounts and coupons</option>
                 <option value="stores">Stores</option>
                 <option value="accounts">Accounts</option>
+                <option value="coupons">Coupons</option>
               </select>
             </label>
           </div>
@@ -600,9 +601,12 @@
             <button id="database-all-accounts" class="table-action" type="button">
               All accounts
             </button>
+            <button id="database-all-coupons" class="table-action" type="button">
+              Deleted &amp; ended coupons
+            </button>
           </div>
           <p id="database-message" role="status">
-            Search for a record or choose All stores or All accounts.
+            Search for a record or choose All stores, All accounts or Deleted &amp; ended coupons.
           </p>
 
           <div id="database-stores" hidden>
@@ -641,6 +645,26 @@
                   </tr>
                 </thead>
                 <tbody id="database-account-body"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div id="database-coupons" hidden>
+            <h3>Deleted &amp; ended coupons</h3>
+            <p>Mooda coupons no longer working: deleted ones, and ones whose last day has passed.</p>
+            <div class="table-scroll">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Code</th>
+                    <th scope="col">Discount</th>
+                    <th scope="col">Rules</th>
+                    <th scope="col">Who pays</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Used</th>
+                  </tr>
+                </thead>
+                <tbody id="database-coupon-body"></tbody>
               </table>
             </div>
           </div>

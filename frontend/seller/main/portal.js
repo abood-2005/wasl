@@ -48,6 +48,9 @@ export class SellerPortal {
     // The store's own coupons, and the Mooda coupons that work in it (Settings).
     this.coupons = [];
     this.moodaCoupons = [];
+    // Deleted, or their last day passed: shown in Back office, not Settings.
+    this.archivedCoupons = [];
+    this.archivedMoodaCoupons = [];
     this.couponsState = "loading";
     this.editingCouponId = null;
     this.backOfficeView = null;

@@ -1,7 +1,10 @@
+import { discountText, rulesText, usesText, whoPays } from "./coupons-view.js";
+
 export class DatabasePreviewView {
   constructor(
     panel,
     getStores,
+    getCoupons,
     onRestoreAccount,
     onRestoreStore,
     onDeleteStoreForever,
@@ -10,6 +13,8 @@ export class DatabasePreviewView {
   ) {
     this.panel = panel;
     this.getStores = getStores;
+    // Mooda coupons that are deleted, or whose last day has passed.
+    this.getCoupons = getCoupons;
     this.onRestoreAccount = onRestoreAccount;
     this.onRestoreStore = onRestoreStore;
     this.onDeleteStoreForever = onDeleteStoreForever;
@@ -20,8 +25,10 @@ export class DatabasePreviewView {
     this.message = panel.querySelector("#database-message");
     this.storeSection = panel.querySelector("#database-stores");
     this.accountSection = panel.querySelector("#database-accounts");
+    this.couponSection = panel.querySelector("#database-coupons");
     this.storeBody = panel.querySelector("#database-store-body");
     this.accountBody = panel.querySelector("#database-account-body");
+    this.couponBody = panel.querySelector("#database-coupon-body");
     this.mode = "none";
 
     this.search.addEventListener("input", () => {
@@ -38,6 +45,9 @@ export class DatabasePreviewView {
     panel
       .querySelector("#database-all-accounts")
       .addEventListener("click", () => this.showAll("accounts"));
+    panel
+      .querySelector("#database-all-coupons")
+      .addEventListener("click", () => this.showAll("coupons"));
   }
 
   showAll(type) {
@@ -49,16 +59,23 @@ export class DatabasePreviewView {
   render() {
     const query = this.search.value.trim().toLowerCase();
     const stores = this.getStores();
-    const searchStores = this.mode === "search" && this.filter.value !== "accounts";
-    const searchAccounts = this.mode === "search" && this.filter.value !== "stores";
+    const searchStores =
+      this.mode === "search" && this.filter.value !== "accounts" && this.filter.value !== "coupons";
+    const searchAccounts =
+      this.mode === "search" && this.filter.value !== "stores" && this.filter.value !== "coupons";
+    const searchCoupons =
+      this.mode === "search" && (this.filter.value === "all" || this.filter.value === "coupons");
     const showStores = this.mode === "stores" || searchStores;
     const showAccounts = this.mode === "accounts" || searchAccounts;
+    const showCoupons = this.mode === "coupons" || searchCoupons;
 
     this.storeSection.hidden = !showStores;
     this.accountSection.hidden = !showAccounts;
-    this.message.hidden = showStores || showAccounts;
+    this.couponSection.hidden = !showCoupons;
+    this.message.hidden = showStores || showAccounts || showCoupons;
     if (this.mode === "none") {
-      this.message.textContent = "Search for a record or choose All stores or All accounts.";
+      this.message.textContent =
+        "Search for a record or choose All stores, All accounts or Deleted & ended coupons.";
       return;
     }
 
@@ -85,6 +102,33 @@ export class DatabasePreviewView {
           .map((account) => ({ store, account }))
       );
       this.renderAccounts(matches, Boolean(query));
+    }
+    if (showCoupons) {
+      const matches = this.getCoupons().filter(
+        (coupon) => !searchCoupons || coupon.code.toLowerCase().includes(query)
+      );
+      this.renderCoupons(matches, Boolean(query));
+    }
+  }
+
+  renderCoupons(coupons, searched) {
+    this.couponBody.replaceChildren();
+    if (!coupons.length) {
+      this.emptyRow(
+        this.couponBody,
+        6,
+        searched ? "No deleted or ended coupons match this search." : "No deleted or ended coupons."
+      );
+      return;
+    }
+    for (const coupon of coupons) {
+      const row = this.couponBody.insertRow();
+      row.insertCell().textContent = coupon.code;
+      row.insertCell().textContent = discountText(coupon);
+      row.insertCell().textContent = rulesText(coupon);
+      row.insertCell().textContent = whoPays[coupon.storeSharePercent] ?? "—";
+      row.insertCell().textContent = coupon.deleted ? "Deleted" : "Ended";
+      row.insertCell().textContent = usesText(coupon);
     }
   }
 
@@ -135,7 +179,7 @@ export class DatabasePreviewView {
             button.disabled = false;
           }
         });
-         actionCell.append(button);
+        actionCell.append(button);
         actionCell.append(
           this.actionButton("Delete forever", async () => {
             const name = this.confirmStoreName(

@@ -3,7 +3,7 @@
 import { sellerApi } from "../api.js";
 import { emptyRow, formatIqd, showMessage } from "./helpers.js";
 
-const whoPays = {
+export const whoPays = {
   100: "Your store pays all",
   50: "Half your store, half Mooda",
   0: "Mooda pays all"
@@ -18,7 +18,7 @@ export function couponDiscountText(coupon) {
   return `${formatIqd(coupon.value)} off`;
 }
 
-function rulesText(coupon) {
+export function rulesText(coupon) {
   const rules = [];
   if (coupon.forChosenStores) rules.push("For chosen stores, yours included");
   if (coupon.minOrderIqd) rules.push(`Products from ${formatIqd(coupon.minOrderIqd)}`);
@@ -53,7 +53,7 @@ function statusText(coupon) {
   return "Working";
 }
 
-function usesText(coupon) {
+export function usesText(coupon) {
   const uses = coupon.uses === 1 ? "1 order" : `${coupon.uses} orders`;
   return coupon.discountGivenIqd ? `${uses} · ${formatIqd(coupon.discountGivenIqd)} off` : uses;
 }
@@ -80,11 +80,19 @@ export const couponMethods = {
     this.renderCoupons();
     try {
       const result = await sellerApi.request("/api/store/coupons");
-      if (!Array.isArray(result?.items) || !Array.isArray(result?.moodaItems)) {
+      if (
+        !Array.isArray(result?.items) ||
+        !Array.isArray(result?.moodaItems) ||
+        !Array.isArray(result?.archivedItems) ||
+        !Array.isArray(result?.archivedMoodaItems)
+      ) {
         throw new Error("Invalid coupons response.");
       }
       this.coupons = result.items;
       this.moodaCoupons = result.moodaItems;
+      // Deleted, or their last day passed: not shown here; see Back office.
+      this.archivedCoupons = result.archivedItems;
+      this.archivedMoodaCoupons = result.archivedMoodaItems;
       this.couponsState = "ready";
     } catch (error) {
       this.couponsState = "error";

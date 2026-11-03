@@ -1,4 +1,5 @@
 import { sellerApi } from "../api.js";
+import { couponDiscountText, rulesText, usesText, whoPays } from "./coupons.js";
 import { emptyRow, fillProductValue, formatIqd, orderLines, orderStatusSelect } from "./helpers.js";
 import { makeRowOpenDetails } from "./order-details.js";
 export const backOfficeMethods = {
@@ -53,6 +54,7 @@ export const backOfficeMethods = {
     const searching = query.length > 0;
     const showOrders = this.backOfficeShows("orders");
     const showProducts = this.backOfficeShows("products");
+    const showCoupons = this.backOfficeShows("coupons");
     const matches = (...values) =>
       values.some((value) =>
         String(value ?? "")
@@ -124,14 +126,49 @@ export const backOfficeMethods = {
     });
     if (showProducts && !products.length) emptyRow(productsBody, 5, "No products found.");
 
+    // Coupons that are deleted, or whose last day has passed; the store's own and Mooda's.
+    const couponsBody = document.querySelector("#back-office-coupons-body");
+    couponsBody.replaceChildren();
+    const archivedCoupons = showCoupons
+      ? [
+          ...this.archivedCoupons.map((coupon) => ({ ...coupon, fromMooda: false })),
+          ...this.archivedMoodaCoupons.map((coupon) => ({ ...coupon, fromMooda: true }))
+        ].filter((coupon) => matches(coupon.code))
+      : [];
+    archivedCoupons.forEach((coupon) => {
+      const row = couponsBody.insertRow();
+      row.insertCell().textContent = coupon.code;
+      row.insertCell().textContent = coupon.fromMooda ? "Mooda" : "Your store";
+      row.insertCell().textContent = couponDiscountText(coupon);
+      row.insertCell().textContent = rulesText(coupon);
+      row.insertCell().textContent = coupon.fromMooda
+        ? (whoPays[coupon.storeSharePercent] ?? "—")
+        : "Your store";
+      row.insertCell().textContent = coupon.deleted ? "Deleted" : "Ended";
+      row.insertCell().textContent = usesText(coupon);
+    });
+    if (showCoupons && !archivedCoupons.length) {
+      emptyRow(
+        couponsBody,
+        7,
+        this.couponsState === "loading"
+          ? "Loading coupons..."
+          : this.couponsState === "error"
+            ? "Could not load coupons."
+            : "No deleted or ended coupons found."
+      );
+    }
+
     document.querySelector("#back-office-orders-card").hidden =
       !showOrders || (searching && !orders.length && this.backOfficeOrdersState !== "loading");
     document.querySelector("#back-office-products-card").hidden =
       !showProducts || (searching && !products.length);
+    document.querySelector("#back-office-coupons-card").hidden =
+      !showCoupons || (searching && !archivedCoupons.length);
     document.querySelector("#back-office-intro").hidden = searching || Boolean(this.backOfficeView);
     document.querySelector("#back-office-no-results").hidden =
       !searching ||
-      Boolean(orders.length + products.length) ||
+      Boolean(orders.length + products.length + archivedCoupons.length) ||
       this.backOfficeOrdersState === "loading";
     document.querySelectorAll("[data-back-office-view]").forEach((button) => {
       const active = !searching && button.dataset.backOfficeView === this.backOfficeView;
