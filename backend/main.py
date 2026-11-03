@@ -1,3 +1,4 @@
+import os
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Request, status
@@ -54,7 +55,17 @@ async def lifespan(app: FastAPI):
     logger.info("Shutdown complete: database pool closed")
 
 
-app = FastAPI(title="Wasl Admin API", lifespan=lifespan)
+# The API's documentation pages (/docs, /redoc, /openapi.json) are on the test environment and
+# on this computer only: on production they would show anyone a map of every endpoint.
+SHOW_DOCS = os.getenv("RAILWAY_ENVIRONMENT_NAME") != "production"
+
+app = FastAPI(
+    title="Wasl Admin API",
+    lifespan=lifespan,
+    docs_url="/docs" if SHOW_DOCS else None,
+    redoc_url="/redoc" if SHOW_DOCS else None,
+    openapi_url="/openapi.json" if SHOW_DOCS else None,
+)
 
 
 @app.exception_handler(HTTPException)
