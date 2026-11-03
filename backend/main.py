@@ -56,8 +56,12 @@ async def lifespan(app: FastAPI):
 
 
 # The API's documentation pages (/docs, /redoc, /openapi.json) are on the test environment and
-# on this computer only: on production they would show anyone a map of every endpoint.
-SHOW_DOCS = os.getenv("RAILWAY_ENVIRONMENT_NAME") != "production"
+# on this computer: on production they would show anyone a map of every endpoint. To use them on
+# production for a while, set the Railway variable API_DOCS=on there, and delete it afterwards.
+SHOW_DOCS = (
+    os.getenv("RAILWAY_ENVIRONMENT_NAME") != "production"
+    or os.getenv("API_DOCS", "").strip().lower() == "on"
+)
 
 app = FastAPI(
     title="Wasl Admin API",
