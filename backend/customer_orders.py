@@ -47,6 +47,10 @@ router = APIRouter(prefix="/api/customer", tags=["customer"])
 
 MAX_LINES = 50
 MAX_PIECES = 50
+# Orders one customer can place in a Baghdad day, in every store together (cancelled ones
+# count too). Cash on delivery costs nothing to order, so this stops one person from holding
+# stores' stock or sending their couriers out with many orders.
+MAX_ORDERS_PER_DAY = 10
 
 Text = Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)]
 Id = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=128)]
@@ -274,6 +278,29 @@ def place_order(request: PlaceOrderRequest, customer: dict = Depends(require_cus
             placed = cursor.fetchone()
             if placed is not None:
                 return order_json(placed)
+
+            # One order at a time per customer, so two at the same moment can't both be the 10th.
+            cursor.execute(
+                "SELECT pg_advisory_xact_lock(hashtext(%s))", (f"customer-orders:{customer['id']}",)
+            )
+            # Orders from the app by this account, or by this phone (an account deleted and
+            # made again). Orders stores make on the seller site don't count.
+            cursor.execute(
+                """
+                SELECT count(*) FROM wasl_orders
+                WHERE (customer_id = %s OR (data ->> 'phone' = %s AND data ->> 'source' = 'app'))
+                  AND created_at >= date_trunc('day', now() AT TIME ZONE 'Asia/Baghdad')
+                                    AT TIME ZONE 'Asia/Baghdad'
+                """,
+                (customer["id"], customer["phone"]),
+            )
+            if cursor.fetchone()[0] >= MAX_ORDERS_PER_DAY:
+                raise problem(
+                    429,
+                    "too_many_orders",
+                    f"You can place up to {MAX_ORDERS_PER_DAY} orders a day. Try again tomorrow.",
+                    limit=MAX_ORDERS_PER_DAY,
+                )
 
             store = lock_active_store(
                 cursor, request.storeId, lock="share", columns="seller_profile"

@@ -29,6 +29,8 @@ export function orderProblem(
       return t('cannotChangeAddress');
     case 'cannot_rate':
       return t('cannotRate');
+    case 'too_many_orders':
+      return t('tooManyOrders').replace('{n}', String(error.details.limit ?? 10));
     case 'coupon_not_found':
       return t('couponNotFound');
     case 'coupon_expired':
