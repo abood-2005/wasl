@@ -21,6 +21,7 @@ from pydantic import BaseModel, Field
 from backend.auth import bearer, require_admin
 from backend.database import open_database
 from backend.login_limits import client_ip, record_failure, refuse_if_limited
+from backend.secret_box import decrypt_secret, encrypt_secret
 from backend.security import verify_password
 from backend.totp import WRONG_CODE, matching_step, new_secret, qr_svg, setup_link
 
@@ -43,6 +44,7 @@ class TurnOffRequest(BaseModel):
 
 
 def _locked_admin(cursor, email: str):
+    """(password hash, key, key being set up, last code's step), the keys decrypted."""
     cursor.execute(
         """
         SELECT password_hash, totp_secret, totp_pending_secret, totp_last_step
@@ -52,7 +54,8 @@ def _locked_admin(cursor, email: str):
         """,
         (email,),
     )
-    return cursor.fetchone()
+    password_hash, secret, pending, last_step = cursor.fetchone()
+    return password_hash, decrypt_secret(secret), decrypt_secret(pending), last_step
 
 
 @router.get("")
@@ -89,7 +92,7 @@ def start_setup(
                 pending = new_secret()
                 cursor.execute(
                     "UPDATE wasl_platform_admins SET totp_pending_secret = %s WHERE email = %s",
-                    (pending, email),
+                    (encrypt_secret(pending), email),
                 )
 
     if not password_ok:

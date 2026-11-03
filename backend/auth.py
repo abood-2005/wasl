@@ -18,6 +18,7 @@ from backend.login_limits import (
 )
 from backend.observability import log_context, log_event
 from backend.permissions import Permission, policy
+from backend.secret_box import decrypt_secret
 from backend.security import hash_password, verify_password
 from backend.totp import WRONG_CODE, matching_step
 
@@ -142,7 +143,7 @@ def admin_login(request: AdminLoginRequest, http_request: Request) -> AdminLogin
                 # Two-step sign-in is on: the password alone is not enough.
                 code_needed = not request.code
                 if request.code:
-                    step = matching_step(row[1], request.code, row[2])
+                    step = matching_step(decrypt_secret(row[1]), request.code, row[2])
                     code_ok = step is not None
                     if code_ok:
                         cursor.execute(
@@ -219,7 +220,11 @@ def store_login(request: StoreLoginRequest, http_request: Request) -> StoreLogin
                 # Two-step sign-in is on: the password alone is not enough.
                 store_id, _, saved_email, secret, last_step = matches[0]
                 code_needed = not request.code
-                step = matching_step(secret, request.code, last_step) if request.code else None
+                step = (
+                    matching_step(decrypt_secret(secret), request.code, last_step)
+                    if request.code
+                    else None
+                )
                 if request.code and step is not None:
                     # Only if no other sign-in used this code (or a newer one) meanwhile.
                     cursor.execute(

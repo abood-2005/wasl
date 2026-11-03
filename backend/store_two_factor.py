@@ -28,6 +28,7 @@ from backend.login_limits import (
     record_failure,
     refuse_if_limited,
 )
+from backend.secret_box import decrypt_secret, encrypt_secret
 from backend.security import verify_password
 from backend.store_helpers import record_store_activity
 from backend.totp import WRONG_CODE, matching_step, new_secret, qr_svg, setup_link
@@ -63,6 +64,8 @@ def require_own_account(identity: dict = Depends(require_store)) -> dict:
 
 
 def _locked_account(cursor, identity: dict):
+    """(password hash, key, key being set up, last code's step, store name, store requires
+    it), the keys decrypted."""
     cursor.execute(
         """
         SELECT a.password_hash, a.totp_secret, a.totp_pending_secret, a.totp_last_step,
@@ -74,7 +77,15 @@ def _locked_account(cursor, identity: dict):
         """,
         (identity["store_id"], identity["email"]),
     )
-    return cursor.fetchone()
+    password_hash, secret, pending, last_step, store_name, required = cursor.fetchone()
+    return (
+        password_hash,
+        decrypt_secret(secret),
+        decrypt_secret(pending),
+        last_step,
+        store_name,
+        required,
+    )
 
 
 def _count_failure(cursor, identity: dict, ip: str) -> bool:
@@ -127,7 +138,7 @@ def start_setup(
                     UPDATE wasl_store_accounts SET totp_pending_secret = %s
                     WHERE store_id = %s AND email = %s
                     """,
-                    (pending, identity["store_id"], identity["email"]),
+                    (encrypt_secret(pending), identity["store_id"], identity["email"]),
                 )
 
     if blocked:
