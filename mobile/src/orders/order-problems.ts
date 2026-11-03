@@ -1,5 +1,6 @@
 import { ApiError } from '@/data/api-client';
 import type { StringKey } from '@/i18n/strings';
+import { formatPrice } from '@/utils/format';
 
 // What to tell the customer when the API refused an order or a change to one.
 // `nameOf` gives a product's name from its id, for "Only 2 left of T-shirt".
@@ -28,6 +29,23 @@ export function orderProblem(
       return t('cannotChangeAddress');
     case 'cannot_rate':
       return t('cannotRate');
+    case 'coupon_not_found':
+      return t('couponNotFound');
+    case 'coupon_expired':
+      return t('couponExpired');
+    case 'coupon_not_started':
+      return t('couponNotStarted');
+    case 'coupon_paused':
+      return t('couponPaused');
+    case 'coupon_used_up':
+      return t('couponUsedUp');
+    case 'coupon_already_used':
+      return t('couponAlreadyUsed');
+    case 'coupon_min_order':
+      return t('couponMinimum').replace(
+        '{amount}',
+        formatPrice(Number(error.details.minOrderIqd ?? 0), t('currency')),
+      );
     default:
       return t('actionFailed');
   }

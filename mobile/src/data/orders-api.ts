@@ -38,7 +38,10 @@ type ApiOrder = {
     priceIqd: number;
     photoUrl?: string | null;
   }[];
+  // The products' price before the coupon; total = subtotal - discount + deliveryFee.
   subtotal: number;
+  discount: number;
+  couponCode: string | null;
   deliveryFee: number;
   total: number;
   // What the store reads.
@@ -59,8 +62,11 @@ export type PlaceOrderRequest = {
   storeId: string;
   lines: { productId: string; size: Size | null; quantity: number }[];
   address: OrderAddress;
-  // The products' total the customer saw; the API refuses the order when prices changed since.
+  // The products' total the customer saw (before the coupon); the API refuses the order when
+  // prices changed since.
   expectedSubtotal: number;
+  // One coupon per order; the API checks it again and works out the discount itself.
+  couponCode?: string;
 };
 
 function toAddress(details: ApiAddress | null, text: string): NewAddress {
@@ -90,6 +96,8 @@ function toOrder(order: ApiOrder): Order {
       price: line.priceIqd,
     })),
     subtotal: order.subtotal,
+    discount: order.discount || undefined,
+    couponCode: order.couponCode ?? undefined,
     deliveryFee: order.deliveryFee,
     total: order.total,
     address: toAddress(order.addressDetails, order.address),

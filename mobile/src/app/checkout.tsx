@@ -16,10 +16,12 @@ import {
   NEW_ADDRESS,
   type AddressDraft,
 } from '@/components/address-form';
+import CouponBox from '@/components/coupon-box';
 import ErrorState from '@/components/error-state';
 import MarkLoader from '@/components/mark-loader';
 import { ApiError } from '@/data/api-client';
 import { fetchCheckoutInfo, type CheckoutInfo } from '@/data/checkout-api';
+import { couponDiscount, type Coupon } from '@/data/coupons-api';
 import { fetchCartProducts } from '@/data/products-api';
 import type { ProductDetails, Size } from '@/data/types';
 import type { StringKey } from '@/i18n/strings';
@@ -70,6 +72,8 @@ export default function CheckoutScreen() {
   const [addressChoice, setAddressChoice] = useState<string | null>(null);
   const [draft, setDraft] = useState<AddressDraft>(EMPTY_DRAFT);
   const [saveAddress, setSaveAddress] = useState(true);
+  // One coupon per order, checked by the API when added and again when the order is placed.
+  const [coupon, setCoupon] = useState<Coupon | null>(null);
   // Sent with the order; the same one again when the customer tries again after a failure,
   // so an order that did reach the store (only its answer was lost) isn't placed twice.
   const [requestId] = useState(randomId);
@@ -157,7 +161,8 @@ export default function CheckoutScreen() {
   // The store's own delivery fee; a store that hasn't set one can't take orders yet.
   const deliveryFee = store.deliveryFee;
   const subtotal = lines.reduce((sum, line) => sum + line.product.price * line.item.quantity, 0);
-  const total = subtotal + (deliveryFee ?? 0);
+  const discount = coupon ? couponDiscount(coupon, subtotal) : 0;
+  const total = subtotal - discount + (deliveryFee ?? 0);
   const stockReady = lines.every((line) => line.item.quantity <= line.available);
   const ready = address !== null && stockReady && deliveryFee !== null;
 
@@ -172,6 +177,7 @@ export default function CheckoutScreen() {
         lines: lines.map(({ item }) => ({ productId: item.productId, size: item.size, quantity: item.quantity })),
         address: { text: addressText(address, info.governorates, language, t('pinnedLocation')), details: address },
         expectedSubtotal: subtotal,
+        couponCode: coupon?.code,
       });
       if (choice === NEW_ADDRESS && saveAddress) addAddress(address);
       for (const line of lines) {
@@ -181,7 +187,14 @@ export default function CheckoutScreen() {
     } catch (error) {
       setSending(false);
       const nameOf = (id: string) => products[id]?.name ?? '';
-      Alert.alert(t('orderFailedTitle'), orderProblem(error, t, nameOf));
+      // The coupon stopped working since it was added (used up, expired, …): it comes off, so
+      // the customer can place the order without it, or try another code.
+      const couponProblem = error instanceof ApiError && error.code?.startsWith('coupon_');
+      if (couponProblem) setCoupon(null);
+      Alert.alert(
+        t('orderFailedTitle'),
+        orderProblem(error, t, nameOf) + (couponProblem ? `\n\n${t('couponRemoved')}` : ''),
+      );
       if (error instanceof ApiError && error.code && RELOAD_AFTER.includes(error.code)) {
         setAttempt((n) => n + 1);
       }
@@ -249,11 +262,23 @@ export default function CheckoutScreen() {
           </View>
         </Section>
 
+        <Section title={t('couponCode')}>
+          <CouponBox storeId={store.id} subtotal={subtotal} coupon={coupon} onChange={setCoupon} />
+        </Section>
+
         <Section title={t('total')}>
           <View style={styles.totalRow}>
             <Text style={[styles.totalLabel, { color: colors.muted }]}>{t('subtotal')}</Text>
             <Text style={[styles.totalValue, { color: colors.text }]}>{formatPrice(subtotal, t('currency'))}</Text>
           </View>
+          {coupon && discount > 0 && (
+            <View style={styles.totalRow}>
+              <Text style={[styles.totalLabel, { color: colors.muted }]}>
+                {t('discount')} ({coupon.code})
+              </Text>
+              <Text style={[styles.totalValue, { color: colors.tint }]}>−{formatPrice(discount, t('currency'))}</Text>
+            </View>
+          )}
           <View style={styles.totalRow}>
             <Text style={[styles.totalLabel, { color: colors.muted }]}>{t('deliveryFee')}</Text>
             <Text style={[styles.totalValue, { color: colors.text }]}>

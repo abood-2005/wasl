@@ -2,17 +2,12 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { checkCoupon, couponDiscount, type Coupon, type CouponProblem } from '@/data/checkout-api';
-import type { StringKey } from '@/i18n/strings';
+import { useAuth } from '@/auth/auth-context';
+import { ApiError } from '@/data/api-client';
+import { checkCoupon, couponDiscount, type Coupon } from '@/data/coupons-api';
+import { orderProblem } from '@/orders/order-problems';
 import { useSettings } from '@/settings/settings-context';
 import { formatPrice } from '@/utils/format';
-
-const PROBLEMS: Record<CouponProblem, StringKey> = {
-  notFound: 'couponNotFound',
-  expired: 'couponExpired',
-  otherStore: 'couponOtherStore',
-  minimum: 'couponMinimum',
-};
 
 type Props = {
   storeId: string;
@@ -25,24 +20,25 @@ type Props = {
 // The checkout's coupon code: typed in and checked, then shown with what it saves until removed.
 export default function CouponBox({ storeId, subtotal, coupon, onChange }: Props) {
   const { colors, t } = useSettings();
+  const { customer } = useAuth();
   const [code, setCode] = useState('');
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState('');
 
   async function apply() {
-    if (code.trim() === '' || checking) return;
+    if (code.trim() === '' || checking || !customer) return;
     setChecking(true);
     setError('');
     try {
-      const result = await checkCoupon(code, storeId, subtotal);
-      if ('coupon' in result) {
-        onChange(result.coupon);
-        setCode('');
-      } else {
-        setError(t(PROBLEMS[result.problem]).replace('{amount}', formatPrice(result.minSubtotal ?? 0, t('currency'))));
-      }
-    } catch {
-      setError(t('couponFailed'));
+      onChange(await checkCoupon(customer.token, storeId, code, subtotal));
+      setCode('');
+    } catch (problem) {
+      // The API's reason (expired, used up, …); anything else, such as no internet: try again.
+      setError(
+        problem instanceof ApiError && problem.code?.startsWith('coupon_')
+          ? orderProblem(problem, t)
+          : t('couponFailed'),
+      );
     } finally {
       setChecking(false);
     }
