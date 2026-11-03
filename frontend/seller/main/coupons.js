@@ -20,6 +20,7 @@ export function couponDiscountText(coupon) {
 
 function rulesText(coupon) {
   const rules = [];
+  if (coupon.forChosenStores) rules.push("For chosen stores, yours included");
   if (coupon.minOrderIqd) rules.push(`Products from ${formatIqd(coupon.minOrderIqd)}`);
   if (coupon.maxUsesPerCustomer) {
     rules.push(

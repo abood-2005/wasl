@@ -10,6 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from backend.admin_activity import router as admin_activity_router
 from backend.admin_cleanup import router as admin_cleanup_router
+from backend.admin_coupons import router as admin_coupons_router
 from backend.admin_stores import router as admin_stores_router
 from backend.admin_two_factor import router as admin_two_factor_router
 from backend.auth import router as auth_router
@@ -98,6 +99,7 @@ app.include_router(admin_two_factor_router)
 app.include_router(admin_stores_router)
 app.include_router(admin_activity_router)
 app.include_router(admin_cleanup_router)
+app.include_router(admin_coupons_router)
 app.include_router(store_photo_router)
 app.include_router(store_products_router)
 app.include_router(store_settings_router)

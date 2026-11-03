@@ -12,6 +12,7 @@ import { AdminTwoFactorView } from "./two-factor-view.js";
 import { DatabasePreviewView } from "./database-preview-view.js";
 import { apiRequest } from "../api.js";
 import { CloudStoreService } from "./cloud-store-service.js";
+import { CouponsView } from "./coupons-view.js";
 class AdminNavigation {
   constructor(buttons, pages) {
     this.buttons = buttons;
@@ -426,3 +427,10 @@ async function loadStoresFromCloud({ background = false } = {}) {
 }
 
 loadStoresFromCloud();
+
+const couponsView = new CouponsView(document.querySelector('[data-view="coupons"]'), () =>
+  storeService.listStores()
+);
+document.querySelector('[data-page="coupons"]').addEventListener("click", () => {
+  couponsView.load();
+});

@@ -71,6 +71,18 @@
             <span>Who is paid?</span>
           </button>
 
+          <button type="button" class="nav-button" data-page="coupons">
+            <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                d="M3 7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v3a2 2 0 0 0 0 4v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-3a2 2 0 0 0 0-4z"
+              ></path>
+              <path d="m9 15 6-6"></path>
+              <circle cx="9.5" cy="9.5" r="0.5"></circle>
+              <circle cx="14.5" cy="14.5" r="0.5"></circle>
+            </svg>
+            <span>Coupons</span>
+          </button>
+
           <button type="button" class="nav-button" data-page="activity">
             <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
               <path d="M8 5h13M8 12h13M8 19h13"></path>
@@ -364,6 +376,129 @@
             <p>Next payment date: <strong id="receipt-next-date"></strong></p>
           </div>
         </section>
+        <section data-view="coupons" hidden>
+          <h2>Mooda coupons</h2>
+          <p>
+            Coupons in the Mooda app for money off the products (never the delivery fee), in every
+            store or only in the stores you choose. For each one, choose who pays its discount: the
+            store, Mooda, or half each. A store's own coupon with the same code is used instead in
+            that store.
+          </p>
+          <button id="show-coupon-form" class="table-action" type="button">New coupon</button>
+
+          <form id="coupon-form" class="details-panel" hidden>
+            <h3 id="coupon-form-title">New Mooda coupon</h3>
+            <div class="store-form-grid">
+              <label
+                >Code
+                <input name="code" maxlength="30" autocomplete="off" placeholder="EID2026" required
+              /></label>
+              <label
+                >Who pays the discount
+                <select name="storeSharePercent">
+                  <option value="0">Mooda pays all</option>
+                  <option value="50">Half Mooda, half the store</option>
+                  <option value="100">The store pays all</option>
+                </select>
+              </label>
+              <label
+                >Where it works
+                <select name="where">
+                  <option value="all">Every store</option>
+                  <option value="chosen">Only the stores I choose</option>
+                </select>
+              </label>
+              <fieldset id="coupon-store-picker" class="coupon-store-picker" hidden>
+                <legend>Stores (one or more)</legend>
+                <input
+                  id="coupon-store-search"
+                  type="search"
+                  placeholder="Search stores"
+                  autocomplete="off"
+                  aria-label="Search stores"
+                />
+                <div id="coupon-store-list" class="coupon-store-list"></div>
+                <p id="coupon-store-count"></p>
+              </fieldset>
+              <label
+                >Discount
+                <select name="kind">
+                  <option value="percent">Percent off</option>
+                  <option value="amount">Amount off (IQD)</option>
+                </select>
+              </label>
+              <label
+                ><span id="coupon-value-label">Percent off (1 to 100)</span>
+                <input name="value" type="number" min="1" step="1" required
+              /></label>
+              <label id="coupon-max-field"
+                >At most (IQD, optional)
+                <input name="maxDiscountIqd" type="number" min="1" step="1"
+              /></label>
+              <label
+                >Products worth at least (IQD, optional)
+                <input name="minOrderIqd" type="number" min="0" step="1"
+              /></label>
+              <label
+                >Uses per customer (optional)
+                <input name="maxUsesPerCustomer" type="number" min="1" step="1"
+              /></label>
+              <label
+                >Uses in all stores (optional) <input name="maxUses" type="number" min="1" step="1"
+              /></label>
+              <label>First day (optional) <input name="startsOn" type="date" /></label>
+              <label>Last day (optional) <input name="endsOn" type="date" /></label>
+            </div>
+            <p>
+              Empty means no limit. Days are Baghdad days: the coupon works until the end of its
+              last day. Orders already placed keep their discount, and who pays it, when you change
+              a coupon.
+            </p>
+            <div class="store-form-actions">
+              <button class="table-action" type="submit">Save coupon</button>
+              <button id="cancel-coupon-form" class="table-action" type="button">Cancel</button>
+            </div>
+            <p id="coupon-form-message" role="status"></p>
+          </form>
+
+          <p id="coupon-message" role="status"></p>
+          <div class="table-scroll">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th scope="col">Code</th>
+                  <th scope="col">Discount</th>
+                  <th scope="col">Rules</th>
+                  <th scope="col">Who pays</th>
+                  <th scope="col">Used</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="coupon-table-body"></tbody>
+            </table>
+          </div>
+
+          <h3>What Mooda owes stores</h3>
+          <p>
+            Mooda's part of the discounts on each store's orders. Delivered: the customer has paid,
+            so Mooda owes it now. On the way: orders not delivered yet (cancelled orders don't
+            count).
+          </p>
+          <div class="table-scroll">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th scope="col">Store</th>
+                  <th scope="col">Delivered</th>
+                  <th scope="col">On the way</th>
+                </tr>
+              </thead>
+              <tbody id="coupon-owed-body"></tbody>
+            </table>
+          </div>
+        </section>
+
         <section data-view="activity" hidden>
           <h2>Activity log</h2>
           <p>See what happened in each Wasl store.</p>

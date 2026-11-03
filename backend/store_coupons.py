@@ -117,14 +117,22 @@ LIST_SQL = """
            c.max_uses, c.max_uses_per_customer, c.store_share_percent, c.paused, c.created_at,
            count(o.reference),
            coalesce(sum((o.data ->> 'discountIqd')::bigint), 0),
-           coalesce(sum((o.data -> 'coupon' ->> 'storePaysIqd')::bigint), 0)
+           coalesce(sum((o.data -> 'coupon' ->> 'storePaysIqd')::bigint), 0),
+           c.only_store_ids IS NOT NULL
     FROM wasl_coupons AS c
     LEFT JOIN wasl_orders AS o
       ON o.coupon_id = c.id
      AND o.store_id = %(store_id)s
      AND o.deleted_at IS NULL
      AND o.status IS DISTINCT FROM 'Cancelled'
-    WHERE c.deleted_at IS NULL AND (c.store_id = %(store_id)s OR c.store_id IS NULL)
+    WHERE c.deleted_at IS NULL
+      AND (
+          c.store_id = %(store_id)s
+          OR (
+              c.store_id IS NULL
+              AND (c.only_store_ids IS NULL OR %(store_id)s = ANY(c.only_store_ids))
+          )
+      )
     GROUP BY c.id
     ORDER BY c.created_at DESC, c.code
 """
@@ -150,6 +158,7 @@ def coupon_json(row) -> dict:
         uses,
         discount_given,
         store_paid,
+        for_chosen_stores,
     ) = row
     return {
         "id": coupon_id,
@@ -171,6 +180,8 @@ def coupon_json(row) -> dict:
         "uses": uses,
         "discountGivenIqd": discount_given,
         "storePaidIqd": store_paid,
+        # A Mooda coupon made for chosen stores, this one among them.
+        "forChosenStores": for_chosen_stores,
     }
 
 

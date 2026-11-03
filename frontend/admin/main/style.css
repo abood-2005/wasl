@@ -412,7 +412,8 @@ h2 {
 }
 
 .profile-password-card label[hidden],
-.two-factor-card form[hidden] {
+.two-factor-card form[hidden],
+#coupon-form label[hidden] {
   display: none;
 }
 .two-factor-card form {
@@ -762,4 +763,78 @@ textarea {
 
 #activity-delete-form button {
   justify-self: start;
+}
+
+
+#show-coupon-form {
+  margin: 8px 0 20px;
+}
+#coupon-form select {
+  padding: 10px;
+  border: 1px solid #d9e3dc;
+  border-radius: 8px;
+  background: white;
+  font: inherit;
+}
+#coupon-form-message {
+  color: #a12d2d;
+}
+#coupon-message {
+  color: #116b52;
+}
+#coupon-message.error {
+  color: #a12d2d;
+}
+.coupon-note {
+  display: block;
+  margin-top: 4px;
+  color: #5f6f66;
+  font-size: 13px;
+}
+.coupon-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.coupon-actions .table-action {
+  white-space: nowrap;
+}
+.coupon-store-picker {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid #d9e3dc;
+  border-radius: 8px;
+  background: white;
+}
+.coupon-store-picker legend {
+  padding: 0 4px;
+  font-weight: bold;
+}
+.coupon-store-picker input[type="search"] {
+  width: 100%;
+  max-width: 360px;
+  margin-bottom: 10px;
+}
+.coupon-store-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 6px 16px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+.store-form-grid .coupon-store-list label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.store-form-grid .coupon-store-list label[hidden] {
+  display: none;
+}
+.store-form-grid .coupon-store-list input {
+  padding: 0;
+}
+#coupon-store-count {
+  margin: 10px 0 0;
+  color: #5f6f66;
 }

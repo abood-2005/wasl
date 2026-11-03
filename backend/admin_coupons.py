@@ -1,0 +1,338 @@
+"""Mooda coupons, on the admin site: coupons for every store, and who pays their discount.
+
+Wasl chooses, for each Mooda coupon, how much of its discount the store pays: all (100),
+half (50) or none (0); Mooda pays the rest to the store. A Mooda coupon works in every
+store, or only in the stores Wasl chooses (one or several). Each order keeps the split it was
+placed with, so changing it later only changes new orders.
+
+The page also shows what Mooda owes each store for those discounts: on delivered orders
+(the customer has paid), and on orders still on their way.
+
+The rules a coupon can have are the same as a store's own (backend/store_coupons.py).
+Mooda coupons belong to no store, so their changes are in the server logs (coupon_*
+events), not a store's activity log.
+"""
+
+import uuid
+from datetime import datetime, timezone
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from psycopg.errors import UniqueViolation
+from pydantic import Field, StringConstraints, model_validator
+
+from backend.auth import require_admin
+from backend.database import open_database
+from backend.observability import log_event
+from backend.store_coupons import (
+    CODE_TAKEN,
+    NOT_FOUND,
+    CouponFields,
+    NewCouponRequest,
+    checked_code,
+    coupon_text,
+    day_after,
+    day_start,
+)
+
+router = APIRouter(prefix="/api/admin", tags=["admin"])
+
+WHO_PAYS = {100: "the store", 50: "half each", 0: "Mooda"}
+STORE_GONE = "A chosen store doesn't exist or was deleted. Refresh the page and choose again."
+
+StoreId = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=128)]
+
+
+class MoodaCouponFields(CouponFields):
+    # How much of the discount the store pays; Mooda pays the rest.
+    storeSharePercent: Literal[100, 50, 0]
+    # The stores it works in; empty: every store.
+    onlyStoreIds: list[StoreId] | None = Field(default=None, max_length=500)
+
+    @model_validator(mode="after")
+    def chosen_stores(self):
+        if self.onlyStoreIds is not None:
+            if not self.onlyStoreIds:
+                raise ValueError("Choose at least one store, or let it work in every store.")
+            self.onlyStoreIds = sorted(set(self.onlyStoreIds))
+        return self
+
+
+class NewMoodaCouponRequest(NewCouponRequest, MoodaCouponFields):
+    pass
+
+
+# Mooda coupons with their uses in every store: orders that weren't cancelled.
+LIST_SQL = """
+    SELECT c.id, c.code, c.kind, c.value, c.max_discount_iqd, c.min_order_iqd,
+           (c.starts_at AT TIME ZONE 'Asia/Baghdad')::date,
+           ((c.ends_at AT TIME ZONE 'Asia/Baghdad') - interval '1 day')::date,
+           c.ends_at,
+           c.max_uses, c.max_uses_per_customer, c.store_share_percent, c.paused,
+           c.created_at, c.created_by,
+           count(o.reference),
+           count(DISTINCT o.store_id),
+           coalesce(sum((o.data ->> 'discountIqd')::bigint), 0),
+           coalesce(sum((o.data -> 'coupon' ->> 'moodaPaysIqd')::bigint), 0),
+           -- Stores with their own coupon of this code: there, theirs is used instead.
+           (
+               SELECT count(*) FROM wasl_coupons AS own
+               WHERE own.store_id IS NOT NULL AND own.code = c.code AND own.deleted_at IS NULL
+                 AND (c.only_store_ids IS NULL OR own.store_id = ANY(c.only_store_ids))
+           ),
+           -- The chosen stores, by name; empty: every store.
+           CASE WHEN c.only_store_ids IS NOT NULL THEN (
+               SELECT coalesce(
+                   jsonb_agg(jsonb_build_object('id', s.id, 'name', s.name) ORDER BY s.name),
+                   '[]'::jsonb
+               )
+               FROM wasl_stores AS s
+               WHERE s.id = ANY(c.only_store_ids)
+           ) END
+    FROM wasl_coupons AS c
+    LEFT JOIN wasl_orders AS o
+      ON o.coupon_id = c.id
+     AND o.deleted_at IS NULL
+     AND o.status IS DISTINCT FROM 'Cancelled'
+    WHERE c.store_id IS NULL AND c.deleted_at IS NULL
+    GROUP BY c.id
+    ORDER BY c.created_at DESC, c.code
+"""
+
+# What Mooda owes each store, for the Mooda part of discounts on its orders. Orders of
+# deleted coupons count too: the store gave the discount.
+OWED_SQL = """
+    SELECT o.store_id, s.name, s.deleted_at IS NOT NULL,
+           count(*) FILTER (WHERE o.status = 'Delivered'),
+           coalesce(sum((o.data -> 'coupon' ->> 'moodaPaysIqd')::bigint)
+                    FILTER (WHERE o.status = 'Delivered'), 0),
+           count(*) FILTER (WHERE o.status IS DISTINCT FROM 'Delivered'),
+           coalesce(sum((o.data -> 'coupon' ->> 'moodaPaysIqd')::bigint)
+                    FILTER (WHERE o.status IS DISTINCT FROM 'Delivered'), 0)
+    FROM wasl_orders AS o
+    JOIN wasl_stores AS s ON s.id = o.store_id
+    WHERE o.coupon_id IS NOT NULL
+      AND (o.data -> 'coupon' ->> 'moodaPaysIqd')::bigint > 0
+      AND o.deleted_at IS NULL
+      AND o.status IS DISTINCT FROM 'Cancelled'
+    GROUP BY o.store_id, s.name, s.deleted_at
+    ORDER BY s.name
+"""
+
+
+def coupon_json(row) -> dict:
+    (
+        coupon_id,
+        code,
+        kind,
+        value,
+        max_discount,
+        min_order,
+        starts_on,
+        ends_on,
+        ends_at,
+        max_uses,
+        max_per_customer,
+        store_share,
+        paused,
+        created_at,
+        created_by,
+        uses,
+        stores_used,
+        discount_given,
+        mooda_paid,
+        stores_with_own_code,
+        only_stores,
+    ) = row
+    return {
+        "id": coupon_id,
+        "code": code,
+        "kind": kind,
+        "value": value,
+        "maxDiscountIqd": max_discount,
+        "minOrderIqd": min_order,
+        "startsOn": starts_on.isoformat() if starts_on else None,
+        "endsOn": ends_on.isoformat() if ends_on else None,
+        "expired": ends_at is not None and ends_at <= datetime.now(timezone.utc),
+        "maxUses": max_uses,
+        "maxUsesPerCustomer": max_per_customer,
+        "storeSharePercent": store_share,
+        "paused": paused,
+        "createdAt": created_at.isoformat(),
+        "createdBy": created_by,
+        "uses": uses,
+        "storesUsed": stores_used,
+        "discountGivenIqd": discount_given,
+        "moodaPaidIqd": mooda_paid,
+        "storesWithOwnCode": stores_with_own_code,
+        "onlyStores": only_stores,
+    }
+
+
+def one_coupon(cursor, coupon_id: str) -> dict:
+    cursor.execute("SELECT * FROM (" + LIST_SQL + ") AS listed WHERE id = %s", (coupon_id,))
+    return coupon_json(cursor.fetchone())
+
+
+def check_chosen_stores(cursor, store_ids: list[str] | None, already: list[str] | None = None):
+    """422 when a newly chosen store doesn't exist or was deleted. Stores the coupon was
+    already for may have been deleted since; they can stay."""
+    new = sorted(set(store_ids or []) - set(already or []))
+    if not new:
+        return
+    cursor.execute(
+        "SELECT count(*) FROM wasl_stores WHERE id = ANY(%s) AND deleted_at IS NULL", (new,)
+    )
+    if cursor.fetchone()[0] != len(new):
+        raise HTTPException(status_code=422, detail=STORE_GONE)
+
+
+def where_text(request: MoodaCouponFields) -> str:
+    if request.onlyStoreIds is None:
+        return "every store"
+    count = len(request.onlyStoreIds)
+    return "1 chosen store" if count == 1 else f"{count} chosen stores"
+
+
+def lock_mooda_coupon(cursor, coupon_id: str) -> tuple[str, list[str] | None]:
+    """Lock a Mooda coupon and return its code and chosen stores; 404 for a store's coupon
+    or none."""
+    cursor.execute(
+        """
+        SELECT code, only_store_ids FROM wasl_coupons
+        WHERE id = %s AND store_id IS NULL AND deleted_at IS NULL
+        FOR UPDATE
+        """,
+        (coupon_id,),
+    )
+    row = cursor.fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail=NOT_FOUND)
+    return row[0], row[1]
+
+
+@router.get("/coupons")
+def list_mooda_coupons(email: str = Depends(require_admin)):
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(LIST_SQL)
+            coupons = [coupon_json(row) for row in cursor.fetchall()]
+            cursor.execute(OWED_SQL)
+            owed = [
+                {
+                    "storeId": store_id,
+                    "storeName": name,
+                    "storeDeleted": deleted,
+                    "deliveredOrders": delivered_orders,
+                    "deliveredIqd": delivered_iqd,
+                    "openOrders": open_orders,
+                    "openIqd": open_iqd,
+                }
+                for store_id, name, deleted, delivered_orders, delivered_iqd, open_orders, open_iqd in (
+                    cursor.fetchall()
+                )
+            ]
+    return {"items": coupons, "owed": owed}
+
+
+@router.post("/coupons", status_code=status.HTTP_201_CREATED)
+def create_mooda_coupon(request: NewMoodaCouponRequest, email: str = Depends(require_admin)):
+    code = checked_code(request.code)
+    coupon_id = str(uuid.uuid4())
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            check_chosen_stores(cursor, request.onlyStoreIds)
+            try:
+                cursor.execute(
+                    """
+                    INSERT INTO wasl_coupons
+                        (id, store_id, code, kind, value, max_discount_iqd, min_order_iqd,
+                         starts_at, ends_at, max_uses, max_uses_per_customer,
+                         store_share_percent, only_store_ids, paused, created_by)
+                    VALUES (%s, NULL, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                    """,
+                    (
+                        coupon_id,
+                        code,
+                        request.kind,
+                        request.value,
+                        request.maxDiscountIqd,
+                        request.minOrderIqd,
+                        day_start(request.startsOn),
+                        day_after(request.endsOn),
+                        request.maxUses,
+                        request.maxUsesPerCustomer,
+                        request.storeSharePercent,
+                        request.onlyStoreIds,
+                        request.paused,
+                        email,
+                    ),
+                )
+            except UniqueViolation:
+                raise HTTPException(status_code=409, detail=CODE_TAKEN) from None
+            log_event(
+                "coupon_created",
+                f"Mooda coupon {coupon_text(code, request)}; in {where_text(request)}; "
+                f"discount paid by {WHO_PAYS[request.storeSharePercent]}",
+                code=code,
+                fromMooda=True,
+                storeSharePercent=request.storeSharePercent,
+                chosenStores=len(request.onlyStoreIds) if request.onlyStoreIds else None,
+            )
+            return one_coupon(cursor, coupon_id)
+
+
+@router.put("/coupons/{coupon_id}")
+def update_mooda_coupon(
+    coupon_id: str, request: MoodaCouponFields, email: str = Depends(require_admin)
+):
+    """Change everything but the code. Orders already placed keep their discount and who
+    pays it."""
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            code, chosen_before = lock_mooda_coupon(cursor, coupon_id)
+            check_chosen_stores(cursor, request.onlyStoreIds, chosen_before)
+            cursor.execute(
+                """
+                UPDATE wasl_coupons
+                SET kind = %s, value = %s, max_discount_iqd = %s, min_order_iqd = %s,
+                    starts_at = %s, ends_at = %s, max_uses = %s, max_uses_per_customer = %s,
+                    store_share_percent = %s, only_store_ids = %s, paused = %s
+                WHERE id = %s
+                """,
+                (
+                    request.kind,
+                    request.value,
+                    request.maxDiscountIqd,
+                    request.minOrderIqd,
+                    day_start(request.startsOn),
+                    day_after(request.endsOn),
+                    request.maxUses,
+                    request.maxUsesPerCustomer,
+                    request.storeSharePercent,
+                    request.onlyStoreIds,
+                    request.paused,
+                    coupon_id,
+                ),
+            )
+            log_event(
+                "coupon_changed",
+                f"Mooda coupon {coupon_text(code, request)}; in {where_text(request)}; "
+                f"discount paid by {WHO_PAYS[request.storeSharePercent]}"
+                + ("; paused" if request.paused else ""),
+                code=code,
+                fromMooda=True,
+                storeSharePercent=request.storeSharePercent,
+                chosenStores=len(request.onlyStoreIds) if request.onlyStoreIds else None,
+                paused=request.paused,
+            )
+            return one_coupon(cursor, coupon_id)
+
+
+@router.delete("/coupons/{coupon_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_mooda_coupon(coupon_id: str, email: str = Depends(require_admin)):
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            code, _ = lock_mooda_coupon(cursor, coupon_id)
+            cursor.execute("UPDATE wasl_coupons SET deleted_at = now() WHERE id = %s", (coupon_id,))
+            log_event("coupon_deleted", f"Mooda coupon {code} deleted", code=code, fromMooda=True)

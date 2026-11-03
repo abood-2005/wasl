@@ -67,19 +67,28 @@ def normal_code(text: str) -> str:
 
 
 def find_coupon(cursor, store_id: str, code: str, *, lock: bool = False) -> dict:
-    """The coupon this code means in this store: the store's own, else Mooda's."""
+    """The coupon this code means in this store: the store's own, else Mooda's (one for
+    every store, or for chosen stores with this one among them)."""
     code = normal_code(code)
     if not CODE_PATTERN.match(code):
         raise refuse("coupon_not_found", NOT_FOUND)
     cursor.execute(
         f"""
         SELECT {COLUMNS} FROM wasl_coupons
-        WHERE code = %s AND (store_id = %s OR store_id IS NULL) AND deleted_at IS NULL
+        WHERE code = %(code)s
+          AND (
+              store_id = %(store_id)s
+              OR (
+                  store_id IS NULL
+                  AND (only_store_ids IS NULL OR %(store_id)s = ANY(only_store_ids))
+              )
+          )
+          AND deleted_at IS NULL
         ORDER BY store_id IS NULL
         LIMIT 1
         """
         + (" FOR UPDATE" if lock else ""),
-        (code, store_id),
+        {"code": code, "store_id": store_id},
     )
     row = cursor.fetchone()
     if row is None:
