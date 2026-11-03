@@ -5,6 +5,11 @@ products' prices now) and the delivery fee (the store's own, from the seller sit
 Settings), takes the pieces from stock, and gives the order the store's next reference
 (ORD-1001, ...). The store sees it on the seller site like the orders it makes itself.
 
+With a coupon (backend/customer_coupons.py), the order keeps the products' full price in
+subtotalIqd and the discount in discountIqd; productValueIqd is the price after it, the
+cash the courier collects for the products.
+
+
 The customer can cancel it while it is New, change its address while it is New or
 Confirmed, and rate it once it is Delivered. Each of these shows in the store's
 activity log, done by "Customer +964...".
@@ -24,6 +29,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from backend.admin_activity import record_activity
 from backend.customer_auth import require_customer
+from backend.customer_coupons import CouponCode, coupon_discount, find_coupon
 from backend.customer_stores import photo_url
 from backend.database import open_database
 from backend.observability import log_event
@@ -87,6 +93,8 @@ class PlaceOrderRequest(ApiModel):
     # The products' total the app showed. When prices changed since, the order isn't
     # placed, so the customer never pays a total they didn't see.
     expectedSubtotal: int | None = Field(default=None, ge=0)
+    # One coupon per order.
+    couponCode: CouponCode | None = None
 
 
 Stars = Annotated[int, Field(strict=True, ge=1, le=5)]
@@ -117,8 +125,9 @@ def order_json(row) -> dict:
     """An order for the app. `row` is (store_id, store name, store has photo, photo
     version, reference, data)."""
     store_id, store_name, has_photo, version, reference, data = row
-    subtotal = data.get("productValueIqd") or 0
+    value = data.get("productValueIqd") or 0
     fee = data.get("deliveryFeeIqd") or 0
+    coupon = data.get("coupon") or {}
     return {
         "reference": reference,
         "storeId": store_id,
@@ -126,9 +135,11 @@ def order_json(row) -> dict:
         "storePhotoUrl": photo_url(f"/api/customer/stores/{store_id}/photo", has_photo, version),
         "status": data.get("status"),
         "lines": data.get("lines") or [],
-        "subtotal": subtotal,
+        "subtotal": data.get("subtotalIqd", value),
+        "discount": data.get("discountIqd") or 0,
+        "couponCode": coupon.get("code"),
         "deliveryFee": fee,
-        "total": subtotal + fee,
+        "total": value + fee,
         "address": data.get("address"),
         "addressDetails": data.get("addressDetails"),
         "createdAt": data.get("createdAt"),
@@ -284,6 +295,11 @@ def place_order(request: PlaceOrderRequest, customer: dict = Depends(require_cus
                     "Prices changed since you opened your cart. Check the new total.",
                     subtotal=subtotal,
                 )
+            coupon = None
+            if request.couponCode:
+                found = find_coupon(cursor, request.storeId, request.couponCode, lock=True)
+                coupon = coupon_discount(cursor, found, subtotal, customer)
+            discount = coupon["discountIqd"] if coupon else 0
 
             reference = next_reference(cursor, request.storeId, "order")
             data = {
@@ -293,18 +309,41 @@ def place_order(request: PlaceOrderRequest, customer: dict = Depends(require_cus
                 "addressDetails": request.address.details.model_dump(),
                 "source": "app",
                 "lines": lines,
-                "productValueIqd": subtotal,
+                "subtotalIqd": subtotal,
+                "productValueIqd": subtotal - discount,
                 "deliveryFeeIqd": fee,
                 "status": "New",
                 "createdAt": datetime.now(timezone.utc).isoformat(),
             }
+            if coupon:
+                data["discountIqd"] = discount
+                data["coupon"] = {
+                    key: coupon[key]
+                    for key in (
+                        "couponId",
+                        "code",
+                        "kind",
+                        "value",
+                        "fromMooda",
+                        "storePaysIqd",
+                        "moodaPaysIqd",
+                    )
+                }
             try:
                 cursor.execute(
                     """
-                    INSERT INTO wasl_orders (store_id, reference, data, customer_id, request_id)
-                    VALUES (%s, %s, %s, %s, %s)
+                    INSERT INTO wasl_orders
+                        (store_id, reference, data, customer_id, request_id, coupon_id)
+                    VALUES (%s, %s, %s, %s, %s, %s)
                     """,
-                    (request.storeId, reference, Jsonb(data), customer["id"], request.requestId),
+                    (
+                        request.storeId,
+                        reference,
+                        Jsonb(data),
+                        customer["id"],
+                        request.requestId,
+                        coupon["couponId"] if coupon else None,
+                    ),
                 )
             except UniqueViolation:
                 # The same request at the same moment: the other one placed it.
@@ -336,8 +375,9 @@ def place_order(request: PlaceOrderRequest, customer: dict = Depends(require_cus
                 request.storeId,
                 customer,
                 "Order placed",
-                f"{reference} from the Mooda app: {lines_text(lines)}, "
-                f"{iqd(subtotal)} + {iqd(fee)} delivery.",
+                f"{reference} from the Mooda app: {lines_text(lines)}, {iqd(subtotal)}"
+                + (f" − {iqd(discount)} coupon {coupon['code']}" if coupon else "")
+                + f" + {iqd(fee)} delivery.",
             )
             log_event(
                 "order_placed",
@@ -349,6 +389,8 @@ def place_order(request: PlaceOrderRequest, customer: dict = Depends(require_cus
                 pieces=sum(line["quantity"] for line in lines),
                 subtotalIqd=subtotal,
                 deliveryFeeIqd=fee,
+                couponCode=coupon["code"] if coupon else None,
+                discountIqd=discount,
             )
             cursor.execute(
                 ORDER_SELECT + " WHERE o.store_id = %s AND o.reference = %s",
