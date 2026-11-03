@@ -1,6 +1,7 @@
 import { sellerApi } from "../api.js";
 import {
   emptyRow,
+  fillProductValue,
   formatIqd,
   orderItemText,
   orderStatusSelect,
@@ -129,7 +130,7 @@ export const orderMethods = {
       row.insertCell().textContent = order.customer;
       row.insertCell().textContent = orderItemText(this, order);
       row.insertCell().append(orderStatusSelect(this, order));
-      row.insertCell().textContent = formatIqd(order.productValueIqd);
+      fillProductValue(row.insertCell(), order);
       row.insertCell().textContent = formatIqd(order.deliveryFeeIqd);
     });
 

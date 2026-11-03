@@ -29,6 +29,7 @@ from backend.order_models import OrderPreviewResponse, OrderRequest
 from backend.security_headers import SecurityHeadersMiddleware
 from backend.store_accounts import router as store_accounts_router
 from backend.store_activity import router as store_activity_router
+from backend.store_coupons import router as store_coupons_router
 from backend.store_orders import router as store_orders_router
 from backend.store_overview import router as store_overview_router
 from backend.store_photo import router as store_photo_router
@@ -106,6 +107,7 @@ app.include_router(store_overview_router)
 app.include_router(store_accounts_router)
 app.include_router(store_reports_router)
 app.include_router(store_activity_router)
+app.include_router(store_coupons_router)
 app.include_router(store_two_factor_router)
 app.include_router(customer_stores_router)
 app.include_router(customer_products_router)

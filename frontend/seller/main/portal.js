@@ -45,6 +45,11 @@ export class SellerPortal {
     this.accounts = [];
     this.accountsState = "loading";
     this.twoFactor = { enabled: false, requiredByStore: false };
+    // The store's own coupons, and the Mooda coupons that work in it (Settings).
+    this.coupons = [];
+    this.moodaCoupons = [];
+    this.couponsState = "loading";
+    this.editingCouponId = null;
     this.backOfficeView = null;
     this.backOfficeOrders = [];
     this.nextBackOfficeOrdersOffset = null;
@@ -75,7 +80,8 @@ export class SellerPortal {
       settlementWrite: canSettle.includes(role),
       viewSettlements: canSettle.includes(role),
       passwordReset: ownerAndAdmin.includes(role),
-      viewActivity: ownerAndAdmin.includes(role)
+      viewActivity: ownerAndAdmin.includes(role),
+      manageCoupons: ownerAndAdmin.includes(role)
     };
   }
 

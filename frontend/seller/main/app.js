@@ -12,6 +12,7 @@ import { accountMethods, bindAccounts } from "./accounts.js";
 import { settingsMethods, bindSettings } from "./settings.js";
 import { activityMethods, bindActivity } from "./activity.js";
 import { twoFactorMethods, bindTwoFactor } from "./two-factor.js";
+import { couponMethods, bindCoupons } from "./coupons.js";
 Object.assign(
   SellerPortal.prototype,
   overviewMethods,
@@ -22,7 +23,8 @@ Object.assign(
   accountMethods,
   settingsMethods,
   activityMethods,
-  twoFactorMethods
+  twoFactorMethods,
+  couponMethods
 );
 
 const navigation = new SellerNavigation();
@@ -41,7 +43,8 @@ for (const bind of [
   bindAccounts,
   bindSettings,
   bindActivity,
-  bindTwoFactor
+  bindTwoFactor,
+  bindCoupons
 ]) {
   bind(portal);
 }
@@ -56,6 +59,7 @@ portal.loadOrders();
 portal.loadOverview();
 portal.loadAccounts();
 portal.loadTwoFactor();
+portal.loadCoupons();
 // "Today" on the overview starts again at midnight.
 function scheduleMidnightRefresh() {
   const now = new Date();
@@ -79,3 +83,9 @@ document.addEventListener("visibilitychange", () => {
   portal.render();
   portal.checkNewOrders();
 });
+// Opening Orders or Overview checks for new orders straight away.
+for (const page of ["orders", "overview"]) {
+  document
+    .querySelector(`.nav-button[data-page="${page}"]`)
+    ?.addEventListener("click", () => portal.checkNewOrders());
+}

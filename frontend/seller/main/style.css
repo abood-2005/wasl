@@ -778,6 +778,19 @@ input[type="file"] {
 .account-actions .table-action {
   white-space: nowrap;
 }
+.coupon-note {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.coupon-section {
+  margin-top: 36px;
+}
+.coupon-section h3 {
+  margin: 28px 0 12px;
+}
+
 .account-delete {
   color: #a12d2d;
   border-color: #a12d2d;

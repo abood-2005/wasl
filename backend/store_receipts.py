@@ -188,6 +188,9 @@ def create_store_receipt(
                         "lines",
                         "productValueIqd",
                         "deliveryFeeIqd",
+                        "subtotalIqd",
+                        "discountIqd",
+                        "coupon",
                     )
                 },
             }

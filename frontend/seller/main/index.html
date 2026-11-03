@@ -731,7 +731,7 @@
         <section data-view="settings" hidden>
           <h1>Settings</h1>
           <p class="page-description">
-            Update your store name and the delivery fee used for new orders.
+            Update your store name and the delivery fee used for new orders, and make coupons.
           </p>
           <form id="settings-form" class="content-card editor-form settings-form">
             <div class="form-grid">
@@ -766,6 +766,116 @@
             <button class="action-button" type="submit">Save settings</button>
             <p id="settings-message" class="form-message" role="status"></p>
           </form>
+
+          <section class="coupon-section" aria-labelledby="coupons-heading">
+            <div class="section-heading">
+              <div>
+                <h2 id="coupons-heading">Coupons</h2>
+                <p class="page-description">
+                  Codes customers type at checkout in the Mooda app for money off your products
+                  (never the delivery fee). Your store pays the discount of its own coupons. One
+                  coupon per order; a cancelled order gives its use back.
+                </p>
+              </div>
+              <button id="show-coupon-form" class="action-button" type="button">New coupon</button>
+            </div>
+            <form id="coupon-form" class="content-card editor-form" hidden>
+              <div class="form-heading">
+                <h2 id="coupon-form-title">New coupon</h2>
+                <button class="text-button" id="cancel-coupon-form" type="button">Cancel</button>
+              </div>
+              <div class="form-grid">
+                <label
+                  >Code<input
+                    name="code"
+                    maxlength="30"
+                    autocomplete="off"
+                    placeholder="SUMMER10"
+                    required
+                /></label>
+                <label
+                  >Discount<select name="kind">
+                    <option value="percent">Percent off</option>
+                    <option value="amount">Amount off (IQD)</option>
+                  </select></label
+                >
+                <label
+                  ><span id="coupon-value-label">Percent off (1 to 100)</span
+                  ><input name="value" type="number" min="1" step="1" required
+                /></label>
+                <label id="coupon-max-field"
+                  >At most (IQD, optional)<input
+                    name="maxDiscountIqd"
+                    type="number"
+                    min="1"
+                    step="1"
+                /></label>
+                <label
+                  >Products worth at least (IQD, optional)<input
+                    name="minOrderIqd"
+                    type="number"
+                    min="0"
+                    step="1"
+                /></label>
+                <label
+                  >Uses per customer (optional)<input
+                    name="maxUsesPerCustomer"
+                    type="number"
+                    min="1"
+                    step="1"
+                /></label>
+                <label
+                  >Uses in all (optional)<input name="maxUses" type="number" min="1" step="1"
+                /></label>
+                <span></span>
+                <label>First day (optional)<input name="startsOn" type="date" /></label>
+                <label>Last day (optional)<input name="endsOn" type="date" /></label>
+              </div>
+              <p class="muted">
+                Empty means no limit. Days are Baghdad days: the coupon works until the end of its
+                last day. Orders already placed keep their discount when you change a coupon.
+              </p>
+              <button class="action-button" type="submit">Save coupon</button>
+              <p id="coupon-form-message" class="form-message" role="status"></p>
+            </form>
+            <p id="coupon-message" class="form-message" role="status"></p>
+            <div class="content-card table-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Code</th>
+                    <th scope="col">Discount</th>
+                    <th scope="col">Rules</th>
+                    <th scope="col">Used</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="coupons-body"></tbody>
+              </table>
+            </div>
+
+            <h3>Mooda coupons in your store</h3>
+            <p class="muted">
+              Made by Mooda for every store. Wasl decides who pays their discount; you can't change
+              them.
+            </p>
+            <div class="content-card table-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Code</th>
+                    <th scope="col">Discount</th>
+                    <th scope="col">Rules</th>
+                    <th scope="col">Who pays</th>
+                    <th scope="col">Used in your store</th>
+                    <th scope="col">Status</th>
+                  </tr>
+                </thead>
+                <tbody id="mooda-coupons-body"></tbody>
+              </table>
+            </div>
+          </section>
         </section>
       </main>
     </div>

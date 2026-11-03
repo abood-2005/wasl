@@ -70,6 +70,20 @@ export function showMessage(selector, message, error = false) {
   element.classList.toggle("error", error);
 }
 
+// The products' value; with a coupon, the price before it and the discount underneath.
+export function fillProductValue(cell, order) {
+  cell.textContent = formatIqd(order.productValueIqd);
+  if (!order.discountIqd) return;
+  const note = document.createElement("small");
+  note.className = "coupon-note";
+  const moodaPays = order.coupon?.moodaPaysIqd;
+  note.textContent =
+    `${formatIqd(order.subtotalIqd)} − ${formatIqd(order.discountIqd)} ` +
+    `coupon ${order.coupon?.code ?? ""}` +
+    (moodaPays ? ` · Mooda pays you ${formatIqd(moodaPays)}` : "");
+  cell.append(note);
+}
+
 export function emptyRow(body, columns, message) {
   const cell = body.insertRow().insertCell();
   cell.colSpan = columns;

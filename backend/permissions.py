@@ -19,6 +19,7 @@ class Permission(StrEnum):
     RECORD_RECEIPTS = "record_receipts"
     RECORD_COURIER_STATEMENTS = "record_courier_statements"
     MANAGE_SETTINGS = "manage_settings"
+    MANAGE_COUPONS = "manage_coupons"
     RESET_ACCOUNT_PASSWORDS = "reset_account_passwords"
     VIEW_ACTIVITY = "view_activity"
 

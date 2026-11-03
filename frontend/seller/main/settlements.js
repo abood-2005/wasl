@@ -3,6 +3,7 @@ import {
   clockAllowance,
   dayInMilliseconds,
   emptyRow,
+  fillProductValue,
   formatIqd,
   inLast24Hours,
   localDate,
@@ -147,7 +148,7 @@ export const settlementMethods = {
       row.insertCell().textContent = order.customer;
       row.insertCell().textContent = orderItemText(this, order);
       row.insertCell().textContent = order.status;
-      row.insertCell().textContent = formatIqd(order.productValueIqd);
+      fillProductValue(row.insertCell(), order);
       row.insertCell().textContent = formatIqd(order.deliveryFeeIqd);
 
       const selectButton = document.createElement("button");
@@ -192,7 +193,7 @@ export const settlementMethods = {
       row.insertCell().textContent = receipt.reference;
       row.insertCell().textContent = receipt.orderRef;
       row.insertCell().textContent = receipt.storeName;
-      row.insertCell().textContent = formatIqd(order.productValueIqd);
+      fillProductValue(row.insertCell(), order);
       row.insertCell().textContent = formatIqd(order.deliveryFeeIqd);
       row.insertCell().textContent = formatIqd(receipt.amountIqd);
       row.insertCell().textContent = new Date(receipt.confirmedAt).toLocaleString("en-GB");
