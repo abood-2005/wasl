@@ -63,6 +63,15 @@ def download_header(filename: str) -> str:
     return f"attachment; filename=\"{fallback}\"; filename*=UTF-8''{quote(filename)}"
 
 
+def put_cell(sheet, row: int, column: int, value):
+    """Write a cell. Text is always kept as text: openpyxl would turn text starting with
+    "=" (a customer's or product's name) into a formula that runs when Excel opens it."""
+    cell = sheet.cell(row, column, value)
+    if isinstance(value, str) and cell.data_type == "f":
+        cell.data_type = "s"
+    return cell
+
+
 def build_workbook(*, kind, start, end, store_name, rows) -> bytes:
     last_day = end - timedelta(days=1)
     label = (
@@ -91,7 +100,7 @@ def build_workbook(*, kind, start, end, store_name, rows) -> bytes:
         start=2,
     ):
         sheet.cell(row_number, 1, name)
-        sheet.cell(row_number, 2, value)
+        put_cell(sheet, row_number, 2, value)
     sheet["B7"].number_format = MONEY
 
     header_font = Font(bold=True, color="FFFFFFFF")
@@ -104,7 +113,7 @@ def build_workbook(*, kind, start, end, store_name, rows) -> bytes:
 
     for row_number, row in enumerate(rows, start=10):
         for column, value in enumerate(row, start=1):
-            sheet.cell(row_number, column, value)
+            put_cell(sheet, row_number, column, value)
         for column in (6, 7, 8):
             sheet.cell(row_number, column).number_format = MONEY
         sheet.cell(row_number, 9).number_format = "yyyy-mm-dd hh:mm"
