@@ -9,6 +9,7 @@ import {
   sizes,
   statusOptions
 } from "./helpers.js";
+import { makeRowOpenDetails } from "./order-details.js";
 
 export const orderMethods = {
   // Orders from the last 24 hours, 40 at a time, filtered by the API.
@@ -132,6 +133,7 @@ export const orderMethods = {
       row.insertCell().append(orderStatusSelect(this, order));
       fillProductValue(row.insertCell(), order);
       row.insertCell().textContent = formatIqd(order.deliveryFeeIqd);
+      makeRowOpenDetails(row, order);
     });
 
     if (!this.orders.length) {

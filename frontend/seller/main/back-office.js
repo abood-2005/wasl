@@ -1,5 +1,6 @@
 import { sellerApi } from "../api.js";
 import { emptyRow, fillProductValue, formatIqd, orderLines, orderStatusSelect } from "./helpers.js";
+import { makeRowOpenDetails } from "./order-details.js";
 export const backOfficeMethods = {
   backOfficeQuery() {
     return document.querySelector("#back-office-search").value.trim();
@@ -77,6 +78,7 @@ export const backOfficeMethods = {
       row.insertCell().append(orderStatusSelect(this, order));
       fillProductValue(row.insertCell(), order);
       row.insertCell().textContent = formatIqd(order.deliveryFeeIqd);
+      makeRowOpenDetails(row, order);
     });
     if (showOrders && !orders.length) {
       emptyRow(

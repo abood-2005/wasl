@@ -13,6 +13,7 @@ import { settingsMethods, bindSettings } from "./settings.js";
 import { activityMethods, bindActivity } from "./activity.js";
 import { twoFactorMethods, bindTwoFactor } from "./two-factor.js";
 import { couponMethods, bindCoupons } from "./coupons.js";
+import { bindOrderDetails } from "./order-details.js";
 Object.assign(
   SellerPortal.prototype,
   overviewMethods,
@@ -44,7 +45,8 @@ for (const bind of [
   bindSettings,
   bindActivity,
   bindTwoFactor,
-  bindCoupons
+  bindCoupons,
+  bindOrderDetails
 ]) {
   bind(portal);
 }
