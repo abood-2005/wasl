@@ -27,7 +27,6 @@ from backend.observability import (
     log_context,
     logger,
 )
-from backend.order_models import OrderPreviewResponse, OrderRequest
 from backend.security_headers import SecurityHeadersMiddleware
 from backend.store_accounts import router as store_accounts_router
 from backend.store_activity import router as store_activity_router
@@ -148,14 +147,3 @@ def database_health():
             detail="Database unavailable",
         )
     return {"status": "ok"}
-
-
-@app.post("/api/orders/preview")
-def preview_order(order: OrderRequest) -> OrderPreviewResponse:
-    return OrderPreviewResponse(
-        valid=True,
-        external_reference=order.external_reference,
-        item_count=len(order.items),
-        total_quantity=sum(item.quantity for item in order.items),
-        saved=False,
-    )
