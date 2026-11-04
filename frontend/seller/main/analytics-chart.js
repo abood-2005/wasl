@@ -75,10 +75,10 @@ function ensureTooltip(container) {
   return tooltip;
 }
 
-// points: [{ label, value }]. Draws a smooth curved line with a dot per point,
-// and a tooltip that follows the pointer. `svg`'s parent must have the
-// "chart-card" class (it's given position: relative there) for the tooltip
-// to place itself correctly.
+// points: [{ label, value }]. Draws a smooth curved line, a soft fade under
+// it, and a dot per point that grows and shows a tooltip on hover. `svg`'s
+// parent must have the "chart-card" class (it's given position: relative
+// there) for the tooltip to place itself correctly.
 export function renderChart(svg, points, { formatValue = String } = {}) {
   svg.replaceChildren();
   svg.setAttribute("viewBox", `0 0 ${WIDTH} ${HEIGHT}`);
@@ -89,9 +89,30 @@ export function renderChart(svg, points, { formatValue = String } = {}) {
 
   if (points.length === 0) return;
 
+  // Unique per chart (svg has a page-wide id already), so several charts on
+  // one page don't fight over the same <defs> ids.
+  const gradientId = `${svg.id}-fill`;
+  const glowId = `${svg.id}-glow`;
+
+  // Colors come from the stylesheet (classes), not inline style="": the
+  // site's CSP is style-src 'self', which blocks inline style attributes.
+  const defs = el("defs");
+  const gradient = el("linearGradient", { id: gradientId, x1: "0", y1: "0", x2: "0", y2: "1" });
+  const stopTop = el("stop", { offset: "5%", class: "chart-fill-stop-start" });
+  const stopBottom = el("stop", { offset: "95%", class: "chart-fill-stop-end" });
+  gradient.append(stopTop, stopBottom);
+  const glow = el("filter", { id: glowId, x: "-30%", y: "-30%", width: "160%", height: "160%" });
+  const blur = el("feGaussianBlur", { stdDeviation: "2.5", result: "blur" });
+  const merge = el("feMerge");
+  merge.append(el("feMergeNode", { in: "blur" }), el("feMergeNode", { in: "SourceGraphic" }));
+  glow.append(blur, merge);
+  defs.append(gradient, glow);
+  svg.append(defs);
+
   const max = Math.max(1, ...points.map((point) => point.value));
   const plotWidth = WIDTH - PADDING.left - PADDING.right;
   const plotHeight = HEIGHT - PADDING.top - PADDING.bottom;
+  const baseline = PADDING.top + plotHeight;
   const stepX = points.length > 1 ? plotWidth / (points.length - 1) : 0;
   const x = (i) => PADDING.left + i * stepX;
   const y = (value) => PADDING.top + plotHeight - (value / max) * plotHeight;
@@ -111,10 +132,19 @@ export function renderChart(svg, points, { formatValue = String } = {}) {
 
   const xs = points.map((_point, i) => (points.length > 1 ? x(i) : WIDTH / 2));
   const ys = points.map((point) => y(point.value));
-  svg.append(el("path", { d: monotonePath(xs, ys), class: "chart-line" }));
-  points.forEach((point, i) => {
-    svg.append(el("circle", { cx: xs[i], cy: ys[i], r: 3, class: "chart-dot" }));
-  });
+  const linePath = monotonePath(xs, ys);
+  svg.append(
+    el("path", {
+      d: `${linePath} L${xs[xs.length - 1]},${baseline} L${xs[0]},${baseline} Z`,
+      fill: `url(#${gradientId})`,
+      stroke: "none"
+    })
+  );
+  svg.append(el("path", { d: linePath, class: "chart-line", filter: `url(#${glowId})` }));
+  const dots = points.map((point, i) =>
+    el("circle", { cx: xs[i], cy: ys[i], r: 3, class: "chart-dot" })
+  );
+  dots.forEach((dot) => svg.append(dot));
 
   const labelEvery = Math.max(1, Math.ceil(points.length / 7));
   points.forEach((point, i) => {
@@ -125,7 +155,7 @@ export function renderChart(svg, points, { formatValue = String } = {}) {
     svg.append(label);
   });
 
-  // Invisible hit areas that show a tooltip with the exact value on hover.
+  // Invisible hit areas that grow the dot and show a tooltip on hover.
   points.forEach((point, i) => {
     const hit = el("rect", {
       x: points.length > 1 ? x(i) - stepX / 2 : 0,
@@ -135,6 +165,7 @@ export function renderChart(svg, points, { formatValue = String } = {}) {
       fill: "transparent"
     });
     const show = () => {
+      dots[i].setAttribute("r", "5");
       tooltip.textContent = `${point.label}: ${formatValue(point.value)}`;
       tooltip.style.left = `${(xs[i] / WIDTH) * 100}%`;
       tooltip.style.top = `${(ys[i] / HEIGHT) * 100}%`;
@@ -143,6 +174,7 @@ export function renderChart(svg, points, { formatValue = String } = {}) {
     hit.addEventListener("pointerenter", show);
     hit.addEventListener("pointermove", show);
     hit.addEventListener("pointerleave", () => {
+      dots[i].setAttribute("r", "3");
       tooltip.hidden = true;
     });
     svg.append(hit);

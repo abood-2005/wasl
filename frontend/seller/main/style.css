@@ -745,9 +745,18 @@ input[type="file"] {
   width: 100%;
   height: 240px;
 }
+.chart-fill-stop-start {
+  stop-color: var(--green);
+  stop-opacity: 0.3;
+}
+.chart-fill-stop-end {
+  stop-color: var(--green);
+  stop-opacity: 0;
+}
 .chart-grid {
   stroke: var(--line);
   stroke-width: 1;
+  stroke-dasharray: 3 3;
 }
 .chart-line {
   fill: none;
@@ -756,10 +765,33 @@ input[type="file"] {
 }
 .chart-dot {
   fill: var(--green-dark);
+  transition: r 0.1s ease-out;
 }
 .chart-axis-label {
   fill: var(--muted);
   font-size: 12px;
+}
+.chart-card h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.trend-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: bold;
+}
+.trend-badge.is-up {
+  background: #e3efe9;
+  color: var(--green-dark);
+}
+.trend-badge.is-down {
+  background: #f5e4e4;
+  color: #a12d2d;
 }
 .chart-tooltip {
   position: absolute;

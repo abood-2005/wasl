@@ -31,6 +31,36 @@ function weekLabel(monday) {
   return `${start} – ${end}`;
 }
 
+// The equivalent stretch of days immediately before [startIso, endIso], so a
+// trend badge can compare "this week" with "the week before it".
+function previousRange(startIso, endIso) {
+  const start = new Date(`${startIso}T00:00:00`);
+  const end = new Date(`${endIso}T00:00:00`);
+  const dayCount = Math.round((end - start) / 86_400_000) + 1;
+  const previousEnd = new Date(start);
+  previousEnd.setDate(previousEnd.getDate() - 1);
+  const previousStart = new Date(previousEnd);
+  previousStart.setDate(previousStart.getDate() - (dayCount - 1));
+  return { startIso: localDate(previousStart), endIso: localDate(previousEnd) };
+}
+
+// null when there's nothing meaningful to say (no prior data, or no change).
+function trend(current, previous) {
+  if (previous <= 0) return current > 0 ? { text: "New", up: true } : null;
+  const percent = Math.round(((current - previous) / previous) * 100);
+  if (percent === 0) return null;
+  return { text: `${percent > 0 ? "+" : ""}${percent}%`, up: percent > 0 };
+}
+
+function renderTrendBadge(selector, change) {
+  const badge = document.querySelector(selector);
+  badge.hidden = !change;
+  if (!change) return;
+  badge.textContent = change.text;
+  badge.classList.toggle("is-up", change.up);
+  badge.classList.toggle("is-down", !change.up);
+}
+
 // { startIso, endIso } for the chosen mode and its input value(s).
 function rangeForMode(mode, { month, fromMonth, toMonth }) {
   if (mode === "week") {
@@ -75,11 +105,19 @@ export const analyticsMethods = {
     showMessage("#analytics-message", "Loading...");
 
     try {
-      const params = new URLSearchParams({ start: startIso, end: endIso });
-      const result = await sellerApi.request(`/api/store/analytics?${params}`);
-      if (!Array.isArray(result?.days)) throw new Error("Invalid analytics response.");
+      const previous = previousRange(startIso, endIso);
+      const fetchRange = ({ startIso: start, endIso: end }) =>
+        sellerApi.request(`/api/store/analytics?${new URLSearchParams({ start, end })}`);
+      const [result, previousResult] = await Promise.all([
+        fetchRange({ startIso, endIso }),
+        fetchRange(previous)
+      ]);
+      if (!Array.isArray(result?.days) || !Array.isArray(previousResult?.days)) {
+        throw new Error("Invalid analytics response.");
+      }
       if (requestId !== this.analyticsRequestId) return;
       this.analytics = result;
+      this.analyticsPrevious = previousResult;
       showMessage("#analytics-message", "");
     } catch (error) {
       if (requestId !== this.analyticsRequestId) return;
@@ -92,15 +130,27 @@ export const analyticsMethods = {
 
   renderAnalytics() {
     const days = this.analytics?.days ?? [];
+    const previousDays = this.analyticsPrevious?.days ?? [];
+    const sum = (list, pick) => list.reduce((total, day) => total + (pick(day) ?? 0), 0);
+
     const orderPoints = days.map((day) => ({ label: dayLabel(day.date), value: day.orders }));
     renderChart(document.querySelector("#analytics-orders-chart"), orderPoints, {
       formatValue: (value) => `${value} order${value === 1 ? "" : "s"}`
     });
 
-    const totalOrders = days.reduce((sum, day) => sum + day.orders, 0);
+    const totalOrders = sum(days, (day) => day.orders);
     document.querySelector("#analytics-orders-total").textContent = days.length
       ? `${totalOrders} order${totalOrders === 1 ? "" : "s"} in this range`
       : "";
+    renderTrendBadge(
+      "#analytics-orders-trend",
+      days.length && previousDays.length
+        ? trend(
+            totalOrders,
+            sum(previousDays, (day) => day.orders)
+          )
+        : null
+    );
 
     const showSales = this.can("viewSalesAnalytics") && Boolean(this.analytics?.canViewSales);
     document.querySelector("#analytics-sales-card").hidden = !showSales;
@@ -113,10 +163,19 @@ export const analyticsMethods = {
     renderChart(document.querySelector("#analytics-sales-chart"), salesPoints, {
       formatValue: formatIqd
     });
-    const totalSales = days.reduce((sum, day) => sum + (day.salesIqd ?? 0), 0);
+    const totalSales = sum(days, (day) => day.salesIqd);
     document.querySelector("#analytics-sales-total").textContent = days.length
       ? `${formatIqd(totalSales)} in this range`
       : "";
+    renderTrendBadge(
+      "#analytics-sales-trend",
+      days.length && previousDays.length
+        ? trend(
+            totalSales,
+            sum(previousDays, (day) => day.salesIqd)
+          )
+        : null
+    );
   }
 };
 

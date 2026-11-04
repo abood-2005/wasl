@@ -63,6 +63,7 @@ export class SellerPortal {
     this.editingProductSizes = null;
 
     this.analytics = null;
+    this.analyticsPrevious = null;
   }
 
   // What the signed-in role may see and do. The API checks the same rules.
