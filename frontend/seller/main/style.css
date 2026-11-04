@@ -718,10 +718,6 @@ input[type="file"] {
   stroke: var(--line);
   stroke-width: 1;
 }
-.chart-area {
-  fill: var(--green);
-  opacity: 0.15;
-}
 .chart-line {
   fill: none;
   stroke: var(--green);
@@ -729,9 +725,6 @@ input[type="file"] {
 }
 .chart-dot {
   fill: var(--green-dark);
-}
-.chart-bar {
-  fill: var(--green);
 }
 .chart-axis-label {
   fill: var(--muted);

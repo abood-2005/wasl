@@ -17,8 +17,25 @@ function text(x, y, anchor, className) {
   return node;
 }
 
-// points: [{ label, value }]. kind: "area" (line + fill) or "bars".
-export function renderChart(svg, points, { kind = "area", formatValue = String } = {}) {
+// A smooth curve through points (i, value), Catmull-Rom converted to cubic
+// Bezier segments, the way the reference chart's curve is drawn.
+function smoothPath(xs, ys) {
+  if (xs.length < 2) return "";
+  let d = `M${xs[0]},${ys[0]}`;
+  for (let i = 0; i < xs.length - 1; i++) {
+    const i0 = Math.max(0, i - 1);
+    const i3 = Math.min(xs.length - 1, i + 2);
+    const c1x = xs[i] + (xs[i + 1] - xs[i0]) / 6;
+    const c1y = ys[i] + (ys[i + 1] - ys[i0]) / 6;
+    const c2x = xs[i + 1] - (xs[i3] - xs[i]) / 6;
+    const c2y = ys[i + 1] - (ys[i3] - ys[i]) / 6;
+    d += ` C${c1x},${c1y} ${c2x},${c2y} ${xs[i + 1]},${ys[i + 1]}`;
+  }
+  return d;
+}
+
+// points: [{ label, value }]. Draws a smooth curved line with a dot per point.
+export function renderChart(svg, points, { formatValue = String } = {}) {
   svg.replaceChildren();
   svg.setAttribute("viewBox", `0 0 ${WIDTH} ${HEIGHT}`);
   svg.setAttribute("preserveAspectRatio", "none");
@@ -45,32 +62,12 @@ export function renderChart(svg, points, { kind = "area", formatValue = String }
     );
   }
 
-  if (kind === "bars") {
-    const barWidth = Math.min(28, plotWidth / points.length / 1.6);
-    points.forEach((point, i) => {
-      const centerX = points.length > 1 ? x(i) : WIDTH / 2;
-      const barY = y(point.value);
-      svg.append(
-        el("rect", {
-          x: centerX - barWidth / 2,
-          y: barY,
-          width: barWidth,
-          height: Math.max(0, PADDING.top + plotHeight - barY),
-          rx: 3,
-          class: "chart-bar"
-        })
-      );
-    });
-  } else {
-    const linePoints = points.map((point, i) => `${x(i)},${y(point.value)}`).join(" ");
-    const baseline = PADDING.top + plotHeight;
-    const areaPoints = `${x(0)},${baseline} ${linePoints} ${x(points.length - 1)},${baseline}`;
-    svg.append(el("polygon", { points: areaPoints, class: "chart-area" }));
-    svg.append(el("polyline", { points: linePoints, class: "chart-line" }));
-    points.forEach((point, i) => {
-      svg.append(el("circle", { cx: x(i), cy: y(point.value), r: 2.5, class: "chart-dot" }));
-    });
-  }
+  const xs = points.map((_point, i) => (points.length > 1 ? x(i) : WIDTH / 2));
+  const ys = points.map((point) => y(point.value));
+  svg.append(el("path", { d: smoothPath(xs, ys), class: "chart-line" }));
+  points.forEach((point, i) => {
+    svg.append(el("circle", { cx: xs[i], cy: ys[i], r: 3, class: "chart-dot" }));
+  });
 
   const labelEvery = Math.max(1, Math.ceil(points.length / 7));
   points.forEach((point, i) => {

@@ -91,7 +91,6 @@ export const analyticsMethods = {
     const days = this.analytics?.days ?? [];
     const orderPoints = days.map((day) => ({ label: dayLabel(day.date), value: day.orders }));
     renderChart(document.querySelector("#analytics-orders-chart"), orderPoints, {
-      kind: "area",
       formatValue: (value) => `${value} order${value === 1 ? "" : "s"}`
     });
 
@@ -109,7 +108,6 @@ export const analyticsMethods = {
       value: day.salesIqd ?? 0
     }));
     renderChart(document.querySelector("#analytics-sales-chart"), salesPoints, {
-      kind: "bars",
       formatValue: formatIqd
     });
     const totalSales = days.reduce((sum, day) => sum + (day.salesIqd ?? 0), 0);
