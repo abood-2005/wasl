@@ -1,4 +1,4 @@
-import { createApiClient } from "../shared/api-client.js";
+import { createApiClient } from "./shared/api-client.js";
 
 const adminApi = createApiClient({
   tokenKey: "wasl-admin-api-token-v1",
