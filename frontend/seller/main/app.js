@@ -14,6 +14,7 @@ import { activityMethods, bindActivity } from "./activity.js";
 import { twoFactorMethods, bindTwoFactor } from "./two-factor.js";
 import { couponMethods, bindCoupons } from "./coupons.js";
 import { bindOrderDetails } from "./order-details.js";
+import { analyticsMethods, bindAnalytics } from "./analytics.js";
 Object.assign(
   SellerPortal.prototype,
   overviewMethods,
@@ -25,7 +26,8 @@ Object.assign(
   settingsMethods,
   activityMethods,
   twoFactorMethods,
-  couponMethods
+  couponMethods,
+  analyticsMethods
 );
 
 const navigation = new SellerNavigation();
@@ -46,7 +48,8 @@ for (const bind of [
   bindActivity,
   bindTwoFactor,
   bindCoupons,
-  bindOrderDetails
+  bindOrderDetails,
+  bindAnalytics
 ]) {
   bind(portal);
 }

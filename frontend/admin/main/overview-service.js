@@ -3,6 +3,7 @@ export class OverviewService {
     let activeAccounts = 0;
     let paidSubscriptions = 0;
     const dueSoon = [];
+    const topStoresToday = [];
 
     for (const store of stores) {
       activeAccounts += store.accounts.filter((account) => !account.blocked).length;
@@ -24,10 +25,18 @@ export class OverviewService {
           daysUntilDue
         });
       }
+
+      if (store.ordersToday > 0) {
+        topStoresToday.push({ storeName: store.name, ordersToday: store.ordersToday });
+      }
     }
 
     dueSoon.sort(
       (a, b) => a.daysUntilDue - b.daysUntilDue || a.storeName.localeCompare(b.storeName)
+    );
+
+    topStoresToday.sort(
+      (a, b) => b.ordersToday - a.ordersToday || a.storeName.localeCompare(b.storeName)
     );
 
     return {
@@ -35,7 +44,8 @@ export class OverviewService {
       activeAccounts,
       paidSubscriptions,
       unpaidSubscriptions: stores.length - paidSubscriptions,
-      dueSoon
+      dueSoon,
+      topStoresToday: topStoresToday.slice(0, 5)
     };
   }
 }

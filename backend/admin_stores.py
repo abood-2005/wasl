@@ -1,5 +1,7 @@
 import secrets
+from datetime import datetime, timedelta
 from uuid import uuid4
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from psycopg.errors import UniqueViolation
@@ -28,10 +30,14 @@ router = APIRouter(
 
 @router.get("/stores")
 def list_stores():
+    baghdad = ZoneInfo("Asia/Baghdad")
     with open_database() as connection:
         with connection.cursor() as cursor:
             cursor.execute("SELECT (now() AT TIME ZONE 'Asia/Baghdad')::date")
             today = cursor.fetchone()[0]
+            today_start = datetime.combine(today, datetime.min.time(), baghdad)
+            today_end = today_start + timedelta(days=1)
+
             cursor.execute(
                 """
                 SELECT id, name, owner_name, created_at, subscription, deleted_at
@@ -52,8 +58,38 @@ def list_stores():
             )
             account_rows = cursor.fetchall()
 
+            cursor.execute(
+                """
+                SELECT store_id,
+                       count(*) AS total_orders,
+                       count(*) FILTER (
+                           WHERE status IS DISTINCT FROM 'Cancelled'
+                             AND created_at >= %s AND created_at < %s
+                       ) AS orders_today
+                FROM wasl_orders
+                WHERE deleted_at IS NULL
+                GROUP BY store_id
+                """,
+                (today_start, today_end),
+            )
+            order_counts = {
+                store_id: (total_orders, orders_today)
+                for store_id, total_orders, orders_today in cursor.fetchall()
+            }
+
+            cursor.execute(
+                """
+                SELECT store_id, count(*)
+                FROM wasl_products
+                WHERE deleted_at IS NULL
+                GROUP BY store_id
+                """
+            )
+            active_products = dict(cursor.fetchall())
+
     stores = {}
     for store_id, name, owner, created_at, subscription, deleted_at in store_rows:
+        total_orders, orders_today = order_counts.get(store_id, (0, 0))
         stores[store_id] = {
             "id": store_id,
             "name": name,
@@ -62,6 +98,9 @@ def list_stores():
             "subscription": subscription,
             "subscriptionStatus": subscription_status(subscription, today),
             "deletedAt": deleted_at.isoformat() if deleted_at else None,
+            "totalOrders": total_orders,
+            "ordersToday": orders_today,
+            "activeProducts": active_products.get(store_id, 0),
             "accounts": [],
         }
 

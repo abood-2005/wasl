@@ -61,6 +61,8 @@ export class SellerPortal {
     this.editingProductId = null;
     this.editingProductStock = null;
     this.editingProductSizes = null;
+
+    this.analytics = null;
   }
 
   // What the signed-in role may see and do. The API checks the same rules.
@@ -74,6 +76,7 @@ export class SellerPortal {
         "products",
         ...(canSettle.includes(role) ? ["settlements"] : []),
         "back-office",
+        "analytics",
         ...(ownerAndAdmin.includes(role) ? ["accounts", "activity", "settings"] : [])
       ],
       orderWrite: canSell.includes(role),
@@ -82,6 +85,7 @@ export class SellerPortal {
       editStore: ownerAndAdmin.includes(role),
       settlementWrite: canSettle.includes(role),
       viewSettlements: canSettle.includes(role),
+      viewSalesAnalytics: canSettle.includes(role),
       passwordReset: ownerAndAdmin.includes(role),
       viewActivity: ownerAndAdmin.includes(role),
       manageCoupons: ownerAndAdmin.includes(role)

@@ -30,6 +30,7 @@ from backend.observability import (
 from backend.security_headers import SecurityHeadersMiddleware
 from backend.store_accounts import router as store_accounts_router
 from backend.store_activity import router as store_activity_router
+from backend.store_analytics import router as store_analytics_router
 from backend.store_coupons import router as store_coupons_router
 from backend.store_orders import router as store_orders_router
 from backend.store_overview import router as store_overview_router
@@ -122,6 +123,7 @@ app.include_router(store_settings_router)
 app.include_router(store_orders_router)
 app.include_router(store_receipts_router)
 app.include_router(store_overview_router)
+app.include_router(store_analytics_router)
 app.include_router(store_accounts_router)
 app.include_router(store_reports_router)
 app.include_router(store_activity_router)

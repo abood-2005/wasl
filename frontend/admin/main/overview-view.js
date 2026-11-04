@@ -5,6 +5,7 @@ export class OverviewView {
     this.paid = panel.querySelector("#overview-paid");
     this.unpaid = panel.querySelector("#overview-unpaid");
     this.dueSoonBody = panel.querySelector("#overview-due-soon-body");
+    this.topStoresBody = panel.querySelector("#overview-top-stores-body");
   }
 
   render(summary) {
@@ -37,6 +38,22 @@ export class OverviewView {
           : days === 0
             ? "Due today"
             : `In ${days} day${days === 1 ? "" : "s"}`;
+    }
+
+    this.topStoresBody.replaceChildren();
+
+    if (summary.topStoresToday.length === 0) {
+      const row = this.topStoresBody.insertRow();
+      const cell = row.insertCell();
+      cell.colSpan = 2;
+      cell.textContent = "No orders placed yet today.";
+      return;
+    }
+
+    for (const store of summary.topStoresToday) {
+      const row = this.topStoresBody.insertRow();
+      row.insertCell().textContent = store.storeName;
+      row.insertCell().textContent = store.ordersToday;
     }
   }
 }

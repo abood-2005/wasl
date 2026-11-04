@@ -15,6 +15,8 @@ export class StoreDetailsView {
     this.name = panel.querySelector("#store-name");
     this.owner = panel.querySelector("#store-owner");
     this.accounts = panel.querySelector("#store-accounts");
+    this.totalOrders = panel.querySelector("#store-total-orders");
+    this.activeProducts = panel.querySelector("#store-active-products");
     this.accountForm = panel.querySelector("#account-form");
     this.passwordPanel = panel.querySelector("#temporary-password-panel");
     this.passwordAccount = panel.querySelector("#temporary-password-account");
@@ -206,6 +208,8 @@ export class StoreDetailsView {
 
     this.accountList.render(this.activeAccounts());
     this.accounts.textContent = `Accounts: ${this.activeAccounts().length}`;
+    this.totalOrders.textContent = `Total orders: ${this.currentStore.totalOrders ?? 0}`;
+    this.activeProducts.textContent = `Active products: ${this.currentStore.activeProducts ?? 0}`;
     await this.onAccountsChanged(this.currentStore, action, details);
   }
 
@@ -219,6 +223,8 @@ export class StoreDetailsView {
     this.name.textContent = store.name;
     this.owner.textContent = `Owner: ${store.owner}`;
     this.accounts.textContent = `Accounts: ${this.activeAccounts().length}`;
+    this.totalOrders.textContent = `Total orders: ${store.totalOrders ?? 0}`;
+    this.activeProducts.textContent = `Active products: ${store.activeProducts ?? 0}`;
     this.accountList.render(this.activeAccounts());
     this.accountForm.reset();
     this.accountForm.hidden = true;

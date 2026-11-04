@@ -40,6 +40,9 @@
         <circle cx="12" cy="12" r="9" />
         <path d="M12 7v5l3 2" />
       </symbol>
+      <symbol id="icon-analytics" viewBox="0 0 24 24">
+        <path d="M4 20V10M11 20V4M18 20v-7" />
+      </symbol>
       <symbol id="icon-settings" viewBox="0 0 24 24">
         <circle cx="12" cy="12" r="3" />
         <path
@@ -95,6 +98,10 @@
           <button class="nav-button" type="button" data-page="back-office">
             <svg class="nav-icon" aria-hidden="true"><use href="#icon-orders" /></svg
             ><span>Back office</span>
+          </button>
+          <button class="nav-button" type="button" data-page="analytics">
+            <svg class="nav-icon" aria-hidden="true"><use href="#icon-analytics" /></svg
+            ><span>Analytics</span>
           </button>
           <button id="accounts-nav" class="nav-button" type="button" data-page="accounts" hidden>
             <svg class="nav-icon" aria-hidden="true"><use href="#icon-profile" /></svg
@@ -595,6 +602,46 @@
                 </thead>
                 <tbody id="back-office-coupons-body"></tbody>
               </table>
+            </div>
+          </div>
+        </section>
+
+        <section data-view="analytics" hidden>
+          <h1>Analytics</h1>
+          <p class="page-description">
+            How many orders you get, and what they're worth, over time.
+          </p>
+
+          <div class="content-card editor-form form-grid" role="group" aria-label="Analytics range">
+            <label
+              >View by
+              <select id="analytics-mode">
+                <option value="week">Week</option>
+                <option value="month">Month</option>
+                <option value="range">Multiple months</option>
+              </select>
+            </label>
+            <label id="analytics-week-field">Week<input type="week" id="analytics-week" /></label>
+            <label id="analytics-month-field" hidden
+              >Month<input type="month" id="analytics-month"
+            /></label>
+            <div id="analytics-range-field" class="analytics-range-field" hidden>
+              <label>From<input type="month" id="analytics-from-month" /></label>
+              <label>To<input type="month" id="analytics-to-month" /></label>
+            </div>
+          </div>
+          <p id="analytics-message" class="form-message" role="status"></p>
+
+          <div class="overview-panels">
+            <div class="content-card">
+              <h2>Orders per day</h2>
+              <svg id="analytics-orders-chart" class="analytics-chart"></svg>
+              <p id="analytics-orders-total" class="muted"></p>
+            </div>
+            <div id="analytics-sales-card" class="content-card" hidden>
+              <h2>Sales per day</h2>
+              <svg id="analytics-sales-chart" class="analytics-chart"></svg>
+              <p id="analytics-sales-total" class="muted"></p>
             </div>
           </div>
         </section>

@@ -700,6 +700,44 @@ input[type="file"] {
   word-break: break-all;
 }
 
+.analytics-range-field {
+  display: flex;
+  gap: 18px;
+}
+.analytics-range-field label {
+  display: grid;
+  gap: 8px;
+  font-weight: bold;
+}
+.analytics-chart {
+  display: block;
+  width: 100%;
+  height: 220px;
+}
+.chart-grid {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+.chart-area {
+  fill: var(--green);
+  opacity: 0.15;
+}
+.chart-line {
+  fill: none;
+  stroke: var(--green);
+  stroke-width: 2;
+}
+.chart-dot {
+  fill: var(--green-dark);
+}
+.chart-bar {
+  fill: var(--green);
+}
+.chart-axis-label {
+  fill: var(--muted);
+  font-size: 10px;
+}
+
 @media (max-width: 950px) {
   .seller-shell {
     grid-template-columns: 1fr;
@@ -746,6 +784,9 @@ input[type="file"] {
   }
   .metric-grid.without-receipts {
     grid-template-columns: 1fr;
+  }
+  .analytics-range-field {
+    flex-wrap: wrap;
   }
   .section-heading {
     align-items: start;

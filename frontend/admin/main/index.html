@@ -163,6 +163,23 @@
               </table>
             </div>
           </div>
+
+          <div class="details-panel">
+            <h3>Busiest stores today</h3>
+            <p>The 5 stores with the most orders today (Baghdad time), most orders first.</p>
+
+            <div class="table-scroll">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Store</th>
+                    <th scope="col">Orders today</th>
+                  </tr>
+                </thead>
+                <tbody id="overview-top-stores-body"></tbody>
+              </table>
+            </div>
+          </div>
         </section>
 
         <section data-view="stores" hidden>
@@ -238,6 +255,8 @@
             <h3 id="store-name"></h3>
             <p id="store-owner"></p>
             <p id="store-accounts"></p>
+            <p id="store-total-orders"></p>
+            <p id="store-active-products"></p>
             <h4>Store accounts</h4>
             <button id="show-account-form" class="table-action" type="button">Add account</button>
 
