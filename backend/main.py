@@ -99,6 +99,8 @@ app.add_middleware(
     allow_origins=[
         "http://127.0.0.1:3000",
         "http://localhost:3000",
+        "https://mooda-seller.pages.dev",
+        "https://mooda-admin.pages.dev",
     ],
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
     allow_headers=["Authorization", "Content-Type", "X-Request-ID", "X-Wasl-Background"],
