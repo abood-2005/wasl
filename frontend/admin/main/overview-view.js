@@ -14,17 +14,21 @@ export class OverviewView {
     this.paid.textContent = summary.paidSubscriptions;
     this.unpaid.textContent = summary.unpaidSubscriptions;
 
+    this.renderDueSoon(summary.dueSoon);
+    this.renderTopStores(summary.topStoresToday);
+  }
+
+  renderDueSoon(dueSoon) {
     this.dueSoonBody.replaceChildren();
 
-    if (summary.dueSoon.length === 0) {
-      const row = this.dueSoonBody.insertRow();
-      const cell = row.insertCell();
+    if (dueSoon.length === 0) {
+      const cell = this.dueSoonBody.insertRow().insertCell();
       cell.colSpan = 4;
       cell.textContent = "No overdue payments or payments due within the next 7 days.";
       return;
     }
 
-    for (const payment of summary.dueSoon) {
+    for (const payment of dueSoon) {
       const row = this.dueSoonBody.insertRow();
 
       row.insertCell().textContent = payment.storeName;
@@ -39,18 +43,19 @@ export class OverviewView {
             ? "Due today"
             : `In ${days} day${days === 1 ? "" : "s"}`;
     }
+  }
 
+  renderTopStores(topStores) {
     this.topStoresBody.replaceChildren();
 
-    if (summary.topStoresToday.length === 0) {
-      const row = this.topStoresBody.insertRow();
-      const cell = row.insertCell();
+    if (topStores.length === 0) {
+      const cell = this.topStoresBody.insertRow().insertCell();
       cell.colSpan = 2;
       cell.textContent = "No orders placed yet today.";
       return;
     }
 
-    for (const store of summary.topStoresToday) {
+    for (const store of topStores) {
       const row = this.topStoresBody.insertRow();
       row.insertCell().textContent = store.storeName;
       row.insertCell().textContent = store.ordersToday;
