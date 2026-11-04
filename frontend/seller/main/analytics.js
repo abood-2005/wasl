@@ -2,8 +2,18 @@ import { sellerApi } from "../api.js";
 import { formatIqd, localDate, showMessage } from "./helpers.js";
 import { renderChart } from "./analytics-chart.js";
 
-const dayLabel = (iso) =>
-  new Date(`${iso}T00:00:00`).toLocaleDateString("en-GB", { day: "2-digit", month: "short" });
+// Spelled out here: the browser's "en-GB" short month for September is
+// "Sept", out of step with every other month's three letters.
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+const shortDate = (date) => `${date.getDate()} ${MONTHS[date.getMonth()]}`;
+
+function dayLabel(iso) {
+  const [year, month, day] = iso.split("-").map(Number);
+  const date = new Date(year, month - 1, day);
+  return `${WEEKDAYS[date.getDay()]} ${shortDate(date)}`;
+}
 
 function mondayOf(date) {
   const monday = new Date(date);
@@ -22,13 +32,7 @@ let selectedWeekMonday = mondayOf(new Date());
 function weekLabel(monday) {
   const sunday = new Date(monday);
   sunday.setDate(sunday.getDate() + 6);
-  const start = monday.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
-  const end = sunday.toLocaleDateString("en-GB", {
-    day: "numeric",
-    month: "short",
-    year: "numeric"
-  });
-  return `${start} – ${end}`;
+  return `${shortDate(monday)} – ${shortDate(sunday)} ${sunday.getFullYear()}`;
 }
 
 // The equivalent stretch of days immediately before [startIso, endIso], so a
@@ -133,7 +137,11 @@ export const analyticsMethods = {
     const previousDays = this.analyticsPrevious?.days ?? [];
     const sum = (list, pick) => list.reduce((total, day) => total + (pick(day) ?? 0), 0);
 
-    const orderPoints = days.map((day) => ({ label: dayLabel(day.date), value: day.orders }));
+    const orderPoints = days.map((day) => ({
+      iso: day.date,
+      label: dayLabel(day.date),
+      value: day.orders
+    }));
     renderChart(document.querySelector("#analytics-orders-chart"), orderPoints, {
       formatValue: (value) => `${value} order${value === 1 ? "" : "s"}`
     });
@@ -157,6 +165,7 @@ export const analyticsMethods = {
     if (!showSales) return;
 
     const salesPoints = days.map((day) => ({
+      iso: day.date,
       label: dayLabel(day.date),
       value: day.salesIqd ?? 0
     }));
