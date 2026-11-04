@@ -745,40 +745,45 @@ input[type="file"] {
   width: 100%;
   height: 240px;
 }
-.chart-fill-stop-start {
+.chart-bar-stop-top {
   stop-color: var(--green);
-  stop-opacity: 0.3;
+  stop-opacity: 0.7;
 }
-.chart-fill-stop-end {
+.chart-bar-stop-middle {
   stop-color: var(--green);
-  stop-opacity: 0;
+  stop-opacity: 0.4;
 }
-.chart-grid {
-  stroke: var(--line);
-  stroke-width: 1;
-  stroke-dasharray: 3 3;
+.chart-bar-stop-bottom {
+  stop-color: var(--green);
+  stop-opacity: 0.2;
 }
-.chart-line {
-  fill: none;
-  stroke: var(--green);
-  stroke-width: 2;
+.chart-bar {
+  transition: opacity 0.15s ease-out;
 }
-.chart-dot {
-  fill: var(--green-dark);
-  transition: r 0.1s ease-out;
+.analytics-chart.is-hovering .chart-bar:not(.is-active) {
+  opacity: 0.45;
 }
 .chart-axis-label {
   fill: var(--muted);
   font-size: 13px;
 }
-.chart-tick {
-  stroke: var(--line);
-  stroke-width: 1;
-}
 .chart-card h2 {
   display: flex;
   align-items: center;
   gap: 10px;
+  margin-bottom: 4px;
+}
+.chart-description {
+  margin: 0 0 14px;
+}
+.trend-icon {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 .trend-badge {
   display: inline-flex;

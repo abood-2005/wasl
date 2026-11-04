@@ -48,19 +48,48 @@ function previousRange(startIso, endIso) {
   return { startIso: localDate(previousStart), endIso: localDate(previousEnd) };
 }
 
+// The days added up into one bar per calendar month, for the Multiple
+// months view (three months of daily bars would be slivers).
+function byMonth(days, pick) {
+  const months = [];
+  for (const day of days) {
+    const key = day.date.slice(0, 7);
+    if (months.at(-1)?.key !== key) months.push({ key, value: 0 });
+    months.at(-1).value += pick(day) ?? 0;
+  }
+  return months.map(({ key, value }) => {
+    const [year, month] = key.split("-").map(Number);
+    return { iso: `${key}-01`, label: `${MONTHS[month - 1]} ${year}`, value };
+  });
+}
+
 // null when there's nothing meaningful to say (no prior data, or no change).
+// One decimal below 10% ("+2.4%"), whole numbers above ("+54%").
 function trend(current, previous) {
   if (previous <= 0) return current > 0 ? { text: "New", up: true } : null;
-  const percent = Math.round(((current - previous) / previous) * 100);
-  if (percent === 0) return null;
-  return { text: `${percent > 0 ? "+" : ""}${percent}%`, up: percent > 0 };
+  const percent = ((current - previous) / previous) * 100;
+  const shown = Math.abs(percent) < 10 ? percent.toFixed(1) : String(Math.round(percent));
+  if (Number(shown) === 0) return null;
+  return { text: `${percent > 0 ? "+" : ""}${shown}%`, up: percent > 0 };
+}
+
+function trendIcon(up) {
+  const ns = "http://www.w3.org/2000/svg";
+  const icon = document.createElementNS(ns, "svg");
+  icon.setAttribute("viewBox", "0 0 24 24");
+  icon.setAttribute("class", "trend-icon");
+  icon.setAttribute("aria-hidden", "true");
+  const path = document.createElementNS(ns, "path");
+  path.setAttribute("d", up ? "M3 17l6-6 4 4 8-8M15 7h6v6" : "M3 7l6 6 4-4 8 8M15 17h6v-6");
+  icon.append(path);
+  return icon;
 }
 
 function renderTrendBadge(selector, change) {
   const badge = document.querySelector(selector);
   badge.hidden = !change;
   if (!change) return;
-  badge.textContent = change.text;
+  badge.replaceChildren(trendIcon(change.up), change.text);
   badge.classList.toggle("is-up", change.up);
   badge.classList.toggle("is-down", !change.up);
 }
@@ -122,6 +151,7 @@ export const analyticsMethods = {
       if (requestId !== this.analyticsRequestId) return;
       this.analytics = result;
       this.analyticsPrevious = previousResult;
+      this.analyticsUnit = mode === "range" ? "month" : "day";
       showMessage("#analytics-message", "");
     } catch (error) {
       if (requestId !== this.analyticsRequestId) return;
@@ -136,15 +166,20 @@ export const analyticsMethods = {
     const days = this.analytics?.days ?? [];
     const previousDays = this.analyticsPrevious?.days ?? [];
     const sum = (list, pick) => list.reduce((total, day) => total + (pick(day) ?? 0), 0);
+    const unit = this.analyticsUnit ?? "day";
+    const each = unit === "month" ? "each month" : "each day";
+    const series = (pick) =>
+      unit === "month"
+        ? byMonth(days, pick)
+        : days.map((day) => ({ iso: day.date, label: dayLabel(day.date), value: pick(day) ?? 0 }));
 
-    const orderPoints = days.map((day) => ({
-      iso: day.date,
-      label: dayLabel(day.date),
-      value: day.orders
-    }));
-    renderChart(document.querySelector("#analytics-orders-chart"), orderPoints, {
-      formatValue: (value) => `${value} order${value === 1 ? "" : "s"}`
-    });
+    document.querySelector("#analytics-orders-description").textContent =
+      `Orders received ${each}, not counting cancelled ones.`;
+    renderChart(
+      document.querySelector("#analytics-orders-chart"),
+      series((day) => day.orders),
+      { unit, formatValue: (value) => `${value} order${value === 1 ? "" : "s"}` }
+    );
 
     const totalOrders = sum(days, (day) => day.orders);
     document.querySelector("#analytics-orders-total").textContent = days.length
@@ -164,14 +199,13 @@ export const analyticsMethods = {
     document.querySelector("#analytics-sales-card").hidden = !showSales;
     if (!showSales) return;
 
-    const salesPoints = days.map((day) => ({
-      iso: day.date,
-      label: dayLabel(day.date),
-      value: day.salesIqd ?? 0
-    }));
-    renderChart(document.querySelector("#analytics-sales-chart"), salesPoints, {
-      formatValue: formatIqd
-    });
+    document.querySelector("#analytics-sales-description").textContent =
+      `What those orders' products sold for ${each}, after coupons, without delivery fees.`;
+    renderChart(
+      document.querySelector("#analytics-sales-chart"),
+      series((day) => day.salesIqd),
+      { unit, formatValue: formatIqd }
+    );
     const totalSales = sum(days, (day) => day.salesIqd);
     document.querySelector("#analytics-sales-total").textContent = days.length
       ? `${formatIqd(totalSales)} in this range`
