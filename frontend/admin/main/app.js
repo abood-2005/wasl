@@ -13,6 +13,7 @@ import { DatabasePreviewView } from "./database-preview-view.js";
 import { apiRequest } from "../api.js";
 import { CloudStoreService } from "./cloud-store-service.js";
 import { CouponsView } from "./coupons-view.js";
+import { dateRangePicker } from "../shared/date-picker.js";
 class AdminNavigation {
   constructor(buttons, pages) {
     this.buttons = buttons;
@@ -63,6 +64,14 @@ const activityToInput = document.querySelector("#activity-to");
 const activityApplyButton = document.querySelector("#activity-apply");
 const activityClearButton = document.querySelector("#activity-clear");
 const activityMessage = document.querySelector("#activity-filter-message");
+dateRangePicker(activityFromInput, activityToInput, {
+  placeholder: "All dates",
+  withTime: true
+});
+const couponForm = document.querySelector("#coupon-form");
+dateRangePicker(couponForm.elements.startsOn, couponForm.elements.endsOn, {
+  placeholder: "Any time"
+});
 
 async function loadActivityLog() {
   const fromAt = activityFromInput.value;

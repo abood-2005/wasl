@@ -11,6 +11,7 @@
     <title>Wasl Admin</title>
 
     <link rel="stylesheet" href="./style.css" />
+    <link rel="stylesheet" href="../shared/date-picker.css" />
     <script type="module" src="./auth-guard.js"></script>
   </head>
   <body>
@@ -465,8 +466,11 @@
               <label
                 >Uses in all stores (optional) <input name="maxUses" type="number" min="1" step="1"
               /></label>
-              <label>First day (optional) <input name="startsOn" type="date" /></label>
-              <label>Last day (optional) <input name="endsOn" type="date" /></label>
+              <label
+                >Days (optional) <input name="startsOn" type="date" /><input
+                  name="endsOn"
+                  type="date"
+              /></label>
             </div>
             <p>
               Empty means no limit. Days are Baghdad days: the coupon works until the end of its
@@ -528,12 +532,9 @@
           </select>
 
           <div class="activity-time-filters">
-            <label for="activity-from">
-              From
+            <label>
+              Dates and times
               <input id="activity-from" type="datetime-local" />
-            </label>
-            <label for="activity-to">
-              To
               <input id="activity-to" type="datetime-local" />
             </label>
           </div>

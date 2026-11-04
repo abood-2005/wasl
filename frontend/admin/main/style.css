@@ -298,7 +298,7 @@ h2 {
 
 .activity-time-filters {
   display: grid;
-  grid-template-columns: repeat(2, minmax(180px, 320px));
+  grid-template-columns: minmax(180px, 440px);
   gap: 16px;
   margin: 20px 0 14px;
 }
@@ -764,7 +764,6 @@ textarea {
 #activity-delete-form button {
   justify-self: start;
 }
-
 
 #show-coupon-form {
   margin: 8px 0 20px;

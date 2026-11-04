@@ -700,15 +700,6 @@ input[type="file"] {
   word-break: break-all;
 }
 
-.analytics-range-field {
-  display: flex;
-  gap: 18px;
-}
-.analytics-range-field label {
-  display: grid;
-  gap: 8px;
-  font-weight: bold;
-}
 .week-nav {
   display: grid;
   gap: 8px;
@@ -861,9 +852,6 @@ input[type="file"] {
   }
   .metric-grid.without-receipts {
     grid-template-columns: 1fr;
-  }
-  .analytics-range-field {
-    flex-wrap: wrap;
   }
   .section-heading {
     align-items: start;

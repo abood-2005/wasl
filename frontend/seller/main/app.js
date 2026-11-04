@@ -15,6 +15,12 @@ import { twoFactorMethods, bindTwoFactor } from "./two-factor.js";
 import { couponMethods, bindCoupons } from "./coupons.js";
 import { bindOrderDetails } from "./order-details.js";
 import { analyticsMethods, bindAnalytics } from "./analytics.js";
+import {
+  datePicker,
+  dateRangePicker,
+  monthPicker,
+  monthRangePicker
+} from "../shared/date-picker.js";
 Object.assign(
   SellerPortal.prototype,
   overviewMethods,
@@ -53,6 +59,17 @@ for (const bind of [
 ]) {
   bind(portal);
 }
+
+const couponForm = document.querySelector("#coupon-form");
+datePicker(document.querySelector("#settlement-report-date"));
+dateRangePicker(couponForm.elements.startsOn, couponForm.elements.endsOn, {
+  placeholder: "Any time"
+});
+monthPicker(document.querySelector("#analytics-month"));
+monthRangePicker(
+  document.querySelector("#analytics-from-month"),
+  document.querySelector("#analytics-to-month")
+);
 
 navigation.start(portal.permissions.pages);
 portal.render();

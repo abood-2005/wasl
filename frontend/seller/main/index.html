@@ -10,6 +10,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Wasl Seller</title>
     <link rel="stylesheet" href="./style.css" />
+    <link rel="stylesheet" href="../shared/date-picker.css" />
     <script src="./auth-guard.js"></script>
   </head>
   <body>
@@ -363,9 +364,7 @@
               month. Reports include every receipt in the chosen period.
             </p>
             <div class="settlement-report-controls">
-              <label for="settlement-report-date"
-                >Report date <input id="settlement-report-date" type="date" required
-              /></label>
+              <label>Report date <input id="settlement-report-date" type="date" required /></label>
               <button class="table-action" type="button" data-settlement-report="daily">
                 Daily Excel
               </button>
@@ -634,12 +633,14 @@
               </div>
             </div>
             <label id="analytics-month-field" hidden
-              >Month<input type="month" id="analytics-month"
+              >Month<input type="month" id="analytics-month" required
             /></label>
-            <div id="analytics-range-field" class="analytics-range-field" hidden>
-              <label>From<input type="month" id="analytics-from-month" /></label>
-              <label>To<input type="month" id="analytics-to-month" /></label>
-            </div>
+            <label id="analytics-range-field" hidden
+              >Months<input type="month" id="analytics-from-month" required /><input
+                type="month"
+                id="analytics-to-month"
+                required
+            /></label>
           </div>
           <p id="analytics-message" class="form-message" role="status"></p>
 
@@ -926,9 +927,11 @@
                 <label
                   >Uses in all (optional)<input name="maxUses" type="number" min="1" step="1"
                 /></label>
-                <span></span>
-                <label>First day (optional)<input name="startsOn" type="date" /></label>
-                <label>Last day (optional)<input name="endsOn" type="date" /></label>
+                <label
+                  >Days (optional)<input name="startsOn" type="date" /><input
+                    name="endsOn"
+                    type="date"
+                /></label>
               </div>
               <p class="muted">
                 Empty means no limit. Days are Baghdad days: the coupon works until the end of its
