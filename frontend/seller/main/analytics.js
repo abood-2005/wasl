@@ -5,34 +5,38 @@ import { renderChart } from "./analytics-chart.js";
 const dayLabel = (iso) =>
   new Date(`${iso}T00:00:00`).toLocaleDateString("en-GB", { day: "2-digit", month: "short" });
 
-function mondayOfIsoWeek(year, week) {
-  const date = new Date(year, 0, 1 + (week - 1) * 7);
-  const dayOfWeek = date.getDay() || 7; // Monday = 1 ... Sunday = 7
-  date.setDate(date.getDate() - dayOfWeek + 1);
-  return date;
-}
-
-function currentIsoWeekValue(date = new Date()) {
-  const target = new Date(date);
-  target.setDate(target.getDate() + 3 - ((target.getDay() + 6) % 7));
-  const firstThursday = new Date(target.getFullYear(), 0, 4);
-  firstThursday.setDate(firstThursday.getDate() + 3 - ((firstThursday.getDay() + 6) % 7));
-  const week = 1 + Math.round((target - firstThursday) / (7 * 24 * 60 * 60 * 1000));
-  return `${target.getFullYear()}-W${String(week).padStart(2, "0")}`;
+function mondayOf(date) {
+  const monday = new Date(date);
+  const dayOfWeek = monday.getDay() || 7; // Monday = 1 ... Sunday = 7
+  monday.setDate(monday.getDate() - dayOfWeek + 1);
+  return monday;
 }
 
 function currentMonthValue(date = new Date()) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
 }
 
+// The week currently shown by the "Week" view; moved by the prev/next buttons.
+let selectedWeekMonday = mondayOf(new Date());
+
+function weekLabel(monday) {
+  const sunday = new Date(monday);
+  sunday.setDate(sunday.getDate() + 6);
+  const start = monday.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+  const end = sunday.toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric"
+  });
+  return `${start} – ${end}`;
+}
+
 // { startIso, endIso } for the chosen mode and its input value(s).
-function rangeForMode(mode, { week, month, fromMonth, toMonth }) {
+function rangeForMode(mode, { month, fromMonth, toMonth }) {
   if (mode === "week") {
-    const [yearText, weekText] = (week || currentIsoWeekValue()).split("-W");
-    const start = mondayOfIsoWeek(Number(yearText), Number(weekText));
-    const end = new Date(start);
+    const end = new Date(selectedWeekMonday);
     end.setDate(end.getDate() + 6);
-    return { startIso: localDate(start), endIso: localDate(end) };
+    return { startIso: localDate(selectedWeekMonday), endIso: localDate(end) };
   }
 
   if (mode === "month") {
@@ -56,7 +60,6 @@ export const analyticsMethods = {
   async loadAnalytics() {
     const mode = document.querySelector("#analytics-mode").value;
     const { startIso, endIso } = rangeForMode(mode, {
-      week: document.querySelector("#analytics-week").value,
       month: document.querySelector("#analytics-month").value,
       fromMonth: document.querySelector("#analytics-from-month").value,
       toMonth: document.querySelector("#analytics-to-month").value
@@ -122,8 +125,8 @@ export function bindAnalytics(portal) {
   const weekField = document.querySelector("#analytics-week-field");
   const monthField = document.querySelector("#analytics-month-field");
   const rangeField = document.querySelector("#analytics-range-field");
+  const weekLabelEl = document.querySelector("#analytics-week-label");
 
-  document.querySelector("#analytics-week").value = currentIsoWeekValue();
   document.querySelector("#analytics-month").value = currentMonthValue();
   document.querySelector("#analytics-from-month").value = currentMonthValue();
   document.querySelector("#analytics-to-month").value = currentMonthValue();
@@ -134,19 +137,29 @@ export function bindAnalytics(portal) {
     monthField.hidden = mode !== "month";
     rangeField.hidden = mode !== "range";
   }
+  function updateWeekLabel() {
+    weekLabelEl.textContent = weekLabel(selectedWeekMonday);
+  }
   updateModeFields();
+  updateWeekLabel();
 
   modeSelect.addEventListener("change", () => {
     updateModeFields();
     portal.loadAnalytics();
   });
 
-  for (const id of [
-    "#analytics-week",
-    "#analytics-month",
-    "#analytics-from-month",
-    "#analytics-to-month"
-  ]) {
+  document.querySelector("#analytics-week-prev").addEventListener("click", () => {
+    selectedWeekMonday.setDate(selectedWeekMonday.getDate() - 7);
+    updateWeekLabel();
+    portal.loadAnalytics();
+  });
+  document.querySelector("#analytics-week-next").addEventListener("click", () => {
+    selectedWeekMonday.setDate(selectedWeekMonday.getDate() + 7);
+    updateWeekLabel();
+    portal.loadAnalytics();
+  });
+
+  for (const id of ["#analytics-month", "#analytics-from-month", "#analytics-to-month"]) {
     document.querySelector(id).addEventListener("change", () => portal.loadAnalytics());
   }
 

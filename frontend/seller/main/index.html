@@ -621,7 +621,18 @@
                 <option value="range">Multiple months</option>
               </select>
             </label>
-            <label id="analytics-week-field">Week<input type="week" id="analytics-week" /></label>
+            <div id="analytics-week-field" class="week-nav">
+              <span class="week-nav-title">Week</span>
+              <div class="week-nav-controls">
+                <button type="button" id="analytics-week-prev" aria-label="Previous week">
+                  &larr;
+                </button>
+                <span id="analytics-week-label"></span>
+                <button type="button" id="analytics-week-next" aria-label="Next week">
+                  &rarr;
+                </button>
+              </div>
+            </div>
             <label id="analytics-month-field" hidden
               >Month<input type="month" id="analytics-month"
             /></label>
@@ -632,13 +643,13 @@
           </div>
           <p id="analytics-message" class="form-message" role="status"></p>
 
-          <div class="overview-panels">
-            <div class="content-card">
+          <div class="analytics-panels">
+            <div class="content-card chart-card">
               <h2>Orders per day</h2>
               <svg id="analytics-orders-chart" class="analytics-chart"></svg>
               <p id="analytics-orders-total" class="muted"></p>
             </div>
-            <div id="analytics-sales-card" class="content-card" hidden>
+            <div id="analytics-sales-card" class="content-card chart-card" hidden>
               <h2>Sales per day</h2>
               <svg id="analytics-sales-chart" class="analytics-chart"></svg>
               <p id="analytics-sales-total" class="muted"></p>
