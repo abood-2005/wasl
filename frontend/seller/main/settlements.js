@@ -18,10 +18,14 @@ export const settlementMethods = {
     const offset = append ? this.nextSettlementOrdersOffset : 0;
     if (offset == null) return;
 
+    // Opening the page again with the same search keeps the list on screen and
+    // redraws only if the first page changed. A new search starts afresh.
+    let refreshing = false;
     if (!append) {
-      this.activeSettlementOrderSearch = document
-        .querySelector("#settlement-order-search")
-        .value.trim();
+      const search = document.querySelector("#settlement-order-search").value.trim();
+      refreshing =
+        this.settlementOrdersState === "ready" && search === this.activeSettlementOrderSearch;
+      this.activeSettlementOrderSearch = search;
     }
     const params = new URLSearchParams({
       offset: String(offset),
@@ -30,14 +34,15 @@ export const settlementMethods = {
 
     const requestId = (this.settlementOrderRequestId ?? 0) + 1;
     this.settlementOrderRequestId = requestId;
-    if (!append) {
+    if (!append && !refreshing) {
       this.settlementOrdersState = "loading";
       this.settlementOrders = [];
       this.nextSettlementOrdersOffset = null;
+      this.settlementOrdersSnapshot = null;
       this.renderSettlements();
       document.querySelector("#load-more-settlement-orders").hidden = true;
     }
-    showMessage("#settlement-order-message", "Loading eligible orders...");
+    if (!refreshing) showMessage("#settlement-order-message", "Loading eligible orders...");
 
     try {
       const page = await sellerApi.request(`/api/store/settlement-orders?${params}`);
@@ -49,6 +54,14 @@ export const settlementMethods = {
         throw new Error("Invalid settlement orders response.");
       }
 
+      if (!append) {
+        const snapshot = JSON.stringify(page);
+        if (refreshing && snapshot === this.settlementOrdersSnapshot) {
+          if (this.settlementOrders.length) showMessage("#settlement-order-message", "");
+          return;
+        }
+        this.settlementOrdersSnapshot = snapshot;
+      }
       this.settlementOrders = append ? [...this.settlementOrders, ...page.items] : page.items;
       this.nextSettlementOrdersOffset = page.nextOffset;
       this.settlementOrdersState = "ready";
@@ -61,8 +74,11 @@ export const settlementMethods = {
       );
     } catch (error) {
       if (requestId !== this.settlementOrderRequestId) return;
-      if (!append) this.settlementOrdersState = "error";
-      this.renderSettlements();
+      // A failed refresh keeps the list already shown, with the error above it.
+      if (!append && !refreshing) {
+        this.settlementOrdersState = "error";
+        this.renderSettlements();
+      }
       showMessage(
         "#settlement-order-message",
         error.message || "Could not load eligible orders.",
@@ -97,6 +113,8 @@ export const settlementMethods = {
     }
   },
 
+  // Only the first load shows "Loading recent receipts...". Later loads keep the
+  // list on screen and redraw only when a receipt was added or changed.
   async loadRecentReceipts() {
     if (!this.can("viewSettlements")) return false;
 
@@ -105,23 +123,32 @@ export const settlementMethods = {
     const end = new Date(now + clockAllowance);
     const requestId = (this.recentReceiptsRequestId ?? 0) + 1;
     this.recentReceiptsRequestId = requestId;
-    this.receiptsState = "loading";
-    this.renderSettlements();
-    showMessage("#receipt-message", "Loading recent receipts...");
+    const refreshing = this.receiptsState === "ready";
+    if (!refreshing) {
+      this.receiptsState = "loading";
+      this.renderSettlements();
+      showMessage("#receipt-message", "Loading recent receipts...");
+    }
 
     try {
       const receipts = await this.fetchReceipts(start, end);
       if (requestId !== this.recentReceiptsRequestId) return false;
+      showMessage("#receipt-message", "");
+      const snapshot = JSON.stringify(receipts);
+      if (refreshing && snapshot === this.receiptsSnapshot) return true;
+      this.receiptsSnapshot = snapshot;
       this.receipts = receipts;
       this.receiptsState = "ready";
       this.renderSettlements();
-      showMessage("#receipt-message", "");
       return true;
     } catch (error) {
       if (requestId !== this.recentReceiptsRequestId) return false;
-      this.receipts = [];
-      this.receiptsState = "error";
-      this.renderSettlements();
+      // A failed refresh keeps the list already shown, with the error above it.
+      if (!refreshing) {
+        this.receipts = [];
+        this.receiptsState = "error";
+        this.renderSettlements();
+      }
       showMessage("#receipt-message", error.message || "Could not load recent receipts.", true);
       return false;
     }

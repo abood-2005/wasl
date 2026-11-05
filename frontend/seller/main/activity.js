@@ -3,36 +3,48 @@ import { emptyRow, showMessage } from "./helpers.js";
 
 export const activityMethods = {
   // The store's activity log, newest first, 40 at a time.
+  // Opening the page again with the same search keeps the log on screen and
+  // redraws only if new activity arrived. A new search starts afresh.
   async loadActivity({ append = false } = {}) {
     if (!this.can("viewActivity")) return;
     const offset = append ? this.nextActivityOffset : 0;
     if (offset == null) return;
 
-    const params = new URLSearchParams({
-      offset: String(offset),
-      search: document.querySelector("#activity-search").value.trim()
-    });
+    const search = document.querySelector("#activity-search").value.trim();
+    const refreshing = !append && this.activityState === "ready" && search === this.activitySearch;
+    const params = new URLSearchParams({ offset: String(offset), search });
     const requestId = (this.activityRequestId ?? 0) + 1;
     this.activityRequestId = requestId;
-    this.activityState = "loading";
-    if (!append) {
-      this.activity = [];
-      this.nextActivityOffset = null;
+    if (!refreshing) {
+      this.activityState = "loading";
+      if (!append) {
+        this.activity = [];
+        this.nextActivityOffset = null;
+        this.activitySnapshot = null;
+        this.activitySearch = search;
+      }
+      this.renderActivity();
     }
-    this.renderActivity();
 
     try {
       const page = await sellerApi.request(`/api/store/activity?${params}`);
       if (requestId !== this.activityRequestId) return;
       if (!Array.isArray(page?.items)) throw new Error("Invalid activity response.");
+      showMessage("#activity-message", "");
+      if (!append) {
+        const snapshot = JSON.stringify(page);
+        if (refreshing && snapshot === this.activitySnapshot) return;
+        this.activitySnapshot = snapshot;
+      }
       this.activity = append ? [...this.activity, ...page.items] : page.items;
       this.nextActivityOffset = page.nextOffset;
       this.activityState = "ready";
-      showMessage("#activity-message", "");
     } catch (error) {
       if (requestId !== this.activityRequestId) return;
-      this.activityState = "error";
       showMessage("#activity-message", error.message || "Could not load activity.", true);
+      // A failed refresh keeps the log already shown, with the error above it.
+      if (refreshing) return;
+      this.activityState = "error";
     }
     this.renderActivity();
   },

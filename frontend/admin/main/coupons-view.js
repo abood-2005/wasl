@@ -115,19 +115,29 @@ export class CouponsView {
   }
 
   async load() {
-    this.state = "loading";
-    this.render();
+    // Only the first load shows "Loading coupons...". Later ones keep the list on
+    // screen and redraw only when a coupon or an amount owed has changed.
+    const refreshing = this.state === "ready";
+    if (!refreshing) {
+      this.state = "loading";
+      this.render();
+    }
     try {
       const result = await apiRequest("/api/admin/coupons");
       if (!Array.isArray(result?.items) || !Array.isArray(result?.owed)) {
         throw new Error("Invalid coupons response.");
       }
+      const snapshot = JSON.stringify(result);
+      if (refreshing && snapshot === this.snapshot) return;
+      this.snapshot = snapshot;
       this.coupons = result.items;
       this.owed = result.owed;
       this.state = "ready";
     } catch (error) {
-      this.state = "error";
       this.showMessage(error.message || "Could not load coupons.", true);
+      // A failed refresh keeps the list already shown, with the error above it.
+      if (refreshing) return;
+      this.state = "error";
     }
     this.render();
   }

@@ -74,10 +74,15 @@ function couponFields(coupon) {
 }
 
 export const couponMethods = {
+  // Only the first load shows "Loading coupons...". Later loads keep the tables
+  // on screen and redraw only when a coupon was added or changed.
   async loadCoupons() {
     if (!this.can("manageCoupons")) return;
-    this.couponsState = "loading";
-    this.renderCoupons();
+    const refreshing = this.couponsState === "ready";
+    if (!refreshing) {
+      this.couponsState = "loading";
+      this.renderCoupons();
+    }
     try {
       const result = await sellerApi.request("/api/store/coupons");
       if (
@@ -88,6 +93,9 @@ export const couponMethods = {
       ) {
         throw new Error("Invalid coupons response.");
       }
+      const snapshot = JSON.stringify(result);
+      if (refreshing && snapshot === this.couponsSnapshot) return;
+      this.couponsSnapshot = snapshot;
       this.coupons = result.items;
       this.moodaCoupons = result.moodaItems;
       // Deleted, or their last day passed: not shown here; see Back office.
@@ -95,8 +103,10 @@ export const couponMethods = {
       this.archivedMoodaCoupons = result.archivedMoodaItems;
       this.couponsState = "ready";
     } catch (error) {
-      this.couponsState = "error";
       showMessage("#coupon-message", error.message || "Could not load coupons.", true);
+      // A failed refresh keeps the tables already shown, with the error above them.
+      if (refreshing) return;
+      this.couponsState = "error";
     }
     this.renderCoupons();
   },

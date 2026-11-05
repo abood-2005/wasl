@@ -2,18 +2,28 @@ import { sellerApi } from "../api.js";
 import { emptyRow, showMessage } from "./helpers.js";
 
 export const accountMethods = {
+  // Only the first load shows "Loading accounts...". Later loads keep the table
+  // on screen and redraw only when an account was added or changed.
   async loadAccounts() {
     if (!this.can("passwordReset")) return;
-    this.accountsState = "loading";
-    this.renderAccounts();
+    const refreshing = this.accountsState === "ready";
+    if (!refreshing) {
+      this.accountsState = "loading";
+      this.renderAccounts();
+    }
     try {
       const page = await sellerApi.request("/api/store/accounts");
       if (!Array.isArray(page?.items)) throw new Error("Invalid accounts response.");
+      const snapshot = JSON.stringify(page.items);
+      if (refreshing && snapshot === this.accountsSnapshot) return;
+      this.accountsSnapshot = snapshot;
       this.accounts = page.items;
       this.accountsState = "ready";
     } catch (error) {
-      this.accountsState = "error";
       showMessage("#account-message", error.message || "Could not load accounts.", true);
+      // A failed refresh keeps the table already shown, with the error above it.
+      if (refreshing) return;
+      this.accountsState = "error";
     }
     this.renderAccounts();
   },

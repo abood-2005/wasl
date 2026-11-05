@@ -3,13 +3,17 @@ import { addImage, formatIqd, paymentMismatchText } from "./helpers.js";
 
 export const overviewMethods = {
   // background: true for the page's own refresh (it doesn't count as activity).
+  // Only the first load shows "Loading overview...". Later loads keep the numbers
+  // on screen and redraw only when the server's answer is different.
   async loadOverview({ background = false } = {}) {
     const requestId = (this.overviewRequestId ?? 0) + 1;
     this.overviewRequestId = requestId;
-    this.overview = null;
-    this.overviewState = "loading";
-    this.overviewError = "";
-    this.renderOverview();
+    const refreshing = Boolean(this.overview);
+    if (!refreshing) {
+      this.overviewState = "loading";
+      this.overviewError = "";
+      this.renderOverview();
+    }
 
     try {
       const overview = await sellerApi.request("/api/store/overview", { background });
@@ -25,10 +29,14 @@ export const overviewMethods = {
       }
 
       if (requestId !== this.overviewRequestId) return;
+      const snapshot = JSON.stringify(overview);
+      if (this.overviewState === "ready" && snapshot === this.overviewSnapshot) return;
+      this.overviewSnapshot = snapshot;
       this.overview = overview;
       this.overviewState = "ready";
     } catch (error) {
       if (requestId !== this.overviewRequestId) return;
+      // A failed refresh keeps the numbers already shown, with the error above them.
       this.overviewState = "error";
       this.overviewError = error.message || "Could not load overview.";
     }
