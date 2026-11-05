@@ -339,20 +339,11 @@ export const productMethods = {
             const typed = measurements.map(([key]) =>
               String(data.get(measureField(size, key)) ?? "").trim()
             );
-                if (
-      sizeMeasurements &&
-      !Object.values(sizeMeasurements).every(
-        (measures) =>
-          measures === null ||
-          Object.values(measures).every((cm) => Number.isFinite(cm) && cm > 0 && cm <= 500)
-      )
-    ) {
-      return showMessage(
-        "#product-message",
-        "Enter every measurement (in cm) for each size that has stock.",
-        true
-      );
-    }
+            if (sizeStock[size] === 0 && typed.every((text) => text === "")) return [size, null];
+            return [
+              size,
+              Object.fromEntries(measurements.map(([key], index) => [key, Number(typed[index])]))
+            ];
           })
         )
       : null;
@@ -364,13 +355,15 @@ export const productMethods = {
     }
     if (
       sizeMeasurements &&
-      !Object.values(sizeMeasurements).every((measures) =>
-        Object.values(measures).every((cm) => Number.isFinite(cm) && cm > 0 && cm <= 500)
+      !Object.values(sizeMeasurements).every(
+        (measures) =>
+          measures === null ||
+          Object.values(measures).every((cm) => Number.isFinite(cm) && cm > 0 && cm <= 500)
       )
     ) {
       return showMessage(
         "#product-message",
-        "Enter every measurement (in cm) for every size.",
+        "Enter every measurement (in cm) for each size that has stock.",
         true
       );
     }
