@@ -20,6 +20,7 @@ import PhotoCarousel from '@/components/photo-carousel';
 import ProductRail from '@/components/product-rail';
 import QuantityStepper from '@/components/quantity-stepper';
 import RatingStars from '@/components/rating-stars';
+import SizeMeasurements from '@/components/size-measurements';
 import { SkeletonBlock } from '@/components/skeleton';
 import StoreRating from '@/components/store-rating';
 import { fetchMoreFromStore, fetchProduct } from '@/data/products-api';
@@ -251,6 +252,12 @@ export default function ProductScreen() {
                 />
               ))}
             </View>
+            {product.sizeMeasurements && (
+              <SizeMeasurements
+                sizeLabel={size ? t(SIZE_LABELS[size]) : null}
+                values={size ? product.sizeMeasurements[size] : null}
+              />
+            )}
           </View>
         )}
 

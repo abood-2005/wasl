@@ -4,6 +4,40 @@ import { addImage, formatIqd, showMessage, sizes, sizeStockText } from "./helper
 // The API shrinks photos after upload, so phone photos up to 8 MB are fine.
 const maxPhotoBytes = 8 * 1024 * 1024;
 
+
+// Each size's measurements, in centimetres: the API's key and the column heading.
+const measurements = [
+  ["length", "Length"],
+  ["width", "Width"],
+  ["chest", "Chest"],
+  ["sleeve", "Sleeve length"],
+  ["shoulder", "Shoulder width"]
+];
+const measureField = (size, key) => `measure-${size}-${key}`;
+
+// One row per size, one number box per measurement, in the form's table.
+function buildMeasurementRows() {
+  const body = document.querySelector("#product-measurements-body");
+  for (const size of sizes) {
+    const row = body.insertRow();
+    const heading = document.createElement("th");
+    heading.scope = "row";
+    heading.textContent = size;
+    row.append(heading);
+    for (const [key, label] of measurements) {
+      const input = document.createElement("input");
+      input.type = "number";
+      input.name = measureField(size, key);
+      input.min = "0.1";
+      input.max = "500";
+      input.step = "0.1";
+      input.inputMode = "decimal";
+      input.setAttribute("aria-label", `${size} ${label} (cm)`);
+      row.insertCell().append(input);
+    }
+  }
+}
+
 function isAllowedPhoto(file) {
   return (
     ["image/png", "image/jpeg"].includes(file.type) && file.size > 0 && file.size <= maxPhotoBytes
@@ -25,9 +59,17 @@ async function loadProductPhoto(product) {
 }
 
 // With sizes on, stock is entered per size and the total is filled in.
+// With sizes on, stock is entered per size and the total is filled in, and
+// every size's measurements become required.
 function updateSizeFields(form) {
   const hasSizes = form.elements.namedItem("hasSizes").checked;
   document.querySelector("#product-sizes").hidden = !hasSizes;
+  document.querySelector("#product-measurements").hidden = !hasSizes;
+  for (const size of sizes) {
+    for (const [key] of measurements) {
+      form.elements.namedItem(measureField(size, key)).required = hasSizes;
+    }
+  }
   const stock = form.elements.namedItem("stock");
   stock.readOnly = hasSizes;
   if (hasSizes) {
@@ -175,7 +217,8 @@ export const productMethods = {
       price.textContent = formatIqd(product.priceIqd);
       facts.append(stock, price);
 
-      copy.append(title, sku, description);
+      copy.append(title, sku);
+      if (product.description) copy.append(description);
       if (product.sizeStock) {
         const sizeLine = document.createElement("div");
         sizeLine.className = "product-sizes";
@@ -217,13 +260,19 @@ export const productMethods = {
     this.editingProductSizes = product?.sizeStock ?? null;
     if (product) {
       for (const field of ["name", "sku", "priceIqd", "stock", "description"]) {
-        form.elements.namedItem(field).value = product[field];
+        form.elements.namedItem(field).value = product[field] ?? "";
       }
     }
     form.elements.namedItem("categoryId").value = product?.categoryId ?? "";
     form.elements.namedItem("hasSizes").checked = Boolean(product?.sizeStock);
     for (const size of sizes) {
       form.elements.namedItem(`size${size}`).value = product?.sizeStock?.[size] ?? 0;
+    }
+    for (const size of sizes) {
+      for (const [key] of measurements) {
+        form.elements.namedItem(measureField(size, key)).value =
+          product?.sizeMeasurements?.[size]?.[key] ?? "";
+      }
     }
     updateSizeFields(form);
     document.querySelector("#product-form-title").textContent = product
@@ -279,13 +328,31 @@ export const productMethods = {
     const stock = sizeStock
       ? Object.values(sizeStock).reduce((total, count) => total + count, 0)
       : Number(data.get("stock"));
+    const sizeMeasurements = sizeStock
+      ? Object.fromEntries(
+          sizes.map((size) => [
+            size,
+            Object.fromEntries(
+              measurements.map(([key]) => [key, Number(data.get(measureField(size, key)))])
+            )
+          ])
+        )
+      : null;
     const file = data.get("image");
     const hasNewPhoto = file instanceof File && file.size > 0;
 
-    if (!name || !sku || !description) {
+    if (!name || !sku) {
+      return showMessage("#product-message", "Complete the product name and SKU.", true);
+    }
+    if (
+      sizeMeasurements &&
+      !Object.values(sizeMeasurements).every((measures) =>
+        Object.values(measures).every((cm) => Number.isFinite(cm) && cm > 0 && cm <= 500)
+      )
+    ) {
       return showMessage(
         "#product-message",
-        "Complete the product name, SKU, and description.",
+        "Enter every measurement (in cm) for every size.",
         true
       );
     }
@@ -334,6 +401,7 @@ export const productMethods = {
             priceIqd,
             stock,
             sizeStock,
+            sizeMeasurements,
             description,
             categoryId,
             ...(existing
@@ -451,6 +519,7 @@ export const productMethods = {
 };
 
 export function bindProducts(portal) {
+  buildMeasurementRows();
   document
     .querySelector("#show-product-form")
     .addEventListener("click", () => portal.startProductForm());

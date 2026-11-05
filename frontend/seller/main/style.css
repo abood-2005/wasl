@@ -1033,3 +1033,31 @@ input[type="file"] {
     gap: 4px;
   }
 }
+
+.measure-fieldset {
+  margin: 0;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.measure-fieldset legend {
+  padding: 0 6px;
+  font-weight: bold;
+}
+.measure-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.measure-table th {
+  padding: 6px 8px;
+  font-size: 14px;
+  text-align: left;
+  white-space: nowrap;
+}
+.measure-table td {
+  padding: 4px;
+}
+.measure-table input {
+  min-width: 72px;
+  min-height: 38px;
+}

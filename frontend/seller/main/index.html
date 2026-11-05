@@ -294,12 +294,29 @@
                     >XLarge<input name="sizeXLarge" type="number" min="0" step="1" value="0"
                   /></label>
                 </fieldset>
+                <fieldset id="product-measurements" class="full-width measure-fieldset" hidden>
+                  <legend>Measurements of each size (cm)</legend>
+                  <div class="table-scroll">
+                    <table class="measure-table">
+                      <thead>
+                        <tr>
+                          <th scope="col">Size</th>
+                          <th scope="col">Length</th>
+                          <th scope="col">Width</th>
+                          <th scope="col">Chest</th>
+                          <th scope="col">Sleeve length</th>
+                          <th scope="col">Shoulder width</th>
+                        </tr>
+                      </thead>
+                      <tbody id="product-measurements-body"></tbody>
+                    </table>
+                  </div>
+                </fieldset>
                 <label class="full-width"
-                  >Description<textarea
+                  >Description (optional)<textarea
                     name="description"
                     rows="3"
                     maxlength="500"
-                    required
                   ></textarea>
                 </label>
                 <div class="full-width image-picker">

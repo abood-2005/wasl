@@ -127,6 +127,7 @@ def product_json(row) -> dict:
         "photos": [photo] if photo else [],
         "stock": stock,
         "sizeStock": data.get("sizeStock"),
+        "sizeMeasurements": data.get("sizeMeasurements"),
         "rating": stars(rating),
         "ratingCount": rating_count,
         "sold": int(sold),

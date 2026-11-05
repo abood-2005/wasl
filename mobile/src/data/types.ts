@@ -6,6 +6,9 @@ import type { Language } from '@/i18n/strings';
 export const SIZES = ['Small', 'Medium', 'Large', 'XLarge'] as const;
 export type Size = (typeof SIZES)[number];
 
+export const MEASUREMENTS = ['length', 'width', 'chest', 'sleeve', 'shoulder'] as const;
+export type Measurement = (typeof MEASUREMENTS)[number];
+
 export type Area = 'karkh' | 'risafa';
 
 export type Store = {
@@ -45,6 +48,8 @@ export type Product = {
   stock: number;
   // Stock of each size for clothes; null for a product without sizes.
   sizeStock: Record<Size, number> | null;
+    // Each size's measurements in cm for clothes; missing or null when the seller hasn't entered them.
+  sizeMeasurements?: Record<Size, Record<Measurement, number>> | null;
   // Average stars from customers with a Delivered order, and how many rated.
   rating: number;
   ratingCount: number;

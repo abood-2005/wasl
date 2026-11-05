@@ -17,11 +17,11 @@ const ICONS: Record<string, { on: IconName; off: IconName }> = {
   profile: { on: 'person', off: 'person-outline' },
 };
 
-const BAR_HEIGHT = 64;
+const BAR_HEIGHT = 56;
 const SHADOW = '0px 6px 20px rgba(0, 0, 0, 0.12)';
 
 function bottomGap(insetBottom: number) {
-  return Math.max(insetBottom, 12);
+  return Math.max(insetBottom - 10, 8);
 }
 
 // Room to leave under a tab's content so the floating bar doesn't cover it.
@@ -57,7 +57,7 @@ export default function FloatingTabBar({ state, descriptors, emitter, navigateTo
               accessibilityState={{ selected: focused }}
               accessibilityLabel={descriptors[route.key].options.title}
               style={[styles.tab, focused && { backgroundColor: colors.surface }]}>
-              <Ionicons name={focused ? icons.on : icons.off} size={24} color={focused ? colors.text : colors.muted} />
+              <Ionicons name={focused ? icons.on : icons.off} size={22} color={focused ? colors.text : colors.muted} />
             </Pressable>
           );
         })}
@@ -67,7 +67,7 @@ export default function FloatingTabBar({ state, descriptors, emitter, navigateTo
         onPress={() => router.push('/cart')}
         accessibilityLabel={count > 0 ? `${t('cart')} (${count})` : t('cart')}
         style={[styles.round, { backgroundColor: colors.card, borderColor: colors.border }]}>
-        <Ionicons name="cart-outline" size={24} color={colors.text} />
+        <Ionicons name="cart-outline" size={22} color={colors.text} />
         {count > 0 && (
           <View style={[styles.badge, { backgroundColor: colors.tint }]}>
             <Text style={styles.badgeText}>{count > 99 ? '99+' : count}</Text>
@@ -101,8 +101,8 @@ const styles = StyleSheet.create({
   tab: {
     alignItems: 'center',
     justifyContent: 'center',
-    width: 60,
-    borderRadius: 26,
+    width: 54,
+    borderRadius: 22,
   },
   round: {
     alignItems: 'center',
@@ -115,8 +115,8 @@ const styles = StyleSheet.create({
   },
   badge: {
     position: 'absolute',
-    top: 6,
-    end: 6,
+    top: 4,
+    end: 4,
     minWidth: 20,
     height: 20,
     alignItems: 'center',

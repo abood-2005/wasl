@@ -80,9 +80,8 @@ def list_products(identity: dict = Depends(require_permission(Permission.VIEW_PR
 
 ProductName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
 ProductSku = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)]
-ProductDescription = Annotated[
-    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)
-]
+# Optional: an empty description is saved as "".
+ProductDescription = Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)]
 CategoryId = Annotated[str, StringConstraints(min_length=1, max_length=40)]
 
 
@@ -101,8 +100,62 @@ def dump_sizes(sizes: SizeStock | None) -> dict | None:
     return sizes.model_dump() if sizes is not None else None
 
 
+# Centimetres, e.g. 72 or 72.5.
+Centimetres = Annotated[float, Field(gt=0, le=500)]
+
+
+class Measurements(BaseModel):
+    """One size's measurements, in centimetres."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    length: Centimetres
+    width: Centimetres
+    chest: Centimetres
+    sleeve: Centimetres
+    shoulder: Centimetres
+
+
+class SizeMeasurements(BaseModel):
+    """The measurements of every size (clothes)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    Small: Measurements
+    Medium: Measurements
+    Large: Measurements
+    XLarge: Measurements
+
+
 class CreateProductRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
+
+    name: ProductName
+    sku: ProductSku
+    priceIqd: int = Field(strict=True, ge=0)
+    stock: int = Field(strict=True, ge=0)
+    description: ProductDescription = ""
+    # For clothes: the stock of each size. Left out or null: no sizes.
+    sizeStock: SizeStock | None = None
+    # For clothes: required with sizeStock, ignored without it.
+    sizeMeasurements: SizeMeasurements | None = None
+    # One of GET /api/store/categories. Null: no category. On an edit, left out: unchanged.
+    categoryId: CategoryId | None = None
+
+    @model_validator(mode="after")
+    def sizes_are_complete(self):
+        if self.sizeStock is not None and self.stock != sum(self.sizeStock.model_dump().values()):
+            raise ValueError("stock must be the total of sizeStock.")
+        if self.sizeStock is not None and self.sizeMeasurements is None:
+            raise ValueError("Enter the measurements of every size.")
+        return self
+
+
+def dump_measurements(request: CreateProductRequest) -> dict | None:
+    """The measurements to save: only for a product with sizes."""
+    if request.sizeStock is None or request.sizeMeasurements is None:
+        return None
+    return request.sizeMeasurements.model_dump()
 
     name: ProductName
     sku: ProductSku
@@ -144,6 +197,8 @@ def describe_product_changes(old: dict, new: dict) -> list[str]:
         changes.append(
             f"sizes {sizes_text(old.get('sizeStock'))} → {sizes_text(new.get('sizeStock'))}"
         )
+    if old.get("sizeMeasurements") != new.get("sizeMeasurements"):
+        changes.append("measurements changed")
     if old.get("description") != new.get("description"):
         changes.append("description changed")
     if old.get("categoryId") != new.get("categoryId"):
@@ -165,6 +220,7 @@ def create_product(
         "priceIqd": request.priceIqd,
         "stock": request.stock,
         "sizeStock": dump_sizes(request.sizeStock),
+        "sizeMeasurements": dump_measurements(request),
         "description": request.description,
         "categoryId": request.categoryId,
         "imageUrl": None,
@@ -221,6 +277,7 @@ def update_product(
         "sku": request.sku,
         "priceIqd": request.priceIqd,
         "description": request.description,
+        "sizeMeasurements": dump_measurements(request),
     }
     # Older seller pages don't send a category; their edits keep the one already set.
     if "categoryId" in request.model_fields_set:
