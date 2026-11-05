@@ -221,8 +221,7 @@ export const productMethods = {
       price.textContent = formatIqd(product.priceIqd);
       facts.append(stock, price);
 
-      copy.append(title, sku);
-      if (product.description) copy.append(description);
+      copy.append(title, sku, description);
       if (product.sizeStock) {
         const sizeLine = document.createElement("div");
         sizeLine.className = "product-sizes";
