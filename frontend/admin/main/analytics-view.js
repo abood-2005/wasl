@@ -92,7 +92,7 @@ const SERIES = [
     one: "order",
     many: "orders",
     describe: (each) =>
-      `Orders placed in all stores ${each}, from the app and the seller site. Cancelled orders don't count.`,
+      `Orders placed in the Mooda app ${each}, in all stores. Orders added on the seller site and cancelled orders don't count.`,
     total: (count) => `${plural(count, "order", "orders")} in this range`
   }
 ];
