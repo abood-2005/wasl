@@ -117,14 +117,14 @@ class Measurements(BaseModel):
 
 
 class SizeMeasurements(BaseModel):
-    """The measurements of every size (clothes)."""
+    """Each size's measurements (clothes). A size with no stock may leave them out."""
 
     model_config = ConfigDict(extra="forbid")
 
-    Small: Measurements
-    Medium: Measurements
-    Large: Measurements
-    XLarge: Measurements
+    Small: Measurements | None = None
+    Medium: Measurements | None = None
+    Large: Measurements | None = None
+    XLarge: Measurements | None = None
 
 
 class CreateProductRequest(BaseModel):
@@ -146,8 +146,15 @@ class CreateProductRequest(BaseModel):
     def sizes_are_complete(self):
         if self.sizeStock is not None and self.stock != sum(self.sizeStock.model_dump().values()):
             raise ValueError("stock must be the total of sizeStock.")
-        if self.sizeStock is not None and self.sizeMeasurements is None:
-            raise ValueError("Enter the measurements of every size.")
+        if self.sizeStock is not None:
+            given = self.sizeMeasurements.model_dump() if self.sizeMeasurements else {}
+            missing = [
+                size
+                for size, count in self.sizeStock.model_dump().items()
+                if count > 0 and given.get(size) is None
+            ]
+            if missing:
+                raise ValueError(f"Enter the measurements of {', '.join(missing)}.")
         return self
 
 
@@ -156,22 +163,6 @@ def dump_measurements(request: CreateProductRequest) -> dict | None:
     if request.sizeStock is None or request.sizeMeasurements is None:
         return None
     return request.sizeMeasurements.model_dump()
-
-    name: ProductName
-    sku: ProductSku
-    priceIqd: int = Field(strict=True, ge=0)
-    stock: int = Field(strict=True, ge=0)
-    description: ProductDescription
-    # For clothes: the stock of each size. Left out or null: no sizes.
-    sizeStock: SizeStock | None = None
-    # One of GET /api/store/categories. Null: no category. On an edit, left out: unchanged.
-    categoryId: CategoryId | None = None
-
-    @model_validator(mode="after")
-    def stock_is_total_of_sizes(self):
-        if self.sizeStock is not None and self.stock != sum(self.sizeStock.model_dump().values()):
-            raise ValueError("stock must be the total of sizeStock.")
-        return self
 
 
 class UpdateProductRequest(CreateProductRequest):

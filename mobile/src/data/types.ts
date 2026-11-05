@@ -48,8 +48,8 @@ export type Product = {
   stock: number;
   // Stock of each size for clothes; null for a product without sizes.
   sizeStock: Record<Size, number> | null;
-    // Each size's measurements in cm for clothes; missing or null when the seller hasn't entered them.
-  sizeMeasurements?: Record<Size, Record<Measurement, number>> | null;
+  // Each size's measurements in cm for clothes; a size the seller left empty is null.
+  sizeMeasurements?: Record<Size, Record<Measurement, number> | null> | null;
   // Average stars from customers with a Delivered order, and how many rated.
   rating: number;
   ratingCount: number;

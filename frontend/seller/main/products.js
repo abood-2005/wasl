@@ -65,9 +65,13 @@ function updateSizeFields(form) {
   const hasSizes = form.elements.namedItem("hasSizes").checked;
   document.querySelector("#product-sizes").hidden = !hasSizes;
   document.querySelector("#product-measurements").hidden = !hasSizes;
+  // Only a size with stock needs its measurements; the others may stay empty.
   for (const size of sizes) {
+    const needed = hasSizes && Number(form.elements.namedItem(`size${size}`).value) > 0;
     for (const [key] of measurements) {
-      form.elements.namedItem(measureField(size, key)).required = hasSizes;
+      const input = form.elements.namedItem(measureField(size, key));
+      input.required = needed;
+      input.placeholder = hasSizes && !needed ? "Optional" : "";
     }
   }
   const stock = form.elements.namedItem("stock");
@@ -328,14 +332,28 @@ export const productMethods = {
     const stock = sizeStock
       ? Object.values(sizeStock).reduce((total, count) => total + count, 0)
       : Number(data.get("stock"));
+    // A size with no stock and every box empty sends null (no measurements).
     const sizeMeasurements = sizeStock
       ? Object.fromEntries(
-          sizes.map((size) => [
-            size,
-            Object.fromEntries(
-              measurements.map(([key]) => [key, Number(data.get(measureField(size, key)))])
-            )
-          ])
+          sizes.map((size) => {
+            const typed = measurements.map(([key]) =>
+              String(data.get(measureField(size, key)) ?? "").trim()
+            );
+                if (
+      sizeMeasurements &&
+      !Object.values(sizeMeasurements).every(
+        (measures) =>
+          measures === null ||
+          Object.values(measures).every((cm) => Number.isFinite(cm) && cm > 0 && cm <= 500)
+      )
+    ) {
+      return showMessage(
+        "#product-message",
+        "Enter every measurement (in cm) for each size that has stock.",
+        true
+      );
+    }
+          })
         )
       : null;
     const file = data.get("image");

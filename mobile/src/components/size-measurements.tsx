@@ -23,13 +23,17 @@ type Props = {
 export default function SizeMeasurements({ sizeLabel, values }: Props) {
   const { colors, t } = useSettings();
 
-  if (!sizeLabel || !values) {
+  if (!sizeLabel) {
     return (
       <View style={[styles.hint, { backgroundColor: colors.surface }]}>
         <Ionicons name="resize-outline" size={18} color={colors.muted} />
         <Text style={[styles.hintText, { color: colors.muted }]}>{t('measurementsHint')}</Text>
       </View>
     );
+  }
+  // This size has no measurements (it had no stock when the product was saved).
+  if (!values) {
+    return null;
   }
 
   return (
