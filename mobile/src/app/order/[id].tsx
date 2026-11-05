@@ -48,7 +48,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 export default function OrderScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { colors, isRTL, language, t } = useSettings();
-  const { orders, changeAddress, cancelOrder } = useOrders();
+  const { orders, loading, changeAddress, cancelOrder } = useOrders();
   const insets = useSafeAreaInsets();
   const [governorates, setGovernorates] = useState<Governorate[]>([]);
   const [changing, setChanging] = useState(false);
@@ -68,7 +68,10 @@ export default function OrderScreen() {
   }, []);
 
   const order = orders.find((o) => orderKey(o) === id);
-
+  // Opened from a notification while the orders are still loading: wait for them.
+  if (!order && loading) {
+    return <View style={[styles.center, { backgroundColor: colors.background }]} />;
+  }
   if (!order) {
     return (
       <View style={[styles.center, { backgroundColor: colors.background }]}>

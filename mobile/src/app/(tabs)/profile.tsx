@@ -1,5 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
+import * as WebBrowser from 'expo-web-browser';
 import { useState, type ComponentProps } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet,  Switch, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -13,6 +14,9 @@ import type { Language } from '@/i18n/strings';
 import { useOrders } from '@/orders/orders-context';
 import { useSettings, type ThemeChoice } from '@/settings/settings-context';
 import { displayPhone } from '@/utils/phone';
+
+// The Privacy policy and Terms of use, on the seller site's address until Mooda has its own domain.
+const LEGAL_SITE = 'https://mooda-seller.pages.dev/legal';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
 
@@ -166,6 +170,19 @@ export default function ProfileScreen() {
         <ChoiceRow options={languageOptions} selected={language} onSelect={setLanguage} />
       </View>
 
+      <View style={cardStyle}>
+        <LinkRow
+          icon="shield-checkmark-outline"
+          label={t('privacyPolicy')}
+          onPress={() => WebBrowser.openBrowserAsync(`${LEGAL_SITE}/privacy${language === 'ar' ? '-ar' : ''}.html`)}
+        />
+        <View style={[styles.divider, { backgroundColor: colors.border }]} />
+        <LinkRow
+          icon="document-text-outline"
+          label={t('termsOfUse')}
+          onPress={() => WebBrowser.openBrowserAsync(`${LEGAL_SITE}/terms${language === 'ar' ? '-ar' : ''}.html`)}
+        />
+      </View>
 
       {/* Development only: makes every sample request fail, to try the "Try again" screens. */}
       {__DEV__ && (

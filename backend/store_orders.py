@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Response
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
@@ -9,6 +9,7 @@ from backend.auth import require_permission
 from backend.database import open_database
 from backend.observability import log_event
 from backend.permissions import Permission
+from backend.push import notify_order_status
 from backend.store_helpers import (
     Size,
     iqd,
@@ -271,6 +272,7 @@ def create_store_order(
 def update_store_order_status(
     reference: str,
     request: UpdateStoreOrderStatusRequest,
+    background_tasks: BackgroundTasks,
     identity: dict = Depends(require_permission(Permission.UPDATE_ORDER_STATUS)),
 ):
     with open_database() as connection:
@@ -279,7 +281,7 @@ def update_store_order_status(
 
             cursor.execute(
                 """
-                SELECT data FROM wasl_orders
+                SELECT data, customer_id FROM wasl_orders
                 WHERE store_id = %s AND reference = %s
                   AND deleted_at IS NULL
                 FOR UPDATE
@@ -290,7 +292,7 @@ def update_store_order_status(
             if row is None:
                 raise HTTPException(status_code=404, detail="Order not found.")
 
-            order = row[0]
+            order, customer_id = row
             old_status = order.get("status")
             if old_status not in ("New", "Confirmed", "With courier", "Delivered", "Cancelled"):
                 raise HTTPException(status_code=409, detail="Order status is invalid.")
@@ -374,4 +376,9 @@ def update_store_order_status(
                 by="seller",
             )
 
+    # An app order: tell the customer's phones, after this answer has gone.
+    if customer_id is not None:
+        background_tasks.add_task(
+            notify_order_status, customer_id, identity["store_id"], reference, request.status
+        )
     return {"reference": reference, **order, "status": request.status}

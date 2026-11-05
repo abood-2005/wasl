@@ -42,7 +42,13 @@
           "locationWhenInUsePermission": "Your location is used to pin your delivery address on the map."
         }
       ],
-      "expo-secure-store"
+      "expo-secure-store",
+      [
+        "expo-notifications",
+        {
+          "color": "#48372F"
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

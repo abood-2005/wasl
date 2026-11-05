@@ -2,7 +2,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, useContext, useEffect, useState, type PropsWithChildren } from 'react';
 
 import { SIZES, type Size } from '@/data/types';
-
+import { syncCartReminders } from '@/notifications/cart-reminders';
+import { useSettings } from '@/settings/settings-context';
 export type CartItem = {
   productId: string;
   // The chosen size for clothes; null for a product without sizes.
@@ -42,6 +43,7 @@ function sameLine(item: CartItem, productId: string, size: Size | null) {
 
 // Saved on the phone; at checkout the backend checks prices and stock again.
 export function CartProvider({ children }: PropsWithChildren) {
+  const { t } = useSettings();
   const [items, setItems] = useState<CartItem[]>([]);
   const [loaded, setLoaded] = useState(false);
 
@@ -68,6 +70,15 @@ export function CartProvider({ children }: PropsWithChildren) {
     }
   }, [items, loaded]);
 
+  // The one-time "still in your cart" reminder for each product (notifications/cart-reminders.ts).
+  useEffect(() => {
+    if (loaded) {
+      syncCartReminders(
+        items.map((item) => item.productId),
+        { title: t('cartReminderTitle'), body: t('cartReminderBody') },
+      );
+    }
+  }, [items, loaded, t]);
   function addItem(item: CartItem, max: number) {
     setItems((current) => {
       const existing = current.find((other) => sameLine(other, item.productId, item.size));

@@ -1,0 +1,117 @@
+import Constants from 'expo-constants';
+import * as Device from 'expo-device';
+import * as Notifications from 'expo-notifications';
+import { router, type Href } from 'expo-router';
+import { useEffect, useRef, useState } from 'react';
+import { Platform } from 'react-native';
+
+import { useAuth } from '@/auth/auth-context';
+import { savePushDevice } from '@/data/push-api';
+import { useFavorites } from '@/favorites/favorites-context';
+import { useOrders } from '@/orders/orders-context';
+import { useSettings } from '@/settings/settings-context';
+
+// Notifications that arrive while the app is open show as a banner too.
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({
+    shouldShowBanner: true,
+    shouldShowList: true,
+    shouldPlaySound: true,
+    shouldSetBadge: false,
+  }),
+});
+
+// Asks once for permission, then gets this phone's Expo push token; null when not allowed,
+// or where there is none (a simulator, or Expo Go on Android).
+async function getPushToken(): Promise<string | null> {
+  if (Platform.OS === 'android') {
+    await Notifications.setNotificationChannelAsync('default', {
+      name: 'Mooda',
+      importance: Notifications.AndroidImportance.HIGH,
+    });
+  }
+  if (!Device.isDevice) return null;
+
+  let { status } = await Notifications.getPermissionsAsync();
+  if (status !== 'granted') ({ status } = await Notifications.requestPermissionsAsync());
+  if (status !== 'granted') return null;
+
+  const projectId = Constants.expoConfig?.extra?.eas?.projectId ?? Constants.easConfig?.projectId;
+  if (!projectId) return null;
+  return (await Notifications.getExpoPushTokenAsync({ projectId })).data;
+}
+
+// The app page a notification opens: its data's `url`, such as "/order/…" or "/product/…".
+function pageOf(notification: Notifications.Notification): string | null {
+  const url = notification.request.content.data?.url;
+  return typeof url === 'string' && url.startsWith('/') ? url : null;
+}
+
+// Shows nothing: registers the phone for push notifications and keeps the backend up to date
+// with the language, the saved stores and who is signed in; opens the page of a tapped notification.
+export default function PushNotifications() {
+  const { customer } = useAuth();
+  const { language } = useSettings();
+  const { storeIds } = useFavorites();
+  const { reload } = useOrders();
+  const [pushToken, setPushToken] = useState<string | null>(null);
+  // The latest `reload`, for the tap listener below, which is set up only once.
+  const reloadRef = useRef(reload);
+  useEffect(() => {
+    reloadRef.current = reload;
+  }, [reload]);
+
+  useEffect(() => {
+    let current = true;
+    getPushToken()
+      .then((token) => {
+        if (current) setPushToken(token);
+      })
+      .catch(() => {});
+    return () => {
+      current = false;
+    };
+  }, []);
+
+  // Sent a second after the last change, so saving several stores in a row sends it once.
+  const signInToken = customer?.token;
+  const savedStores = [...storeIds].sort().join(',');
+  useEffect(() => {
+    if (!pushToken) return;
+    const timer = setTimeout(() => {
+      const ids = savedStores ? savedStores.split(',') : [];
+      savePushDevice(pushToken, language, ids, signInToken).catch(() => {});
+    }, 1000);
+    return () => clearTimeout(timer);
+  }, [pushToken, language, savedStores, signInToken]);
+
+  // An order's notification means its status changed: load the orders again.
+  useEffect(() => {
+    const subscription = Notifications.addNotificationReceivedListener((notification) => {
+      if (pageOf(notification)?.startsWith('/order/')) reload();
+    });
+    return () => subscription.remove();
+  }, [reload]);
+
+  // A tapped notification opens its page, also when the tap opened the app.
+  useEffect(() => {
+    function open(notification: Notifications.Notification) {
+      const page = pageOf(notification);
+      if (!page) return;
+      if (page.startsWith('/order/')) reloadRef.current();
+      router.push(page as Href);
+    }
+    const last = Notifications.getLastNotificationResponse();
+    if (last) {
+      open(last.notification);
+      // So opening the app again later doesn't open this page again.
+      Notifications.clearLastNotificationResponseAsync().catch(() => {});
+    }
+    const subscription = Notifications.addNotificationResponseReceivedListener((response) =>
+      open(response.notification),
+    );
+    return () => subscription.remove();
+  }, []);
+
+  return null;
+}

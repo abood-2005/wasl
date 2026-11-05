@@ -20,6 +20,7 @@ from backend.customer_auth import router as customer_auth_router
 from backend.customer_coupons import router as customer_coupons_router
 from backend.customer_orders import router as customer_orders_router
 from backend.customer_products import router as customer_products_router
+from backend.customer_push import router as customer_push_router
 from backend.customer_stores import router as customer_stores_router
 from backend.database import close_pool, database_is_available, open_pool
 from backend.observability import (
@@ -133,6 +134,7 @@ app.include_router(store_coupons_router)
 app.include_router(store_two_factor_router)
 app.include_router(customer_stores_router)
 app.include_router(customer_products_router)
+app.include_router(customer_push_router)
 app.include_router(customer_auth_router)
 app.include_router(customer_orders_router)
 app.include_router(customer_coupons_router)

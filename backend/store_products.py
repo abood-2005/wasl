@@ -2,7 +2,16 @@ from datetime import datetime, timezone
 from typing import Annotated
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    Header,
+    HTTPException,
+    Query,
+    Request,
+    status,
+)
 from psycopg.errors import UniqueViolation
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
@@ -12,6 +21,7 @@ from backend.database import open_database
 from backend.observability import log_event
 from backend.permissions import Permission
 from backend.photos import read_photo_upload
+from backend.push import notify_new_product
 from backend.store_helpers import (
     iqd,
     lock_active_store,
@@ -202,6 +212,7 @@ def describe_product_changes(old: dict, new: dict) -> list[str]:
 @router.post("/products", status_code=status.HTTP_201_CREATED)
 def create_product(
     request: CreateProductRequest,
+    background_tasks: BackgroundTasks,
     identity: dict = Depends(require_permission(Permission.MANAGE_PRODUCTS)),
 ):
     product_id = str(uuid4())
@@ -254,6 +265,11 @@ def create_product(
                 + (f" ({sizes_text(product_data['sizeStock'])})." if request.sizeStock else "."),
             )
 
+    # Shown in the app only while in stock: tell the phones that saved the store.
+    if request.stock > 0:
+        background_tasks.add_task(
+            notify_new_product, identity["store_id"], product_id, request.name
+        )
     return {"id": product_id, **product_data, "deletedAt": None}
 
 

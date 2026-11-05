@@ -10,6 +10,7 @@ import OfflineBanner from '@/components/offline-banner';
 import OpeningScreen from '@/components/opening-screen';
 import { PeekOverlay, PeekProvider } from '@/components/photo-peek';
 import { FavoritesProvider } from '@/favorites/favorites-context';
+import PushNotifications from '@/notifications/push-notifications';
 import { RecentlyViewedProvider } from '@/history/recently-viewed-context';
 import { OrdersProvider } from '@/orders/orders-context';
 import { SettingsProvider, useSettings } from '@/settings/settings-context';
@@ -60,6 +61,7 @@ function AppNavigator() {
       <LocaleProvider direction={direction}>
         <View style={[styles.root, { direction }]}>
           <StatusBar style={isDark ? 'light' : 'dark'} />
+          <PushNotifications />
           {/* "minimal" shows only the back arrow, without the previous screen's name.
               Every page with a top bar shows the cart button on it. */}
           <Stack
