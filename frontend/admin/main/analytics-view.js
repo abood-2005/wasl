@@ -86,7 +86,7 @@ const SERIES = [
     describe: (each) =>
       `Customers who placed at least one order in the app ${each}. Cancelled orders don't count.`,
     total: (count) => `${plural(count, "customer", "customers")} bought in this range`
-  }
+  },
   {
     key: "orders",
     one: "order",
