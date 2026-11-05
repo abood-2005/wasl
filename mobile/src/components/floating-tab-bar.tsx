@@ -91,10 +91,10 @@ const styles = StyleSheet.create({
   },
   pill: {
     flexDirection: 'row',
-    gap: 14,
+    gap: 20,
     height: BAR_HEIGHT,
     paddingVertical: 6,
-    paddingHorizontal: 4,
+    paddingHorizontal: 1,
     borderRadius: BAR_HEIGHT / 2,
     borderWidth: StyleSheet.hairlineWidth,
     boxShadow: SHADOW,
@@ -102,7 +102,7 @@ const styles = StyleSheet.create({
   tab: {
     alignItems: 'center',
     justifyContent: 'center',
-    width: 48,
+    width: 53,
     borderRadius: 22,
   },
   round: {
