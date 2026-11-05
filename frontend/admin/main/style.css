@@ -837,3 +837,139 @@ textarea {
   margin: 10px 0 0;
   color: #5f6f66;
 }
+
+/* Analytics page. The colours are named like the seller site's, so the chart
+   styles below (the same as the seller site's) read them the same way. */
+.analytics-page {
+  --green: #116e54;
+  --green-dark: #0d5843;
+  --ink: #13252b;
+  --muted: #576a5e;
+  --line: #d9e3dc;
+}
+.analytics-controls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 16px;
+  align-items: end;
+}
+.analytics-controls label {
+  display: grid;
+  gap: 6px;
+  font-weight: bold;
+}
+.analytics-controls [hidden] {
+  display: none;
+}
+.week-nav {
+  display: grid;
+  gap: 6px;
+}
+.week-nav-title {
+  font-weight: bold;
+}
+.week-nav-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.week-nav-controls button {
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+.week-nav-controls span {
+  font-weight: bold;
+}
+.chart-card {
+  position: relative;
+}
+.chart-card h3 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 4px;
+}
+.chart-description,
+.chart-total {
+  color: var(--muted);
+}
+.chart-description {
+  margin: 0 0 14px;
+}
+.chart-total {
+  margin: 8px 0 0;
+}
+.analytics-chart {
+  display: block;
+  width: 100%;
+  height: 240px;
+}
+.chart-bar-stop-top {
+  stop-color: var(--green);
+  stop-opacity: 0.7;
+}
+.chart-bar-stop-middle {
+  stop-color: var(--green);
+  stop-opacity: 0.4;
+}
+.chart-bar-stop-bottom {
+  stop-color: var(--green);
+  stop-opacity: 0.2;
+}
+.chart-bar {
+  transition: opacity 0.15s ease-out;
+}
+.analytics-chart.is-hovering .chart-bar:not(.is-active) {
+  opacity: 0.45;
+}
+.chart-axis-label {
+  fill: var(--muted);
+  font-size: 13px;
+}
+.chart-tooltip {
+  position: absolute;
+  transform: translate(-50%, -100%) translateY(-10px);
+  padding: 6px 10px;
+  border-radius: 8px;
+  color: #fff;
+  background: var(--ink);
+  font-size: 13px;
+  font-weight: bold;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.trend-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: bold;
+}
+.trend-badge[hidden] {
+  display: none;
+}
+.trend-badge.is-up {
+  color: var(--green-dark);
+  background: #e3efe9;
+}
+.trend-badge.is-down {
+  color: #a12d2d;
+  background: #f5e4e4;
+}
+.trend-icon {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}

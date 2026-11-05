@@ -13,6 +13,7 @@ import { DatabasePreviewView } from "./database-preview-view.js";
 import { apiRequest } from "../api.js";
 import { CloudStoreService } from "./cloud-store-service.js";
 import { CouponsView } from "./coupons-view.js";
+import { AnalyticsView } from "./analytics-view.js";
 import { dateRangePicker } from "../shared/date-picker.js";
 class AdminNavigation {
   constructor(buttons, pages) {
@@ -454,3 +455,9 @@ const couponsView = new CouponsView(document.querySelector('[data-view="coupons"
 document.querySelector('[data-page="coupons"]').addEventListener("click", () => {
   couponsView.load();
 });
+
+const analyticsView = new AnalyticsView(document.querySelector('[data-view="analytics"]'));
+// Fresh numbers each time the page is opened.
+document
+  .querySelector('[data-page="analytics"]')
+  .addEventListener("click", () => analyticsView.load());

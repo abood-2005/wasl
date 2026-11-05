@@ -93,7 +93,12 @@
             </svg>
             <span>Activity log</span>
           </button>
-
+          <button type="button" class="nav-button" data-page="analytics">
+            <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 20V10M11 20V4M18 20v-7"></path>
+            </svg>
+            <span>Analytics</span>
+          </button>
           <button type="button" class="nav-button" data-page="database">
             <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
               <ellipse cx="12" cy="5" rx="9" ry="3"></ellipse>
@@ -592,6 +597,76 @@
               </button>
             </form>
           </dialog>
+        </section>
+        <section data-view="analytics" class="analytics-page" hidden>
+          <h2>Analytics</h2>
+          <p>
+            New stores, new app customers, and customers buying in the app, over time. Days use
+            Baghdad time.
+          </p>
+
+          <div class="details-panel analytics-controls" role="group" aria-label="Analytics range">
+            <label
+              >View by
+              <select id="admin-analytics-mode" class="role-select">
+                <option value="week">Week</option>
+                <option value="month">Month</option>
+                <option value="range">Multiple months</option>
+              </select>
+            </label>
+            <div id="admin-analytics-week-field" class="week-nav">
+              <span class="week-nav-title">Week</span>
+              <div class="week-nav-controls">
+                <button type="button" id="admin-analytics-week-prev" aria-label="Previous week">
+                  &larr;
+                </button>
+                <span id="admin-analytics-week-label"></span>
+                <button type="button" id="admin-analytics-week-next" aria-label="Next week">
+                  &rarr;
+                </button>
+              </div>
+            </div>
+            <label id="admin-analytics-month-field" hidden
+              >Month<input type="month" id="admin-analytics-month" required
+            /></label>
+            <label id="admin-analytics-range-field" hidden
+              >Months<input type="month" id="admin-analytics-from-month" required /><input
+                type="month"
+                id="admin-analytics-to-month"
+                required
+            /></label>
+          </div>
+          <p id="admin-analytics-message" role="status"></p>
+
+          <div class="analytics-panels">
+            <div class="details-panel chart-card">
+              <h3>
+                Stores joined
+                <span id="admin-analytics-stores-trend" class="trend-badge" hidden></span>
+              </h3>
+              <p id="admin-analytics-stores-description" class="chart-description"></p>
+              <svg id="admin-analytics-stores-chart" class="analytics-chart"></svg>
+              <p id="admin-analytics-stores-total" class="chart-total"></p>
+            </div>
+            <div class="details-panel chart-card">
+              <h3>
+                New app customers
+                <span id="admin-analytics-customers-trend" class="trend-badge" hidden></span>
+              </h3>
+              <p id="admin-analytics-customers-description" class="chart-description"></p>
+              <svg id="admin-analytics-customers-chart" class="analytics-chart"></svg>
+              <p id="admin-analytics-customers-total" class="chart-total"></p>
+            </div>
+            <div class="details-panel chart-card">
+              <h3>
+                Customers buying
+                <span id="admin-analytics-buyers-trend" class="trend-badge" hidden></span>
+              </h3>
+              <p id="admin-analytics-buyers-description" class="chart-description"></p>
+              <svg id="admin-analytics-buyers-chart" class="analytics-chart"></svg>
+              <p id="admin-analytics-buyers-total" class="chart-total"></p>
+            </div>
+          </div>
         </section>
 
         <section data-view="database" hidden>
