@@ -115,10 +115,12 @@ def get_analytics(
             )
             buyers_total = cursor.fetchone()[0]
 
-            # Every order in every store, from the app and the seller site.
+            # Orders placed in the Mooda app, in every store. Orders a seller
+            # added by hand on the seller site don't count.
             cursor.execute(
                 f"SELECT {BUCKET[unit]}, count(*) FROM wasl_orders"
-                " WHERE deleted_at IS NULL AND status IS DISTINCT FROM 'Cancelled'"
+                " WHERE data ->> 'source' = 'app'"
+                " AND deleted_at IS NULL AND status IS DISTINCT FROM 'Cancelled'"
                 " AND created_at >= %s AND created_at < %s GROUP BY 1",
                 (range_start, range_end),
             )
