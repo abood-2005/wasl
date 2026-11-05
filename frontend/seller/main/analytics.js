@@ -265,7 +265,8 @@ export function bindAnalytics(portal) {
     document.querySelector(id).addEventListener("change", () => portal.loadAnalytics());
   }
 
-  document.querySelector('[data-page="analytics"]').addEventListener("click", () => {
-    if (!portal.analytics) portal.loadAnalytics();
-  });
+  // Fresh numbers each time the page is opened.
+  document
+    .querySelector('[data-page="analytics"]')
+    .addEventListener("click", () => portal.loadAnalytics());
 }

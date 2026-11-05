@@ -253,7 +253,14 @@ function refreshOverview() {
   overviewView.render(summary);
 }
 
-document.querySelector('[data-page="overview"]').addEventListener("click", refreshOverview);
+
+// Opening these pages downloads the store list again, so they show what
+// changed since (new stores, payments, accounts, today's orders).
+for (const page of ["overview", "stores", "subscriptions"]) {
+  document
+    .querySelector(`[data-page="${page}"]`)
+    .addEventListener("click", () => loadStoresFromCloud());
+}
 
 refreshOverview();
 const receiptView = new ReceiptView(document.querySelector("#receipt-panel"));

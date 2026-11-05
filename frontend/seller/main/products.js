@@ -530,6 +530,10 @@ export const productMethods = {
 
 export function bindProducts(portal) {
   buildMeasurementRows();
+  // Opening Products reloads them: stock changes as orders come in.
+  document
+    .querySelector('[data-page="products"]')
+    .addEventListener("click", () => portal.loadProducts());
   document
     .querySelector("#show-product-form")
     .addEventListener("click", () => portal.startProductForm());
