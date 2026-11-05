@@ -4,8 +4,8 @@ import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, Vi
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import Chip from '@/components/chip';
-import { fetchStores } from '@/data/products-api';
-import { EMPTY_FILTERS, SIZES, type ProductFilters, type Size, type SortOrder, type Store } from '@/data/types';
+import { fetchCategories } from '@/data/products-api';
+import { EMPTY_FILTERS, SIZES, type Category, type ProductFilters, type Size, type SortOrder } from '@/data/types';
 import type { StringKey } from '@/i18n/strings';
 import { useSettings } from '@/settings/settings-context';
 import { parseAmount } from '@/utils/format';
@@ -38,21 +38,21 @@ function toggle<T>(list: T[], value: T): T[] {
 
 // Shown only while open, so each time it starts from the filters in use.
 export default function FilterSheet({ filters, onApply, onClose }: Props) {
-  const { colors, isRTL, t } = useSettings();
+  const { colors, isRTL, language, t } = useSettings();
   const insets = useSafeAreaInsets();
   const [sort, setSort] = useState(filters.sort);
   const [sizes, setSizes] = useState(filters.sizes);
-  const [storeIds, setStoreIds] = useState(filters.storeIds);
+  const [categoryIds, setCategoryIds] = useState(filters.categoryIds);
   const [minText, setMinText] = useState(filters.minPrice === null ? '' : String(filters.minPrice));
   const [maxText, setMaxText] = useState(filters.maxPrice === null ? '' : String(filters.maxPrice));
-  // The stores to choose from, loaded when the sheet opens; without an answer the Store row shows only "All".
-  const [stores, setStores] = useState<Store[]>([]);
+  // The categories to choose from, loaded when the sheet opens; without an answer the Category row shows only "All".
+  const [categories, setCategories] = useState<Category[]>([]);
 
   useEffect(() => {
     let current = true;
-    fetchStores('')
+    fetchCategories()
       .then((list) => {
-        if (current) setStores(list);
+        if (current) setCategories(list);
       })
       .catch(() => {});
     return () => {
@@ -67,7 +67,7 @@ export default function FilterSheet({ filters, onApply, onClose }: Props) {
     if (minPrice !== null && maxPrice !== null && minPrice > maxPrice) {
       [minPrice, maxPrice] = [maxPrice, minPrice];
     }
-    onApply({ sort, sizes, storeIds, minPrice, maxPrice });
+      onApply({ sort, sizes, categoryIds, minPrice, maxPrice });
   }
 
   function clear() {
@@ -122,15 +122,15 @@ export default function FilterSheet({ filters, onApply, onClose }: Props) {
             ))}
           </View>
 
-          <Text style={[styles.label, { color: colors.text, textAlign }]}>{t('store')}</Text>
+          <Text style={[styles.label, { color: colors.text, textAlign }]}>{t('category')}</Text>
           <View style={styles.chips}>
-            <Chip label={t('all')} selected={storeIds.length === 0} onPress={() => setStoreIds([])} />
-            {stores.map((store) => (
+            <Chip label={t('all')} selected={categoryIds.length === 0} onPress={() => setCategoryIds([])} />
+            {categories.map((category) => (
               <Chip
-                key={store.id}
-                label={store.name}
-                selected={storeIds.includes(store.id)}
-                onPress={() => setStoreIds(toggle(storeIds, store.id))}
+                key={category.id}
+                label={category.name[language]}
+                selected={categoryIds.includes(category.id)}
+                onPress={() => setCategoryIds(toggle(categoryIds, category.id))}
               />
             ))}
           </View>

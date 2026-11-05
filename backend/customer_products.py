@@ -75,7 +75,7 @@ def list_products(
     seed: Seed = 0,
     sort: Sort = "random",
     sizes: Annotated[list[Size] | None, Query()] = None,
-    storeIds: Annotated[list[str] | None, Query()] = None,
+    categoryIds: Annotated[list[str] | None, Query()] = None,
     minPrice: Annotated[int | None, Query(ge=0)] = None,
     maxPrice: Annotated[int | None, Query(ge=0)] = None,
 ):
@@ -92,9 +92,9 @@ def list_products(
             WHERE size.name = ANY(%s) AND size.pieces ~ '^[0-9]+$' AND size.pieces::int > 0
         )""")
         values.append(sizes)
-    if storeIds:
-        conditions.append("p.store_id = ANY(%s)")
-        values.append(storeIds[:100])
+    if categoryIds:
+        conditions.append("p.category_id = ANY(%s)")
+        values.append(categoryIds[:50])
     if minPrice is not None:
         conditions.append("p.price_iqd >= %s")
         values.append(minPrice)

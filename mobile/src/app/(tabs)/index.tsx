@@ -190,7 +190,7 @@ export default function HomeScreen() {
   const activeFilters =
     (filters.sort === 'random' ? 0 : 1) +
     filters.sizes.length +
-    filters.storeIds.length +
+    filters.categoryIds.length +
     (filters.minPrice === null ? 0 : 1) +
     (filters.maxPrice === null ? 0 : 1);
   const filterColor = activeFilters > 0 ? '#FFFFFF' : colors.text;

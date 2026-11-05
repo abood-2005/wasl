@@ -189,6 +189,30 @@ def get_store(store_id: str):
             return store_json(find_store(cursor, store_id))
 
 
+@router.get("/categories")
+def list_categories():
+    """The categories that have products to show, in the usual category order: the Home filter's choices."""
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                f"""
+                SELECT c.id, c.name_en, c.name_ar, c.icon
+                FROM wasl_categories AS c
+                WHERE EXISTS (
+                    SELECT 1 FROM wasl_products AS p
+                    JOIN wasl_stores AS s ON s.id = p.store_id
+                    WHERE p.category_id = c.id AND {SHOWN_PRODUCT}
+                )
+                ORDER BY c.position
+                """
+            )
+            rows = cursor.fetchall()
+    return [
+        {"id": category_id, "name": {"en": name_en, "ar": name_ar}, "icon": icon}
+        for category_id, name_en, name_ar, icon in rows
+    ]
+
+
 @router.get("/stores/{store_id}/categories")
 def list_store_categories(store_id: str):
     """The categories the store has products in stock in, in the usual category order."""

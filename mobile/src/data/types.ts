@@ -70,7 +70,7 @@ export type SortOrder = 'random' | 'priceLow' | 'priceHigh' | 'newest' | 'rating
 export type ProductFilters = {
   sort: SortOrder;
   sizes: Size[];
-  storeIds: string[];
+  categoryIds: string[];
   minPrice: number | null;
   maxPrice: number | null;
 };
@@ -78,7 +78,7 @@ export type ProductFilters = {
 export const EMPTY_FILTERS: ProductFilters = {
   sort: 'random',
   sizes: [],
-  storeIds: [],
+  categoryIds: [],
   minPrice: null,
   maxPrice: null,
 };

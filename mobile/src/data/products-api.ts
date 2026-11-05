@@ -51,7 +51,7 @@ export async function fetchProducts(page: number, filters: ProductFilters, seed:
       seed,
       sort: filters.sort,
       sizes: filters.sizes,
-      storeIds: filters.storeIds,
+      categoryIds: filters.categoryIds,
       minPrice: filters.minPrice,
       maxPrice: filters.maxPrice,
     }),
@@ -124,6 +124,12 @@ export async function fetchMoreFromStore(
   const path = `/api/customer/products/${encodeURIComponent(exceptProductId)}/more-from-store`;
   return (await apiGet<ApiProduct[]>(path, { limit })).map(toProduct);
 }
+
+// The categories that have products to show, for the Home filter's Category row.
+export async function fetchCategories(): Promise<Category[]> {
+  return apiGet<Category[]>('/api/customer/categories');
+}
+
 
 // The categories the store has products in, for the store page's chips.
 export async function fetchStoreCategories(storeId: string): Promise<Category[]> {
