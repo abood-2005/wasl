@@ -87,6 +87,14 @@ const SERIES = [
       `Customers who placed at least one order in the app ${each}. Cancelled orders don't count.`,
     total: (count) => `${plural(count, "customer", "customers")} bought in this range`
   }
+  {
+    key: "orders",
+    one: "order",
+    many: "orders",
+    describe: (each) =>
+      `Orders placed in all stores ${each}, from the app and the seller site. Cancelled orders don't count.`,
+    total: (count) => `${plural(count, "order", "orders")} in this range`
+  }
 ];
 
 export class AnalyticsView {

@@ -115,12 +115,22 @@ def get_analytics(
             )
             buyers_total = cursor.fetchone()[0]
 
+            # Every order in every store, from the app and the seller site.
+            cursor.execute(
+                f"SELECT {BUCKET[unit]}, count(*) FROM wasl_orders"
+                " WHERE deleted_at IS NULL AND status IS DISTINCT FROM 'Cancelled'"
+                " AND created_at >= %s AND created_at < %s GROUP BY 1",
+                (range_start, range_end),
+            )
+            orders = dict(cursor.fetchall())
+
     buckets = [
         {
             "date": day.isoformat(),
             "stores": stores.get(day, 0),
             "customers": customers.get(day, 0),
             "buyers": buyers.get(day, 0),
+            "orders": orders.get(day, 0),
         }
         for day in bucket_starts(start_date, end_date, unit)
     ]
@@ -131,5 +141,6 @@ def get_analytics(
             "stores": sum(stores.values()),
             "customers": sum(customers.values()),
             "buyers": buyers_total,
+            "orders": sum(orders.values()),
         },
     }
