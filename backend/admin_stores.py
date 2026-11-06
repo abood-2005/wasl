@@ -61,7 +61,9 @@ def list_stores():
             cursor.execute(
                 """
                 SELECT store_id,
-                       count(*) AS total_orders,
+                        count(*) FILTER (
+                           WHERE status IS DISTINCT FROM 'Cancelled'
+                       ) AS total_orders,
                        count(*) FILTER (
                            WHERE status IS DISTINCT FROM 'Cancelled'
                              AND created_at >= %s AND created_at < %s
