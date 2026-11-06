@@ -59,6 +59,7 @@ export function FavoritesProvider({ children }: PropsWithChildren) {
 
   const value: Favorites = {
     ...saved,
+    loaded,
     isFavoriteProduct: (id) => saved.productIds.includes(id),
     isFavoriteStore: (id) => saved.storeIds.includes(id),
     // Every ♡ in the app comes through here, so each one gives a light tap.
