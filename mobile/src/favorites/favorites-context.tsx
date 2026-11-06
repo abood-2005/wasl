@@ -14,6 +14,8 @@ type Favorites = Saved & {
   // Removes saved products or stores that no longer exist (their store deleted them).
   forgetProducts: (ids: string[]) => void;
   forgetStores: (ids: string[]) => void;
+  // False until the saved lists have been read from the phone.
+  loaded: boolean;
 };
 
 const STORAGE_KEY = 'wasl.favorites';

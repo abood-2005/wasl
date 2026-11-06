@@ -26,10 +26,12 @@ import {
   fetchFromSavedStores,
   fetchNewArrivals,
   fetchProducts,
+  type ForYouSignals,
   fetchProductsByIds,
   fetchTrending,
 } from '@/data/products-api';
 import { EMPTY_FILTERS, type ProductCardItem, type ProductFilters } from '@/data/types';
+import { useAuth } from '@/auth/auth-context';
 import { useFavorites } from '@/favorites/favorites-context';
 import { useRecentlyViewed } from '@/history/recently-viewed-context';
 import { useSettings } from '@/settings/settings-context';
@@ -69,8 +71,24 @@ export default function HomeScreen() {
   const tabBarSpace = useTabBarSpace();
   const { width } = useWindowDimensions();
   const cardWidth = (width - GUTTER * 2 - GAP) / 2;
-  const { viewedIds } = useRecentlyViewed();
-  const { storeIds } = useFavorites();
+    const { viewedIds, loaded: viewedLoaded } = useRecentlyViewed();
+  const { storeIds, productIds, loaded: favoritesLoaded } = useFavorites();
+  const { customer } = useAuth();
+  // "For you" waits until the phone's saved and viewed lists have been read.
+  const signalsLoaded = viewedLoaded && favoritesLoaded;
+  // What "For you" is based on right now; each list keeps the ones it started with (below),
+  // so viewing or saving a product doesn't reshuffle the pages already loading.
+  const latestSignals = useRef<ForYouSignals>({ savedProductIds: [], savedStoreIds: [], viewedProductIds: [] });
+  const listSignals = useRef<ForYouSignals | undefined>(undefined);
+  // Before the list effect below, so a new list starts from the newest signals.
+  useEffect(() => {
+    latestSignals.current = {
+      savedProductIds: productIds,
+      savedStoreIds: storeIds,
+      viewedProductIds: viewedIds,
+      token: customer?.token,
+    };
+  }, [productIds, storeIds, viewedIds, customer?.token]);
 
   const [filters, setFilters] = useState<ProductFilters>(EMPTY_FILTERS);
   const [seed, setSeed] = useState(() => Date.now());
@@ -102,11 +120,13 @@ export default function HomeScreen() {
 
   // Load the first page again when the filters change or the list is pulled to refresh.
   useEffect(() => {
+    if (!signalsLoaded) return;
     const id = ++requestId.current;
     setLoading(true);
     setFailed(false);
     setMoreFailed(false);
-    fetchProducts(0, filters, seed)
+    listSignals.current = latestSignals.current;
+    fetchProducts(0, filters, seed, listSignals.current)
       .then((page) => {
         if (id !== requestId.current) return;
         setItems(page.items);
@@ -122,7 +142,7 @@ export default function HomeScreen() {
         setLoading(false);
         setRefreshing(false);
       });
-  }, [filters, seed, attempt]);
+  }, [filters, seed, attempt, signalsLoaded]);
 
   // "Trending" and "New arrivals", loaded again (and New arrivals reshuffled) when the list is pulled to refresh.
   useEffect(() => {
@@ -168,7 +188,7 @@ export default function HomeScreen() {
     const id = ++requestId.current;
     setLoading(true);
     setMoreFailed(false);
-    fetchProducts(nextPage, filters, seed)
+    fetchProducts(nextPage, filters, seed, listSignals.current)
       .then((page) => {
         if (id !== requestId.current) return;
         setItems((current) => [...current, ...page.items]);

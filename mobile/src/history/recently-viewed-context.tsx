@@ -5,6 +5,8 @@ type RecentlyViewed = {
   // Newest first.
   viewedIds: string[];
   addViewed: (productId: string) => void;
+  // False until the saved list has been read from the phone.
+  loaded: boolean;
 };
 
 const STORAGE_KEY = 'wasl.recentlyViewed';
@@ -47,7 +49,7 @@ export function RecentlyViewedProvider({ children }: PropsWithChildren) {
     );
   }, []);
 
-  return <RecentlyViewedContext.Provider value={{ viewedIds, addViewed }}>{children}</RecentlyViewedContext.Provider>;
+  return <RecentlyViewedContext.Provider value={{ viewedIds, addViewed, loaded }}>{children}</RecentlyViewedContext.Provider>;
 }
 
 export function useRecentlyViewed() {

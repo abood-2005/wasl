@@ -43,19 +43,42 @@ async function orNull<T>(request: Promise<T>): Promise<T | null> {
   }
 }
 
-// Home's list with the filter sheet's choices. `seed` keeps the random order the same from page to page.
-export async function fetchProducts(page: number, filters: ProductFilters, seed: number): Promise<ProductPage> {
+// What Home's "For you" order is based on, from the phone: saved products and stores, and the
+// products viewed recently (newest first). The signed-in customer's orders come from `token`.
+export type ForYouSignals = {
+  savedProductIds: string[];
+  savedStoreIds: string[];
+  viewedProductIds: string[];
+  token?: string;
+};
+
+// Home's list with the filter sheet's choices. `seed` keeps the order the same from page to page;
+// so do the same `signals`, so Home keeps the ones it started the list with.
+export async function fetchProducts(
+  page: number,
+  filters: ProductFilters,
+  seed: number,
+  signals?: ForYouSignals,
+): Promise<ProductPage> {
+  const forYou = filters.sort === 'random' && signals;
   return toPage(
-    await apiGet<ApiProductPage>('/api/customer/products', {
-      page,
-      seed,
-      sort: filters.sort,
-      sizes: filters.sizes,
-      categoryIds: filters.categoryIds,
-      gender: filters.gender,
-      minPrice: filters.minPrice,
-      maxPrice: filters.maxPrice,
-    }),
+    await apiGet<ApiProductPage>(
+      '/api/customer/products',
+      {
+        page,
+        seed,
+        sort: filters.sort,
+        sizes: filters.sizes,
+        categoryIds: filters.categoryIds,
+        gender: filters.gender,
+        minPrice: filters.minPrice,
+        maxPrice: filters.maxPrice,
+        savedProductIds: forYou ? signals.savedProductIds.slice(0, 50) : [],
+        savedStoreIds: forYou ? signals.savedStoreIds.slice(0, 50) : [],
+        viewedProductIds: forYou ? signals.viewedProductIds.slice(0, 20) : [],
+      },
+      forYou ? signals.token : undefined,
+    ),
   );
 }
 

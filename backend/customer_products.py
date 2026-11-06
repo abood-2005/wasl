@@ -5,8 +5,9 @@ No sign-in, like customer_stores.py, whose columns and JSON shapes this reuses.
 
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 
+from backend.customer_push import optional_customer
 from backend.customer_stores import (
     PAGE_SIZE,
     PRODUCT_COLUMN_COUNT,
@@ -17,6 +18,7 @@ from backend.customer_stores import (
     store_rating_columns,
 )
 from backend.database import open_database
+from backend.for_you import Candidate, build_profile, rank
 from backend.store_helpers import Size
 
 router = APIRouter(prefix="/api/customer", tags=["customer"])
@@ -79,8 +81,15 @@ def list_products(
     gender: Literal["women", "men"] | None = None,
     minPrice: Annotated[int | None, Query(ge=0)] = None,
     maxPrice: Annotated[int | None, Query(ge=0)] = None,
+    # For the "For you" order (sort=random): what the app keeps on the phone. Not stored.
+    savedProductIds: Annotated[list[str] | None, Query()] = None,
+    savedStoreIds: Annotated[list[str] | None, Query()] = None,
+    viewedProductIds: Annotated[list[str] | None, Query()] = None,
+    customer: dict | None = Depends(optional_customer),
 ):
-    """Home's list with the filter sheet's choices, 10 a page; `nextPage` is null on the last."""
+    """Home's list with the filter sheet's choices, 10 a page; `nextPage` is null on the last.
+    Without a sort chosen, the list is "For you" (backend/for_you.py): with a signed-in
+    customer's token, their orders count too."""
     conditions = [SHOWN_PRODUCT]
     values: list = []
     if sizes:
@@ -108,9 +117,18 @@ def list_products(
         values.append(maxPrice)
 
     if sort == "random":
-        order, order_values = f"{SHUFFLED}, p.id", [str(seed)]
-    else:
-        order, order_values = ORDERS[sort], []
+        return for_you_page(
+            conditions,
+            values,
+            page,
+            seed,
+            saved_ids=(savedProductIds or [])[:50],
+            saved_store_ids=(savedStoreIds or [])[:50],
+            viewed_ids=(viewedProductIds or [])[:20],
+            customer_id=customer["id"] if customer else None,
+        )
+
+    order = ORDERS[sort]
 
     with open_database() as connection:
         with connection.cursor() as cursor:
@@ -122,12 +140,100 @@ def list_products(
                 ORDER BY {order}
                 LIMIT %s OFFSET %s
                 """,
-                [*values, *order_values, PAGE_SIZE + 1, page * PAGE_SIZE],
+                [*values, PAGE_SIZE + 1, page * PAGE_SIZE],
             )
             rows = cursor.fetchall()
     return {
         "items": [product_json(row) for row in rows[:PAGE_SIZE]],
         "nextPage": page + 1 if len(rows) > PAGE_SIZE else None,
+    }
+
+
+# Scoring reads at most this many matching products (all of them, for a long while).
+FOR_YOU_LIMIT = 5000
+# Pieces in each product's orders of the last 30 days, cancelled ones left out.
+RECENT_PIECES = """
+    SELECT l.store_id, l.product_id, sum(l.quantity) AS pieces
+    FROM wasl_order_lines AS l
+    JOIN wasl_orders AS o ON o.store_id = l.store_id AND o.reference = l.order_reference
+    WHERE o.deleted_at IS NULL AND o.status IS DISTINCT FROM 'Cancelled'
+      AND o.created_at >= now() - interval '30 days'
+    GROUP BY l.store_id, l.product_id
+"""
+SIGNAL_COLUMNS = "p.id, p.store_id, p.category_id, p.gender"
+
+
+def for_you_page(
+    conditions: list[str],
+    values: list,
+    page: int,
+    seed: int,
+    *,
+    saved_ids: list[str],
+    saved_store_ids: list[str],
+    viewed_ids: list[str],
+    customer_id: str | None,
+) -> dict:
+    """One page of the "For you" order of the products matching `conditions`."""
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                f"""
+                WITH recent AS ({RECENT_PIECES})
+                SELECT p.id, p.store_id, p.category_id, p.gender, p.created_at,
+                       coalesce(r.pieces, 0)
+                {FROM_PRODUCTS}
+                LEFT JOIN recent AS r ON r.store_id = p.store_id AND r.product_id = p.id
+                WHERE {" AND ".join(conditions)}
+                LIMIT %s
+                """,
+                [*values, FOR_YOU_LIMIT],
+            )
+            candidates = [Candidate(*row) for row in cursor.fetchall()]
+
+            ordered = []
+            if customer_id:
+                cursor.execute(
+                    f"""
+                    SELECT DISTINCT {SIGNAL_COLUMNS}
+                    FROM wasl_order_lines AS l
+                    JOIN wasl_orders AS o
+                      ON o.store_id = l.store_id AND o.reference = l.order_reference
+                    JOIN wasl_products AS p ON p.store_id = l.store_id AND p.id = l.product_id
+                    WHERE o.customer_id = %s AND o.deleted_at IS NULL
+                      AND o.status IS DISTINCT FROM 'Cancelled'
+                    """,
+                    (customer_id,),
+                )
+                ordered = cursor.fetchall()
+
+            known = {}
+            if saved_ids or viewed_ids:
+                cursor.execute(
+                    f"SELECT {SIGNAL_COLUMNS} FROM wasl_products AS p WHERE p.id = ANY(%s)",
+                    (list({*saved_ids, *viewed_ids}),),
+                )
+                known = {row[0]: row for row in cursor.fetchall()}
+
+            profile = build_profile(
+                ordered,
+                [known[i] for i in saved_ids if i in known],
+                [known[i] for i in viewed_ids if i in known],
+                saved_store_ids,
+            )
+            order = rank(candidates, profile, seed)
+            wanted = order[page * PAGE_SIZE : (page + 1) * PAGE_SIZE]
+
+            rows = []
+            if wanted:
+                cursor.execute(
+                    f"SELECT {PRODUCT_COLUMNS} {FROM_PRODUCTS} WHERE p.id = ANY(%s)", (wanted,)
+                )
+                rows = cursor.fetchall()
+    found = {row[0]: product_json(row) for row in rows}
+    return {
+        "items": [found[i] for i in wanted if i in found],
+        "nextPage": page + 1 if len(order) > (page + 1) * PAGE_SIZE else None,
     }
 
 
