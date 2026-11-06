@@ -5,7 +5,15 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import Chip from '@/components/chip';
 import { fetchCategories } from '@/data/products-api';
-import { EMPTY_FILTERS, SIZES, type Category, type ProductFilters, type Size, type SortOrder } from '@/data/types';
+import {
+  EMPTY_FILTERS,
+  SIZES,
+  type Category,
+  type Gender,
+  type ProductFilters,
+  type Size,
+  type SortOrder,
+} from '@/data/types';
 import type { StringKey } from '@/i18n/strings';
 import { useSettings } from '@/settings/settings-context';
 import { parseAmount } from '@/utils/format';
@@ -16,6 +24,10 @@ const SORT_OPTIONS: { value: SortOrder; label: StringKey }[] = [
   { value: 'priceHigh', label: 'sortPriceHigh' },
   { value: 'newest', label: 'sortNewest' },
   { value: 'rating', label: 'sortRating' },
+];
+const GENDER_OPTIONS: { value: Gender; label: StringKey }[] = [
+  { value: 'women', label: 'genderWomen' },
+  { value: 'men', label: 'genderMen' },
 ];
 
 const SIZE_LABELS: Record<Size, StringKey> = {
@@ -43,6 +55,7 @@ export default function FilterSheet({ filters, onApply, onClose }: Props) {
   const [sort, setSort] = useState(filters.sort);
   const [sizes, setSizes] = useState(filters.sizes);
   const [categoryIds, setCategoryIds] = useState(filters.categoryIds);
+  const [gender, setGender] = useState(filters.gender);
   const [minText, setMinText] = useState(filters.minPrice === null ? '' : String(filters.minPrice));
   const [maxText, setMaxText] = useState(filters.maxPrice === null ? '' : String(filters.maxPrice));
   // The categories to choose from, loaded when the sheet opens; without an answer the Category row shows only "All".
@@ -67,7 +80,7 @@ export default function FilterSheet({ filters, onApply, onClose }: Props) {
     if (minPrice !== null && maxPrice !== null && minPrice > maxPrice) {
       [minPrice, maxPrice] = [maxPrice, minPrice];
     }
-      onApply({ sort, sizes, categoryIds, minPrice, maxPrice });
+onApply({ sort, sizes, categoryIds, gender, minPrice, maxPrice });
   }
 
   function clear() {
@@ -105,6 +118,18 @@ export default function FilterSheet({ filters, onApply, onClose }: Props) {
                 label={t(option.label)}
                 selected={sort === option.value}
                 onPress={() => setSort(option.value)}
+              />
+            ))}
+          </View>
+          <Text style={[styles.label, { color: colors.text, textAlign }]}>{t('forWhom')}</Text>
+          <View style={styles.chips}>
+            <Chip label={t('all')} selected={gender === null} onPress={() => setGender(null)} />
+            {GENDER_OPTIONS.map((option) => (
+              <Chip
+                key={option.value}
+                label={t(option.label)}
+                selected={gender === option.value}
+                onPress={() => setGender(option.value)}
               />
             ))}
           </View>

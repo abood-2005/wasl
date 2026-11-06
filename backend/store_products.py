@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import uuid4
 
 from fastapi import (
@@ -137,6 +137,10 @@ class SizeMeasurements(BaseModel):
     XLarge: Measurements | None = None
 
 
+# Who the product is for. Required for new products; products added before it may have none.
+Gender = Literal["women", "men", "unisex"]
+
+
 class CreateProductRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -151,6 +155,8 @@ class CreateProductRequest(BaseModel):
     sizeMeasurements: SizeMeasurements | None = None
     # One of GET /api/store/categories. Null: no category. On an edit, left out: unchanged.
     categoryId: CategoryId | None = None
+    # Who it is for. Required when adding a product; on an edit, left out: unchanged.
+    gender: Gender | None = None
 
     @model_validator(mode="after")
     def sizes_are_complete(self):
@@ -206,6 +212,8 @@ def describe_product_changes(old: dict, new: dict) -> list[str]:
         changes.append(
             f"category {old.get('categoryId') or 'none'} → {new.get('categoryId') or 'none'}"
         )
+    if old.get("gender") != new.get("gender"):
+        changes.append(f"for {old.get('gender') or 'not set'} → {new.get('gender') or 'not set'}")
     return changes
 
 
@@ -215,6 +223,8 @@ def create_product(
     background_tasks: BackgroundTasks,
     identity: dict = Depends(require_permission(Permission.MANAGE_PRODUCTS)),
 ):
+    if request.gender is None:
+        raise HTTPException(status_code=422, detail="Choose who this product is for.")
     product_id = str(uuid4())
     product_data = {
         "name": request.name,
@@ -225,6 +235,7 @@ def create_product(
         "sizeMeasurements": dump_measurements(request),
         "description": request.description,
         "categoryId": request.categoryId,
+        "gender": request.gender,
         "imageUrl": None,
         "createdAt": datetime.now(timezone.utc).isoformat(),
     }
@@ -287,7 +298,9 @@ def update_product(
     # Older seller pages don't send a category; their edits keep the one already set.
     if "categoryId" in request.model_fields_set:
         changes["categoryId"] = request.categoryId
-
+    # A product without one keeps none until the seller chooses; a choice can't be removed.
+    if request.gender is not None:
+        changes["gender"] = request.gender
     with open_database() as connection:
         with connection.cursor() as cursor:
             lock_active_store(cursor, identity["store_id"], lock="update")

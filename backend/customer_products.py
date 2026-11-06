@@ -76,6 +76,7 @@ def list_products(
     sort: Sort = "random",
     sizes: Annotated[list[Size] | None, Query()] = None,
     categoryIds: Annotated[list[str] | None, Query()] = None,
+    gender: Literal["women", "men"] | None = None,
     minPrice: Annotated[int | None, Query(ge=0)] = None,
     maxPrice: Annotated[int | None, Query(ge=0)] = None,
 ):
@@ -95,6 +96,10 @@ def list_products(
     if categoryIds:
         conditions.append("p.category_id = ANY(%s)")
         values.append(categoryIds[:50])
+    if gender:
+        # Unisex products are for both.
+        conditions.append("p.gender IN (%s, 'unisex')")
+        values.append(gender)
     if minPrice is not None:
         conditions.append("p.price_iqd >= %s")
         values.append(minPrice)

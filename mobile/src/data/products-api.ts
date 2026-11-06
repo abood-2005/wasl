@@ -52,6 +52,7 @@ export async function fetchProducts(page: number, filters: ProductFilters, seed:
       sort: filters.sort,
       sizes: filters.sizes,
       categoryIds: filters.categoryIds,
+      gender: filters.gender,
       minPrice: filters.minPrice,
       maxPrice: filters.maxPrice,
     }),

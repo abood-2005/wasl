@@ -65,12 +65,16 @@ export type ProductDetails = Product & { store: Store };
 
 // "random" is Home's usual order; the others come from the filter sheet's Sort.
 export type SortOrder = 'random' | 'priceLow' | 'priceHigh' | 'newest' | 'rating';
+// The Home filter's "For": unisex products show under both.
+export type Gender = 'women' | 'men';
 
 // An empty list means "all" (no filter on that part).
 export type ProductFilters = {
   sort: SortOrder;
   sizes: Size[];
   categoryIds: string[];
+  // null: everyone.
+  gender: Gender | null;
   minPrice: number | null;
   maxPrice: number | null;
 };
@@ -79,6 +83,7 @@ export const EMPTY_FILTERS: ProductFilters = {
   sort: 'random',
   sizes: [],
   categoryIds: [],
+  gender: null,
   minPrice: null,
   maxPrice: null,
 };

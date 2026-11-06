@@ -89,6 +89,8 @@ function updateSizeFields(form) {
 function uploadProductPhoto(productId, file) {
   return sellerApi.request(photoPath(productId), { method: "PUT", file, responseType: "none" });
 }
+// Shown after the category in the product list.
+const GENDER_NAMES = { women: "Women", men: "Men", unisex: "Unisex" };
 
 export const productMethods = {
   // The category list for the product form's menu, loaded once when the page opens.
@@ -209,6 +211,8 @@ export const productMethods = {
       sku.textContent = `SKU: ${product.sku}`;
       const category = this.categoryName(product.categoryId);
       if (category) sku.textContent += ` · ${category}`;
+      const forWhom = GENDER_NAMES[product.gender];
+      if (forWhom) sku.textContent += ` · ${forWhom}`;
 
       const description = document.createElement("p");
       description.textContent = product.description;
@@ -267,6 +271,7 @@ export const productMethods = {
       }
     }
     form.elements.namedItem("categoryId").value = product?.categoryId ?? "";
+    form.elements.namedItem("gender").value = product?.gender ?? "";
     form.elements.namedItem("hasSizes").checked = Boolean(product?.sizeStock);
     for (const size of sizes) {
       form.elements.namedItem(`size${size}`).value = product?.sizeStock?.[size] ?? 0;
@@ -323,6 +328,7 @@ export const productMethods = {
     const sku = String(data.get("sku")).trim();
     const description = String(data.get("description")).trim();
     const categoryId = String(data.get("categoryId") ?? "");
+    const gender = String(data.get("gender") ?? "");
     const priceIqd = Number(data.get("priceIqd"));
     const sizeStock =
       data.get("hasSizes") === "on"
@@ -365,6 +371,10 @@ export const productMethods = {
         "Enter every measurement (in cm) for each size that has stock.",
         true
       );
+    }
+    // Required for new products; older ones may stay without it when edited.
+    if (!existing && !gender) {
+      return showMessage("#product-message", "Choose who this product is for.", true);
     }
     if (!categoryId) {
       return showMessage(
@@ -414,6 +424,7 @@ export const productMethods = {
             sizeMeasurements,
             description,
             categoryId,
+            ...(gender ? { gender } : {}),
             ...(existing
               ? {
                   expectedStock: this.editingProductStock,
