@@ -2,11 +2,16 @@
 
 Phones register in backend/customer_push.py. This module sends:
   - an order's new status, to the phones of the customer who placed it in the app;
-  - a new product from a store, to the phones that saved that store in Favorites, at
-    most once a day per store.
+  - "new products" from a store, to the phones that saved that store in Favorites, at
+    most once a day per store;
+  - "stock is low" for a product, to the phones that saved that product in Favorites,
+    when its stock goes below 7 (queued by a database trigger, migration 0023).
 
-The endpoints hand these to FastAPI's background tasks, so they run after the seller's
-request has been answered: a slow or failing push service never slows or breaks it.
+The endpoints hand the first two to FastAPI's background tasks, so they run after the
+seller's request has been answered: a slow or failing push service never slows or breaks
+it. Low-stock alerts go out from a background thread about once a minute
+(start_low_stock_alerts, started with the app).
+
 Phones that uninstalled the app or turned notifications off ("DeviceNotRegistered") are
 removed.
 
@@ -16,6 +21,7 @@ turned on in the Expo account. Nothing here logs a push token or a customer's de
 
 import json
 import os
+import threading
 import urllib.error
 import urllib.request
 
@@ -58,10 +64,21 @@ ORDER_TEXT = {
     },
 }
 
-NEW_PRODUCT_TEXT = {
-    "en": ("New in a store you saved", "New from {store}: {product}"),
-    "ar": ("جديد في متجر محفوظ لديك", "جديد من {store}: {product}"),
+NEW_PRODUCTS_TEXT = {
+    "en": ("New in a store you saved", "{store} added new products. Come and check them out!"),
+    "ar": ("جديد في متجر محفوظ لديك", "أضاف {store} منتجات جديدة، تعال واطّلع عليها!"),
 }
+
+LOW_STOCK_TEXT = {
+    "en": (
+        "Hurry up!",
+        'Watch out: your favorite product "{product}" is low in stock now. Hurry up!',
+    ),
+    "ar": ("أسرع!", "انتبه: منتجك المفضل «{product}» كميته قليلة الآن. أسرع!"),
+}
+
+# How often the queued low-stock alerts are sent.
+LOW_STOCK_SECONDS = 60
 
 
 def message(token: str, language: str, text: dict, url: str, **values) -> dict:
@@ -162,8 +179,8 @@ def notify_order_status(customer_id: str, store_id: str, reference: str, status:
         logger.exception("Order notification failed", extra={"fields": {"event": "push_failed"}})
 
 
-def notify_new_product(store_id: str, product_id: str, product_name: str) -> None:
-    """Tell the phones that saved the store about its new product, once a day at most."""
+def notify_new_products(store_id: str) -> None:
+    """Tell the phones that saved the store that it added products, once a day at most."""
     try:
         with open_database() as connection:
             with connection.cursor() as cursor:
@@ -195,12 +212,10 @@ def notify_new_product(store_id: str, product_id: str, product_name: str) -> Non
                 devices = cursor.fetchall()
         if not devices:
             return
-        url = f"/product/{product_id}"
+        url = f"/store/{store_id}"
         send(
             [
-                message(
-                    token, language, NEW_PRODUCT_TEXT, url, store=store[0], product=product_name
-                )
+                message(token, language, NEW_PRODUCTS_TEXT, url, store=store[0])
                 for token, language in devices
             ]
         )
@@ -208,3 +223,61 @@ def notify_new_product(store_id: str, product_id: str, product_name: str) -> Non
         logger.exception(
             "New product notification failed", extra={"fields": {"event": "push_failed"}}
         )
+
+
+def send_low_stock_alerts() -> None:
+    """Announce the products waiting in wasl_push_low_stock (up to 100 at a time) to the
+    phones that saved them, and remove them from the queue. A product that was restocked,
+    sold out or deleted in the meantime is just removed."""
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute("""
+                DELETE FROM wasl_push_low_stock AS q
+                WHERE (q.store_id, q.product_id) IN (
+                    SELECT store_id, product_id FROM wasl_push_low_stock
+                    ORDER BY queued_at
+                    LIMIT 100
+                    FOR UPDATE SKIP LOCKED
+                )
+                RETURNING q.store_id, q.product_id
+            """)
+            queued = cursor.fetchall()
+            if not queued:
+                return
+            cursor.execute(
+                """
+                SELECT p.id, p.name, d.token, d.language
+                FROM unnest(%s::text[], %s::text[]) AS q (store_id, product_id)
+                JOIN wasl_products AS p ON p.store_id = q.store_id AND p.id = q.product_id
+                JOIN wasl_stores AS s ON s.id = p.store_id
+                JOIN wasl_push_devices AS d ON d.product_ids @> ARRAY[p.id]
+                WHERE p.deleted_at IS NULL AND s.deleted_at IS NULL
+                  AND p.stock BETWEEN 1 AND 6
+                """,
+                ([store_id for store_id, _ in queued], [product_id for _, product_id in queued]),
+            )
+            rows = cursor.fetchall()
+    if rows:
+        send(
+            [
+                message(token, language, LOW_STOCK_TEXT, f"/product/{product_id}", product=name)
+                for product_id, name, token, language in rows
+            ]
+        )
+
+
+def start_low_stock_alerts() -> threading.Event:
+    """Send the queued low-stock alerts about once a minute, until the returned event is set."""
+    stop = threading.Event()
+
+    def run() -> None:
+        while not stop.wait(LOW_STOCK_SECONDS):
+            try:
+                send_low_stock_alerts()
+            except Exception:
+                logger.exception(
+                    "Low-stock notifications failed", extra={"fields": {"event": "push_failed"}}
+                )
+
+    threading.Thread(target=run, name="low-stock-alerts", daemon=True).start()
+    return stop

@@ -29,6 +29,7 @@ from backend.observability import (
     log_context,
     logger,
 )
+from backend.push import start_low_stock_alerts
 from backend.security_headers import SecurityHeadersMiddleware
 from backend.store_accounts import router as store_accounts_router
 from backend.store_activity import router as store_activity_router
@@ -52,7 +53,9 @@ async def lifespan(app: FastAPI):
     # runs as the pre-deploy command before this process starts.
     open_pool()
     logger.info("Startup complete: database pool open")
+    stop_low_stock_alerts = start_low_stock_alerts()
     yield
+    stop_low_stock_alerts.set()
     close_pool()
     logger.info("Shutdown complete: database pool closed")
 

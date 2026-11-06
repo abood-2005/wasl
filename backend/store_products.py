@@ -21,7 +21,7 @@ from backend.database import open_database
 from backend.observability import log_event
 from backend.permissions import Permission
 from backend.photos import read_photo_upload
-from backend.push import notify_new_product
+from backend.push import notify_new_products
 from backend.store_helpers import (
     iqd,
     lock_active_store,
@@ -267,9 +267,7 @@ def create_product(
 
     # Shown in the app only while in stock: tell the phones that saved the store.
     if request.stock > 0:
-        background_tasks.add_task(
-            notify_new_product, identity["store_id"], product_id, request.name
-        )
+        background_tasks.add_task(notify_new_products, identity["store_id"])
     return {"id": product_id, **product_data, "deletedAt": None}
 
 

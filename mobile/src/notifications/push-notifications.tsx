@@ -52,7 +52,7 @@ function pageOf(notification: Notifications.Notification): string | null {
 export default function PushNotifications() {
   const { customer } = useAuth();
   const { language } = useSettings();
-  const { storeIds } = useFavorites();
+  const { storeIds, productIds } = useFavorites();
   const { reload } = useOrders();
   const [pushToken, setPushToken] = useState<string | null>(null);
   // The latest `reload`, for the tap listener below, which is set up only once.
@@ -73,18 +73,23 @@ export default function PushNotifications() {
     };
   }, []);
 
-  // Sent a second after the last change, so saving several stores in a row sends it once.
+    // Sent a second after the last change, so saving several stores or products in a row sends it once.
   const signInToken = customer?.token;
   const savedStores = [...storeIds].sort().join(',');
+  const savedProducts = [...productIds].sort().join(',');
   useEffect(() => {
     if (!pushToken) return;
     const timer = setTimeout(() => {
-      const ids = savedStores ? savedStores.split(',') : [];
-      savePushDevice(pushToken, language, ids, signInToken).catch(() => {});
+      const list = (joined: string) => (joined ? joined.split(',') : []);
+      savePushDevice(
+        pushToken,
+        language,
+        { storeIds: list(savedStores), productIds: list(savedProducts) },
+        signInToken,
+      ).catch(() => {});
     }, 1000);
     return () => clearTimeout(timer);
-  }, [pushToken, language, savedStores, signInToken]);
-
+  }, [pushToken, language, savedStores, savedProducts, signInToken]);
   // An order's notification means its status changed: load the orders again.
   useEffect(() => {
     const subscription = Notifications.addNotificationReceivedListener((notification) => {

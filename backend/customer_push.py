@@ -1,10 +1,10 @@
 """The Mooda app registers each phone here for push notifications (backend/push.py).
 
 PUT /api/customer/push-device with the phone's Expo push token, the app's language and
-the stores saved in Favorites. With a signed-in customer's token in the Authorization
+the stores and products saved in Favorites. With a signed-in customer's token in the Authorization
 header, the phone also gets that customer's order notifications; without one (signed
 out), it gets none. The app sends this when it opens and whenever the language, the
-saved stores or the signed-in customer change.
+saved stores and products, or the signed-in customer change.
 """
 
 from typing import Annotated, Literal
@@ -21,7 +21,7 @@ router = APIRouter(prefix="/api/customer", tags=["customer"])
 PushToken = Annotated[
     str, StringConstraints(pattern=r"^Expo(nent)?PushToken\[[A-Za-z0-9_-]{1,200}\]$")
 ]
-StoreId = Annotated[str, StringConstraints(min_length=1, max_length=64)]
+Id = Annotated[str, StringConstraints(min_length=1, max_length=64)]
 
 
 class PushDeviceRequest(BaseModel):
@@ -29,7 +29,8 @@ class PushDeviceRequest(BaseModel):
 
     token: PushToken
     language: Literal["en", "ar"]
-    storeIds: Annotated[list[StoreId], Field(max_length=500)] = []
+    storeIds: Annotated[list[Id], Field(max_length=500)] = []
+    productIds: Annotated[list[Id], Field(max_length=500)] = []
 
 
 def optional_customer(
@@ -53,12 +54,14 @@ def save_push_device(
         with connection.cursor() as cursor:
             cursor.execute(
                 """
-                INSERT INTO wasl_push_devices (token, customer_id, language, store_ids)
-                VALUES (%s, %s, %s, %s)
+                INSERT INTO wasl_push_devices
+                    (token, customer_id, language, store_ids, product_ids)
+                VALUES (%s, %s, %s, %s, %s)
                 ON CONFLICT (token) DO UPDATE SET
                     customer_id = EXCLUDED.customer_id,
                     language = EXCLUDED.language,
                     store_ids = EXCLUDED.store_ids,
+                    product_ids = EXCLUDED.product_ids,
                     updated_at = now()
                 """,
                 (
@@ -66,5 +69,6 @@ def save_push_device(
                     customer["id"] if customer else None,
                     request.language,
                     sorted(set(request.storeIds)),
+                    sorted(set(request.productIds)),
                 ),
             )
