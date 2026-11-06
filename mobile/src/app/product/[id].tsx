@@ -40,6 +40,10 @@ const SIZE_LABELS: Record<Size, StringKey> = {
   XLarge: 'sizeXLarge',
 };
 
+// Stock at or below this shows "Only 3 left" on the product page.
+const LOW_STOCK = 7;
+
+
 export default function ProductScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { colors, isRTL, t } = useSettings();
@@ -151,7 +155,10 @@ export default function ProductScreen() {
   const maxQuantity = sizeStock ? (size ? sizeStock[size] : 0) : product.stock;
   const needsSize = sizeStock !== null && size === null;
   const canAdd = product.stock > 0 && !needsSize && maxQuantity > 0;
-
+  // "Only 3 left" when 1 to LOW_STOCK pieces are left: of the chosen size once one is picked,
+  // otherwise of the whole product.
+  const shownStock = sizeStock && size ? sizeStock[size] : product.stock;
+  const lowStock = shownStock >= 1 && shownStock <= LOW_STOCK;
   function chooseSize(option: Size) {
     setSize(option);
     if (sizeStock) {
@@ -234,6 +241,16 @@ export default function ProductScreen() {
           {formatPrice(product.price, t('currency'))}
         </Text>
 
+        {lowStock && (
+          <View style={styles.lowStock}>
+            <Ionicons name="flame-outline" size={16} color={colors.danger} />
+            <Text style={[styles.lowStockText, { color: colors.danger, textAlign }]}>
+              {sizeStock && size
+                ? t('onlyLeftInSize').replace('{n}', String(shownStock)).replace('{size}', t(SIZE_LABELS[size]))
+                : t('onlyLeft').replace('{n}', String(shownStock))}
+            </Text>
+          </View>
+        )}
         {product.description !== '' && (
           <Text style={[styles.description, { color: colors.text, textAlign }]}>{product.description}</Text>
         )}
@@ -360,6 +377,16 @@ const styles = StyleSheet.create({
   price: {
     fontSize: 26,
     fontWeight: '800',
+  },
+  lowStock: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: -4,
+  },
+  lowStockText: {
+    fontSize: 15,
+    fontWeight: '600',
   },
   description: {
     fontSize: 16,
