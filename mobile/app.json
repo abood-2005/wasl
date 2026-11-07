@@ -9,6 +9,7 @@
     "userInterfaceStyle": "automatic",
     "ios": {
       "icon": "./assets/expo.icon",
+      "bundleIdentifier": "com.mooda.app",
       "infoPlist": {}
     },
     "android": {
@@ -19,7 +20,7 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.abdullah_mohammed.mobile"
+      "package": "com.mooda.app"
     },
     "web": {
       "output": "server",
