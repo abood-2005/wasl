@@ -8,7 +8,7 @@
     />
     <meta name="referrer" content="no-referrer" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Wasl Admin</title>
+    <title>Mooda Admin</title>
 
     <link rel="stylesheet" href="./style.css" />
     <link rel="stylesheet" href="../shared/date-picker.css" />
@@ -18,7 +18,7 @@
     <header>
       <div class="brand">
         <img class="brand-logo" src="../wasl_logo.svg" alt="" />
-        <h1><span class="brand-name">Wasl</span></h1>
+        <h1><span class="brand-name">Mooda</span></h1>
       </div>
 
       <div class="header-actions">
@@ -389,8 +389,8 @@
             </div>
 
             <div class="receipt-brand">
-              <span class="receipt-logo" aria-hidden="true">W</span>
-              <h3>Wasl وصل</h3>
+              <span class="receipt-logo" aria-hidden="true">M</span>
+              <h3>Mooda مودة</h3>
             </div>
 
             <h4>Subscription receipt</h4>
@@ -529,7 +529,7 @@
 
         <section data-view="activity" hidden>
           <h2>Activity log</h2>
-          <p>See what happened in each Wasl store.</p>
+          <p>See what happened in each Mooda store.</p>
 
           <label for="activity-store-filter">Store</label>
           <select id="activity-store-filter" class="role-select">
@@ -575,7 +575,12 @@
               <tbody id="activity-table-body"></tbody>
             </table>
           </div>
-
+              <tbody id="activity-table-body"></tbody>
+            </table>
+          </div>
+          <button id="activity-load-more" class="table-action" type="button" hidden>
+            Load more
+          </button>
           <dialog id="activity-delete-dialog">
             <form id="activity-delete-form">
               <h3>Delete activity logs</h3>

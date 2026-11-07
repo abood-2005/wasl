@@ -84,7 +84,8 @@ async function loadActivityLog() {
   }
 
   activityLogView.renderRows();
-
+  activityLogView.renderRows();
+  activityLoadMoreButton.hidden = true;
   const controls = [
     activityStoreFilter,
     activityFromInput,
@@ -105,11 +106,7 @@ async function loadActivityLog() {
     });
     activityLogView.render(storeService.listAllStores());
 
-    const count = activityService.list().length;
-    activityMessage.textContent =
-      count === 500
-        ? "Showing the newest 500 matches. Narrow the dates to see older activity."
-        : `${count} matching entries.`;
+    showActivityCount();
     return true;
   } catch (error) {
     activityMessage.textContent = error.message || "Could not load activity.";
@@ -120,6 +117,29 @@ async function loadActivityLog() {
     });
   }
 }
+
+function showActivityCount() {
+  const count = activityService.list().length;
+  activityLoadMoreButton.hidden = !activityService.hasMore;
+  activityMessage.textContent = activityService.hasMore
+    ? `Showing the newest ${count} entries.`
+    : `${count} matching entries.`;
+}
+
+// The next 40 older entries, with the same store and dates as the list on screen.
+const activityLoadMoreButton = document.querySelector("#activity-load-more");
+activityLoadMoreButton.addEventListener("click", async () => {
+  activityLoadMoreButton.disabled = true;
+  try {
+    await activityService.loadMore();
+    activityLogView.renderRows();
+    showActivityCount();
+  } catch (error) {
+    activityMessage.textContent = error.message || "Could not load more activity.";
+  } finally {
+    activityLoadMoreButton.disabled = false;
+  }
+});
 
 activityLogView.render(storeService.listStores());
 
@@ -337,10 +357,10 @@ new StoreFormView(
 const adminProfileView = new AdminProfileView(
   document.querySelector('[data-view="profile"]'),
   {
-    name: "Wasl Admin",
+    name: "Mooda Admin",
     email: "Loading...",
     role: "Platform admin",
-    initials: "WA"
+    initials: "MA"
   },
   document.querySelector("#header-profile")
 );

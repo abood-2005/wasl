@@ -8,21 +8,21 @@ export class SellerReceiptExporter {
     context.fillStyle = "#ffffff";
     context.fillRect(0, 0, canvas.width, canvas.height);
 
-    context.fillStyle = "#116b52";
+    context.fillStyle = "#0c1736";
     context.fillRect(70, 70, 85, 85);
 
     context.fillStyle = "#ffffff";
     context.font = "bold 48px Arial";
-    context.fillText("W", 91, 130);
+    context.fillText("M", 91, 130);
 
-    context.fillStyle = "#13252b";
+    context.fillStyle = "#33261f";
     context.font = "bold 50px Arial";
-    context.fillText("Wasl", 180, 132);
+    context.fillText("Mooda", 180, 132);
 
     context.font = "bold 30px Arial";
     context.fillText("Confirmed receipt", 70, 220);
 
-    context.fillStyle = "#f5f7f4";
+    context.fillStyle = "#f4f3ee";
     context.fillRect(70, 260, 1060, 650);
 
     const rows = [
@@ -39,23 +39,23 @@ export class SellerReceiptExporter {
     rows.forEach(([label, value], index) => {
       const y = 310 + index * 75;
 
-      context.fillStyle = "#53645d";
+      context.fillStyle = "#7d726b";
       context.font = "26px Arial";
       context.fillText(label, 100, y);
 
-      context.fillStyle = "#13252b";
+      context.fillStyle = "#33261f";
       context.font = "bold 28px Arial";
       context.fillText(String(value), 440, y, 650);
     });
 
-    context.fillStyle = "#53645d";
+    context.fillStyle = "#7d726b";
     context.font = "20px Arial";
     context.fillText("Delivery fee is shown separately from the amount received.", 100, 950);
 
     const safeReference = receipt.reference.replace(/[^a-zA-Z0-9_-]/g, "-") || "settlement";
 
     const link = document.createElement("a");
-    link.download = `wasl-seller-receipt-${safeReference}.png`;
+    link.download = `mooda-seller-receipt-${safeReference}.png`;
     link.href = canvas.toDataURL("image/png");
     document.body.append(link);
     link.click();

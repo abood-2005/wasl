@@ -1,11 +1,13 @@
 :root {
   color-scheme: light;
-  --green: #116e54;
-  --green-dark: #0d5843;
-  --ink: #13252b;
-  --muted: #576a5e;
-  --line: #d9e3dc;
-  --surface: #f5f7f4;
+  /* The Mooda app's colours. --green keeps its old name so the rest of the file reads the same. */
+  --green: #0c1736;
+  --green-dark: #090d17;
+  --brand-text: #0c1736;
+  --ink: #33261f;
+  --muted: #7d726b;
+  --line: #e4e0d6;
+  --surface: #f4f3ee;
 }
 
 * {
@@ -37,7 +39,7 @@ input:focus-visible,
 select:focus-visible,
 textarea:focus-visible,
 .file-button:focus-visible {
-  outline: 3px solid #f0a400;
+  outline: 3px solid #090d17;
   outline-offset: 2px;
 }
 .icon-library {
@@ -105,7 +107,7 @@ textarea:focus-visible,
   flex: none;
   overflow: hidden;
   color: white;
-  background: #0d5843;
+  background: #090d17;
   font-weight: bold;
 }
 .store-avatar {
@@ -179,14 +181,14 @@ textarea:focus-visible,
   padding: 10px 14px;
   border: 0;
   border-radius: 8px;
-  color: #12352b;
+  color: #090d17;
   background: transparent;
   text-align: left;
 }
 .nav-button:hover,
 .nav-button.is-active {
-  color: var(--green);
-  background: #e1f1e9;
+  color: var(--brand-text);
+  background: #eae7df;
 }
 .nav-button.is-active {
   font-weight: bold;
@@ -294,8 +296,8 @@ textarea:focus-visible,
   height: 36px;
   overflow: hidden;
   border-radius: 7px;
-  color: var(--green);
-  background: #e1f1e9;
+  color: var(--brand-text);
+  background: #eae7df;
   font-weight: bold;
 }
 .trend-image img {
@@ -309,7 +311,7 @@ textarea:focus-visible,
   white-space: nowrap;
 }
 .trend-count {
-  color: var(--green);
+  color: var(--brand-text);
   font-weight: bold;
   white-space: nowrap;
 }
@@ -344,7 +346,7 @@ textarea:focus-visible,
 .text-button {
   padding: 4px 0;
   border: 0;
-  color: var(--green);
+  color: var(--brand-text);
   background: transparent;
   font-weight: bold;
   white-space: nowrap;
@@ -394,7 +396,7 @@ td {
   vertical-align: middle;
 }
 th {
-  background: #edf2ee;
+  background: #f1eee8;
   white-space: nowrap;
 }
 td {
@@ -436,7 +438,7 @@ textarea {
   width: 100%;
   min-height: 42px;
   padding: 9px 11px;
-  border: 1px solid #bdd0c2;
+  border: 1px solid #cfc7bb;
   border-radius: 7px;
   color: var(--ink);
   background: white;
@@ -447,7 +449,7 @@ textarea {
 input[type="file"] {
   width: 100%;
   padding: 9px;
-  border: 1px dashed #9fbcab;
+  border: 1px dashed #b5a99f;
   border-radius: 8px;
   background: white;
   font-weight: normal;
@@ -465,7 +467,7 @@ input[type="file"] {
   box-shadow: 0 18px 60px #0005;
 }
 .product-edit-dialog::backdrop {
-  background: #071b17a8;
+  background: #1a1512a8;
 }
 .product-edit-dialog .editor-form {
   margin: 0;
@@ -473,20 +475,20 @@ input[type="file"] {
 .price-preview {
   padding: 12px 14px;
   border-radius: 8px;
-  background: #e8f3ed;
+  background: #f1eee8;
   line-height: 1.5;
 }
 .form-message {
   min-height: 0;
   margin: 12px 0 0;
-  color: var(--green);
+  color: var(--brand-text);
   line-height: 1.5;
 }
 .form-message:empty {
   display: none;
 }
 .form-message.error {
-  color: #a12d2d;
+  color: #b3261e;
 }
 
 .product-grid {
@@ -506,8 +508,8 @@ input[type="file"] {
   place-items: center;
   min-height: 145px;
   overflow: hidden;
-  color: var(--green);
-  background: #e1f1e9;
+  color: var(--brand-text);
+  background: #eae7df;
   font-size: 38px;
   font-weight: bold;
 }
@@ -550,7 +552,7 @@ input[type="file"] {
   font-size: 14px;
 }
 .product-facts strong {
-  color: var(--green);
+  color: var(--brand-text);
 }
 .product-copy > .table-action {
   margin: 10px 8px 0 0;
@@ -786,12 +788,12 @@ input[type="file"] {
   font-weight: bold;
 }
 .trend-badge.is-up {
-  background: #e3efe9;
+  background: #eae7df;
   color: var(--green-dark);
 }
 .trend-badge.is-down {
-  background: #f5e4e4;
-  color: #a12d2d;
+  background: #f6e3e1;
+  color: #b3261e;
 }
 .chart-tooltip {
   position: absolute;
@@ -870,9 +872,9 @@ input[type="file"] {
 }
 .table-action {
   padding: 8px 12px;
-  border: 1px solid #116b52;
+  border: 1px solid #0c1736;
   border-radius: 8px;
-  color: #116b52;
+  color: #0c1736;
   background: white;
 }
 
@@ -898,8 +900,8 @@ input[type="file"] {
 }
 
 .account-delete {
-  color: #a12d2d;
-  border-color: #a12d2d;
+  color: #b3261e;
+  border-color: #b3261e;
   background: white;
 }
 
@@ -926,7 +928,7 @@ input[type="file"] {
   height: 42px;
   border-radius: 10px;
   color: white;
-  background: #116b52;
+  background: #0c1736;
   font-size: 24px;
   font-weight: bold;
 }
@@ -985,7 +987,7 @@ input[type="file"] {
   box-shadow: 0 18px 60px #0005;
 }
 .order-details-dialog::backdrop {
-  background: #071b17a8;
+  background: #1a1512a8;
 }
 .order-details-content {
   padding: 24px;

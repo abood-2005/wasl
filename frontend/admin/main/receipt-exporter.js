@@ -8,21 +8,21 @@ export class ReceiptExporter {
     context.fillStyle = "#ffffff";
     context.fillRect(0, 0, canvas.width, canvas.height);
 
-    context.fillStyle = "#116b52";
+    context.fillStyle = "#0c1736";
     context.fillRect(70, 70, 85, 85);
 
     context.fillStyle = "#ffffff";
     context.font = "bold 48px Arial";
-    context.fillText("W", 91, 130);
+    context.fillText("M", 91, 130);
 
-    context.fillStyle = "#13252b";
+    context.fillStyle = "#33261f";
     context.font = "bold 50px Arial";
-    context.fillText("Wasl", 180, 132);
+    context.fillText("Mooda", 180, 132);
 
     context.font = "bold 30px Arial";
     context.fillText("Subscription receipt", 70, 220);
 
-    context.fillStyle = "#f5f7f4";
+    context.fillStyle = "#f4f3ee";
     context.fillRect(70, 260, 1060, 470);
 
     const rows = [
@@ -36,11 +36,11 @@ export class ReceiptExporter {
     rows.forEach(([label, value], index) => {
       const y = 330 + index * 82;
 
-      context.fillStyle = "#53645d";
+      context.fillStyle = "#7d726b";
       context.font = "26px Arial";
       context.fillText(label, 100, y);
 
-      context.fillStyle = "#13252b";
+      context.fillStyle = "#33261f";
       context.font = "bold 28px Arial";
       context.fillText(String(value), 440, y, 650);
     });
@@ -48,7 +48,7 @@ export class ReceiptExporter {
     const safeName = receipt.storeName.toLowerCase().replace(/[^a-z0-9]+/g, "-") || "store";
 
     const link = document.createElement("a");
-    link.download = `wasl-receipt-${safeName}.png`;
+    link.download = `mooda-receipt-${safeName}.png`;
     link.href = canvas.toDataURL("image/png");
     document.body.append(link);
     link.click();

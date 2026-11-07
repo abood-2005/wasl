@@ -120,7 +120,7 @@ export const accountMethods = {
       }
       if (!actions.childElementCount) {
         cell.textContent =
-          account.blocked && account.role === "Owner" ? "Ask Wasl to unblock" : "—";
+          account.blocked && account.role === "Owner" ? "Ask Mooda to unblock" : "—";
       }
     });
   },

@@ -74,7 +74,11 @@ export class ActivityLogView {
 
   renderRows() {
     const events = this.activityService.list(this.storeFilter.value);
-    this.selected.clear();
+    // Ticked rows stay ticked when more entries are added below them.
+    const shownIds = new Set(events.map((event) => event.id));
+    for (const id of this.selected) {
+      if (!shownIds.has(id)) this.selected.delete(id);
+    }
     this.tableBody.replaceChildren();
 
     if (events.length === 0) {
@@ -95,6 +99,7 @@ export class ActivityLogView {
       checkbox.className = "activity-row-select";
       checkbox.value = String(event.id ?? "");
       checkbox.disabled = !canDelete;
+      checkbox.checked = canDelete && this.selected.has(event.id);
       checkbox.setAttribute(
         "aria-label",
         canDelete ? `Select log ${event.id}` : "This log cannot be deleted"

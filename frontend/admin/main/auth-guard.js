@@ -30,7 +30,7 @@ async function startAdminPage() {
       return;
     }
     document.querySelector("#page-content").textContent =
-      "Cannot reach Wasl right now. Refresh this page to try again.";
+      "Cannot reach Mooda right now. Refresh this page to try again.";
     return;
   }
 
