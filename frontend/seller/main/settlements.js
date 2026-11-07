@@ -235,7 +235,17 @@ export const settlementMethods = {
       viewButton.className = "table-action";
       viewButton.textContent = "View receipt";
       viewButton.addEventListener("click", () => this.receiptView.show(receipt, order));
-      row.insertCell().append(viewButton);
+      const actions = row.insertCell();
+      actions.append(viewButton);
+      if (this.can("receiptDelete")) {
+        const deleteButton = document.createElement("button");
+        deleteButton.type = "button";
+        deleteButton.className = "table-action";
+        deleteButton.textContent = "Delete";
+        deleteButton.setAttribute("aria-label", `Delete receipt ${receipt.reference}`);
+        deleteButton.addEventListener("click", () => this.deleteReceipt(receipt, deleteButton));
+        actions.append(" ", deleteButton);
+      }
     });
     if (!recentReceipts.length)
       emptyRow(receiptsBody, 8, "No confirmed receipts in the last 24 hours.");
@@ -296,7 +306,36 @@ export const settlementMethods = {
     }
   },
 
-  // The API builds the Excel file from all receipts in the period at once.
+  // Deletes a receipt recorded by mistake (Owners and Admins). Its order waits for a
+  // receipt again, and reports and totals leave the receipt out.
+  async deleteReceipt(receipt, button) {
+    if (!this.can("receiptDelete")) return;
+    if (
+      !window.confirm(
+        `Delete receipt ${receipt.reference} for order ${receipt.orderRef} ` +
+          `(${formatIqd(receipt.amountIqd)})? It will no longer count in settlements, ` +
+          "reports or totals."
+      )
+    ) {
+      return;
+    }
+
+    button.disabled = true;
+    try {
+      await sellerApi.request(`/api/store/receipts/${encodeURIComponent(receipt.reference)}`, {
+        method: "DELETE",
+        responseType: "none"
+      });
+      showMessage("#receipt-message", `Receipt ${receipt.reference} deleted.`);
+      this.loadSettlementOrders();
+      this.loadOverview();
+      await this.loadRecentReceipts();
+    } catch (error) {
+      button.disabled = false;
+      showMessage("#receipt-message", error.message || "Could not delete the receipt.", true);
+    }
+  },
+
   // The API builds the Excel file from all receipts in the period at once.
   async downloadSettlementReport(kind) {
     const dateValue = document.querySelector("#settlement-report-date").value;

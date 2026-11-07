@@ -17,6 +17,7 @@ class Permission(StrEnum):
     DELETE_PRODUCTS = "delete_products"
     VIEW_SETTLEMENTS = "view_settlements"
     RECORD_RECEIPTS = "record_receipts"
+    DELETE_RECEIPTS = "delete_receipts"
     RECORD_COURIER_STATEMENTS = "record_courier_statements"
     MANAGE_SETTINGS = "manage_settings"
     MANAGE_COUPONS = "manage_coupons"

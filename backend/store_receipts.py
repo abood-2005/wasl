@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from psycopg.errors import UniqueViolation
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
@@ -248,3 +248,36 @@ def create_store_receipt(
         "reference": reference,
         "orderRef": request.orderRef,
     }
+
+
+@router.delete("/receipts/{reference}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_store_receipt(
+    reference: str,
+    identity: dict = Depends(require_permission(Permission.DELETE_RECEIPTS)),
+):
+    """Delete a receipt recorded by mistake. It stays in the database, marked deleted:
+    settlements, reports and totals leave it out, and its order is waiting for a receipt
+    again (or can be found by search)."""
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            lock_active_store(cursor, identity["store_id"], lock="share")
+            cursor.execute(
+                """
+                UPDATE wasl_receipts
+                SET deleted_at = now()
+                WHERE store_id = %s AND reference = %s
+                  AND deleted_at IS NULL
+                RETURNING order_reference, amount_iqd
+                """,
+                (identity["store_id"], reference),
+            )
+            row = cursor.fetchone()
+            if row is None:
+                raise HTTPException(status_code=404, detail="Receipt not found.")
+            order_reference, amount_iqd = row
+            record_store_activity(
+                cursor,
+                identity,
+                "Receipt deleted",
+                f"{reference} for order {order_reference}: {iqd(amount_iqd)}.",
+            )

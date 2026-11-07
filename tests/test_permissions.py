@@ -36,6 +36,7 @@ class StorePermissionPolicyTests(unittest.TestCase):
             Permission.RESET_ACCOUNT_PASSWORDS,
             Permission.VIEW_SETTLEMENTS,
             Permission.RECORD_RECEIPTS,
+            Permission.DELETE_RECEIPTS,
             Permission.RECORD_COURIER_STATEMENTS,
             Permission.MANAGE_SETTINGS,
             Permission.MANAGE_COUPONS,
@@ -53,6 +54,7 @@ class StorePermissionPolicyTests(unittest.TestCase):
             Permission.MANAGE_SETTINGS,
             Permission.MANAGE_COUPONS,
             Permission.RESET_ACCOUNT_PASSWORDS,
+            Permission.DELETE_RECEIPTS,
         ):
             with self.subTest(permission=permission):
                 self.assertFalse(self.policy.allows(StoreRole.ACCOUNTANT, permission))
