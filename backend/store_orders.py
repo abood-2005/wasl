@@ -338,11 +338,15 @@ def update_store_order_status(
 
             cursor.execute(
                 """
-                UPDATE wasl_orders SET data = data || %s
+                UPDATE wasl_orders
+                SET data = data || %s,
+                    -- When it became Delivered: settlement uses it (see store_receipts).
+                    delivered_at = CASE WHEN %s THEN now() END
                 WHERE store_id = %s AND reference = %s
                 """,
                 (
                     Jsonb({"status": request.status}),
+                    request.status == "Delivered",
                     identity["store_id"],
                     reference,
                 ),

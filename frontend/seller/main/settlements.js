@@ -174,7 +174,10 @@ export const settlementMethods = {
       row.insertCell().textContent = order.reference;
       row.insertCell().textContent = order.customer;
       row.insertCell().textContent = orderItemText(this, order);
-      row.insertCell().textContent = order.status;
+      // A delivered order found by search may have a receipt already.
+      row.insertCell().textContent = order.hasReceipt
+        ? `${order.status} · has a receipt`
+        : order.status;
       fillProductValue(row.insertCell(), order);
       row.insertCell().textContent = formatIqd(order.deliveryFeeIqd);
 
@@ -194,7 +197,9 @@ export const settlementMethods = {
         ordersBody,
         7,
         this.settlementOrdersState === "ready"
-          ? "No confirmed orders yet."
+          ? this.activeSettlementOrderSearch
+            ? "No delivered order matches this search."
+            : "No delivered orders waiting for a receipt."
           : this.settlementOrdersState === "error"
             ? "Could not load eligible orders."
             : "Loading eligible orders..."
@@ -269,6 +274,8 @@ export const settlementMethods = {
       });
       this.pendingReceipt = null;
       form.reset();
+      // The order now has a receipt, so it leaves "Orders ready for settlement".
+      this.loadSettlementOrders();
       const refreshed = await this.loadRecentReceipts();
       this.loadOverview();
       showMessage(

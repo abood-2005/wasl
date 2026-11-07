@@ -98,25 +98,43 @@ def list_settlement_orders(
         with connection.cursor() as cursor:
             cursor.execute(
                 """
-                SELECT o.reference, o.data
-                FROM wasl_orders AS o
-                WHERE o.store_id = %s
-                  AND o.deleted_at IS NULL
-                  AND o.status IN ('Confirmed', 'With courier', 'Delivered')
-                  AND (
-                      %s = ''
-                      OR strpos(lower(o.reference), lower(%s)) > 0
-                  )
-                ORDER BY o.created_at DESC NULLS LAST, o.reference DESC
+                WITH delivered AS (
+                    SELECT o.reference, o.data, o.delivered_at,
+                           EXISTS (
+                               SELECT 1 FROM wasl_receipts AS r
+                               WHERE r.store_id = o.store_id
+                                 AND r.order_reference = o.reference
+                                 AND r.deleted_at IS NULL
+                           ) AS has_receipt
+                    FROM wasl_orders AS o
+                    WHERE o.store_id = %s
+                      AND o.deleted_at IS NULL
+                      AND o.status = 'Delivered'
+                )
+                SELECT reference, data, has_receipt
+                FROM delivered
+                WHERE (
+                    -- No search: the orders waiting for a receipt, delivered in the last
+                    -- 24 hours. A search finds any delivered order, with a receipt or older.
+                    %s = ''
+                    AND NOT has_receipt
+                    AND delivered_at >= now() - interval '24 hours'
+                ) OR (
+                    %s <> ''
+                    AND strpos(lower(reference), lower(%s)) > 0
+                )
+                ORDER BY delivered_at DESC NULLS LAST, reference DESC
                 LIMIT 41 OFFSET %s
                 """,
-                (identity["store_id"], search, search, offset),
+                (identity["store_id"], search, search, search, offset),
             )
             rows = cursor.fetchall()
 
     return {
-        "items": [{**data, "reference": reference} for reference, data in rows[:40]],
-        "nextOffset": offset + 40 if len(rows) > 40 else None,
+        "items": [
+            {**data, "reference": reference, "hasReceipt": has_receipt}
+            for reference, data, has_receipt in rows[:40]
+        ],
     }
 
 
@@ -136,7 +154,7 @@ def create_store_receipt(
                 SELECT data FROM wasl_orders
                 WHERE store_id = %s AND reference = %s
                   AND deleted_at IS NULL
-                FOR UPDATE
+                FOR UPDATE  
                 """,
                 (identity["store_id"], request.orderRef),
             )
@@ -167,10 +185,10 @@ def create_store_receipt(
                 raise HTTPException(status_code=404, detail="Order not found.")
 
             order = order_row[0]
-            if order.get("status") not in ("Confirmed", "With courier", "Delivered"):
+            if order.get("status") != "Delivered":
                 raise HTTPException(
                     status_code=409,
-                    detail="This order is not ready for a receipt.",
+                    detail="Only delivered orders can get a receipt.",
                 )
 
             receipt_data = {

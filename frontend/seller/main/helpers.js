@@ -27,7 +27,7 @@ export function orderItemText(portal, order) {
 }
 
 export const statusOptions = ["New", "Confirmed", "With courier", "Delivered", "Cancelled"];
-export const settlementStatuses = new Set(["Confirmed", "With courier", "Delivered"]);
+export const settlementStatuses = new Set(["Delivered"]);
 export const dayInMilliseconds = 24 * 60 * 60 * 1000;
 
 // This computer's clock may be a little behind the server's, so something
