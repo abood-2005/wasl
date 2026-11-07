@@ -49,7 +49,7 @@ def prepare_photo(data: bytes, *, keep_transparency: bool) -> tuple[bytes, str]:
             Image.DecompressionBombError,
             Image.DecompressionBombWarning,
         ):
-            raise ValueError("This file is not a photo Wasl can read.") from None
+            raise ValueError("This file is not a photo Mooda can read.") from None
         except OSError:
             raise ValueError("This photo is damaged or incomplete.") from None
 

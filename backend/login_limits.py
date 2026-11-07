@@ -22,7 +22,7 @@ WINDOW_MINUTES = 15
 
 BLOCKED_MESSAGE = (
     "This account is blocked after 6 wrong passwords. "
-    "Ask your store's Owner or Admin to unblock it (an Owner: ask Wasl)."
+    "Ask your store's Owner or Admin to unblock it (an Owner: ask Mooda)."
 )
 
 

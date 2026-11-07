@@ -10,11 +10,11 @@ router = APIRouter(prefix="/api/store", tags=["store"])
 
 
 def who(actor_type: str, actor_email: str) -> str:
-    # Wasl's own staff are shown as "Wasl", not by their email.
+    # Mooda's own staff are shown as "Mooda", not by their email.
     if actor_type == "system":
-        return "Wasl (automatic)"
+        return "Mooda (automatic)"
     if actor_type == "admin":
-        return "Wasl"
+        return "Mooda"
     # A Mooda app customer, by their phone number.
     if actor_type == "customer":
         return f"Customer {actor_email}"

@@ -47,6 +47,8 @@ def record_admin_activity(cursor, store_id, actor_email, action, details):
 @router.get("/activity")
 def list_admin_activity(
     limit: int = Query(default=100, ge=1, le=500),
+    # How many of the newest matches to skip: the admin site loads 40 at a time.
+    offset: int = Query(default=0, ge=0),
     store_id: str | None = Query(default=None),
     from_at: datetime | None = Query(default=None),
     to_at: datetime | None = Query(default=None),
@@ -71,7 +73,7 @@ def list_admin_activity(
         params.append(to_at + timedelta(minutes=1))
 
     where_sql = "WHERE " + " AND ".join(filters) if filters else ""
-    params.append(limit)
+    params.extend([limit, offset])
 
     with open_database() as connection:
         with connection.cursor() as cursor:
@@ -82,7 +84,7 @@ def list_admin_activity(
                 FROM wasl_admin_activity
                 {where_sql}
                 ORDER BY at DESC, id DESC
-                LIMIT %s
+                LIMIT %s OFFSET %s
                 """,
                 params,
             )
@@ -94,7 +96,7 @@ def list_admin_activity(
             "storeId": store_id,
             "storeName": store_name,
             # Store users show with their role, e.g. "seller@shop.iq (Seller)".
-            "actor": "Wasl (automatic)"
+            "actor": "Mooda (automatic)"
             if actor_type == "system"
             else f"Customer {actor_email}"
             if actor_type == "customer"

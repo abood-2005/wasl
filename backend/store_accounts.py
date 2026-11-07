@@ -157,10 +157,10 @@ def unblock_store_account(
             if not blocked:
                 raise HTTPException(status_code=409, detail="This account is not blocked.")
             if role == "Owner":
-                raise HTTPException(status_code=403, detail="Only Wasl can unblock an Owner.")
+                raise HTTPException(status_code=403, detail="Only Mooda can unblock an Owner.")
             if blocked_reason != "failed_sign_ins":
                 raise HTTPException(
-                    status_code=403, detail="Wasl blocked this account. Ask Wasl to unblock it."
+                    status_code=403, detail="Mooda blocked this account. Ask Mooda to unblock it."
                 )
 
             cursor.execute(

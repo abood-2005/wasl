@@ -86,7 +86,7 @@ def build_workbook(*, kind, start, end, store_name, rows) -> bytes:
     book = Workbook()
     sheet = book.active
     sheet.title = "Settlements"
-    sheet["A1"] = "Wasl settlement report"
+    sheet["A1"] = "Mooda settlement report"
     sheet["A1"].font = Font(bold=True, size=14)
     for row_number, (name, value) in enumerate(
         [
