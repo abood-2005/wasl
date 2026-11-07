@@ -41,3 +41,5 @@ example
 # generated native folders
 /ios
 /android
+# Firebase's Android settings; EAS builds get it from the GOOGLE_SERVICES_JSON file variable.
+google-services.json
