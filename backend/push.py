@@ -92,6 +92,8 @@ def message(token: str, language: str, text: dict, url: str, **values) -> dict:
         "sound": "default",
         # The Android notification channel the app creates.
         "channelId": "default",
+        # Time-sensitive (orders, low stock): Android delivers and shows these at once.
+        "priority": "high",
     }
 
 
