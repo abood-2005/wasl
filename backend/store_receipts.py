@@ -135,6 +135,7 @@ def list_settlement_orders(
             {**data, "reference": reference, "hasReceipt": has_receipt}
             for reference, data, has_receipt in rows[:40]
         ],
+        "nextOffset": offset + 40 if len(rows) > 40 else None,
     }
 
 
