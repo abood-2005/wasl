@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Location from 'expo-location';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Linking, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Linking, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import MapView, { PROVIDER_GOOGLE, type Region } from 'react-native-maps';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -15,6 +15,10 @@ const CLOSE = { latitudeDelta: 0.004, longitudeDelta: 0.004 };
 const START: Region = { latitude: 33.3152, longitude: 44.3661, latitudeDelta: 0.08, longitudeDelta: 0.08 };
 const PIN_SIZE = 46;
 
+// Finding the phone: stop as soon as it is this sure of where it is (metres), or after this long,
+// keeping the best answer it gave. GPS often needs a few seconds, especially indoors.
+const GOOD_ENOUGH_METRES = 25;
+const LOOK_FOR_MS = 12000;
 // Asks for the phone's location before the map opens, and says whether it was allowed.
 // The phone shows its own question when it still can (an iPhone asks only once, Android until
 // "Don't ask again"); after that, this offers to open the phone's Settings instead.
@@ -63,21 +67,94 @@ export default function LocationPicker({ initial, onConfirm, onClose }: Props) {
   const [center, setCenter] = useState<Coords>(initial ?? { latitude: START.latitude, longitude: START.longitude });
   const [locating, setLocating] = useState(false);
   const [notFound, setNotFound] = useState(false);
+  // The phone gives Mooda only an approximate location ("Precise" is off), which can be far off.
+  const [approximate, setApproximate] = useState(false);
+  // Set once the customer touches the map: from then on, a better fix no longer moves it.
+  const touched = useRef(false);
+  // Stops the current search for the phone's location, if one is running.
+  const stopLooking = useRef<(() => void) | null>(null);
 
+  function moveTo({ latitude, longitude }: Coords) {
+    if (!touched.current) mapRef.current?.animateToRegion({ latitude, longitude, ...CLOSE }, 600);
+  }
+
+  // Shows the phone's location at once if it knows a recent one, then keeps asking GPS for up to
+  // LOOK_FOR_MS, moving the map each time the answer gets more exact.
   async function goToMyLocation() {
+    stopLooking.current?.();
+    touched.current = false;
     setLocating(true);
+    setNotFound(false);
     try {
-      const position = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
-      const { latitude, longitude } = position.coords;
-      setNotFound(false);
-      mapRef.current?.animateToRegion({ latitude, longitude, ...CLOSE }, 600);
+      if (!(await Location.hasServicesEnabledAsync())) {
+        // Android can show its "Turn on location" box; an iPhone can't, so the hint explains.
+        if (Platform.OS === 'android') await Location.enableNetworkProviderAsync().catch(() => {});
+        if (!(await Location.hasServicesEnabledAsync())) {
+          setNotFound(true);
+          return;
+        }
+      }
+
+      const recent = await Location.getLastKnownPositionAsync({ maxAge: 60_000, requiredAccuracy: 100 }).catch(
+        () => null,
+      );
+      if (recent) moveTo(recent.coords);
+
+      const best = await new Promise<Location.LocationObjectCoords | null>((resolve) => {
+        let found: Location.LocationObjectCoords | null = null;
+        let subscription: Location.LocationSubscription | null = null;
+        let done = false;
+        const finish = () => {
+          if (done) return;
+          done = true;
+          clearTimeout(timer);
+          subscription?.remove();
+          stopLooking.current = null;
+          resolve(found);
+        };
+        const timer = setTimeout(finish, LOOK_FOR_MS);
+        stopLooking.current = finish;
+        Location.watchPositionAsync(
+          { accuracy: Location.Accuracy.Highest, timeInterval: 1000, distanceInterval: 0 },
+          ({ coords }) => {
+            const metres = coords.accuracy ?? Infinity;
+            if (!found || metres < (found.accuracy ?? Infinity)) {
+              found = coords;
+              moveTo(coords);
+            }
+            if (metres <= GOOD_ENOUGH_METRES) finish();
+          },
+          finish,
+        )
+          .then((started) => {
+            subscription = started;
+            if (done) started.remove();
+          })
+          .catch(finish);
+      });
+
+      // Neither a recent location nor a new one: the customer moves the map by hand.
+      if (!best && !recent) setNotFound(true);
     } catch {
-      // Location services are off or the phone couldn't find itself: the customer moves the map by hand.
       setNotFound(true);
     } finally {
       setLocating(false);
     }
   }
+
+  // A new pin starts at the phone's location; a saved pin starts where it was.
+  useEffect(() => {
+    Location.getForegroundPermissionsAsync()
+      .then((permission) =>
+        setApproximate(permission.ios?.accuracy === 'reduced' || permission.android?.accuracy === 'coarse'),
+      )
+      .catch(() => {});
+    if (!initial) goToMyLocation();
+    // Closing the map stops looking for the phone.
+    return () => stopLooking.current?.();
+    // Only when the map opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // A new pin starts at the phone's location; a saved pin starts where it was.
   useEffect(() => {
@@ -97,6 +174,9 @@ export default function LocationPicker({ initial, onConfirm, onClose }: Props) {
           initialRegion={initial ? { ...initial, ...CLOSE } : START}
           showsUserLocation
           showsMyLocationButton={false}
+          onTouchStart={() => {
+            touched.current = true;
+          }}
           onRegionChangeComplete={(region) => setCenter({ latitude: region.latitude, longitude: region.longitude })}
         />
 
@@ -134,9 +214,18 @@ export default function LocationPicker({ initial, onConfirm, onClose }: Props) {
             )}
           </Pressable>
 
-          <Text style={[styles.hint, { color: notFound ? colors.danger : colors.muted, textAlign: 'left' }]}>
-            {notFound ? t('locationNotFound') : t('pinHint')}
-          </Text>
+          {approximate && !notFound ? (
+            <Pressable onPress={() => Linking.openSettings()} accessibilityRole="link">
+              <Text style={[styles.hint, { color: colors.danger, textAlign: 'left' }]}>
+                {t('locationApproximate')}{' '}
+                <Text style={styles.hintLink}>{t('openSettings')}</Text>
+              </Text>
+            </Pressable>
+          ) : (
+            <Text style={[styles.hint, { color: notFound ? colors.danger : colors.muted, textAlign: 'left' }]}>
+              {notFound ? t('locationNotFound') : t('pinHint')}
+            </Text>
+          )}
           <Pressable onPress={() => onConfirm(center)} style={[styles.confirm, { backgroundColor: colors.tint }]}>
             <Text style={styles.confirmText}>{t('confirmLocation')}</Text>
           </Pressable>
@@ -247,6 +336,10 @@ const styles = StyleSheet.create({
   },
   hint: {
     fontSize: 15,
+  },
+  hintLink: {
+    fontWeight: '700',
+    textDecorationLine: 'underline',
   },
   confirm: {
     alignItems: 'center',
