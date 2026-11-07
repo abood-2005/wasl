@@ -85,6 +85,7 @@ export class SellerPortal {
       productDelete: ownerAndAdmin.includes(role),
       editStore: ownerAndAdmin.includes(role),
       settlementWrite: canSettle.includes(role),
+      receiptDelete: canSettle.includes(role),
       receiptDelete: ownerAndAdmin.includes(role),
       viewSettlements: canSettle.includes(role),
       viewSalesAnalytics: canSettle.includes(role),

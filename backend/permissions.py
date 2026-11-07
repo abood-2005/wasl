@@ -45,6 +45,7 @@ class StorePermissionPolicy:
                     Permission.VIEW_PRODUCTS,
                     Permission.VIEW_SETTLEMENTS,
                     Permission.RECORD_RECEIPTS,
+                    Permission.DELETE_RECEIPTS,
                     Permission.RECORD_COURIER_STATEMENTS,
                 }
             ),
