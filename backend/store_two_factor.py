@@ -145,7 +145,7 @@ def start_setup(
         raise HTTPException(status_code=403, detail=BLOCKED_MESSAGE)
     if not password_ok:
         raise HTTPException(status_code=403, detail=WRONG_PASSWORD)
-    link = setup_link(pending, f"{identity['email']} ({store_name})", issuer="Wasl")
+    link = setup_link(pending, f"{identity['email']} ({store_name})", issuer="Mooda")
     return {"secret": pending, "link": link, "qrSvg": qr_svg(link)}
 
 

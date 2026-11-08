@@ -16,7 +16,7 @@ from urllib.parse import quote
 import qrcode
 import qrcode.image.svg
 
-ISSUER = "Wasl Admin"
+ISSUER = "Mooda Admin"
 STEP_SECONDS = 30
 DIGITS = 6
 # Codes one step either side of now still count, for phone clocks a little off.
