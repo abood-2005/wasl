@@ -568,9 +568,12 @@ export function bindProducts(portal) {
   document
     .querySelector("#product-sizes")
     .addEventListener("input", () => updateSizeFields(productForm));
-  document
-    .querySelector("#product-search")
-    .addEventListener("input", () => portal.renderProducts());
+  // Redrawn a moment after typing stops: each redraw rebuilds every product card.
+  let productSearchTimer = null;
+  document.querySelector("#product-search").addEventListener("input", () => {
+    clearTimeout(productSearchTimer);
+    productSearchTimer = setTimeout(() => portal.renderProducts(), 150);
+  });
 
   document.querySelector("#choose-product-image").addEventListener("click", () => {
     document.querySelector("#product-image-input").click();
