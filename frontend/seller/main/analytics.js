@@ -63,6 +63,14 @@ function byMonth(days, pick) {
   });
 }
 
+// What the trend badge compares with, for the totals line: "the week before".
+function previousName(mode, days) {
+  if (mode === "week") return "the week before";
+  const months = new Set(days.map((day) => day.date.slice(0, 7))).size;
+  return months > 1 ? `the ${months} months before` : "the month before";
+}
+
+
 // null when there's nothing meaningful to say (no prior data, or no change).
 // One decimal below 10% ("+2.4%"), whole numbers above ("+54%").
 function trend(current, previous) {
@@ -85,8 +93,9 @@ function trendIcon(up) {
   return icon;
 }
 
-function renderTrendBadge(selector, change) {
+function renderTrendBadge(selector, change, comparedWith) {
   const badge = document.querySelector(selector);
+  badge.title = comparedWith;
   badge.hidden = !change;
   if (!change) return;
   badge.replaceChildren(trendIcon(change.up), change.text);
@@ -152,6 +161,7 @@ export const analyticsMethods = {
       this.analytics = result;
       this.analyticsPrevious = previousResult;
       this.analyticsUnit = mode === "range" ? "month" : "day";
+      this.analyticsMode = mode;
       showMessage("#analytics-message", "");
     } catch (error) {
       if (requestId !== this.analyticsRequestId) return;
@@ -168,6 +178,7 @@ export const analyticsMethods = {
     const sum = (list, pick) => list.reduce((total, day) => total + (pick(day) ?? 0), 0);
     const unit = this.analyticsUnit ?? "day";
     const each = unit === "month" ? "each month" : "each day";
+    const before = previousName(this.analyticsMode ?? "week", days);
     const series = (pick) =>
       unit === "month"
         ? byMonth(days, pick)
@@ -182,9 +193,17 @@ export const analyticsMethods = {
     );
 
     const totalOrders = sum(days, (day) => day.orders);
+    const previousOrders = sum(previousDays, (day) => day.orders);
+    const orders = (count) => `${count} order${count === 1 ? "" : "s"}`;
     document.querySelector("#analytics-orders-total").textContent = days.length
-      ? `${totalOrders} order${totalOrders === 1 ? "" : "s"} in this range`
+      ? `${orders(totalOrders)} in this range` +
+        (previousDays.length ? ` · ${orders(previousOrders)} ${before}` : "")
       : "";
+    renderTrendBadge(
+      "#analytics-orders-trend",
+      days.length && previousDays.length ? trend(totalOrders, previousOrders) : null,
+      `Compared with ${before}`
+    );
     renderTrendBadge(
       "#analytics-orders-trend",
       days.length && previousDays.length
@@ -204,20 +223,18 @@ export const analyticsMethods = {
     renderChart(
       document.querySelector("#analytics-sales-chart"),
       series((day) => day.salesIqd),
-      { unit, formatValue: formatIqd }
+      { unit, formatValue: formatIqd, formatAverage: (value) => formatIqd(Math.round(value)) }
     );
     const totalSales = sum(days, (day) => day.salesIqd);
+    const previousSales = sum(previousDays, (day) => day.salesIqd);
     document.querySelector("#analytics-sales-total").textContent = days.length
-      ? `${formatIqd(totalSales)} in this range`
+      ? `${formatIqd(totalSales)} in this range` +
+        (previousDays.length ? ` · ${formatIqd(previousSales)} ${before}` : "")
       : "";
     renderTrendBadge(
       "#analytics-sales-trend",
-      days.length && previousDays.length
-        ? trend(
-            totalSales,
-            sum(previousDays, (day) => day.salesIqd)
-          )
-        : null
+      days.length && previousDays.length ? trend(totalSales, previousSales) : null,
+      `Compared with ${before}`
     );
   }
 };

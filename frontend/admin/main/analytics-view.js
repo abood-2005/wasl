@@ -62,6 +62,13 @@ function trendIcon(up) {
   icon.append(path);
   return icon;
 }
+// What the trend badge compares with, for the totals line: "the week before".
+function previousName(mode, buckets, unit) {
+  if (mode === "week") return "the week before";
+  const months =
+    unit === "month" ? buckets.length : new Set(buckets.map((b) => b.date.slice(0, 7))).size;
+  return months > 1 ? `the ${months} months before` : "the month before";
+}
 
 // One chart per series; `key` matches the API's bucket fields and the page's ids.
 const SERIES = [
@@ -195,6 +202,7 @@ export class AnalyticsView {
       if (requestId !== this.requestId) return;
       this.data = data;
       this.previous = before;
+      this.dataMode = this.mode.value;
       this.message.textContent = "";
       this.render();
     } catch (error) {
@@ -206,6 +214,7 @@ export class AnalyticsView {
   render() {
     const { unit, buckets, totals } = this.data;
     const each = unit === "month" ? "each month" : "each day";
+    const beforeName = previousName(this.dataMode ?? "week", buckets, unit);
     for (const series of SERIES) {
       const field = (name) => this.panel.querySelector(`#admin-analytics-${series.key}-${name}`);
       field("description").textContent = series.describe(each);
@@ -218,12 +227,16 @@ export class AnalyticsView {
         })),
         { unit, formatValue: (count) => plural(count, series.one, series.many) }
       );
-      field("total").textContent = series.total(totals[series.key]);
+      const previousTotal = this.previous.totals[series.key];
+      field("total").textContent =
+        `${series.total(totals[series.key])} · ` +
+        `${plural(previousTotal, series.one, series.many)} ${beforeName}`;
 
       const badge = field("trend");
-      const change = trend(totals[series.key], this.previous.totals[series.key]);
+      const change = trend(totals[series.key], previousTotal);
       badge.hidden = !change;
       if (change) {
+        badge.title = `Compared with ${beforeName}`;
         badge.replaceChildren(trendIcon(change.up), change.text);
         badge.classList.toggle("is-up", change.up);
         badge.classList.toggle("is-down", !change.up);

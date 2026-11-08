@@ -760,6 +760,21 @@ input[type="file"] {
   fill: var(--muted);
   font-size: 13px;
 }
+.chart-average-line {
+  stroke: var(--muted);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 5;
+  pointer-events: none;
+}
+.chart-average-label {
+  fill: var(--muted);
+  font-size: 12px;
+  paint-order: stroke;
+  stroke: var(--surface);
+  stroke-width: 4px;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
 .chart-card h2 {
   display: flex;
   align-items: center;

@@ -933,6 +933,21 @@ textarea {
   fill: var(--muted);
   font-size: 13px;
 }
+.chart-average-line {
+  stroke: #7d726b;
+  stroke-width: 1.5;
+  stroke-dasharray: 5 5;
+  pointer-events: none;
+}
+.chart-average-label {
+  fill: #7d726b;
+  font-size: 12px;
+  paint-order: stroke;
+  stroke: #f4f3ee;
+  stroke-width: 4px;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
 .chart-tooltip {
   position: absolute;
   transform: translate(-50%, -100%) translateY(-10px);

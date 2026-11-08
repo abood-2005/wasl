@@ -108,15 +108,28 @@ const resizeObserver =
 // "month", iso is the month's 1st. `label` is the tooltip's date text.
 // `svg`'s parent must have the "chart-card" class (it's given position:
 // relative there) so the tooltip can place itself.
-export function renderChart(svg, points, { formatValue = String, unit = "day" } = {}) {
+// formatAverage: how the dashed average line's label shows the average
+// ("avg 6.9 / day"); one decimal when not given.
+export function renderChart(
+  svg,
+  points,
+  { formatValue = String, unit = "day", formatAverage = averageText } = {}
+) {
   if (!charts.has(svg)) resizeObserver?.observe(svg);
-  const chart = { points, formatValue, unit, drawnWidth: -1 };
+  const chart = { points, formatValue, unit, formatAverage, drawnWidth: -1 };
   charts.set(svg, chart);
   draw(svg, chart);
 }
 
+// 6.9, 12, 1,250: one decimal under 10, whole numbers above.
+function averageText(value) {
+  return value < 10
+    ? String(Math.round(value * 10) / 10)
+    : Math.round(value).toLocaleString("en-US");
+}
+
 function draw(svg, chart) {
-  const { points, formatValue, unit } = chart;
+  const { points, formatValue, unit, formatAverage } = chart;
   const width = Math.round(svg.getBoundingClientRect().width);
   chart.drawnWidth = width;
 
@@ -148,7 +161,22 @@ function draw(svg, chart) {
   svg.append(defs);
 
   const max = Math.max(1, ...points.map((point) => point.value));
-  const plotWidth = width - PADDING.left - PADDING.right;
+
+  // The average line's label gets its own space right of the bars, so it never
+  // covers one: measured first, and the bars fit in what is left.
+  const average = points.reduce((total, point) => total + point.value, 0) / points.length;
+  const showAverage = points.length > 1 && average > 0;
+  const averageLabel = el("text", { class: "chart-average-label", "text-anchor": "end" });
+  let labelSpace = 0;
+  if (showAverage) {
+    averageLabel.textContent = `avg ${formatAverage(average)} / ${unit}`;
+    averageLabel.setAttribute("y", -100);
+    svg.append(averageLabel);
+    labelSpace = averageLabel.getComputedTextLength() + LABEL_GAP;
+    averageLabel.remove();
+  }
+  const plotRight = width - PADDING.right - labelSpace;
+  const plotWidth = plotRight - PADDING.left;
   const plotHeight = HEIGHT - PADDING.top - PADDING.bottom;
   const baseline = PADDING.top + plotHeight;
   const slot = plotWidth / points.length;
@@ -174,6 +202,18 @@ function draw(svg, chart) {
   });
   bars.forEach((bar) => svg.append(bar));
 
+  // A dashed line at the average of the bars, labelled at its right end:
+  // bars above it were busier than usual, bars below it quieter.
+  if (showAverage) {
+    const y = baseline - (average / max) * plotHeight;
+    svg.append(
+      el("line", { x1: PADDING.left, x2: plotRight, y1: y, y2: y, class: "chart-average-line" })
+    );
+    averageLabel.setAttribute("x", width - PADDING.right);
+    averageLabel.setAttribute("y", y + 4);
+    svg.append(averageLabel);
+  }
+
   // Labels are measured with the real font before any is placed.
   const probe = el("text", { class: "chart-axis-label", x: 0, y: -100 });
   svg.append(probe);
@@ -193,7 +233,7 @@ function draw(svg, chart) {
   for (const tick of ticks) {
     const half = tick.width / 2;
     const label = el("text", {
-      x: Math.min(Math.max(xs[tick.i], half + 2), width - half - 2),
+      x: Math.min(Math.max(xs[tick.i], half + 2), plotRight + PADDING.right - half - 2),
       y: baseline + 22,
       "text-anchor": "middle",
       class: "chart-axis-label"
