@@ -1,0 +1,7 @@
+# Only what the API needs goes into the image; everything else stays out.
+*
+!requirements.txt
+!alembic.ini
+!backend/
+!migration/
+**/__pycache__
