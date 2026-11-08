@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useEffectEvent, useState } from 'react';
 import { FlatList, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -29,6 +29,10 @@ export default function FavoritesScreen() {
   const [products, setProducts] = useState<ProductCardItem[]>([]);
   const [stores, setStores] = useState<Store[]>([]);
 
+  // Saved products and stores the server no longer has (deleted) leave the saved lists.
+  const forgetGoneProducts = useEffectEvent((gone: string[]) => forgetProducts(gone));
+  const forgetGoneStores = useEffectEvent((gone: string[]) => forgetStores(gone));
+
   // Reload whenever something is saved or removed, anywhere in the app. Saved products and
   // stores the server no longer has (deleted) are removed from the lists and their counts.
   useEffect(() => {
@@ -38,13 +42,12 @@ export default function FavoritesScreen() {
         if (!current) return;
         setProducts(found);
         const gone = productIds.filter((id) => !found.some((product) => product.id === id));
-        if (gone.length > 0) forgetProducts(gone);
+        if (gone.length > 0) forgetGoneProducts(gone);
       })
       .catch(() => {});
     return () => {
       current = false;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- reloads only when the saved products change
   }, [productIds]);
 
   useEffect(() => {
@@ -54,13 +57,12 @@ export default function FavoritesScreen() {
         if (!current) return;
         setStores(found);
         const gone = storeIds.filter((id) => !found.some((store) => store.id === id));
-        if (gone.length > 0) forgetStores(gone);
+        if (gone.length > 0) forgetGoneStores(gone);
       })
       .catch(() => {});
     return () => {
       current = false;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- reloads only when the saved stores change
   }, [storeIds]);
 
   const header = (

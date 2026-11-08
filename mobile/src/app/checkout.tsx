@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useEffectEvent, useState, type ReactNode } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -86,10 +86,11 @@ export default function CheckoutScreen() {
   // Raised by Try again, to load once more.
   const [attempt, setAttempt] = useState(0);
 
-  // The products in the cart; looked up once when the page opens.
+  // The products in the cart; looked up once when the page opens (and on Try again).
+  const cartProductIds = useEffectEvent(() => [...new Set(items.map((item) => item.productId))]);
   useEffect(() => {
     let current = true;
-    const ids = [...new Set(items.map((item) => item.productId))];
+    const ids = cartProductIds();
     setFailed(false);
     Promise.all([fetchCheckoutInfo(), fetchCartProducts(ids)])
       .then(([checkoutInfo, list]) => {
@@ -106,7 +107,6 @@ export default function CheckoutScreen() {
     return () => {
       current = false;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- only the cart as it was when checkout opened (or Try again)
   }, [attempt]);
 
   if (placed) {
@@ -167,38 +167,45 @@ export default function CheckoutScreen() {
   const ready = address !== null && stockReady && deliveryFee !== null;
 
   // Sends the order to the API, which checks the stock and prices again and gives it to the store.
+  function orderFailed(error: unknown) {
+    setSending(false);
+    const nameOf = (id: string) => products[id]?.name ?? '';
+    // The coupon stopped working since it was added (used up, expired, …): it comes off, so
+    // the customer can place the order without it, or try another code.
+    const couponProblem = error instanceof ApiError && error.code?.startsWith('coupon_');
+    if (couponProblem) setCoupon(null);
+    Alert.alert(
+      t('orderFailedTitle'),
+      orderProblem(error, t, nameOf) + (couponProblem ? `\n\n${t('couponRemoved')}` : ''),
+    );
+    if (error instanceof ApiError && error.code && RELOAD_AFTER.includes(error.code)) {
+      setAttempt((n) => n + 1);
+    }
+  }
+
   async function submit() {
     if (!ready || !address || !info) return;
     setSending(true);
+    const request = {
+      requestId,
+      storeId: store.id,
+      lines: lines.map(({ item }) => ({ productId: item.productId, size: item.size, quantity: item.quantity })),
+      address: { text: addressText(address, info.governorates, language, t('pinnedLocation')), details: address },
+      expectedSubtotal: subtotal,
+      couponCode: coupon?.code,
+    };
+    let order: Order;
     try {
-      const order = await placeOrder({
-        requestId,
-        storeId: store.id,
-        lines: lines.map(({ item }) => ({ productId: item.productId, size: item.size, quantity: item.quantity })),
-        address: { text: addressText(address, info.governorates, language, t('pinnedLocation')), details: address },
-        expectedSubtotal: subtotal,
-        couponCode: coupon?.code,
-      });
-      if (choice === NEW_ADDRESS && saveAddress) addAddress(address);
-      for (const line of lines) {
-        removeItem(line.item.productId, line.item.size);
-      }
-      setAnswer(order);
+      order = await placeOrder(request);
     } catch (error) {
-      setSending(false);
-      const nameOf = (id: string) => products[id]?.name ?? '';
-      // The coupon stopped working since it was added (used up, expired, …): it comes off, so
-      // the customer can place the order without it, or try another code.
-      const couponProblem = error instanceof ApiError && error.code?.startsWith('coupon_');
-      if (couponProblem) setCoupon(null);
-      Alert.alert(
-        t('orderFailedTitle'),
-        orderProblem(error, t, nameOf) + (couponProblem ? `\n\n${t('couponRemoved')}` : ''),
-      );
-      if (error instanceof ApiError && error.code && RELOAD_AFTER.includes(error.code)) {
-        setAttempt((n) => n + 1);
-      }
+      orderFailed(error);
+      return;
     }
+    if (choice === NEW_ADDRESS && saveAddress) addAddress(address);
+    for (const line of lines) {
+      removeItem(line.item.productId, line.item.size);
+    }
+    setAnswer(order);
   }
 
   return (

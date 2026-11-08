@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, View, type StyleProp, type ViewStyle } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
@@ -34,10 +34,10 @@ type Props = {
 export default function MarkLoader({ size = 28, color, running = true, done = false, onFinished, style }: Props) {
   const { colors } = useSettings();
   const ink = color ?? colors.tint;
-  const run = useRef(new Animated.Value(0)).current;
-  const runOpacity = useRef(new Animated.Value(running ? 1 : 0)).current;
-  const close = useRef(new Animated.Value(0)).current;
-  const fill = useRef(new Animated.Value(0)).current;
+  const [run] = useState(() => new Animated.Value(0));
+  const [runOpacity] = useState(() => new Animated.Value(running ? 1 : 0));
+  const [close] = useState(() => new Animated.Value(0));
+  const [fill] = useState(() => new Animated.Value(0));
   const runOffset = useMemo(() => run.interpolate({ inputRange: [0, 1], outputRange: [0, -LENGTH] }), [run]);
   const closeOffset = useMemo(() => close.interpolate({ inputRange: [0, 1], outputRange: [LENGTH, 0] }), [close]);
   // Keeps the latest onFinished without restarting the animation when the parent draws again.

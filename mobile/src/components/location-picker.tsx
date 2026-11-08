@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Location from 'expo-location';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Linking, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import MapView, { PROVIDER_GOOGLE, type Region } from 'react-native-maps';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -19,6 +19,61 @@ const PIN_SIZE = 46;
 // keeping the best answer it gave. GPS often needs a few seconds, especially indoors.
 const GOOD_ENOUGH_METRES = 25;
 const LOOK_FOR_MS = 12000;
+// Shows the phone's location at once if it knows a recent one (onFix), then keeps asking GPS for
+// up to LOOK_FOR_MS, calling onFix each time the answer gets more exact. `setStop` gets a function
+// that stops looking (null once it has stopped). Resolves to false when nothing was found.
+async function findPhone(
+  onFix: (coords: Coords) => void,
+  setStop: (stop: (() => void) | null) => void,
+): Promise<boolean> {
+  if (!(await Location.hasServicesEnabledAsync())) {
+    // Android can show its "Turn on location" box; an iPhone can't, so the hint explains.
+    if (Platform.OS === 'android') await Location.enableNetworkProviderAsync().catch(() => {});
+    if (!(await Location.hasServicesEnabledAsync())) return false;
+  }
+
+  const recent = await Location.getLastKnownPositionAsync({ maxAge: 60_000, requiredAccuracy: 100 }).catch(
+    () => null,
+  );
+  if (recent) onFix(recent.coords);
+
+  const best = await new Promise<Location.LocationObjectCoords | null>((resolve) => {
+    let found: Location.LocationObjectCoords | null = null;
+    let subscription: Location.LocationSubscription | null = null;
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      subscription?.remove();
+      setStop(null);
+      resolve(found);
+    };
+    const timer = setTimeout(finish, LOOK_FOR_MS);
+    setStop(finish);
+    Location.watchPositionAsync(
+      { accuracy: Location.Accuracy.Highest, timeInterval: 1000, distanceInterval: 0 },
+      ({ coords }) => {
+        const metres = coords.accuracy ?? Infinity;
+        if (!found || metres < (found.accuracy ?? Infinity)) {
+          found = coords;
+          onFix(coords);
+        }
+        if (metres <= GOOD_ENOUGH_METRES) finish();
+      },
+      finish,
+    )
+      .then((started) => {
+        subscription = started;
+        if (done) started.remove();
+      })
+      .catch(finish);
+  });
+
+  // Neither a recent location nor a new one: the customer moves the map by hand.
+  return Boolean(best || recent);
+}
+
 // Asks for the phone's location before the map opens, and says whether it was allowed.
 // The phone shows its own question when it still can (an iPhone asks only once, Android until
 // "Don't ask again"); after that, this offers to open the phone's Settings instead.
@@ -78,90 +133,34 @@ export default function LocationPicker({ initial, onConfirm, onClose }: Props) {
     if (!touched.current) mapRef.current?.animateToRegion({ latitude, longitude, ...CLOSE }, 600);
   }
 
-  // Shows the phone's location at once if it knows a recent one, then keeps asking GPS for up to
-  // LOOK_FOR_MS, moving the map each time the answer gets more exact.
+  // Moves the map to the phone's location, more exactly as GPS answers (findPhone).
   async function goToMyLocation() {
     stopLooking.current?.();
     touched.current = false;
     setLocating(true);
     setNotFound(false);
-    try {
-      if (!(await Location.hasServicesEnabledAsync())) {
-        // Android can show its "Turn on location" box; an iPhone can't, so the hint explains.
-        if (Platform.OS === 'android') await Location.enableNetworkProviderAsync().catch(() => {});
-        if (!(await Location.hasServicesEnabledAsync())) {
-          setNotFound(true);
-          return;
-        }
-      }
-
-      const recent = await Location.getLastKnownPositionAsync({ maxAge: 60_000, requiredAccuracy: 100 }).catch(
-        () => null,
-      );
-      if (recent) moveTo(recent.coords);
-
-      const best = await new Promise<Location.LocationObjectCoords | null>((resolve) => {
-        let found: Location.LocationObjectCoords | null = null;
-        let subscription: Location.LocationSubscription | null = null;
-        let done = false;
-        const finish = () => {
-          if (done) return;
-          done = true;
-          clearTimeout(timer);
-          subscription?.remove();
-          stopLooking.current = null;
-          resolve(found);
-        };
-        const timer = setTimeout(finish, LOOK_FOR_MS);
-        stopLooking.current = finish;
-        Location.watchPositionAsync(
-          { accuracy: Location.Accuracy.Highest, timeInterval: 1000, distanceInterval: 0 },
-          ({ coords }) => {
-            const metres = coords.accuracy ?? Infinity;
-            if (!found || metres < (found.accuracy ?? Infinity)) {
-              found = coords;
-              moveTo(coords);
-            }
-            if (metres <= GOOD_ENOUGH_METRES) finish();
-          },
-          finish,
-        )
-          .then((started) => {
-            subscription = started;
-            if (done) started.remove();
-          })
-          .catch(finish);
-      });
-
-      // Neither a recent location nor a new one: the customer moves the map by hand.
-      if (!best && !recent) setNotFound(true);
-    } catch {
-      setNotFound(true);
-    } finally {
-      setLocating(false);
-    }
+    const found = await findPhone(moveTo, (stop) => {
+      stopLooking.current = stop;
+    }).catch(() => false);
+    setNotFound(!found);
+    setLocating(false);
   }
 
   // A new pin starts at the phone's location; a saved pin starts where it was.
-  useEffect(() => {
+  const onOpen = useEffectEvent(() => {
     Location.getForegroundPermissionsAsync()
       .then((permission) =>
         setApproximate(permission.ios?.accuracy === 'reduced' || permission.android?.accuracy === 'coarse'),
       )
       .catch(() => {});
     if (!initial) goToMyLocation();
+  });
+  useEffect(() => {
+    onOpen();
     // Closing the map stops looking for the phone.
     return () => stopLooking.current?.();
-    // Only when the map opens.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // A new pin starts at the phone's location; a saved pin starts where it was.
-  useEffect(() => {
-    if (!initial) goToMyLocation();
-    // Only when the map opens.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   return (
     <Modal animationType="slide" presentationStyle="fullScreen" onRequestClose={onClose}>

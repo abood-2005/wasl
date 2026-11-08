@@ -23,8 +23,8 @@ const FADE = 450;
 // screen fades away into Home. Drawn over everything, then removed.
 export default function OpeningScreen() {
   const [done, setDone] = useState(false);
-  const fade = useRef(new Animated.Value(1)).current;
-  const grow = useRef(new Animated.Value(1)).current;
+  const [fade] = useState(() => new Animated.Value(1));
+  const [grow] = useState(() => new Animated.Value(1));
 
   useEffect(() => {
     let opened = false;

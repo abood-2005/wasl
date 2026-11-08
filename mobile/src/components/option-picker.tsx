@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { Animated, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -31,8 +31,8 @@ export default function OptionPicker({ title, options, selectedId, onSelect, onC
   const textAlign = 'left';
 
   // How far the list is scrolled, and how far it can be scrolled at most.
-  const scrollY = useRef(new Animated.Value(0)).current;
-  const maxScroll = useRef(new Animated.Value(0)).current;
+  const [scrollY] = useState(() => new Animated.Value(0));
+  const [maxScroll] = useState(() => new Animated.Value(0));
   const sizes = useRef({ list: 0, content: 0 });
 
   function updateMaxScroll() {

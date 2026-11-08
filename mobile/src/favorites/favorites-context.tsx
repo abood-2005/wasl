@@ -31,6 +31,16 @@ function onlyStrings(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
 }
 
+// The saved lists from the phone, or null when the value is damaged.
+function readSaved(text: string): Saved | null {
+  try {
+    const parsed = JSON.parse(text);
+    return { productIds: onlyStrings(parsed?.productIds), storeIds: onlyStrings(parsed?.storeIds) };
+  } catch {
+    return null;
+  }
+}
+
 // Saved on the phone for now; once customers can sign in, the backend keeps them.
 export function FavoritesProvider({ children }: PropsWithChildren) {
   const [saved, setSaved] = useState<Saved>(EMPTY);
@@ -39,13 +49,9 @@ export function FavoritesProvider({ children }: PropsWithChildren) {
   useEffect(() => {
     AsyncStorage.getItem(STORAGE_KEY)
       .then((text) => {
-        if (!text) return;
-        try {
-          const parsed = JSON.parse(text);
-          setSaved({ productIds: onlyStrings(parsed?.productIds), storeIds: onlyStrings(parsed?.storeIds) });
-        } catch {
-          // A damaged value is ignored, and the lists start empty.
-        }
+        // A damaged value is ignored, and the lists start empty.
+        const found = text ? readSaved(text) : null;
+        if (found) setSaved(found);
       })
       .finally(() => setLoaded(true));
   }, []);

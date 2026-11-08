@@ -112,7 +112,7 @@ export default function HomeScreen() {
   const listRef = useRef<FlatList<Row>>(null);
   useScrollToTop(listRef);
   // How far the list is pulled down past its top; shows the M behind it (iPhone).
-  const pull = useRef(new Animated.Value(0)).current;
+  const [pull] = useState(() => new Animated.Value(0));
   const pullMarkOpacity = useMemo(
     () => pull.interpolate({ inputRange: [10, 60], outputRange: [0, 1], extrapolate: 'clamp' }),
     [pull],

@@ -36,16 +36,21 @@ function readSession(saved: unknown): Session | null {
     : null;
 }
 
+// Saves the sign-in on the phone, or removes it (null).
+function saveSession(session: Session | null) {
+  const saving = session
+    ? SecureStore.setItemAsync(SESSION_KEY, JSON.stringify(session))
+    : SecureStore.deleteItemAsync(SESSION_KEY);
+  saving.catch(() => {});
+}
+
 // The signed-in customer stays saved on the phone, so they stay signed in until they sign out.
 export function AuthProvider({ children }: PropsWithChildren) {
   const [customer, setCustomer] = useState<Session | null>(null);
 
   function keep(session: Session | null) {
     setCustomer(session);
-    const saving = session
-      ? SecureStore.setItemAsync(SESSION_KEY, JSON.stringify(session))
-      : SecureStore.deleteItemAsync(SESSION_KEY);
-    saving.catch(() => {});
+    saveSession(session);
   }
 
   // Read the saved sign-in when the app opens (the opening screen waits for it), then ask the
@@ -60,16 +65,16 @@ export function AuthProvider({ children }: PropsWithChildren) {
         setCustomer(saved);
         fetchMe(saved.token)
           .then((me) => {
-            if (me === null) keep(null);
-            else if (me.name && me.name !== saved.name) keep({ ...saved, name: me.name });
+            const now = me === null ? null : me.name && me.name !== saved.name ? { ...saved, name: me.name } : saved;
+            if (now === saved) return;
+            setCustomer(now);
+            saveSession(now);
           })
           // No answer (offline, for example): stay signed in.
           .catch(() => {});
       })
       .catch(() => {})
       .finally(release);
-    // Only when the app opens.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const value: Auth = {

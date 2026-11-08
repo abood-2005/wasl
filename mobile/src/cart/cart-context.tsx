@@ -90,16 +90,16 @@ export function CartProvider({ children }: PropsWithChildren) {
     });
   }
 
+  function removeItem(productId: string, size: Size | null) {
+    setItems((current) => current.filter((item) => !sameLine(item, productId, size)));
+  }
+
   function setQuantity(productId: string, size: Size | null, quantity: number) {
     if (quantity < 1) {
       removeItem(productId, size);
       return;
     }
     setItems((current) => current.map((item) => (sameLine(item, productId, size) ? { ...item, quantity } : item)));
-  }
-
-  function removeItem(productId: string, size: Size | null) {
-    setItems((current) => current.filter((item) => !sameLine(item, productId, size)));
   }
 
   const count = items.reduce((sum, item) => sum + item.quantity, 0);

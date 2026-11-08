@@ -81,9 +81,8 @@ export default function SignInScreen() {
       setStep('code');
     } catch (failure) {
       setError(t(problem(failure)));
-    } finally {
-      setBusy(false);
     }
+    setBusy(false);
   }
 
   async function checkCode(entered: string) {
@@ -128,9 +127,8 @@ export default function SignInScreen() {
       finish({ phone, name: customer.name, token });
     } catch {
       setError(t('nameSaveFailed'));
-    } finally {
-      setBusy(false);
     }
+    setBusy(false);
   }
 
   const button = (label: string, onPress: () => void, enabled: boolean) => (

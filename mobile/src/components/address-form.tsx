@@ -223,11 +223,11 @@ export function AddressFields({
 
   return (
     <View style={styles.form}>
-      <Pressable onPress={openMap} disabled={asking} style={[styles.useLocation, { borderColor: colors.tint }]}>
+      <Pressable onPress={openMap} disabled={asking} style={[styles.locationButton, { borderColor: colors.tint }]}>
         {asking ? <ActivityIndicator color={colors.tint} /> : <Ionicons name="navigate" size={22} color={colors.tint} />}
-        <View style={styles.useLocationText}>
-          <Text style={[styles.useLocationTitle, { color: colors.tint, textAlign: 'left' }]}>{t('useMyLocation')}</Text>
-          <Text style={[styles.useLocationHint, { color: colors.muted, textAlign: 'left' }]}>{t('useMyLocationHint')}</Text>
+        <View style={styles.locationButtonText}>
+          <Text style={[styles.locationButtonTitle, { color: colors.tint, textAlign: 'left' }]}>{t('useMyLocation')}</Text>
+          <Text style={[styles.locationButtonHint, { color: colors.muted, textAlign: 'left' }]}>{t('useMyLocationHint')}</Text>
         </View>
       </Pressable>
 
@@ -332,7 +332,7 @@ const styles = StyleSheet.create({
   form: {
     gap: 8,
   },
-  useLocation: {
+  locationButton: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
@@ -341,15 +341,15 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     padding: 14,
   },
-  useLocationText: {
+  locationButtonText: {
     flex: 1,
     gap: 2,
   },
-  useLocationTitle: {
+  locationButtonTitle: {
     fontSize: 15,
     fontWeight: '700',
   },
-  useLocationHint: {
+  locationButtonHint: {
     fontSize: 13,
   },
   or: {

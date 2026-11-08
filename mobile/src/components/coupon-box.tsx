@@ -5,6 +5,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 
 import { useAuth } from '@/auth/auth-context';
 import { ApiError } from '@/data/api-client';
 import { checkCoupon, couponDiscount, type Coupon } from '@/data/coupons-api';
+import type { StringKey } from '@/i18n/strings';
 import { orderProblem } from '@/orders/order-problems';
 import { useSettings } from '@/settings/settings-context';
 import { formatPrice } from '@/utils/format';
@@ -16,6 +17,13 @@ type Props = {
   coupon: Coupon | null;
   onChange: (coupon: Coupon | null) => void;
 };
+
+// The API's reason (expired, used up, …); anything else, such as no internet: try again.
+function couponError(problem: unknown, t: (key: StringKey) => string): string {
+  return problem instanceof ApiError && problem.code?.startsWith('coupon_')
+    ? orderProblem(problem, t)
+    : t('couponFailed');
+}
 
 // The checkout's coupon code: typed in and checked, then shown with what it saves until removed.
 export default function CouponBox({ storeId, subtotal, coupon, onChange }: Props) {
@@ -33,15 +41,9 @@ export default function CouponBox({ storeId, subtotal, coupon, onChange }: Props
       onChange(await checkCoupon(customer.token, storeId, code, subtotal));
       setCode('');
     } catch (problem) {
-      // The API's reason (expired, used up, …); anything else, such as no internet: try again.
-      setError(
-        problem instanceof ApiError && problem.code?.startsWith('coupon_')
-          ? orderProblem(problem, t)
-          : t('couponFailed'),
-      );
-    } finally {
-      setChecking(false);
+      setError(couponError(problem, t));
     }
+    setChecking(false);
   }
 
   if (coupon) {

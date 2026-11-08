@@ -82,7 +82,7 @@ export default function StoreScreen() {
   // Each load gets a number; an answer that arrives after a newer load started is ignored.
   const requestId = useRef(0);
   // How far the page is pulled down past its top; shows the M while refreshing (iPhone), like Home.
-  const pull = useRef(new Animated.Value(0)).current;
+  const [pull] = useState(() => new Animated.Value(0));
   const pullMarkOpacity = useMemo(
     () => pull.interpolate({ inputRange: [10, 60], outputRange: [0, 1], extrapolate: 'clamp' }),
     [pull],
@@ -223,9 +223,10 @@ export default function StoreScreen() {
   const chips: (Category | null)[] = [null, ...categories];
   async function share() {
     if (!store) return;
+    const area = store.area ? ` — ${t(store.area)}` : '';
+    const message = `${store.name} · ${t('appName')}\n${store.rating.toFixed(1)} ★${area}`;
     try {
-      const area = store.area ? ` — ${t(store.area)}` : '';
-      await Share.share({ message: `${store.name} · ${t('appName')}\n${store.rating.toFixed(1)} ★${area}` });
+      await Share.share({ message });
     } catch {
       // The share sheet failed to open; nothing else to do.
     }

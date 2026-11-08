@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useEffectEvent, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '@/auth/auth-context';
@@ -72,6 +72,13 @@ export default function CartScreen() {
   // The products to look up; a change in quantity alone doesn't reload them.
   const idsKey = [...new Set(items.map((item) => item.productId))].sort().join(',');
 
+  // A product the store deleted can't be bought, so it leaves the cart.
+  const removeGone = useEffectEvent((found: Set<string>) => {
+    for (const item of items) {
+      if (!found.has(item.productId)) removeItem(item.productId, item.size);
+    }
+  });
+
   useEffect(() => {
     let current = true;
     const ids = idsKey === '' ? [] : idsKey.split(',');
@@ -81,11 +88,7 @@ export default function CartScreen() {
         if (!current) return;
         setProducts(Object.fromEntries(list.map((product) => [product.id, product])));
         setLoading(false);
-        // A product the store deleted can't be bought, so it leaves the cart.
-        const found = new Set(list.map((product) => product.id));
-        for (const item of items) {
-          if (!found.has(item.productId)) removeItem(item.productId, item.size);
-        }
+        removeGone(new Set(list.map((product) => product.id)));
       })
       .catch(() => {
         if (!current) return;
@@ -95,7 +98,6 @@ export default function CartScreen() {
     return () => {
       current = false;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- reloads only when the products in the cart change
   }, [idsKey, attempt]);
 
   const groups = groupByStore(items, products);

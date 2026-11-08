@@ -33,7 +33,7 @@ export function usePeek() {
 export function PeekProvider({ children }: PropsWithChildren) {
   const [product, setProduct] = useState<ProductCardItem | null>(null);
   const shown = useRef(false);
-  const appear = useRef(new Animated.Value(0)).current;
+  const [appear] = useState(() => new Animated.Value(0));
 
   const show = useCallback(
     (next: ProductCardItem) => {

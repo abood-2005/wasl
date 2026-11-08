@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useState } from 'react';
 import { Animated, StyleSheet, View, type DimensionValue, type StyleProp, type ViewStyle } from 'react-native';
 
 import { useSettings } from '@/settings/settings-context';
@@ -15,7 +15,7 @@ type BlockProps = {
 
 export function SkeletonBlock({ width, height, radius = 10, style }: BlockProps) {
   const { colors } = useSettings();
-  const opacity = useRef(new Animated.Value(0.55)).current;
+  const [opacity] = useState(() => new Animated.Value(0.55));
 
   useEffect(() => {
     const pulse = Animated.loop(

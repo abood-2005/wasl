@@ -26,11 +26,11 @@ export default function HeartButton({ productId, size = 38, style }: Props) {
   const travel = size * 0.6;
 
   // 1 normally, a little smaller while the finger is down.
-  const press = useRef(new Animated.Value(1)).current;
+  const [press] = useState(() => new Animated.Value(1));
   // 0 = dark circle, 1 = green circle.
-  const fill = useRef(new Animated.Value(favorite ? 1 : 0)).current;
+  const [fill] = useState(() => new Animated.Value(favorite ? 1 : 0));
   // Goes 0 → 1 while the hearts swap; 1 when nothing is moving.
-  const swap = useRef(new Animated.Value(1)).current;
+  const [swap] = useState(() => new Animated.Value(1));
   // The heart that is sliding out (true = filled), or null when none is.
   const [leaving, setLeaving] = useState<boolean | null>(null);
   const last = useRef({ productId, favorite });

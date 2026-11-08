@@ -122,9 +122,8 @@ export function OrdersProvider({ children }: PropsWithChildren) {
       if (latestToken.current === token) setOrders(mine);
     } catch {
       if (latestToken.current === token) setFailed(true);
-    } finally {
-      setLoading(false);
     }
+    setLoading(false);
   }, [token]);
 
   // Loaded when someone signs in, emptied when they sign out.
