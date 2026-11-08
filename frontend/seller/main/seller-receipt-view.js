@@ -1,15 +1,20 @@
 import { SellerReceiptExporter } from "./seller-receipt-exporter.js";
 
+// One receipt, shown in place of the page it was opened from: Settlements (its home) or
+// Back office. "Back" returns to that page as it was.
 export class SellerReceiptView {
   constructor(panel) {
     this.panel = panel;
-    this.section = panel.closest('[data-view="settlements"]');
-    this.listElements = [...this.section.children].filter((element) => element !== panel);
+    this.home = panel.closest('[data-view="settlements"]');
+    this.homeNext = panel.nextSibling;
+    this.section = this.home;
+    this.hiddenElements = [];
+    this.backButton = panel.querySelector("#close-seller-receipt");
     this.receipt = null;
     this.order = null;
     this.exporter = new SellerReceiptExporter();
 
-    panel.querySelector("#close-seller-receipt").addEventListener("click", () => this.hide());
+    this.backButton.addEventListener("click", () => this.hide());
 
     panel.querySelector("#download-seller-receipt-png").addEventListener("click", () => {
       if (this.receipt && this.order) {
@@ -22,7 +27,9 @@ export class SellerReceiptView {
     });
   }
 
-  show(receipt, order) {
+  // `section` is the page to show it on; Settlements when not given.
+  show(receipt, order, section = this.home) {
+    this.hide();
     this.receipt = receipt;
     this.order = order;
 
@@ -40,17 +47,32 @@ export class SellerReceiptView {
       receipt.confirmedAt
     ).toLocaleString("en-GB");
 
-    this.listElements.forEach((element) => {
+    this.section = section;
+    if (section !== this.home) section.append(this.panel);
+    this.backButton.textContent =
+      section === this.home ? "Back to settlements" : "Back to back office";
+
+    // Only what is showing now is hidden, so "Back" shows the page exactly as it was.
+    this.hiddenElements = [...section.children].filter(
+      (element) => element !== this.panel && !element.hidden
+    );
+    this.hiddenElements.forEach((element) => {
       element.hidden = true;
     });
     this.panel.hidden = false;
   }
 
   hide() {
+    if (this.panel.hidden) return;
     this.panel.hidden = true;
-    this.listElements.forEach((element) => {
+    this.hiddenElements.forEach((element) => {
       element.hidden = false;
     });
+    this.hiddenElements = [];
+    if (this.section !== this.home) {
+      this.home.insertBefore(this.panel, this.homeNext);
+      this.section = this.home;
+    }
     this.receipt = null;
     this.order = null;
   }

@@ -210,9 +210,14 @@ export const backOfficeMethods = {
       viewButton.type = "button";
       viewButton.className = "table-action";
       viewButton.textContent = "View receipt";
+      // Opens on this page; "Back to back office" returns to the list.
       viewButton.addEventListener("click", () => {
-        this.navigation.showPage("settlements");
-        this.receiptView.show(receipt, receipt.order);
+        this.receiptView.show(
+          receipt,
+          receipt.order,
+          document.querySelector('[data-view="back-office"]')
+        );
+        window.scrollTo(0, 0);
       });
       actions.append(viewButton);
       if (this.can("receiptDelete")) {
@@ -273,6 +278,8 @@ export function bindBackOffice(portal) {
   }
 
   document.querySelector('[data-page="back-office"]').addEventListener("click", () => {
+    // A receipt left open on Back office closes when the page is opened again.
+    if (portal.receiptView.section.dataset.view === "back-office") portal.receiptView.hide();
     portal.backOfficeView = null;
     search.value = "";
     filter.value = "all";
