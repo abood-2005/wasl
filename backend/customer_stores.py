@@ -10,6 +10,7 @@ from typing import Annotated
 from fastapi import APIRouter, Header, HTTPException, Query
 
 from backend.database import open_database
+from backend.short_cache import remembered
 from backend.store_helpers import photo_response
 
 router = APIRouter(prefix="/api/customer", tags=["customer"])
@@ -191,7 +192,13 @@ def get_store(store_id: str):
 
 @router.get("/categories")
 def list_categories():
-    """The categories that have products to show, in the usual category order: the Home filter's choices."""
+    """The categories that have products to show, in the usual category order: the Home filter's choices.
+
+    The same for everyone and rarely changing, so worked out at most once every 5 minutes."""
+    return remembered("categories", 5 * 60, read_categories)
+
+
+def read_categories():
     with open_database() as connection:
         with connection.cursor() as cursor:
             cursor.execute(

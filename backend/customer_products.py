@@ -19,6 +19,7 @@ from backend.customer_stores import (
 )
 from backend.database import open_database
 from backend.for_you import Candidate, build_profile, rank
+from backend.short_cache import remembered
 from backend.store_helpers import Size
 
 router = APIRouter(prefix="/api/customer", tags=["customer"])
@@ -257,7 +258,14 @@ def list_products_by_ids(ids: Ids):
 
 @router.get("/products/trending")
 def list_trending(limit: RowLimit = 10):
-    """Home's "Trending this month": the most pieces in delivered orders of the last 30 days."""
+    """Home's "Trending this month": the most pieces in delivered orders of the last 30 days.
+
+    The same for everyone, and it counts a month of orders, so worked out at most once every
+    2 minutes (stock shown here can be that old; the product page and checkout are always fresh)."""
+    return remembered(f"trending:{limit}", 2 * 60, lambda: read_trending(limit))
+
+
+def read_trending(limit: int):
     with open_database() as connection:
         with connection.cursor() as cursor:
             cursor.execute(
