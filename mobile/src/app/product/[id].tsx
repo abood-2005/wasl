@@ -23,7 +23,7 @@ import RatingStars from '@/components/rating-stars';
 import SizeMeasurements from '@/components/size-measurements';
 import { SkeletonBlock } from '@/components/skeleton';
 import StoreRating from '@/components/store-rating';
-import { fetchMoreFromStore, fetchProduct } from '@/data/products-api';
+import { fetchMoreFromStore, fetchProduct, peekProduct } from '@/data/products-api';
 import { SIZES, type ProductCardItem, type ProductDetails, type Size } from '@/data/types';
 import { useFavorites } from '@/favorites/favorites-context';
 import { useRecentlyViewed } from '@/history/recently-viewed-context';
@@ -53,8 +53,10 @@ export default function ProductScreen() {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
 
-  const [product, setProduct] = useState<ProductDetails | null>(null);
-  const [loading, setLoading] = useState(true);
+  // A product opened again in the last few minutes shows at once, then refreshes quietly.
+  const [kept] = useState(() => peekProduct(id));
+  const [product, setProduct] = useState<ProductDetails | null>(kept);
+  const [loading, setLoading] = useState(kept === null);
   const [size, setSize] = useState<Size | null>(null);
   const [quantity, setQuantity] = useState(1);
   const [added, setAdded] = useState(false);
@@ -71,25 +73,29 @@ export default function ProductScreen() {
 
   useEffect(() => {
     let current = true;
-    setLoading(true);
+    // The kept product stays on screen (size and quantity as chosen) while it refreshes.
+    const quiet = kept !== null && kept.id === id && attempt === 0;
+    if (!quiet) setLoading(true);
     setFailed(false);
     fetchProduct(id)
       .then((result) => {
         if (!current) return;
         setProduct(result);
-        setSize(null);
-        setQuantity(1);
+        if (!quiet) {
+          setSize(null);
+          setQuantity(1);
+        }
         setLoading(false);
       })
       .catch(() => {
         if (!current) return;
-        setFailed(true);
+        if (!quiet) setFailed(true);
         setLoading(false);
       });
     return () => {
       current = false;
     };
-  }, [id, attempt]);
+  }, [id, attempt, kept]);
 
 
     // "More from this store", once the product (and so its store) is known.

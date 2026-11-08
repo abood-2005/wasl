@@ -22,6 +22,7 @@ import ProductCard from '@/components/product-card';
 import ProductRail from '@/components/product-rail';
 import RecentlyViewed from '@/components/recently-viewed';
 import { SkeletonGrid } from '@/components/skeleton';
+import { readCache, writeCache } from '@/data/cache';
 import {
   fetchFromSavedStores,
   fetchNewArrivals,
@@ -46,6 +47,17 @@ const GAP = 14;
 const TRENDING_AFTER_ROW = 3;
 const SAVED_STORES_AFTER_ROW = 7;
 const NEW_ARRIVALS_AFTER_ROW = 20;
+
+// Home as the customer last saw it shows at once when the app opens, if not older than this;
+// the fresh one then loads in the background.
+const KEPT_FOR = 24 * 60 * 60 * 1000;
+type KeptList = { seed: number; items: ProductCardItem[]; nextPage: number | null };
+type KeptRails = { trending: ProductCardItem[]; newArrivals: ProductCardItem[] };
+
+// Two answers with the same content: the one on screen is kept, so nothing is redrawn.
+function same(a: unknown, b: unknown) {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
 
 type Row =
   | { kind: 'products'; key: string; items: ProductCardItem[] }
@@ -108,6 +120,32 @@ export default function HomeScreen() {
   const [attempt, setAttempt] = useState(0);
   // Each load gets a number; an answer that arrives after a newer load started is ignored.
   const requestId = useRef(0);
+  // The list without filters is the one kept for next time.
+  const isDefaultList = same(filters, EMPTY_FILTERS);
+
+  // Home as it was last time shows at once (if not too old). The loads below then wait for this,
+  // and ask for the same order (seed), so the products on screen don't reshuffle.
+  const [keptRead, setKeptRead] = useState(false);
+  // True while the list on screen came from the phone and the fresh one hasn't arrived yet.
+  const showingKept = useRef(false);
+  useEffect(() => {
+    Promise.all([readCache<KeptList>('home.list', KEPT_FOR), readCache<KeptRails>('home.rails', KEPT_FOR)])
+      .then(([list, rails]) => {
+        if (list) {
+          setSeed(list.seed);
+          setItems(list.items);
+          setNextPage(list.nextPage);
+          setLoading(false);
+          showingKept.current = true;
+          markHomeReady();
+        }
+        if (rails) {
+          setTrending(rails.trending);
+          setNewArrivals(rails.newArrivals);
+        }
+      })
+      .finally(() => setKeptRead(true));
+  }, []);
   // Tapping the Home icon while already on Home scrolls back to the top.
   const listRef = useRef<FlatList<Row>>(null);
   useScrollToTop(listRef);
@@ -120,45 +158,53 @@ export default function HomeScreen() {
 
   // Load the first page again when the filters change or the list is pulled to refresh.
   useEffect(() => {
-    if (!signalsLoaded) return;
+    if (!signalsLoaded || !keptRead) return;
     const id = ++requestId.current;
-    setLoading(true);
+    // The list kept from last time stays on screen (no loader) while the fresh one loads.
+    const quiet = showingKept.current;
+    if (!quiet) setLoading(true);
     setFailed(false);
     setMoreFailed(false);
     listSignals.current = latestSignals.current;
     fetchProducts(0, filters, seed, listSignals.current)
       .then((page) => {
         if (id !== requestId.current) return;
-        setItems(page.items);
+        setItems((current) => (same(current, page.items) ? current : page.items));
         setNextPage(page.nextPage);
+        if (isDefaultList) writeCache('home.list', { seed, items: page.items, nextPage: page.nextPage }, { onPhone: true });
       })
       .catch(() => {
-        if (id === requestId.current) setFailed(true);
+        // With the kept list on screen, a failed refresh just leaves it there.
+        if (id === requestId.current && !quiet) setFailed(true);
       })
       .finally(() => {
         // The opening screen can fade away now that Home has something to show.
         markHomeReady();
+        showingKept.current = false;
         if (id !== requestId.current) return;
         setLoading(false);
         setRefreshing(false);
       });
-  }, [filters, seed, attempt, signalsLoaded]);
+  }, [filters, seed, attempt, signalsLoaded, keptRead, isDefaultList]);
 
   // "Trending" and "New arrivals", loaded again (and New arrivals reshuffled) when the list is pulled to refresh.
   useEffect(() => {
+    if (!keptRead) return;
     let current = true;
     Promise.all([fetchTrending(), fetchNewArrivals(seed)]).then(([hot, fresh]) => {
       if (!current) return;
-      setTrending(hot);
-      setNewArrivals(fresh);
+      setTrending((shown) => (same(shown, hot) ? shown : hot));
+      setNewArrivals((shown) => (same(shown, fresh) ? shown : fresh));
+      writeCache('home.rails', { trending: hot, newArrivals: fresh }, { onPhone: true });
     }).catch(() => {});
     return () => {
       current = false;
     };
-  }, [seed]);
+  }, [seed, keptRead]);
 
   // "From stores you saved", loaded again when a store is saved or removed. With no saved store it stays hidden.
   useEffect(() => {
+    if (!keptRead) return;
     let current = true;
     fetchFromSavedStores(storeIds)
       .then((products) => {
@@ -168,10 +214,11 @@ export default function HomeScreen() {
     return () => {
       current = false;
     };
-  }, [storeIds, seed]);
+  }, [storeIds, seed, keptRead]);
 
   // Reload "Recently viewed" whenever a product is opened, and when Home is pulled to refresh.
   useEffect(() => {
+    if (!keptRead) return;
     let current = true;
     fetchProductsByIds(viewedIds)
       .then((products) => {
@@ -181,7 +228,7 @@ export default function HomeScreen() {
     return () => {
       current = false;
     };
-  }, [viewedIds, seed]);
+  }, [viewedIds, seed, keptRead]);
 
   function loadMore() {
     if (loading || nextPage === null) return;

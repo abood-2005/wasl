@@ -30,6 +30,7 @@ import {
   fetchStoreCategories,
   fetchStoreProducts,
 } from '@/data/products-api';
+import { peekCache, writeCache } from '@/data/cache';
 import type { Category, ProductCardItem, Store } from '@/data/types';
 import { useFavorites } from '@/favorites/favorites-context';
 import { useSettings } from '@/settings/settings-context';
@@ -39,6 +40,28 @@ type IconName = ComponentProps<typeof Ionicons>['name'];
 const GUTTER = 16;
 const GAP = 14;
 const HERO_HEIGHT = 320;
+
+// A store page opened again within this long shows at once (as last shown), then refreshes.
+const STORE_KEPT_FOR = 10 * 60 * 1000;
+type KeptStore = {
+  store: Store | null;
+  bestSellers: ProductCardItem[];
+  categories: Category[];
+  items: ProductCardItem[];
+  nextPage: number | null;
+};
+
+// The store page as last shown; only once both the store and its products have loaded.
+function keptStore(id: string): KeptStore | null {
+  const kept = peekCache<Partial<KeptStore>>(`store:${id}`, STORE_KEPT_FOR);
+  return kept && 'store' in kept && 'items' in kept ? (kept as KeptStore) : null;
+}
+
+// Keeps part of the store page (the store's rows, or its products) for next time.
+function keepStore(id: string, part: Partial<KeptStore>) {
+  const before = peekCache<Partial<KeptStore>>(`store:${id}`, STORE_KEPT_FOR) ?? {};
+  writeCache(`store:${id}`, { ...before, ...part });
+}
 const ROW_CARD_WIDTH = 160;
 
 
@@ -61,18 +84,20 @@ export default function StoreScreen() {
   const direction = isRTL ? 'rtl' : 'ltr';
   const textAlign = 'left';
 
-  const [store, setStore] = useState<Store | null>(null);
-  const [storeLoading, setStoreLoading] = useState(true);
-  const [bestSellers, setBestSellers] = useState<ProductCardItem[]>([]);
-  const [categories, setCategories] = useState<Category[]>([]);
+  // A store opened again in the last few minutes shows at once, then refreshes quietly.
+  const [kept] = useState(() => keptStore(id));
+  const [store, setStore] = useState<Store | null>(kept?.store ?? null);
+  const [storeLoading, setStoreLoading] = useState(kept === null);
+  const [bestSellers, setBestSellers] = useState<ProductCardItem[]>(kept?.bestSellers ?? []);
+  const [categories, setCategories] = useState<Category[]>(kept?.categories ?? []);
   // The category chosen from the chips; null shows all of the store's products.
   const [categoryId, setCategoryId] = useState<string | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchText, setSearchText] = useState('');
   const [query, setQuery] = useState('');
-  const [items, setItems] = useState<ProductCardItem[]>([]);
-  const [nextPage, setNextPage] = useState<number | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [items, setItems] = useState<ProductCardItem[]>(kept?.items ?? []);
+  const [nextPage, setNextPage] = useState<number | null>(kept?.nextPage ?? null);
+  const [loading, setLoading] = useState(kept === null);
   // Loading the store or its products failed (shows Try again), or the next page did.
   const [failed, setFailed] = useState(false);
   const [moreFailed, setMoreFailed] = useState(false);
@@ -90,7 +115,9 @@ export default function StoreScreen() {
 
   useEffect(() => {
     let current = true;
-    setStoreLoading(true);
+    // The kept store stays on screen while it refreshes; a failed refresh leaves it there.
+    const quiet = kept !== null && attempt === 0;
+    if (!quiet) setStoreLoading(true);
     setFailed(false);
     Promise.all([fetchStore(id), fetchBestSellers(id), fetchStoreCategories(id)])
       .then(([found, best, groups]) => {
@@ -99,16 +126,17 @@ export default function StoreScreen() {
         setBestSellers(best);
         setCategories(groups);
         setStoreLoading(false);
+        keepStore(id, { store: found, bestSellers: best, categories: groups });
       })
       .catch(() => {
         if (!current) return;
-        setFailed(true);
+        if (!quiet) setFailed(true);
         setStoreLoading(false);
       });
     return () => {
       current = false;
     };
-  }, [id, attempt]);
+  }, [id, attempt, kept]);
 
   // Search this store's products a moment after the customer stops typing.
   useEffect(() => {
@@ -119,21 +147,25 @@ export default function StoreScreen() {
   // Load the first page again when the store, the search words or the category change.
   useEffect(() => {
     const request = ++requestId.current;
-    setLoading(true);
+    // All the store's products, as kept: they stay on screen while they refresh.
+    const allProducts = query === '' && categoryId === null;
+    const quiet = kept !== null && allProducts && attempt === 0;
+    if (!quiet) setLoading(true);
     setMoreFailed(false);
     fetchStoreProducts(id, 0, query, categoryId)
       .then((page) => {
         if (request !== requestId.current) return;
         setItems(page.items);
         setNextPage(page.nextPage);
+        if (allProducts) keepStore(id, { items: page.items, nextPage: page.nextPage });
       })
       .catch(() => {
-        if (request === requestId.current) setFailed(true);
+        if (request === requestId.current && !quiet) setFailed(true);
       })
       .finally(() => {
         if (request === requestId.current) setLoading(false);
       });
-  }, [id, query, categoryId, attempt]);
+  }, [id, query, categoryId, attempt, kept]);
 
   function loadMore() {
     if (loading || nextPage === null) return;

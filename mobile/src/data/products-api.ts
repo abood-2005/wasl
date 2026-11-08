@@ -1,4 +1,5 @@
 import { ApiError, apiGet, photoUrl } from '@/data/api-client';
+import { peekCache, writeCache } from '@/data/cache';
 import type { Category, ProductCardItem, ProductDetails, ProductFilters, Store } from '@/data/types';
 
 export type ProductPage = {
@@ -87,10 +88,20 @@ export async function fetchProductsByIds(ids: string[]): Promise<ProductCardItem
   return (await fetchCartProducts(ids)).map(({ store, ...product }) => ({ ...product, storeName: store.name }));
 }
 
+// A product page opened again within this long shows at once, then refreshes.
+const PRODUCT_KEPT_FOR = 10 * 60 * 1000;
+
 // One product with its store, or null when it no longer exists.
 export async function fetchProduct(id: string): Promise<ProductDetails | null> {
   const details = await orNull(apiGet<ApiDetails>(`/api/customer/products/${encodeURIComponent(id)}`));
-  return details && toDetails(details);
+  const product = details && toDetails(details);
+  if (product) writeCache(`product:${id}`, product);
+  return product;
+}
+
+// The product as its page last showed it (in the last few minutes), or null.
+export function peekProduct(id: string): ProductDetails | null {
+  return peekCache<ProductDetails>(`product:${id}`, PRODUCT_KEPT_FOR);
 }
 
 // The products in the cart, each with its store and current stock; ones that no longer exist are left out.
@@ -150,8 +161,13 @@ export async function fetchMoreFromStore(
 }
 
 // The categories that have products to show, for the Home filter's Category row.
+// They rarely change, so the list is asked for at most once every few minutes.
 export async function fetchCategories(): Promise<Category[]> {
-  return apiGet<Category[]>('/api/customer/categories');
+  const kept = peekCache<Category[]>('categories', 10 * 60 * 1000);
+  if (kept) return kept;
+  const categories = await apiGet<Category[]>('/api/customer/categories');
+  writeCache('categories', categories);
+  return categories;
 }
 
 

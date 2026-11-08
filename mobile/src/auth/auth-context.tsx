@@ -3,6 +3,7 @@ import * as SecureStore from 'expo-secure-store';
 import { createContext, useContext, useEffect, useState, type PropsWithChildren } from 'react';
 
 import { deleteAccount, endSession, fetchMe, saveName, type Customer } from '@/data/auth-api';
+import { forgetCache } from '@/data/cache';
 import { holdOpening } from '@/utils/opening-gate';
 
 type Session = Customer & {
@@ -36,8 +37,10 @@ function readSession(saved: unknown): Session | null {
     : null;
 }
 
-// Saves the sign-in on the phone, or removes it (null).
+// Saves the sign-in on the phone, or removes it (null). Signing out also forgets the pages kept
+// for showing at once (data/cache.ts), so the next person on this phone doesn't see their Home.
 function saveSession(session: Session | null) {
+  if (!session) forgetCache();
   const saving = session
     ? SecureStore.setItemAsync(SESSION_KEY, JSON.stringify(session))
     : SecureStore.deleteItemAsync(SESSION_KEY);
