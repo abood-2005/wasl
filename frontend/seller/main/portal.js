@@ -57,7 +57,9 @@ export class SellerPortal {
     this.backOfficeOrders = [];
     this.nextBackOfficeOrdersOffset = null;
     this.backOfficeOrdersState = null;
-
+    this.backOfficeReceipts = [];
+    this.nextBackOfficeReceiptsOffset = null;
+    this.backOfficeReceiptsState = null;
     this.editingProductId = null;
     this.editingProductStock = null;
     this.editingProductSizes = null;

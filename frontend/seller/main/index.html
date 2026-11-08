@@ -515,8 +515,8 @@
           <h1>Back office</h1>
           <p class="page-description">
             All orders, including those older than 24 hours, all products, including deleted ones,
-            and coupons that were deleted or have ended. Search orders by reference. Owners and
-            Admins can restore deleted products.
+            coupons that were deleted or have ended, and all receipts. Search orders and receipts by
+            reference. Owners and Admins can restore deleted products.
           </p>
           <div class="content-card editor-form form-grid">
             <label for="back-office-search"
@@ -524,7 +524,7 @@
               <input
                 id="back-office-search"
                 type="search"
-                placeholder="Order reference, product name or SKU"
+                placeholder="Order or receipt reference, product name or SKU"
                 autocomplete="off"
               />
             </label>
@@ -535,6 +535,7 @@
                 <option value="orders">Orders</option>
                 <option value="products">Products</option>
                 <option value="coupons">Coupons</option>
+                <option value="receipts">Receipts</option>
               </select>
             </label>
           </div>
@@ -562,6 +563,14 @@
               aria-pressed="false"
             >
               Deleted &amp; ended coupons
+            </button>
+            <button
+              class="table-action"
+              type="button"
+              data-back-office-view="receipts"
+              aria-pressed="false"
+            >
+              All receipts
             </button>
           </div>
           <p id="back-office-intro" class="muted">
@@ -631,6 +640,28 @@
                 <tbody id="back-office-coupons-body"></tbody>
               </table>
             </div>
+          </div>
+          <div id="back-office-receipts-card" class="content-card settlement-card" hidden>
+            <h2>All receipts</h2>
+            <div class="table-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Settlement ref</th>
+                    <th scope="col">Order</th>
+                    <th scope="col">Customer</th>
+                    <th scope="col">Amount received</th>
+                    <th scope="col">Confirmed</th>
+                    <th scope="col">Recorded by</th>
+                    <th scope="col">Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="back-office-receipts-body"></tbody>
+              </table>
+            </div>
+            <button id="load-more-back-office-receipts" class="table-action" type="button" hidden>
+              Load more receipts
+            </button>
           </div>
         </section>
 

@@ -327,12 +327,17 @@ export const settlementMethods = {
         responseType: "none"
       });
       showMessage("#receipt-message", `Receipt ${receipt.reference} deleted.`);
-      this.loadSettlementOrders();
+            this.loadSettlementOrders();
       this.loadOverview();
+      this.loadBackOfficeReceipts();
       await this.loadRecentReceipts();
     } catch (error) {
       button.disabled = false;
       showMessage("#receipt-message", error.message || "Could not delete the receipt.", true);
+      // Deleting from Back office: the message above is on another page.
+      if (this.backOfficeShows("receipts")) {
+        window.alert(error.message || "Could not delete the receipt.");
+      }
     }
   },
 

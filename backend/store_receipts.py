@@ -33,6 +33,8 @@ def list_store_receipts(
     offset: int = Query(default=0, ge=0),
     start: datetime | None = Query(default=None),
     end: datetime | None = Query(default=None),
+    # Back office: part of a receipt or order reference.
+    search: str = Query(default="", max_length=128),
     identity: dict = Depends(require_permission(Permission.VIEW_SETTLEMENTS)),
 ):
     if (start is None) != (end is None):
@@ -48,7 +50,13 @@ def list_store_receipts(
     if start is not None:
         date_range = "AND r.confirmed_at >= %s AND r.confirmed_at < %s"
         params += [start, end]
-
+    search = search.strip()
+    if search:
+        date_range += (
+            " AND (strpos(lower(r.reference), lower(%s)) > 0"
+            " OR strpos(lower(r.order_reference), lower(%s)) > 0)"
+        )
+        params += [search, search]
     with open_database() as connection:
         with connection.cursor() as cursor:
             cursor.execute(
