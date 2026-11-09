@@ -40,6 +40,18 @@ class RememberedTests(unittest.TestCase):
             remembered("k", 60, broken)
         self.assertEqual(remembered("k", 60, lambda: "works"), "works")
 
+    def test_the_oldest_answer_goes_when_too_many_are_kept(self):
+        with mock.patch.object(short_cache, "MAX_ANSWERS", 2):
+            with mock.patch.object(
+                short_cache.time, "monotonic", side_effect=[1.0, 1.0, 2.0, 2.0, 3.0, 3.0]
+            ):
+                remembered("first", 60, lambda: 1)
+                remembered("second", 60, lambda: 2)
+                remembered("third", 60, lambda: 3)
+        self.assertNotIn("first", short_cache._answers)
+        self.assertIn("second", short_cache._answers)
+        self.assertIn("third", short_cache._answers)
+
 
 if __name__ == "__main__":
     unittest.main()

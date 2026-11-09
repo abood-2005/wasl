@@ -3,6 +3,7 @@
 No sign-in, like customer_stores.py, whose columns and JSON shapes this reuses.
 """
 
+import hashlib
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -162,20 +163,13 @@ RECENT_PIECES = """
     GROUP BY l.store_id, l.product_id
 """
 SIGNAL_COLUMNS = "p.id, p.store_id, p.category_id, p.gender"
+# The For you candidates (every product matching the filters, with its recent sales) are the
+# same for every customer with those filters, and the costliest part of Home: kept this long.
+CANDIDATES_SECONDS = 60
 
 
-def for_you_page(
-    conditions: list[str],
-    values: list,
-    page: int,
-    seed: int,
-    *,
-    saved_ids: list[str],
-    saved_store_ids: list[str],
-    viewed_ids: list[str],
-    customer_id: str | None,
-) -> dict:
-    """One page of the "For you" order of the products matching `conditions`."""
+def for_you_candidates(conditions: list[str], values: list) -> list[Candidate]:
+    """The products matching `conditions`, with their pieces sold in the last 30 days."""
     with open_database() as connection:
         with connection.cursor() as cursor:
             cursor.execute(
@@ -190,8 +184,25 @@ def for_you_page(
                 """,
                 [*values, FOR_YOU_LIMIT],
             )
-            candidates = [Candidate(*row) for row in cursor.fetchall()]
+            return [Candidate(*row) for row in cursor.fetchall()]
 
+
+def for_you_page(
+    conditions: list[str],
+    values: list,
+    page: int,
+    seed: int,
+    *,
+    saved_ids: list[str],
+    saved_store_ids: list[str],
+    viewed_ids: list[str],
+    customer_id: str | None,
+) -> dict:
+    """One page of the "For you" order of the products matching `conditions`."""
+    key = "for-you:" + hashlib.sha256(repr((conditions, values)).encode()).hexdigest()
+    candidates = remembered(key, CANDIDATES_SECONDS, lambda: for_you_candidates(conditions, values))
+    with open_database() as connection:
+        with connection.cursor() as cursor:
             ordered = []
             if customer_id:
                 cursor.execute(
@@ -227,8 +238,14 @@ def for_you_page(
 
             rows = []
             if wanted:
+                # The filters again: a product sold out (or changed) since the candidates
+                # were kept is left out of the page.
                 cursor.execute(
-                    f"SELECT {PRODUCT_COLUMNS} {FROM_PRODUCTS} WHERE p.id = ANY(%s)", (wanted,)
+                    f"""
+                    SELECT {PRODUCT_COLUMNS} {FROM_PRODUCTS}
+                    WHERE {" AND ".join(conditions)} AND p.id = ANY(%s)
+                    """,
+                    [*values, wanted],
                 )
                 rows = cursor.fetchall()
     found = {row[0]: product_json(row) for row in rows}

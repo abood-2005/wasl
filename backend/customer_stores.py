@@ -284,7 +284,16 @@ def list_store_products(
 
 @router.get("/stores/{store_id}/best-sellers")
 def list_best_sellers(store_id: str, limit: Annotated[int, Query(ge=1, le=20)] = 6):
-    """The store's page "Most purchased": its products with the most delivered pieces."""
+    """The store's page "Most purchased": its products with the most delivered pieces.
+
+    It adds up every product's sales, so it is worked out at most once every 2 minutes per
+    store (stock shown here can be that old; the product page and checkout are always fresh)."""
+    return remembered(
+        f"best-sellers:{store_id}:{limit}", 2 * 60, lambda: read_best_sellers(store_id, limit)
+    )
+
+
+def read_best_sellers(store_id: str, limit: int):
     with open_database() as connection:
         with connection.cursor() as cursor:
             find_store(cursor, store_id)

@@ -12,6 +12,10 @@ from typing import TypeVar
 
 T = TypeVar("T")
 
+# At most this many answers are kept; the oldest goes first, so memory stays small
+# however many different filters customers use.
+MAX_ANSWERS = 300
+
 _lock = threading.Lock()
 _answers: dict[str, tuple[float, object]] = {}
 
@@ -25,6 +29,9 @@ def remembered(key: str, seconds: float, work_out: Callable[[], T]) -> T:
     answer = work_out()
     with _lock:
         _answers[key] = (time.monotonic(), answer)
+        while len(_answers) > MAX_ANSWERS:
+            oldest = min(_answers, key=lambda name: _answers[name][0])
+            del _answers[oldest]
     return answer
 
 
