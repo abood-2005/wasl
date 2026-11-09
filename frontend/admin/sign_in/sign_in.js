@@ -13,7 +13,7 @@ async function continueExistingSession() {
   try {
     if (!getAdminToken()) return;
     await apiRequest("/api/auth/me");
-    window.location.replace("../main/index.html");
+    window.location.replace("../main/");
   } catch {
     clearAdminToken();
   }
@@ -77,7 +77,7 @@ form.addEventListener("submit", async (event) => {
     saveAdminToken(result.access_token);
     passwordInput.value = "";
     codeInput.value = "";
-    window.location.replace("../main/index.html");
+    window.location.replace("../main/");
   } catch (error) {
     const wrongCode = error.status === 401 && code && !error.message.startsWith("Invalid email");
     if (wrongCode) {

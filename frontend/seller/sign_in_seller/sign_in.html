@@ -10,6 +10,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Sign in | Mooda Seller</title>
     <link rel="stylesheet" href="./sign_in.css" />
+    <link rel="icon" href="../wasl_logo.svg" type="image/svg+xml" />
+    <!-- Every module the page needs, fetched together instead of one import level at a time. -->
+    <link rel="modulepreload" href="./sign_in.js" />
+    <link rel="modulepreload" href="../api.js" />
+    <link rel="modulepreload" href="../shared/api-client.js" />
+    <link rel="modulepreload" href="../shared/config.js" />
     <script type="module" src="./sign_in.js"></script>
   </head>
   <body>

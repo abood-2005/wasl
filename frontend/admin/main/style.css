@@ -787,7 +787,7 @@ textarea {
 .coupon-note {
   display: block;
   margin-top: 4px;
-  color: #7d726b;
+  color: #6b615a;
   font-size: 13px;
 }
 .coupon-actions {
@@ -835,7 +835,7 @@ textarea {
 }
 #coupon-store-count {
   margin: 10px 0 0;
-  color: #7d726b;
+  color: #6b615a;
 }
 
 /* Analytics page. The colours are named like the seller site's, so the chart
@@ -845,7 +845,7 @@ textarea {
   --green-dark: #090d17;
   --brand-text: #0c1736;
   --ink: #33261f;
-  --muted: #7d726b;
+  --muted: #6b615a;
   --line: #e4e0d6;
 }
 .analytics-controls {
@@ -934,13 +934,13 @@ textarea {
   font-size: 13px;
 }
 .chart-average-line {
-  stroke: #7d726b;
+  stroke: #6b615a;
   stroke-width: 1.5;
   stroke-dasharray: 5 5;
   pointer-events: none;
 }
 .chart-average-label {
-  fill: #7d726b;
+  fill: #6b615a;
   font-size: 12px;
   paint-order: stroke;
   stroke: #f4f3ee;

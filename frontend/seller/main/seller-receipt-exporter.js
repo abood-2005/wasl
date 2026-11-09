@@ -39,7 +39,7 @@ export class SellerReceiptExporter {
     rows.forEach(([label, value], index) => {
       const y = 310 + index * 75;
 
-      context.fillStyle = "#7d726b";
+      context.fillStyle = "#6b615a";
       context.font = "26px Arial";
       context.fillText(label, 100, y);
 
@@ -48,7 +48,7 @@ export class SellerReceiptExporter {
       context.fillText(String(value), 440, y, 650);
     });
 
-    context.fillStyle = "#7d726b";
+    context.fillStyle = "#6b615a";
     context.font = "20px Arial";
     context.fillText("Delivery fee is shown separately from the amount received.", 100, 950);
 

@@ -36,7 +36,7 @@ export class ReceiptExporter {
     rows.forEach(([label, value], index) => {
       const y = 330 + index * 82;
 
-      context.fillStyle = "#7d726b";
+      context.fillStyle = "#6b615a";
       context.font = "26px Arial";
       context.fillText(label, 100, y);
 

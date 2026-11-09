@@ -110,7 +110,7 @@ async function signIn(code = null) {
   } else {
     pendingSignIn = null;
     sellerApi.saveToken(login.access_token);
-    window.location.replace("../main/index.html");
+    window.location.replace("../main/");
   }
 }
 
@@ -222,7 +222,7 @@ setupForm.addEventListener("submit", async (event) => {
     });
     sellerApi.saveToken(pendingToken);
     pendingToken = null;
-    window.location.replace("../main/index.html");
+    window.location.replace("../main/");
   } catch (error) {
     showError(setupMessage, error.message || "Could not turn on two-step sign-in.");
   } finally {

@@ -41,7 +41,7 @@
   white-space: nowrap;
 }
 .dp-trigger.is-empty .dp-trigger-text {
-  color: #7d726b;
+  color: #6b615a;
 }
 .dp-trigger-icon {
   flex: none;
@@ -103,7 +103,7 @@
 }
 .dp-weekdays span {
   padding: 4px 0;
-  color: #7d726b;
+  color: #6b615a;
   font-size: 12px;
   text-align: center;
 }
