@@ -341,7 +341,6 @@ def get_product_photo(
     product_id: str,
     v: PhotoVersion = None,
     if_none_match: str | None = Header(default=None),
-    public=True,
 ):
     with open_database() as connection:
         with connection.cursor() as cursor:
@@ -360,4 +359,5 @@ def get_product_photo(
         requested_version=v,
         if_none_match=if_none_match,
         not_found="Product photo not found.",
+        public=True,
     )
