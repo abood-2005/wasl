@@ -217,7 +217,12 @@ def photo_version(image: bytes) -> str:
 
 
 def photo_response(
-    photo, *, requested_version: str | None, if_none_match: str | None, not_found: str
+    photo,
+    *,
+    requested_version: str | None,
+    if_none_match: str | None,
+    not_found: str,
+    public: bool = False,
 ):
     """Send a stored photo. `photo` is a (bytes, content_type, version) row or None.
 
@@ -225,6 +230,9 @@ def photo_response(
     a year: a new photo gets a new version, so a new address. Without it the
     browser must ask again each time, and gets "304 Not Modified" (no bytes)
     when its copy is still current.
+
+    `public`: a photo anyone may see (the customer app's), which a CDN in front of the
+    API (Cloudflare) may keep and share too. Others stay private to the browser.
     """
     if photo is None or photo[0] is None or photo[1] not in ("image/png", "image/jpeg"):
         raise HTTPException(status_code=404, detail=not_found)
@@ -233,7 +241,7 @@ def photo_response(
     version = version or photo_version(bytes(image))
     etag = f'"{version}"'
     headers = {
-        "Cache-Control": "private, max-age=31536000, immutable"
+        "Cache-Control": f"{'public' if public else 'private'}, max-age=31536000, immutable"
         if requested_version == version
         else "private, no-cache",
         "ETag": etag,

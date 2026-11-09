@@ -327,7 +327,11 @@ def get_store_photo(
             )
             photo = cursor.fetchone()
     return photo_response(
-        photo, requested_version=v, if_none_match=if_none_match, not_found="Store photo not found."
+        photo,
+        requested_version=v,
+        if_none_match=if_none_match,
+        not_found="Store photo not found.",
+        public=True,
     )
 
 
@@ -337,6 +341,7 @@ def get_product_photo(
     product_id: str,
     v: PhotoVersion = None,
     if_none_match: str | None = Header(default=None),
+    public=True,
 ):
     with open_database() as connection:
         with connection.cursor() as cursor:
