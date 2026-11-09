@@ -11,6 +11,7 @@ from backend.login_limits import (
     BLOCKED_MESSAGE,
     block_if_too_many,
     clear_failures,
+    client_country,
     client_ip,
     is_blocked_after_failures,
     record_failure,
@@ -20,6 +21,7 @@ from backend.observability import log_context, log_event
 from backend.permissions import Permission, policy
 from backend.secret_box import decrypt_secret
 from backend.security import hash_password, verify_password
+from backend.security_watch import note_account_blocked, note_sign_in, send_alerts
 from backend.totp import WRONG_CODE, matching_step
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -118,8 +120,10 @@ def start_session(cursor, subject_type: str, store_id: str | None, email: str) -
 def admin_login(request: AdminLoginRequest, http_request: Request) -> AdminLoginResponse:
     email = request.email.strip().lower()
     ip = client_ip(http_request)
+    country = client_country(http_request)
     code_ok = True
     code_needed = False
+    alerts = []
 
     with open_database() as connection:
         with connection.cursor() as cursor:
@@ -154,10 +158,14 @@ def admin_login(request: AdminLoginRequest, http_request: Request) -> AdminLogin
             if not (password_ok and code_ok):
                 # Saved when the block ends normally; the 401 is raised after.
                 record_failure(cursor, "admin", email, ip)
+                outcome = "wrong_password" if not password_ok else "wrong_code"
+                alerts = note_sign_in(cursor, "admin", email, ip, country, outcome)
             elif not code_needed:
                 clear_failures(cursor, "admin", email)
                 token = start_session(cursor, "admin", None, email)
+                alerts = note_sign_in(cursor, "admin", email, ip, country, "ok")
 
+    send_alerts(alerts)
     if not password_ok:
         log_event("sign_in_failed", "Admin sign-in failed", actor="admin", why="password")
         raise HTTPException(
@@ -177,6 +185,8 @@ def admin_login(request: AdminLoginRequest, http_request: Request) -> AdminLogin
 def store_login(request: StoreLoginRequest, http_request: Request) -> StoreLoginResponse:
     email = request.email.strip().lower()
     ip = client_ip(http_request)
+    country = client_country(http_request)
+    alerts = []
 
     with open_database() as connection:
         with connection.cursor() as cursor:
@@ -238,10 +248,11 @@ def store_login(request: StoreLoginRequest, http_request: Request) -> StoreLogin
                     step = step if cursor.rowcount == 1 else None
                 code_ok = not request.code or step is not None
 
+            newly_blocked = False
             if (not matches or not code_ok) and not blocked:
                 # Saved when the block ends normally; the error is raised after.
                 record_failure(cursor, "store", email, ip)
-                blocked = block_if_too_many(cursor, email)
+                blocked = newly_blocked = block_if_too_many(cursor, email)
             elif matches and not code_needed:
                 clear_failures(cursor, "store", email)
 
@@ -249,6 +260,25 @@ def store_login(request: StoreLoginRequest, http_request: Request) -> StoreLogin
                 store_id, _, saved_email, _, _ = matches[0]
                 token = start_session(cursor, "store", store_id, saved_email)
 
+            # For the admin Security page (nothing is noted while the seller picks a
+            # store or is asked for the code).
+            if blocked and not newly_blocked:
+                outcome = "blocked"
+            elif not matches:
+                outcome = "wrong_password"
+            elif not code_ok:
+                outcome = "wrong_code"
+            elif code_needed or len(matches) > 1:
+                outcome = None
+            else:
+                outcome = "ok"
+            if outcome:
+                one_store = matches[0][0] if len(matches) == 1 else None
+                alerts = note_sign_in(cursor, "store", email, ip, country, outcome, one_store)
+            if newly_blocked:
+                alerts += note_account_blocked(cursor, email, ip, country)
+
+    send_alerts(alerts)
     if blocked:
         log_event("sign_in_failed", "Seller sign-in refused", actor="seller", why="blocked")
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=BLOCKED_MESSAGE)

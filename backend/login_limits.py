@@ -11,6 +11,7 @@ Both: IP_LIMIT wrong passwords from one internet address within WINDOW_MINUTES
 make that address wait.
 """
 
+import ipaddress
 import math
 
 from fastapi import HTTPException, Request
@@ -26,11 +27,57 @@ BLOCKED_MESSAGE = (
 )
 
 
+# Cloudflare's addresses (https://www.cloudflare.com/ips/, checked 2026-11-09).
+# api.mooda.company goes through Cloudflare, so Railway sees one of these as the visitor;
+# the real visitor's address is then in CF-Connecting-IP. That header is only believed
+# when the request came from Cloudflare: anyone can send it straight to *.up.railway.app.
+CLOUDFLARE_NETWORKS = tuple(
+    ipaddress.ip_network(network)
+    for network in """
+        173.245.48.0/20 103.21.244.0/22 103.22.200.0/22 103.31.4.0/22 141.101.64.0/18
+        108.162.192.0/18 190.93.240.0/20 188.114.96.0/20 197.234.240.0/22 198.41.128.0/17
+        162.158.0.0/15 104.16.0.0/13 104.24.0.0/14 172.64.0.0/13 131.0.72.0/22
+        2400:cb00::/32 2606:4700::/32 2803:f800::/32 2405:b500::/32 2405:8100::/32
+        2a06:98c0::/29 2c0f:f248::/32
+    """.split()
+)
+
+
+def _parse_ip(text: str | None):
+    try:
+        return ipaddress.ip_address((text or "").strip())
+    except ValueError:
+        return None
+
+
+def _via_cloudflare(request: Request) -> bool:
+    edge = _parse_ip(request.headers.get("x-real-ip"))
+    return edge is not None and any(edge in network for network in CLOUDFLARE_NETWORKS)
+
+
 def client_ip(request: Request) -> str:
-    # Railway's edge sets X-Real-IP to the visitor's address.
+    """The visitor's internet address."""
+    if _via_cloudflare(request):
+        visitor = _parse_ip(request.headers.get("cf-connecting-ip"))
+        if visitor is not None:
+            return str(visitor)
+    # Railway's edge sets X-Real-IP to the address that connected to it.
     return request.headers.get("x-real-ip") or (
         request.client.host if request.client else "unknown"
     )
+
+
+def client_country(request: Request) -> str | None:
+    """The visitor's country ("IQ"), when Cloudflare says; None otherwise."""
+    if not _via_cloudflare(request):
+        return None
+    country = (request.headers.get("cf-ipcountry") or "").strip().upper()
+    # XX: unknown, T1: Tor.
+    if len(country) == 2 and country.isalpha() and country != "XX":
+        return country
+    if country == "T1":
+        return "Tor"
+    return None
 
 
 def _too_many(seconds) -> HTTPException:

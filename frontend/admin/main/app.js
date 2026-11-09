@@ -14,6 +14,7 @@ import { apiRequest } from "../api.js";
 import { CloudStoreService } from "./cloud-store-service.js";
 import { CouponsView } from "./coupons-view.js";
 import { AnalyticsView } from "./analytics-view.js";
+import { SecurityView } from "./security-view.js";
 import { dateRangePicker } from "../shared/date-picker.js";
 class AdminNavigation {
   constructor(buttons, pages) {
@@ -488,3 +489,9 @@ const analyticsView = new AnalyticsView(document.querySelector('[data-view="anal
 document
   .querySelector('[data-page="analytics"]')
   .addEventListener("click", () => analyticsView.load());
+
+const securityView = new SecurityView(document.querySelector('[data-view="security"]'));
+// Fresh lists each time the page is opened.
+document
+  .querySelector('[data-page="security"]')
+  .addEventListener("click", () => securityView.load());

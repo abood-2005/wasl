@@ -989,3 +989,20 @@ textarea {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
+
+/* Security page */
+.security-note {
+  padding: 12px 16px;
+  border: 1px solid #e4c48a;
+  border-radius: 8px;
+  background-color: #fbf3e2;
+}
+
+#security-refresh {
+  margin: 4px 0 8px;
+}
+
+.security-waiting {
+  color: #b3261e;
+  font-weight: 600;
+}

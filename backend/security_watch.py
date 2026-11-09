@@ -1,0 +1,239 @@
+"""Suspicious sign-in activity: kept for the admin Security page, and emailed as alerts.
+
+Every sign-in to the admin and seller sites is noted in wasl_sign_ins (kept 90 days): the
+email typed, the visitor's address and country, and how it ended. These raise an alert,
+saved in wasl_security_alerts and emailed:
+
+- a seller account blocked after 6 wrong passwords
+- 3 wrong passwords or codes for an admin email within 15 minutes
+- an admin signing in from an address that admin has not used before
+- one address getting 5 or more different emails wrong within 15 minutes (someone
+  trying a list of accounts)
+
+The same alert is not raised again within an hour, so a long attack sends a few emails,
+not hundreds.
+
+Email needs three Railway variables, never in code or git:
+  RESEND_API_KEY    a Resend API key with sending access (resend.com)
+  ALERT_EMAIL_FROM  the sender, on a domain verified in Resend: Mooda <alerts@mooda.company>
+  ALERT_EMAIL_TO    who receives the alerts: support@mooda.company
+Without them the alerts are still saved and shown on the Security page; none is emailed.
+"""
+
+import json
+import logging
+import os
+import threading
+import urllib.error
+import urllib.request
+
+from backend.database import open_database
+
+logger = logging.getLogger("wasl")
+
+KEEP_DAYS = 90
+WINDOW_MINUTES = 15
+ADMIN_FAILURES_ALERT = 3
+EMAILS_PER_ADDRESS_ALERT = 5
+QUIET_MINUTES = 60
+FAILED = ("wrong_password", "wrong_code", "blocked")
+
+
+def where(ip: str, country: str | None) -> str:
+    return f"{ip} ({country})" if country else ip
+
+
+def _raise_alert(cursor, alerts: list, key: str, title: str, details: str) -> None:
+    """Save the alert unless the same one was raised within QUIET_MINUTES."""
+    cursor.execute(
+        """
+        INSERT INTO wasl_security_alerts (key, title, details)
+        SELECT %(key)s, %(title)s, %(details)s
+        WHERE NOT EXISTS (
+            SELECT 1 FROM wasl_security_alerts
+            WHERE key = %(key)s AND at > now() - make_interval(mins => %(quiet)s)
+        )
+        RETURNING id
+        """,
+        {"key": key, "title": title, "details": details, "quiet": QUIET_MINUTES},
+    )
+    row = cursor.fetchone()
+    if row is not None:
+        alerts.append({"id": row[0], "title": title, "details": details})
+
+
+def note_sign_in(
+    cursor,
+    kind: str,
+    email: str,
+    ip: str,
+    country: str | None,
+    outcome: str,
+    store_id: str | None = None,
+) -> list:
+    """Save one sign-in attempt and return the alerts it raised (send them with
+    send_alerts after the transaction commits). kind: "admin" or "store"; outcome: "ok",
+    "wrong_password", "wrong_code" or "blocked"."""
+    alerts: list = []
+    if kind == "admin" and outcome == "ok":
+        # Before this one is saved: has this admin signed in before, and from here?
+        cursor.execute(
+            """
+            SELECT count(*), count(*) FILTER (WHERE ip = %s)
+            FROM wasl_sign_ins
+            WHERE kind = 'admin' AND email = %s AND outcome = 'ok'
+            """,
+            (ip, email),
+        )
+        earlier, from_here = cursor.fetchone()
+        if earlier > 0 and from_here == 0:
+            _raise_alert(
+                cursor,
+                alerts,
+                f"admin-new-address:{email}:{ip}",
+                "Admin signed in from a new address",
+                f"{email} signed in to the admin site from {where(ip, country)}, an address "
+                "not used before. If this wasn't you, change the password and turn on "
+                "two-step sign-in.",
+            )
+
+    cursor.execute(
+        """
+        INSERT INTO wasl_sign_ins (kind, email, store_id, ip, country, outcome)
+        VALUES (%s, %s, %s, %s, %s, %s)
+        """,
+        (kind, email[:320], store_id, ip[:64], country, outcome),
+    )
+    cursor.execute(
+        "DELETE FROM wasl_sign_ins WHERE at < now() - make_interval(days => %s)", (KEEP_DAYS,)
+    )
+    cursor.execute(
+        "DELETE FROM wasl_security_alerts WHERE at < now() - make_interval(days => %s)",
+        (KEEP_DAYS,),
+    )
+    if outcome not in FAILED:
+        return alerts
+
+    if kind == "admin":
+        cursor.execute(
+            """
+            SELECT count(*) FROM wasl_sign_ins
+            WHERE kind = 'admin' AND email = %s AND outcome <> 'ok'
+              AND at > now() - make_interval(mins => %s)
+            """,
+            (email, WINDOW_MINUTES),
+        )
+        failures = cursor.fetchone()[0]
+        if failures >= ADMIN_FAILURES_ALERT:
+            _raise_alert(
+                cursor,
+                alerts,
+                f"admin-failures:{email}",
+                "Wrong admin passwords",
+                f"{failures} wrong passwords or codes for the admin email {email} in the last "
+                f"{WINDOW_MINUTES} minutes, the last from {where(ip, country)}.",
+            )
+
+    cursor.execute(
+        """
+        SELECT count(DISTINCT email) FROM wasl_sign_ins
+        WHERE ip = %s AND outcome <> 'ok' AND at > now() - make_interval(mins => %s)
+        """,
+        (ip, WINDOW_MINUTES),
+    )
+    emails = cursor.fetchone()[0]
+    if emails >= EMAILS_PER_ADDRESS_ALERT:
+        _raise_alert(
+            cursor,
+            alerts,
+            f"many-emails:{ip}",
+            "One address trying many accounts",
+            f"{where(ip, country)} got {emails} different emails wrong in the last "
+            f"{WINDOW_MINUTES} minutes. Someone may be trying a list of accounts.",
+        )
+    return alerts
+
+
+def note_account_blocked(cursor, email: str, ip: str, country: str | None) -> list:
+    """After a seller email was blocked for wrong passwords: the alert to send."""
+    cursor.execute(
+        """
+        SELECT string_agg(s.name, ', ' ORDER BY lower(s.name))
+        FROM wasl_store_accounts AS a
+        JOIN wasl_stores AS s ON s.id = a.store_id
+        WHERE lower(a.email) = %s AND a.blocked AND a.blocked_reason = 'failed_sign_ins'
+          AND a.deleted_at IS NULL AND s.deleted_at IS NULL
+        """,
+        (email,),
+    )
+    stores = cursor.fetchone()[0] or "its store"
+    alerts: list = []
+    _raise_alert(
+        cursor,
+        alerts,
+        f"blocked:{email}",
+        "Seller account blocked",
+        f"{email} ({stores}) was blocked after 6 wrong passwords, the last from "
+        f"{where(ip, country)}. An Owner or Admin of the store, or you on the Security page, "
+        "can unblock it.",
+    )
+    return alerts
+
+
+def email_configured() -> bool:
+    return bool(
+        os.getenv("RESEND_API_KEY")
+        and os.getenv("ALERT_EMAIL_FROM")
+        and os.getenv("ALERT_EMAIL_TO")
+    )
+
+
+def _email(alert: dict) -> None:
+    body = json.dumps(
+        {
+            "from": os.environ["ALERT_EMAIL_FROM"],
+            "to": [address.strip() for address in os.environ["ALERT_EMAIL_TO"].split(",")],
+            "subject": f"Mooda security: {alert['title']}",
+            "text": f"{alert['details']}\n\nAll alerts: the Security page on the admin site.",
+        }
+    ).encode("utf-8")
+    request = urllib.request.Request(
+        "https://api.resend.com/emails",
+        data=body,
+        method="POST",
+        headers={
+            "Authorization": f"Bearer {os.environ['RESEND_API_KEY']}",
+            "Content-Type": "application/json",
+            # Resend refuses Python's default User-Agent.
+            "User-Agent": "mooda-api",
+        },
+    )
+    with urllib.request.urlopen(request, timeout=10) as response:
+        response.read()
+
+
+def _send(alerts: list) -> None:
+    sent = []
+    for alert in alerts:
+        try:
+            _email(alert)
+            sent.append(alert["id"])
+        except (urllib.error.URLError, OSError, ValueError) as error:
+            status = getattr(error, "code", None)
+            logger.warning("Security alert email not sent (status %s)", status)
+    if sent:
+        try:
+            with open_database() as connection:
+                with connection.cursor() as cursor:
+                    cursor.execute(
+                        "UPDATE wasl_security_alerts SET emailed = true WHERE id = ANY(%s)",
+                        (sent,),
+                    )
+        except Exception:
+            logger.exception("Could not mark security alerts as emailed")
+
+
+def send_alerts(alerts: list) -> None:
+    """Email the alerts in the background, so the sign-in answer doesn't wait for it."""
+    if alerts and email_configured():
+        threading.Thread(target=_send, args=(alerts,), daemon=True).start()

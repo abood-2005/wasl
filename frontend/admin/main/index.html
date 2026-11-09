@@ -34,6 +34,7 @@
     <link rel="modulepreload" href="./cloud-store-service.js" />
     <link rel="modulepreload" href="./coupons-view.js" />
     <link rel="modulepreload" href="./analytics-view.js" />
+    <link rel="modulepreload" href="./security-view.js" />
     <link rel="modulepreload" href="../shared/date-picker.js" />
     <link rel="modulepreload" href="./account-list.js" />
     <link rel="modulepreload" href="./receipt-exporter.js" />
@@ -124,6 +125,13 @@
               <path d="M4 20V10M11 20V4M18 20v-7"></path>
             </svg>
             <span>Analytics</span>
+          </button>
+          <button type="button" class="nav-button" data-page="security">
+            <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6l-8-3Z"></path>
+              <path d="m9 12 2 2 4-4"></path>
+            </svg>
+            <span>Security</span>
           </button>
           <button type="button" class="nav-button" data-page="database">
             <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
@@ -706,6 +714,134 @@
           </div>
         </section>
 
+        <section data-view="security" hidden>
+          <h2>Security</h2>
+          <p>
+            Wrong sign-ins and blocked accounts from the last 24 hours, alerts from the last 30
+            days, and the latest sign-ins to the admin and seller sites.
+          </p>
+          <p id="security-email-note" class="security-note" hidden>
+            Email alerts are off. They start when RESEND_API_KEY, ALERT_EMAIL_FROM and
+            ALERT_EMAIL_TO are set on Railway; until then alerts only show here.
+          </p>
+          <button id="security-refresh" class="table-action" type="button">Refresh</button>
+          <p id="security-message" role="status" aria-live="polite"></p>
+
+          <div class="overview-grid">
+            <div class="overview-card">
+              <span>Alerts today</span>
+              <strong id="security-count-alerts">0</strong>
+            </div>
+            <div class="overview-card">
+              <span>Wrong sign-ins today</span>
+              <strong id="security-count-failures">0</strong>
+            </div>
+            <div class="overview-card">
+              <span>Blocked accounts</span>
+              <strong id="security-count-blocked">0</strong>
+            </div>
+            <div class="overview-card">
+              <span>Addresses made to wait</span>
+              <strong id="security-count-waiting">0</strong>
+            </div>
+          </div>
+
+          <div class="details-panel">
+            <h3>Alerts</h3>
+            <p>Suspicious patterns, newest first. The same alert is not repeated within an hour.</p>
+            <div class="table-scroll">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Date and time</th>
+                    <th scope="col">Alert</th>
+                    <th scope="col">Details</th>
+                    <th scope="col">Emailed</th>
+                  </tr>
+                </thead>
+                <tbody id="security-alerts-body"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="details-panel">
+            <h3>Blocked seller accounts</h3>
+            <p>Accounts blocked after 6 wrong passwords. Unblock only if you know it was the seller.</p>
+            <div class="table-scroll">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Store</th>
+                    <th scope="col">Account</th>
+                    <th scope="col">Role</th>
+                    <th scope="col">Action</th>
+                  </tr>
+                </thead>
+                <tbody id="security-blocked-body"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="details-panel">
+            <h3>Wrong sign-ins by email</h3>
+            <p>The last 24 hours. Many addresses for one email can mean someone is guessing.</p>
+            <div class="table-scroll">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Site</th>
+                    <th scope="col">Email typed</th>
+                    <th scope="col">Wrong tries</th>
+                    <th scope="col">Addresses</th>
+                    <th scope="col">Last try</th>
+                  </tr>
+                </thead>
+                <tbody id="security-by-email-body"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="details-panel">
+            <h3>Wrong sign-ins by address</h3>
+            <p>
+              The last 24 hours. An address with many different emails is trying a list of
+              accounts; after 20 wrong tries in 15 minutes it is made to wait.
+            </p>
+            <div class="table-scroll">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Address</th>
+                    <th scope="col">Wrong tries</th>
+                    <th scope="col">Emails</th>
+                    <th scope="col">Last try</th>
+                    <th scope="col">Now</th>
+                  </tr>
+                </thead>
+                <tbody id="security-by-address-body"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="details-panel">
+            <h3>Recent sign-ins</h3>
+            <p>The latest 50 sign-ins that worked. Check for times or places you don't expect.</p>
+            <div class="table-scroll">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Date and time</th>
+                    <th scope="col">Site</th>
+                    <th scope="col">Email</th>
+                    <th scope="col">Store</th>
+                    <th scope="col">Address</th>
+                  </tr>
+                </thead>
+                <tbody id="security-sign-ins-body"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
         <section data-view="database" hidden>
           <h2>Database</h2>
           <div class="database-controls">
