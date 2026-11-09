@@ -459,6 +459,38 @@ def lock_my_order(cursor, customer: dict, store_id: str, reference: str) -> dict
     return row[0]
 
 
+def add_to_rating_totals(cursor, store_id: str, store_stars: int, product_stars: dict):
+    """Adds one order's stars to the running totals the product and store lists read
+    (wasl_store_ratings, wasl_product_ratings). Products deleted for good are skipped."""
+    cursor.execute(
+        """
+        INSERT INTO wasl_store_ratings (store_id, stars_total, ratings)
+        VALUES (%s, %s, 1)
+        ON CONFLICT (store_id) DO UPDATE
+        SET stars_total = wasl_store_ratings.stars_total + EXCLUDED.stars_total,
+            ratings = wasl_store_ratings.ratings + 1
+        """,
+        (store_id, store_stars),
+    )
+    if not product_stars:
+        return
+    cursor.execute(
+        """
+        INSERT INTO wasl_product_ratings (store_id, product_id, stars_total, ratings)
+        SELECT %s, given.product_id, given.stars, 1
+        FROM unnest(%s::text[], %s::integer[]) AS given (product_id, stars)
+        WHERE EXISTS (
+            SELECT 1 FROM wasl_products AS p
+            WHERE p.store_id = %s AND p.id = given.product_id
+        )
+        ON CONFLICT (store_id, product_id) DO UPDATE
+        SET stars_total = wasl_product_ratings.stars_total + EXCLUDED.stars_total,
+            ratings = wasl_product_ratings.ratings + 1
+        """,
+        (store_id, list(product_stars), list(product_stars.values()), store_id),
+    )
+
+
 def save_order(cursor, store_id: str, reference: str, change: dict) -> dict:
     cursor.execute(
         "UPDATE wasl_orders SET data = data || %s WHERE store_id = %s AND reference = %s",
@@ -608,4 +640,5 @@ def rate_my_order(
                 reference=reference,
                 stars=request.store,
             )
+            add_to_rating_totals(cursor, store_id, request.store, rating["products"])
             return save_order(cursor, store_id, reference, {"rating": rating})

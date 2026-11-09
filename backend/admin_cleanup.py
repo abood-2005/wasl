@@ -61,7 +61,10 @@ def lock_store(cursor, store_id: str, confirm_name: str, *, deleted: bool) -> st
 
 
 def delete_orders(cursor, store_id: str) -> int:
-    """Remove all the store's orders, their lines and settlements; numbering starts again."""
+    """Remove all the store's orders, their lines and settlements, and the ratings they
+    gave; numbering starts again."""
+    cursor.execute("DELETE FROM wasl_product_ratings WHERE store_id = %s", (store_id,))
+    cursor.execute("DELETE FROM wasl_store_ratings WHERE store_id = %s", (store_id,))
     cursor.execute("DELETE FROM wasl_order_lines WHERE store_id = %s", (store_id,))
     cursor.execute("DELETE FROM wasl_receipts WHERE store_id = %s", (store_id,))
     cursor.execute("DELETE FROM wasl_orders WHERE store_id = %s", (store_id,))

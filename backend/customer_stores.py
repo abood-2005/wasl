@@ -29,14 +29,12 @@ PhotoVersion = Annotated[str | None, Query(max_length=64)]
 PRODUCT_COLUMNS = """
     p.id, p.store_id, s.name, p.category_id, p.name, p.price_iqd, p.stock,
     p.data, p.photo_bytes IS NOT NULL, p.photo_version, p.created_at,
-    (SELECT round(avg((o.data #>> ARRAY['rating', 'products', p.id])::numeric), 1)
-     FROM wasl_orders AS o
-     WHERE o.store_id = p.store_id
-       AND jsonb_typeof(o.data #> ARRAY['rating', 'products', p.id]) = 'number') AS rating,
-    (SELECT count(*)
-     FROM wasl_orders AS o
-     WHERE o.store_id = p.store_id
-       AND jsonb_typeof(o.data #> ARRAY['rating', 'products', p.id]) = 'number') AS rating_count,
+    (SELECT round(r.stars_total::numeric / nullif(r.ratings, 0), 1)
+     FROM wasl_product_ratings AS r
+     WHERE r.store_id = p.store_id AND r.product_id = p.id) AS rating,
+    coalesce((SELECT r.ratings
+     FROM wasl_product_ratings AS r
+     WHERE r.store_id = p.store_id AND r.product_id = p.id), 0) AS rating_count,
     COALESCE((
         SELECT sum(l.quantity) FROM wasl_order_lines AS l
         JOIN wasl_orders AS o ON o.store_id = l.store_id AND o.reference = l.order_reference
@@ -61,13 +59,13 @@ def photo_url(path: str, has_photo: bool, version: str | None) -> str | None:
 
 
 def store_rating_columns(store_id: str) -> str:
-    """The store's average stars and how many rated, for `store_json`. `store_id` is fixed
-    text from the code, such as "s.id", never user input."""
-    rated = f"o.store_id = {store_id} AND jsonb_typeof(o.data #> '{{rating,store}}') = 'number'"
+    """The store's average stars and how many rated, for `store_json`, from the running
+    totals in wasl_store_ratings. `store_id` is fixed text from the code, such as "s.id",
+    never user input."""
     return f"""
-        (SELECT round(avg((o.data #>> '{{rating,store}}')::numeric), 1)
-         FROM wasl_orders AS o WHERE {rated}),
-        (SELECT count(*) FROM wasl_orders AS o WHERE {rated})
+        (SELECT round(r.stars_total::numeric / nullif(r.ratings, 0), 1)
+         FROM wasl_store_ratings AS r WHERE r.store_id = {store_id}),
+        coalesce((SELECT r.ratings FROM wasl_store_ratings AS r WHERE r.store_id = {store_id}), 0)
     """
 
 
