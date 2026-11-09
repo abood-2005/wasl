@@ -1,5 +1,6 @@
 import { sellerApi } from "../api.js";
 import {
+  appendNew,
   clockAllowance,
   dayInMilliseconds,
   emptyRow,
@@ -62,7 +63,9 @@ export const settlementMethods = {
         }
         this.settlementOrdersSnapshot = snapshot;
       }
-      this.settlementOrders = append ? [...this.settlementOrders, ...page.items] : page.items;
+      this.settlementOrders = append
+        ? appendNew(this.settlementOrders, page.items, "reference")
+        : page.items;
       this.nextSettlementOrdersOffset = page.nextOffset;
       this.settlementOrdersState = "ready";
       this.renderSettlements();

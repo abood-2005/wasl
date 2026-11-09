@@ -26,6 +26,13 @@ export function orderItemText(portal, order) {
     .join(", ");
 }
 
+// A page added after the rows shown, without the ones already shown (same `key`): when
+// something new arrives while the list is open, it moves by one and a page can repeat a row.
+export function appendNew(shown, more, key) {
+  const seen = new Set(shown.map((item) => item[key]));
+  return [...shown, ...more.filter((item) => !seen.has(item[key]))];
+}
+
 export const statusOptions = ["New", "Confirmed", "With courier", "Delivered", "Cancelled"];
 export const settlementStatuses = new Set(["Delivered"]);
 export const dayInMilliseconds = 24 * 60 * 60 * 1000;

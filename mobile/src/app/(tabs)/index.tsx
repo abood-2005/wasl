@@ -28,6 +28,7 @@ import {
   fetchNewArrivals,
   fetchProducts,
   type ForYouSignals,
+  addNewItems,
   fetchProductsByIds,
   fetchTrending,
 } from '@/data/products-api';
@@ -238,7 +239,7 @@ export default function HomeScreen() {
     fetchProducts(nextPage, filters, seed, listSignals.current)
       .then((page) => {
         if (id !== requestId.current) return;
-        setItems((current) => [...current, ...page.items]);
+        setItems((current) => addNewItems(current, page.items));
         setNextPage(page.nextPage);
       })
       .catch(() => {

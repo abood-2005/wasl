@@ -1,5 +1,5 @@
 import { sellerApi } from "../api.js";
-import { emptyRow, showMessage } from "./helpers.js";
+import { appendNew, emptyRow, showMessage } from "./helpers.js";
 
 export const activityMethods = {
   // The store's activity log, newest first, 40 at a time.
@@ -36,7 +36,7 @@ export const activityMethods = {
         if (refreshing && snapshot === this.activitySnapshot) return;
         this.activitySnapshot = snapshot;
       }
-      this.activity = append ? [...this.activity, ...page.items] : page.items;
+      this.activity = append ? appendNew(this.activity, page.items, "id") : page.items;
       this.nextActivityOffset = page.nextOffset;
       this.activityState = "ready";
     } catch (error) {

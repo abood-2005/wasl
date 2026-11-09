@@ -34,6 +34,25 @@ function toPage(page: ApiProductPage): ProductPage {
   return { items: page.items.map(toProduct), nextPage: page.nextPage };
 }
 
+// The API answers at most this many ids at a time, so a longer list (a customer with many
+// favorites) is asked for in groups. Without this, the ones past 100 looked deleted.
+const IDS_PER_REQUEST = 100;
+
+function inGroups(ids: string[]): string[][] {
+  const groups: string[][] = [];
+  for (let start = 0; start < ids.length; start += IDS_PER_REQUEST) {
+    groups.push(ids.slice(start, start + IDS_PER_REQUEST));
+  }
+  return groups;
+}
+
+// A page added after the ones shown, without the items already shown: when something new
+// arrives while the customer scrolls, the list moves by one and a page can repeat an item.
+export function addNewItems<T extends { id: string }>(shown: T[], more: T[]): T[] {
+  const ids = new Set(shown.map((item) => item.id));
+  return [...shown, ...more.filter((item) => !ids.has(item.id))];
+}
+
 // The answer, or null when the API says it doesn't exist (deleted, for example).
 async function orNull<T>(request: Promise<T>): Promise<T | null> {
   try {
@@ -107,7 +126,10 @@ export function peekProduct(id: string): ProductDetails | null {
 // The products in the cart, each with its store and current stock; ones that no longer exist are left out.
 export async function fetchCartProducts(ids: string[]): Promise<ProductDetails[]> {
   if (ids.length === 0) return [];
-  return (await apiGet<ApiDetails[]>('/api/customer/products/by-ids', { ids })).map(toDetails);
+  const groups = await Promise.all(
+    inGroups(ids).map((group) => apiGet<ApiDetails[]>('/api/customer/products/by-ids', { ids: group })),
+  );
+  return groups.flat().map(toDetails);
 }
 
 export async function fetchStore(id: string): Promise<Store | null> {
@@ -123,7 +145,10 @@ export async function fetchStores(query: string): Promise<Store[]> {
 // The given stores in the same order; ones that no longer exist are left out.
 export async function fetchStoresByIds(ids: string[]): Promise<Store[]> {
   if (ids.length === 0) return [];
-  const stores = (await apiGet<ApiStore[]>('/api/customer/stores', { ids })).map(toStore);
+  const groups = await Promise.all(
+    inGroups(ids).map((group) => apiGet<ApiStore[]>('/api/customer/stores', { ids: group })),
+  );
+  const stores = groups.flat().map(toStore);
   return ids.flatMap((id) => stores.find((store) => store.id === id) ?? []);
 }
 

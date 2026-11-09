@@ -1,7 +1,7 @@
 import { isSampleFailing } from '@/data/sample-network';
 
-// The Wasl API: the test environment for now. A store build will set EXPO_PUBLIC_API_URL
-// (in .env, or the build's settings) to the production address.
+// The Mooda API. Builds and .env.local set EXPO_PUBLIC_API_URL (https://api.mooda.company);
+// without it, the app talks to the test environment.
 export const API_URL = process.env.EXPO_PUBLIC_API_URL ?? 'https://waslapi-test.up.railway.app';
 
 // A request that takes longer than this fails, so a page shows "Try again" instead of waiting forever.

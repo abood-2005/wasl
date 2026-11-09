@@ -1,6 +1,13 @@
 import { sellerApi } from "../api.js";
 import { couponDiscountText, rulesText, usesText, whoPays } from "./coupons.js";
-import { emptyRow, fillProductValue, formatIqd, orderLines, orderStatusSelect } from "./helpers.js";
+import {
+  appendNew,
+  emptyRow,
+  fillProductValue,
+  formatIqd,
+  orderLines,
+  orderStatusSelect
+} from "./helpers.js";
 import { makeRowOpenDetails } from "./order-details.js";
 export const backOfficeMethods = {
   backOfficeQuery() {
@@ -41,7 +48,9 @@ export const backOfficeMethods = {
       const page = await sellerApi.request(`/api/store/orders?${params}`);
       if (requestId !== this.backOfficeOrdersRequestId) return;
       if (!Array.isArray(page?.items)) throw new Error("Invalid orders response.");
-      this.backOfficeOrders = append ? [...this.backOfficeOrders, ...page.items] : page.items;
+      this.backOfficeOrders = append
+        ? appendNew(this.backOfficeOrders, page.items, "reference")
+        : page.items;
       this.nextBackOfficeOrdersOffset = page.nextOffset;
       this.backOfficeOrdersState = "ready";
     } catch {
@@ -72,7 +81,9 @@ export const backOfficeMethods = {
       const page = await sellerApi.request(`/api/store/receipts?${params}`);
       if (requestId !== this.backOfficeReceiptsRequestId) return;
       if (!Array.isArray(page?.items)) throw new Error("Invalid receipts response.");
-      this.backOfficeReceipts = append ? [...this.backOfficeReceipts, ...page.items] : page.items;
+      this.backOfficeReceipts = append
+        ? appendNew(this.backOfficeReceipts, page.items, "reference")
+        : page.items;
       this.nextBackOfficeReceiptsOffset = page.nextOffset;
       this.backOfficeReceiptsState = "ready";
     } catch {

@@ -1,5 +1,6 @@
 import { sellerApi } from "../api.js";
 import {
+  appendNew,
   emptyRow,
   fillProductValue,
   formatIqd,
@@ -52,7 +53,7 @@ export const orderMethods = {
         throw new Error("Invalid orders response.");
       }
 
-      this.orders = append ? [...this.orders, ...page.items] : page.items;
+      this.orders = append ? appendNew(this.orders, page.items, "reference") : page.items;
       this.nextOrdersOffset = page.nextOffset;
       this.ordersLoading = false;
       showMessage("#orders-list-message", "");

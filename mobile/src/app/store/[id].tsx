@@ -25,6 +25,7 @@ import MarkLoader from '@/components/mark-loader';
 import { SkeletonBlock, SkeletonGrid } from '@/components/skeleton';
 import StoreRating from '@/components/store-rating';
 import {
+  addNewItems,
   fetchBestSellers,
   fetchStore,
   fetchStoreCategories,
@@ -175,7 +176,7 @@ export default function StoreScreen() {
     fetchStoreProducts(id, nextPage, query, categoryId)
       .then((page) => {
         if (request !== requestId.current) return;
-        setItems((current) => [...current, ...page.items]);
+        setItems((current) => addNewItems(current, page.items));
         setNextPage(page.nextPage);
       })
       .catch(() => {
