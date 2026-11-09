@@ -110,6 +110,7 @@ app.add_middleware(
         "https://mooda-admin.pages.dev",
     ],
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
+    max_age=7200,
     allow_headers=["Authorization", "Content-Type", "X-Request-ID", "X-Wasl-Background"],
     expose_headers=["X-Request-ID", "Content-Disposition", "X-Settlement-Count"],
 )
