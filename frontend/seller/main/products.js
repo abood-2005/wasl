@@ -58,6 +58,73 @@ async function loadProductPhoto(product) {
   return URL.createObjectURL(photo);
 }
 
+// Product photos load only when their picture comes into view (or is about to), instead of
+// every photo in the store when the site opens. A photo already loading is not asked for twice.
+const loadingPhotos = new Map(); // "id:version" -> the photo's address, while it loads
+const photoGroups = new Map(); // "products", "overview" -> the IntersectionObserver for that list
+const waitingPictures = new WeakMap(); // picture element -> its product and initial
+
+function photoFor(product) {
+  const key = `${product.id}:${product.photoVersion ?? ""}`;
+  let load = loadingPhotos.get(key);
+  if (!load) {
+    load = loadProductPhoto(product).finally(() => loadingPhotos.delete(key));
+    loadingPhotos.set(key, load);
+  }
+  return load;
+}
+
+function showLoadedPhoto(picture, product, fallback) {
+  photoFor(product)
+    .then((url) => {
+      product.imageUrl = url;
+      if (picture.isConnected) {
+        picture.replaceChildren();
+        addImage(picture, url, fallback);
+      }
+    })
+    .catch(() => {
+      // The product's initial stays if its photo can't be loaded.
+    });
+}
+
+// A list (the product grid, the Overview's top products) is being drawn again: the pictures
+// it showed before are gone, so stop watching them.
+export function startPhotoGroup(group) {
+  photoGroups.get(group)?.disconnect();
+  const observer =
+    typeof IntersectionObserver === "function"
+      ? new IntersectionObserver(
+          (entries) => {
+            for (const entry of entries) {
+              if (!entry.isIntersecting) continue;
+              observer.unobserve(entry.target);
+              const waiting = waitingPictures.get(entry.target);
+              if (waiting) showLoadedPhoto(entry.target, waiting.product, waiting.fallback);
+            }
+          },
+          { rootMargin: "300px" }
+        )
+      : null;
+  photoGroups.set(group, observer);
+}
+
+// The product's photo in `picture`; its initial until the photo has loaded.
+export function showProductPhoto(picture, product, fallback, group) {
+  if (product.imageUrl || !product.hasPhoto || product.deletedAt) {
+    addImage(picture, product.imageUrl, fallback);
+    return;
+  }
+  picture.textContent = fallback;
+  const observer = photoGroups.get(group);
+  if (!observer) {
+    showLoadedPhoto(picture, product, fallback);
+    return;
+  }
+  waitingPictures.set(picture, { product, fallback });
+  observer.observe(picture);
+}
+
 // With sizes on, stock is entered per size and the total is filled in.
 // With sizes on, stock is entered per size and the total is filled in, and
 // every size's measurements become required.
@@ -144,24 +211,7 @@ export const productMethods = {
       this.renderOrderChoices();
       this.renderOrders();
       this.renderOverview();
-
-      // Photos load 4 at a time; the cards show initials until then.
-      const withPhotos = products.filter(
-        (product) => product.hasPhoto && !product.deletedAt && !product.imageUrl
-      );
-      for (let index = 0; index < withPhotos.length; index += 4) {
-        await Promise.all(
-          withPhotos.slice(index, index + 4).map(async (product) => {
-            try {
-              product.imageUrl = await loadProductPhoto(product);
-            } catch {
-              // Keep the product initials if its photo cannot be loaded.
-            }
-          })
-        );
-        this.renderProducts();
-        this.renderOverview();
-      }
+      // Photos load as their cards come into view (showProductPhoto).
     } catch (error) {
       document.querySelector("#products-grid").textContent =
         error.message || "Could not load products.";
@@ -185,6 +235,7 @@ export const productMethods = {
 
     const grid = document.querySelector("#products-grid");
     grid.replaceChildren();
+    startPhotoGroup("products");
     if (!visibleProducts.length) {
       const message = document.createElement("p");
       message.className = "muted";
@@ -199,7 +250,7 @@ export const productMethods = {
 
       const picture = document.createElement("div");
       picture.className = "product-image";
-      addImage(picture, product.imageUrl, product.name[0].toUpperCase());
+      showProductPhoto(picture, product, product.name[0].toUpperCase(), "products");
 
       const copy = document.createElement("div");
       copy.className = "product-copy";

@@ -1,5 +1,6 @@
 import { sellerApi } from "../api.js";
 import { addImage, formatIqd, paymentMismatchText } from "./helpers.js";
+import { showProductPhoto, startPhotoGroup } from "./products.js";
 
 export const overviewMethods = {
   // background: true for the page's own refresh (it doesn't count as activity).
@@ -68,6 +69,7 @@ export const overviewMethods = {
 
     const trendList = document.querySelector("#top-products-list");
     trendList.replaceChildren();
+    startPhotoGroup("overview");
     if (!overview?.topProducts.length) {
       const item = document.createElement("li");
       item.textContent = overview ? "No products purchased yet." : "Overview unavailable.";
@@ -83,11 +85,10 @@ export const overviewMethods = {
 
       const picture = document.createElement("span");
       picture.className = "trend-image";
-      addImage(
-        picture,
-        this.product(entry.productId)?.imageUrl,
-        (entry.name || "Product")[0].toUpperCase()
-      );
+      const product = this.product(entry.productId);
+      const initial = (entry.name || "Product")[0].toUpperCase();
+      if (product) showProductPhoto(picture, product, initial, "overview");
+      else addImage(picture, undefined, initial);
 
       const name = document.createElement("span");
       name.className = "trend-name";
