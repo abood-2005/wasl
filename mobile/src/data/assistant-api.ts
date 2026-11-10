@@ -23,8 +23,20 @@ export type AssistantAnswer = {
   messagesLeft: number;
 };
 
-type ApiStatus = { available: boolean; messagesLeft: number | null };
+// The photo search's answer: what Claude saw, and the products most like it.
+export type PhotoAnswer = {
+  reply: string;
+  products: ProductCardItem[];
+  // The customer's photo searches left today.
+  photosLeft: number;
+};
+
+// What is left of the customer's AI allowance today; null when the API can't say.
+export type LeftToday = { messages: number | null; photos: number | null };
+
+type ApiStatus = { available: boolean; messagesLeft: number | null; photosLeft: number | null };
 type ApiAnswer = { reply: string; products: ApiDetails[]; orders: ApiOrder[]; messagesLeft: number };
+type ApiPhotoAnswer = { reply: string; products: ApiDetails[]; photosLeft: number };
 
 // An answer can take several searches; the API itself gives up after about a minute.
 const ANSWER_TIMEOUT = 90000;
@@ -62,10 +74,30 @@ export function useAssistantOn(): boolean {
   return on;
 }
 
-// The signed-in customer's AI messages left today, or null when the API can't say.
-export async function fetchMessagesLeft(token: string): Promise<number | null> {
+// The signed-in customer's AI messages and photo searches left today.
+export async function fetchLeftToday(token: string): Promise<LeftToday> {
   const status = await apiGet<ApiStatus>('/api/customer/ai', {}, token);
-  return status.available ? status.messagesLeft : null;
+  return status.available
+    ? { messages: status.messagesLeft, photos: status.photosLeft }
+    : { messages: null, photos: null };
+}
+
+function toCard(details: ApiDetails): ProductCardItem {
+  const { store, ...product } = toDetails(details);
+  return { ...product, storeName: store.name };
+}
+
+// Products like the one in the photo (a JPEG in base64). Throws ApiError: code 'ai_daily_limit'
+// when today's photos are used up, 'ai_bad_photo' for a file the API can't read,
+// 'ai_unavailable' when the assistant is off or busy.
+export async function searchByPhoto(token: string, image: string, language: Language): Promise<PhotoAnswer> {
+  const answer = (await apiSend<ApiPhotoAnswer>('/api/customer/ai/photo', {
+    method: 'POST',
+    body: { image, language },
+    token,
+    timeout: ANSWER_TIMEOUT,
+  })) as ApiPhotoAnswer;
+  return { reply: answer.reply, products: answer.products.map(toCard), photosLeft: answer.photosLeft };
 }
 
 // The assistant's answer to the last turn (the customer's). Throws ApiError: code
@@ -84,10 +116,7 @@ export async function askAssistant(token: string, turns: ChatTurn[], language: L
   })) as ApiAnswer;
   return {
     reply: answer.reply,
-    products: answer.products.map((details) => {
-      const { store, ...product } = toDetails(details);
-      return { ...product, storeName: store.name };
-    }),
+    products: answer.products.map(toCard),
     orders: answer.orders.map(toOrder),
     messagesLeft: answer.messagesLeft,
   };

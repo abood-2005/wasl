@@ -1,8 +1,10 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import {
+  Alert,
   FlatList,
   KeyboardAvoidingView,
   Platform,
@@ -20,23 +22,27 @@ import MarkLoader from '@/components/mark-loader';
 import StatusBadge, { formatOrderDate } from '@/components/order-status';
 import ProductCard from '@/components/product-card';
 import { ApiError } from '@/data/api-client';
-import { askAssistant, fetchMessagesLeft } from '@/data/assistant-api';
+import { askAssistant, fetchLeftToday, searchByPhoto } from '@/data/assistant-api';
 import type { ProductCardItem } from '@/data/types';
 import type { StringKey } from '@/i18n/strings';
 import { orderKey, type Order } from '@/orders/orders-context';
 import { useSettings } from '@/settings/settings-context';
 import { formatPrice } from '@/utils/format';
 import { tapFeedback } from '@/utils/haptics';
+import { pickProductPhoto } from '@/utils/product-photo';
 import { randomId } from '@/utils/random-id';
 
-// The shopping assistant: the customer describes what they want, or asks about their orders,
-// and Claude answers with products and orders from the API (data/assistant-api.ts). The
-// conversation is kept on this phone only, per customer, and only the latest messages.
+// The shopping assistant: the customer describes what they want, asks about their orders, or
+// sends a photo of something they like, and Claude answers with products and orders from the API
+// (data/assistant-api.ts). The conversation is kept on this phone only, per customer, and only
+// the latest messages.
 
 type Message = {
   id: string;
   role: 'user' | 'assistant';
   text: string;
+  // A photo the customer searched with (the smaller copy on the phone).
+  photo?: string;
   // Shown as cards under an answer.
   products?: ProductCardItem[];
   orders?: Order[];
@@ -61,6 +67,7 @@ function readMessages(saved: unknown): Message[] {
       typeof item.id === 'string' &&
       (item.role === 'user' || item.role === 'assistant') &&
       typeof item.text === 'string' &&
+      (item.photo === undefined || typeof item.photo === 'string') &&
       (item.products === undefined || Array.isArray(item.products)) &&
       (item.orders === undefined || Array.isArray(item.orders)),
   );
@@ -77,10 +84,11 @@ export default function AssistantScreen() {
   const [sending, setSending] = useState(false);
   const [notice, setNotice] = useState<StringKey | null>(null);
   const [left, setLeft] = useState<number | null>(null);
+  const [photosLeft, setPhotosLeft] = useState<number | null>(null);
   const phone = customer?.phone;
   const token = customer?.token;
 
-  // The customer's saved conversation, and how many messages they have left today.
+  // The customer's saved conversation, and how many messages and photos they have left today.
   useEffect(() => {
     if (!phone || !token) return;
     let current = true;
@@ -92,9 +100,11 @@ export default function AssistantScreen() {
       .finally(() => {
         if (current) setLoaded(true);
       });
-    fetchMessagesLeft(token)
-      .then((count) => {
-        if (current) setLeft(count);
+    fetchLeftToday(token)
+      .then((counts) => {
+        if (!current) return;
+        setLeft(counts.messages);
+        setPhotosLeft(counts.photos);
       })
       .catch(() => {});
     return () => {
@@ -158,6 +168,63 @@ export default function AssistantScreen() {
     } finally {
       setSending(false);
     }
+  }
+
+  // Search by photo: the customer's photo shows in the chat, then Claude's answer with the
+  // products most like it. A failed search takes the photo out again.
+  async function sendPhoto(source: 'camera' | 'library') {
+    if (sending || !token || photosLeft === 0) return;
+    let photo;
+    try {
+      photo = await pickProductPhoto(source, t);
+    } catch {
+      setNotice('assistantBadPhoto');
+      return;
+    }
+    if (!photo) return;
+    tapFeedback();
+    const asked: Message = { id: randomId(), role: 'user', text: t('assistantPhotoTurn'), photo: photo.uri };
+    setMessages((shown) => [...shown, asked]);
+    setNotice(null);
+    setSending(true);
+    try {
+      const answer = await searchByPhoto(token, photo.base64, language);
+      setMessages((shown) => [
+        ...shown,
+        {
+          id: randomId(),
+          role: 'assistant',
+          text: answer.reply,
+          products: answer.products.length > 0 ? answer.products : undefined,
+        },
+      ]);
+      setPhotosLeft(answer.photosLeft);
+    } catch (error) {
+      setMessages((shown) => shown.filter((message) => message.id !== asked.id));
+      if (error instanceof ApiError && error.code === 'ai_daily_limit') {
+        setNotice('assistantPhotoLimit');
+        setPhotosLeft(0);
+      } else if (error instanceof ApiError && error.code === 'ai_bad_photo') {
+        setNotice('assistantBadPhoto');
+      } else {
+        setNotice('assistantBusy');
+      }
+    } finally {
+      setSending(false);
+    }
+  }
+
+  // The camera or the phone's photos. The web has no camera choice: it opens the file picker.
+  function askForPhoto() {
+    if (Platform.OS === 'web') {
+      sendPhoto('library');
+      return;
+    }
+    Alert.alert(t('assistantPhoto'), undefined, [
+      { text: t('assistantTakePhoto'), onPress: () => sendPhoto('camera') },
+      { text: t('assistantChoosePhoto'), onPress: () => sendPhoto('library') },
+      { text: t('cancel'), style: 'cancel' },
+    ]);
   }
 
   function startOver() {
@@ -265,6 +332,18 @@ export default function AssistantScreen() {
 
       <View style={[styles.composer, { paddingBottom: insets.bottom + 8, borderColor: colors.border }]}>
         <View style={styles.inputRow}>
+          <Pressable
+            onPress={askForPhoto}
+            disabled={sending || photosLeft === 0}
+            accessibilityRole="button"
+            accessibilityLabel={t('assistantPhoto')}
+            style={[styles.send, { backgroundColor: colors.card, borderColor: colors.border }, styles.photoButton]}>
+            <Ionicons
+              name="camera-outline"
+              size={22}
+              color={sending || photosLeft === 0 ? colors.muted : colors.text}
+            />
+          </Pressable>
           <TextInput
             value={text}
             onChangeText={setText}
@@ -289,7 +368,11 @@ export default function AssistantScreen() {
         </View>
         {left !== null && (
           <Text style={[styles.left, { color: left === 0 ? colors.danger : colors.muted }]}>
-            {left === 0 ? t('assistantLimit') : t('assistantLeft').replace('{n}', String(left))}
+            {left === 0
+              ? t('assistantLimit')
+              : t('assistantLeft')
+                  .replace('{n}', String(left))
+                  .replace('{p}', String(photosLeft ?? 0))}
           </Text>
         )}
       </View>
@@ -298,9 +381,20 @@ export default function AssistantScreen() {
 }
 
 function MessageView({ message }: { message: Message }) {
+  const { colors } = useSettings();
   return (
     <View style={styles.message}>
-      <Bubble role={message.role} text={message.text} />
+      {message.photo ? (
+        // The customer's photo instead of the words sent with it.
+        <Image
+          source={message.photo}
+          accessibilityLabel={message.text}
+          contentFit="cover"
+          style={[styles.photo, { backgroundColor: colors.surface }]}
+        />
+      ) : (
+        <Bubble role={message.role} text={message.text} />
+      )}
       {message.products && (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.cards}>
           {message.products.map((product) => (
@@ -473,6 +567,16 @@ const styles = StyleSheet.create({
   bubbleText: {
     fontSize: 16,
     lineHeight: 23,
+  },
+  photo: {
+    alignSelf: 'flex-end',
+    width: 180,
+    height: 180,
+    borderRadius: 20,
+    borderBottomEndRadius: 6,
+  },
+  photoButton: {
+    borderWidth: StyleSheet.hairlineWidth,
   },
   cards: {
     gap: 10,
