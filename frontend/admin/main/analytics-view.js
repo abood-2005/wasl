@@ -391,6 +391,9 @@ export class AnalyticsView {
         }
       ]
     };
+    // Month views show only the chosen months; the cards still compare with the months before.
+    const compare = this.data.mode === "week";
+    if (!compare) data.datasets.pop();
     canvas.setAttribute(
       "aria-label",
       `${series.title}: ${labels.map((label, index) => `${label} ${data.datasets[0].data[index]}`).join(", ")}`
@@ -400,6 +403,7 @@ export class AnalyticsView {
       this.chart.data = data;
       this.chart.options.plugins.tooltip.callbacks.label = this.tooltipLabel(series);
       this.chart.options.plugins.tooltip.callbacks.title = this.tooltipTitle(series);
+      this.chart.options.plugins.legend.display = compare;
       this.chart.update();
       return;
     }
@@ -415,6 +419,7 @@ export class AnalyticsView {
           filler: { propagate: false },
           title: { display: false },
           legend: {
+            display: compare,
             position: "bottom",
             labels: {
               usePointStyle: true,
