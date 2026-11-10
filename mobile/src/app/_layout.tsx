@@ -93,6 +93,8 @@ function AppNavigator() {
             <Stack.Screen name="recently-viewed" options={{ title: t('recentlyViewed') }} />
             <Stack.Screen name="section/[kind]" options={{ title: '' }} />
             <Stack.Screen name="addresses" options={{ title: t('savedAddresses') }} />
+            {/* The assistant draws its own top bar, so the keyboard lifts the message box correctly. */}
+            <Stack.Screen name="assistant" options={{ headerShown: false }} />
           </Stack>
           {/* Holding a product card shows its photo here, over every screen. */}
           <PeekOverlay />

@@ -12,7 +12,7 @@ export type ProductPage = {
 type ApiStore = Omit<Store, 'photo'> & { photoUrl: string | null };
 type ApiProduct = Omit<ProductCardItem, 'photo' | 'photos'> & { photoUrl: string | null; photos: string[] };
 type ApiProductPage = { items: ApiProduct[]; nextPage: number | null };
-type ApiDetails = ApiProduct & { store: ApiStore };
+export type ApiDetails = ApiProduct & { store: ApiStore };
 
 function toStore({ photoUrl: photo, ...store }: ApiStore): Store {
   return { ...store, photo: photoUrl(photo) };
@@ -26,7 +26,7 @@ function toProduct({ photoUrl: photo, photos, ...product }: ApiProduct): Product
   };
 }
 
-function toDetails({ store, ...product }: ApiDetails): ProductDetails {
+export function toDetails({ store, ...product }: ApiDetails): ProductDetails {
   return { ...toProduct(product), store: toStore(store) };
 }
 

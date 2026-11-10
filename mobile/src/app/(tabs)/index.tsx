@@ -16,6 +16,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import FilterSheet from '@/components/filter-sheet';
 import ErrorState, { LoadMoreError } from '@/components/error-state';
+import AssistantButton from '@/components/assistant-button';
 import { useTabBarSpace } from '@/components/floating-tab-bar';
 import MarkLoader from '@/components/mark-loader';
 import ProductCard from '@/components/product-card';
@@ -380,6 +381,8 @@ export default function HomeScreen() {
           }
         />
       </View>
+
+      <AssistantButton />
 
       {showFilters && (
         <FilterSheet

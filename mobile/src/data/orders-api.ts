@@ -24,7 +24,7 @@ type ApiAddress = {
   placeName: string | null;
 };
 
-type ApiOrder = {
+export type ApiOrder = {
   reference: string;
   storeId: string;
   storeName: string;
@@ -81,7 +81,7 @@ function toAddress(details: ApiAddress | null, text: string): NewAddress {
   };
 }
 
-function toOrder(order: ApiOrder): Order {
+export function toOrder(order: ApiOrder): Order {
   return {
     reference: order.reference,
     storeId: order.storeId,

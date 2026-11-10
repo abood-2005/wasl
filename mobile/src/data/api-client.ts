@@ -37,7 +37,7 @@ function queryString(query: Query): string {
 
 // Sends one request and reads its JSON answer (null for an answer without a body, such as 204).
 // `token` is the signed-in customer's, for requests that need sign-in.
-async function request<T>(url: string, init: RequestInit, token?: string): Promise<T | null> {
+async function request<T>(url: string, init: RequestInit, token?: string, timeout = TIMEOUT): Promise<T | null> {
   // In development, Profile's sample failure switch makes these fail too, to try the "Try again" screens.
   if (__DEV__ && isSampleFailing()) {
     throw new ApiError(0, 'Sample: the request failed');
@@ -48,7 +48,7 @@ async function request<T>(url: string, init: RequestInit, token?: string): Promi
   if (token) headers.Authorization = `Bearer ${token}`;
 
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), TIMEOUT);
+  const timer = setTimeout(() => controller.abort(), timeout);
   let response: Response;
   try {
     response = await fetch(url, { ...init, headers, signal: controller.signal });
@@ -79,14 +79,21 @@ export async function apiGet<T>(path: string, query: Query = {}, token?: string)
 }
 
 // Sends a change to the API, such as apiSend('/api/customer/me', { method: 'PUT', body: { name }, token }).
+// `timeout` (ms) is for the few requests that take longer, such as the shopping assistant's answers.
 export async function apiSend<T>(
   path: string,
-  { method, body, token }: { method: 'POST' | 'PUT' | 'DELETE'; body?: unknown; token?: string },
+  {
+    method,
+    body,
+    token,
+    timeout,
+  }: { method: 'POST' | 'PUT' | 'DELETE'; body?: unknown; token?: string; timeout?: number },
 ): Promise<T | null> {
   return request<T>(
     `${API_URL}${path}`,
     { method, body: body === undefined ? undefined : JSON.stringify(body) },
     token,
+    timeout,
   );
 }
 

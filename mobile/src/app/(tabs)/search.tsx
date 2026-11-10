@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import AssistantButton from '@/components/assistant-button';
 import EmptyState from '@/components/empty-state';
 import ErrorState from '@/components/error-state';
 import { useTabBarSpace } from '@/components/floating-tab-bar';
@@ -97,6 +98,7 @@ export default function SearchScreen() {
           )
         }
       />
+      <AssistantButton />
     </View>
   );
 }

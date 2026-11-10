@@ -30,6 +30,12 @@ export function useTabBarSpace() {
   return BAR_HEIGHT + bottomGap(insets.bottom) + 24;
 }
 
+// Where a button floating just above the bar starts, from the bottom of the screen.
+export function useAboveTabBar() {
+  const insets = useSafeAreaInsets();
+  return BAR_HEIGHT + bottomGap(insets.bottom) + 12;
+}
+
 export default function FloatingTabBar({ state, descriptors, emitter, navigateToTab }: BottomTabBarProps) {
   const { colors, t } = useSettings();
   const { count } = useCart();
