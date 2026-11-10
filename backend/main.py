@@ -97,19 +97,20 @@ async def log_invalid_request(request: Request, error: RequestValidationError):
     return await request_validation_exception_handler(request, error)
 
 
+# The only websites a browser lets call the API. To try a local copy of a site against
+# the test environment, set the Railway variable EXTRA_CORS_ORIGINS on test only
+# (comma-separated, for example "http://localhost:3100"). Never on production.
+SITE_ORIGINS = ["https://seller.mooda.company", "https://admin.mooda.company"]
+EXTRA_ORIGINS = [
+    origin.strip() for origin in os.getenv("EXTRA_CORS_ORIGINS", "").split(",") if origin.strip()
+]
+
 # Added first so CORS wraps it: error responses it creates still get CORS
 # headers, and the browser shows the message instead of a network error.
 app.add_middleware(RequestContextMiddleware)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://127.0.0.1:3000",
-        "http://localhost:3000",
-        "https://seller.mooda.company",
-        "https://admin.mooda.company",
-        "https://mooda-seller.pages.dev",
-        "https://mooda-admin.pages.dev",
-    ],
+    allow_origins=SITE_ORIGINS + EXTRA_ORIGINS,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
     max_age=7200,
     allow_headers=["Authorization", "Content-Type", "X-Request-ID", "X-Wasl-Background"],
