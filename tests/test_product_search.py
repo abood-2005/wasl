@@ -16,6 +16,10 @@ class PlainTests(unittest.TestCase):
         self.assertEqual(plain("جـــميل"), "جميل")
         self.assertEqual(plain("مقاس ٤٢"), "مقاس 42")
 
+    def test_hyphens_are_ignored(self):
+        self.assertEqual(plain("T-Shirt"), plain("tshirt"))
+        self.assertEqual(search_words("red t-shirt"), ["red", "tshirt"])
+
     def test_english_is_lower_case(self):
         self.assertEqual(plain("Red DRESS"), "red dress")
 
