@@ -35,7 +35,7 @@
     <link rel="modulepreload" href="../shared/date-picker.js" />
     <link rel="modulepreload" href="./seller-receipt-exporter.js" />
     <link rel="modulepreload" href="./helpers.js" />
-    <link rel="modulepreload" href="./analytics-chart.js" />
+    <script src="../shared/chart.umd.min.js" defer></script>
     <script src="./auth-guard.js"></script>
   </head>
   <body>
@@ -705,18 +705,14 @@
                 <option value="range">Multiple months</option>
               </select>
             </label>
-            <div id="analytics-week-field" class="week-nav">
-              <span class="week-nav-title">Week</span>
-              <div class="week-nav-controls">
-                <button type="button" id="analytics-week-prev" aria-label="Previous week">
-                  &larr;
-                </button>
-                <span id="analytics-week-label"></span>
-                <button type="button" id="analytics-week-next" aria-label="Next week">
-                  &rarr;
-                </button>
-              </div>
-            </div>
+            <label id="analytics-week-field"
+              >Weeks
+              <select id="analytics-weeks">
+                <option value="1">Past week</option>
+                <option value="2">Past 2 weeks</option>
+                <option value="3">Past 3 weeks</option>
+              </select>
+            </label>
             <label id="analytics-month-field" hidden
               >Month<input type="month" id="analytics-month" required
             /></label>
@@ -729,25 +725,29 @@
           </div>
           <p id="analytics-message" class="form-message" role="status"></p>
 
-          <div class="analytics-panels">
-            <div class="content-card chart-card">
+          <div id="analytics-cards" class="analytics-measures"></div>
+          <p id="analytics-hint" class="analytics-hint">
+            Choose one of the cards above to see its chart.
+          </p>
+
+          <div id="analytics-chart-panel" class="content-card analytics-chart-panel" hidden>
+            <div class="analytics-chart-heading">
               <h2>
-                Orders
-                <span id="analytics-orders-trend" class="trend-badge" hidden></span>
+                <span id="analytics-chart-title"></span>
+                <span id="analytics-chart-trend" class="trend-badge" hidden></span>
               </h2>
-              <p id="analytics-orders-description" class="muted chart-description"></p>
-              <svg id="analytics-orders-chart" class="analytics-chart"></svg>
-              <p id="analytics-orders-total" class="muted"></p>
+              <button id="analytics-chart-close" class="table-action" type="button">
+                Hide chart
+              </button>
             </div>
-            <div id="analytics-sales-card" class="content-card chart-card" hidden>
-              <h2>
-                Sales
-                <span id="analytics-sales-trend" class="trend-badge" hidden></span>
-              </h2>
-              <p id="analytics-sales-description" class="muted chart-description"></p>
-              <svg id="analytics-sales-chart" class="analytics-chart"></svg>
-              <p id="analytics-sales-total" class="muted"></p>
+            <p id="analytics-chart-description" class="muted chart-description"></p>
+            <div class="analytics-canvas">
+              <canvas id="analytics-chart-canvas" role="img"></canvas>
             </div>
+            <p id="analytics-chart-unavailable" class="muted chart-description" hidden>
+              The chart could not load. Refresh the page to try again.
+            </p>
+            <p id="analytics-chart-total" class="muted chart-total"></p>
           </div>
         </section>
 
