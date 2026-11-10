@@ -14,12 +14,14 @@ from backend.customer_stores import (
     PRODUCT_COLUMN_COUNT,
     PRODUCT_COLUMNS,
     SHOWN_PRODUCT,
+    SearchText,
     product_json,
     store_json,
     store_rating_columns,
 )
 from backend.database import open_database
 from backend.for_you import Candidate, build_profile, rank
+from backend.product_search import text_condition
 from backend.short_cache import remembered
 from backend.store_helpers import Size
 
@@ -78,6 +80,8 @@ def list_products(
     page: Annotated[int, Query(ge=0, le=1000)] = 0,
     seed: Seed = 0,
     sort: Sort = "random",
+    # Words in the product's name or description, Arabic or English (product_search.py).
+    query: SearchText = "",
     sizes: Annotated[list[Size] | None, Query()] = None,
     categoryIds: Annotated[list[str] | None, Query()] = None,
     gender: Literal["women", "men"] | None = None,
@@ -94,6 +98,10 @@ def list_products(
     customer's token, their orders count too."""
     conditions = [SHOWN_PRODUCT]
     values: list = []
+    words = text_condition(query)
+    if words:
+        conditions.append(words[0])
+        values.extend(words[1])
     if sizes:
         # In stock in at least one of the chosen sizes.
         conditions.append("""EXISTS (
