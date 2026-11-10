@@ -39,6 +39,7 @@
     <link rel="modulepreload" href="./account-list.js" />
     <link rel="modulepreload" href="./receipt-exporter.js" />
     <link rel="modulepreload" href="./analytics-chart.js" />
+    <script src="../shared/chart.umd.min.js" defer></script>
     <script type="module" src="./auth-guard.js"></script>
   </head>
   <body>
@@ -714,39 +715,75 @@
           </div>
         </section>
 
-        <section data-view="security" hidden>
-          <h2>Security</h2>
-          <p>
-            Wrong sign-ins and blocked accounts from the last 24 hours, alerts from the last 30
-            days, and the latest sign-ins to the admin and seller sites.
-          </p>
+        <section data-view="security" class="security-page" hidden>
+          <div class="security-header">
+            <div>
+              <h2>Security</h2>
+              <p>Sign-ins to the admin and seller sites, and anything suspicious.</p>
+            </div>
+            <div class="security-header-actions">
+              <span id="security-message" role="status" aria-live="polite"></span>
+              <button id="security-refresh" class="table-action" type="button">Refresh</button>
+            </div>
+          </div>
           <p id="security-email-note" class="security-note" hidden>
             Email alerts are off. They start when RESEND_API_KEY, ALERT_EMAIL_FROM and
             ALERT_EMAIL_TO are set on Railway; until then alerts only show here.
           </p>
-          <button id="security-refresh" class="table-action" type="button">Refresh</button>
-          <p id="security-message" role="status" aria-live="polite"></p>
 
-          <div class="overview-grid">
-            <div class="overview-card">
-              <span>Alerts today</span>
-              <strong id="security-count-alerts">0</strong>
+          <div class="security-stats">
+            <div class="security-stat">
+              <span>Sign-ins today</span>
+              <strong id="security-count-ok">0</strong>
             </div>
-            <div class="overview-card">
+            <div class="security-stat">
               <span>Wrong sign-ins today</span>
-              <strong id="security-count-failures">0</strong>
+              <strong id="security-count-wrong">0</strong>
             </div>
-            <div class="overview-card">
+            <div class="security-stat">
               <span>Blocked accounts</span>
               <strong id="security-count-blocked">0</strong>
             </div>
-            <div class="overview-card">
+            <div class="security-stat">
               <span>Addresses made to wait</span>
               <strong id="security-count-waiting">0</strong>
             </div>
           </div>
 
-          <div class="details-panel">
+          <div class="security-charts">
+            <figure id="security-results-chart" class="security-chart">
+              <figcaption>
+                <h3>Sign-in results</h3>
+                <p>Last 24 hours</p>
+              </figcaption>
+              <div class="security-chart-canvas" hidden>
+                <canvas role="img"></canvas>
+              </div>
+              <p class="security-chart-empty">Loading...</p>
+            </figure>
+            <figure id="security-sites-chart" class="security-chart">
+              <figcaption>
+                <h3>Wrong sign-ins by site</h3>
+                <p>Last 24 hours</p>
+              </figcaption>
+              <div class="security-chart-canvas" hidden>
+                <canvas role="img"></canvas>
+              </div>
+              <p class="security-chart-empty">Loading...</p>
+            </figure>
+            <figure id="security-alert-kinds-chart" class="security-chart">
+              <figcaption>
+                <h3>Alerts by kind</h3>
+                <p>Last 30 days</p>
+              </figcaption>
+              <div class="security-chart-canvas" hidden>
+                <canvas role="img"></canvas>
+              </div>
+              <p class="security-chart-empty">Loading...</p>
+            </figure>
+          </div>
+
+          <div id="security-alerts-panel" class="details-panel security-panel is-alert" hidden>
             <h3>Alerts</h3>
             <p>Suspicious patterns, newest first. The same alert is not repeated within an hour.</p>
             <div class="table-scroll">
@@ -756,7 +793,7 @@
                     <th scope="col">Date and time</th>
                     <th scope="col">Alert</th>
                     <th scope="col">Details</th>
-                    <th scope="col">Emailed</th>
+                    <th scope="col">Email</th>
                   </tr>
                 </thead>
                 <tbody id="security-alerts-body"></tbody>
@@ -764,9 +801,9 @@
             </div>
           </div>
 
-          <div class="details-panel">
+          <div id="security-blocked-panel" class="details-panel security-panel is-alert" hidden>
             <h3>Blocked seller accounts</h3>
-            <p>Accounts blocked after 6 wrong passwords. Unblock only if you know it was the seller.</p>
+            <p>Blocked after 6 wrong passwords. Unblock only if you know it was the seller.</p>
             <div class="table-scroll">
               <table class="data-table">
                 <thead>
@@ -782,50 +819,33 @@
             </div>
           </div>
 
-          <div class="details-panel">
-            <h3>Wrong sign-ins by email</h3>
-            <p>The last 24 hours. Many addresses for one email can mean someone is guessing.</p>
+          <div class="details-panel security-panel">
+            <h3>Wrong sign-ins</h3>
+            <p>
+              The last 24 hours, one row per email and address. One email from many addresses, or
+              one address with many emails, means someone is guessing. After 20 wrong tries in 15
+              minutes an address is made to wait.
+            </p>
             <div class="table-scroll">
               <table class="data-table">
                 <thead>
                   <tr>
                     <th scope="col">Site</th>
                     <th scope="col">Email typed</th>
-                    <th scope="col">Wrong tries</th>
-                    <th scope="col">Addresses</th>
-                    <th scope="col">Last try</th>
-                  </tr>
-                </thead>
-                <tbody id="security-by-email-body"></tbody>
-              </table>
-            </div>
-          </div>
-
-          <div class="details-panel">
-            <h3>Wrong sign-ins by address</h3>
-            <p>
-              The last 24 hours. An address with many different emails is trying a list of
-              accounts; after 20 wrong tries in 15 minutes it is made to wait.
-            </p>
-            <div class="table-scroll">
-              <table class="data-table">
-                <thead>
-                  <tr>
                     <th scope="col">Address</th>
                     <th scope="col">Wrong tries</th>
-                    <th scope="col">Emails</th>
                     <th scope="col">Last try</th>
                     <th scope="col">Now</th>
                   </tr>
                 </thead>
-                <tbody id="security-by-address-body"></tbody>
+                <tbody id="security-failed-body"></tbody>
               </table>
             </div>
           </div>
 
-          <div class="details-panel">
+          <div class="details-panel security-panel">
             <h3>Recent sign-ins</h3>
-            <p>The latest 50 sign-ins that worked. Check for times or places you don't expect.</p>
+            <p>The latest 50 sign-ins that worked. Check for times or addresses you don't expect.</p>
             <div class="table-scroll">
               <table class="data-table">
                 <thead>

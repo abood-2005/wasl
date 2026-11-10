@@ -1,4 +1,5 @@
-"""The admin Security page: alerts, wrong sign-ins, blocked accounts and recent sign-ins.
+"""The admin Security page: counts for its charts, alerts, wrong sign-ins, blocked accounts
+and recent sign-ins.
 
 Filled by backend/security_watch.py (wasl_sign_ins, wasl_security_alerts) and
 backend/login_limits.py (wasl_login_failures). Unblocking uses the existing
@@ -19,16 +20,55 @@ router = APIRouter(
 )
 
 ROWS = 50
+# Addresses that reached the wrong-password limit and must wait now, on the admin or the
+# seller site (backend/login_limits.py counts them apart). Fixed SQL, never user input.
+WAITING_SQL = """
+    SELECT ip, kind FROM wasl_login_failures
+    WHERE at > now() - make_interval(mins => %(window)s)
+    GROUP BY ip, kind
+    HAVING count(*) >= %(limit)s
+"""
 
 
 def _iso(value):
     return value.isoformat() if value is not None else None
 
 
+def _site(kind):
+    return "Admin" if kind == "admin" else "Seller"
+
+
 @router.get("/security")
 def read_security():
+    limits = {"window": WINDOW_MINUTES, "limit": IP_LIMIT}
     with open_database() as connection:
         with connection.cursor() as cursor:
+            # The charts: every sign-in of the last 24 hours by site and result, and the
+            # alerts of the last 30 days by kind.
+            cursor.execute(
+                """
+                SELECT kind, outcome, count(*)
+                FROM wasl_sign_ins
+                WHERE at > now() - interval '24 hours'
+                GROUP BY kind, outcome
+                """
+            )
+            outcomes = [
+                {"site": _site(kind), "outcome": outcome, "count": count}
+                for kind, outcome, count in cursor.fetchall()
+            ]
+
+            cursor.execute(
+                """
+                SELECT title, count(*)
+                FROM wasl_security_alerts
+                WHERE at > now() - interval '30 days'
+                GROUP BY title
+                ORDER BY count(*) DESC, title
+                """
+            )
+            alert_counts = [{"title": title, "count": count} for title, count in cursor.fetchall()]
+
             cursor.execute(
                 """
                 SELECT id, at, title, details, emailed
@@ -44,61 +84,34 @@ def read_security():
                 for id, at, title, details, emailed in cursor.fetchall()
             ]
 
-            cursor.execute(
-                """
-                SELECT kind, email, count(*), count(DISTINCT ip), max(at)
-                FROM wasl_sign_ins
-                WHERE outcome <> 'ok' AND at > now() - interval '24 hours'
-                GROUP BY kind, email
-                ORDER BY count(*) DESC, max(at) DESC
-                LIMIT %s
-                """,
-                (ROWS,),
-            )
-            failed_by_email = [
-                {
-                    "site": "Admin" if kind == "admin" else "Seller",
-                    "email": email,
-                    "failures": failures,
-                    "addresses": addresses,
-                    "lastAt": _iso(last_at),
-                }
-                for kind, email, failures, addresses, last_at in cursor.fetchall()
-            ]
+            cursor.execute(f"SELECT count(DISTINCT ip) FROM ({WAITING_SQL}) AS w", limits)
+            waiting_addresses = cursor.fetchone()[0]
 
-            # "waiting": this address has reached the wrong-password limit and must wait
-            # (backend/login_limits.py counts admin and seller sign-ins apart).
+            # Wrong sign-ins of the last 24 hours: one row per site, email typed and address.
             cursor.execute(
-                """
-                SELECT g.ip, g.country, g.failures, g.emails, g.last_at,
-                       EXISTS (
-                           SELECT 1 FROM wasl_login_failures AS f
-                           WHERE f.ip = g.ip AND f.at > now() - make_interval(mins => %s)
-                           GROUP BY f.kind
-                           HAVING count(*) >= %s
-                       )
+                f"""
+                SELECT g.kind, g.email, g.ip, g.failures, g.last_at, (g.ip, g.kind) IN ({WAITING_SQL})
                 FROM (
-                    SELECT ip, max(country) AS country, count(*) AS failures,
-                           count(DISTINCT email) AS emails, max(at) AS last_at
+                    SELECT kind, email, ip, count(*) AS failures, max(at) AS last_at
                     FROM wasl_sign_ins
                     WHERE outcome <> 'ok' AND at > now() - interval '24 hours'
-                    GROUP BY ip
+                    GROUP BY kind, email, ip
                 ) AS g
                 ORDER BY g.failures DESC, g.last_at DESC
-                LIMIT %s
+                LIMIT %(rows)s
                 """,
-                (WINDOW_MINUTES, IP_LIMIT, ROWS),
+                {**limits, "rows": ROWS},
             )
-            failed_by_address = [
+            failed_sign_ins = [
                 {
+                    "site": _site(kind),
+                    "email": email,
                     "ip": ip,
-                    "country": country,
                     "failures": failures,
-                    "emails": emails,
                     "lastAt": _iso(last_at),
                     "waiting": waiting,
                 }
-                for ip, country, failures, emails, last_at, waiting in cursor.fetchall()
+                for kind, email, ip, failures, last_at, waiting in cursor.fetchall()
             ]
 
             cursor.execute(
@@ -124,7 +137,7 @@ def read_security():
 
             cursor.execute(
                 """
-                SELECT i.at, i.kind, i.email, s.name, i.ip, i.country
+                SELECT i.at, i.kind, i.email, s.name, i.ip
                 FROM wasl_sign_ins AS i
                 LEFT JOIN wasl_stores AS s ON s.id = i.store_id
                 WHERE i.outcome = 'ok'
@@ -136,20 +149,21 @@ def read_security():
             sign_ins = [
                 {
                     "at": _iso(at),
-                    "site": "Admin" if kind == "admin" else "Seller",
+                    "site": _site(kind),
                     "email": email,
                     "storeName": store_name,
                     "ip": ip,
-                    "country": country,
                 }
-                for at, kind, email, store_name, ip, country in cursor.fetchall()
+                for at, kind, email, store_name, ip in cursor.fetchall()
             ]
 
     return {
         "emailAlerts": email_configured(),
+        "outcomes": outcomes,
+        "alertCounts": alert_counts,
         "alerts": alerts,
-        "failedByEmail": failed_by_email,
-        "failedByAddress": failed_by_address,
+        "waitingAddresses": waiting_addresses,
+        "failedSignIns": failed_sign_ins,
         "blockedAccounts": blocked_accounts,
         "signIns": sign_ins,
     }

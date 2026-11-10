@@ -6,6 +6,8 @@ import js from "./tools/js/node_modules/@eslint/js/src/index.js";
 import globals from "./tools/js/node_modules/globals/index.js";
 
 export default [
+  // Libraries downloaded as they are (Chart.js), not our code.
+  { ignores: ["frontend/**/*.min.js"] },
   {
     files: ["frontend/**/*.js"],
     ...js.configs.recommended,
