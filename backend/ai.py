@@ -3,8 +3,8 @@ and the Anthropic client. The features (smart search, chat and order help, searc
 use `require_ai`, `use_allowance`, `give_back`, `record_usage` and `client` from here.
 
 Railway variables:
-- ANTHROPIC_API_KEY: the key from the Anthropic Console. Only on Railway: never in git,
-  the app or a chat.
+- ANTHROPIC_API_KEY: the key from the Anthropic Console (it starts with sk-ant-): the
+  key alone, not an example command around it. Only on Railway: never in git, the app or a chat.
 - AI_ENABLED: "on" lets customers use the AI. Off when missing, so new AI code arrives
   switched off; turn it on per environment when it has been tried.
 - AI_TEXT_MODEL (claude-haiku-5-5): smart search, chat and order help.
@@ -14,6 +14,7 @@ Railway variables:
 """
 
 import datetime
+import logging
 import os
 import threading
 from typing import Literal
@@ -24,6 +25,8 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from backend.customer_push import optional_customer
 from backend.database import open_database
 from backend.observability import log_context
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/customer", tags=["customer"])
 
@@ -45,9 +48,33 @@ def enabled() -> bool:
     return os.getenv("AI_ENABLED", "").strip().lower() in {"on", "true", "1", "yes"}
 
 
+def api_key() -> str | None:
+    """ANTHROPIC_API_KEY when it is a key: one word of plain characters. Anything else (a whole
+    example command pasted from the Console, quote marks around the key) can't be sent in a
+    request header and would fail every call, so it counts as no key."""
+    key = os.getenv("ANTHROPIC_API_KEY", "").strip()
+    if key and all(33 <= ord(c) <= 126 and c not in "\"'\\" for c in key):
+        return key
+    return None
+
+
+_warned = False
+
+
 def available() -> bool:
     """Switched on, with a key to use."""
-    return enabled() and bool(os.getenv("ANTHROPIC_API_KEY", "").strip())
+    global _warned
+    if not enabled():
+        return False
+    if api_key() is None:
+        if not _warned and os.getenv("ANTHROPIC_API_KEY", "").strip():
+            _warned = True
+            logger.warning(
+                "The AI is off: ANTHROPIC_API_KEY has spaces, line breaks or quote marks. "
+                "In Railway, paste only the key (it starts with sk-ant-)."
+            )
+        return False
+    return True
 
 
 def text_model() -> str:
@@ -78,6 +105,26 @@ def require_ai() -> None:
         raise refusal(status.HTTP_503_SERVICE_UNAVAILABLE, "ai_unavailable", AI_UNAVAILABLE)
 
 
+def failure(error: BaseException) -> str:
+    """What went wrong, for the log: "APIConnectionError <- LocalProtocolError", or
+    "APIStatusError 529 overloaded_error" when Anthropic answered. Names, codes and types only:
+    an HTTP error's message can quote the request's headers, the key included."""
+    names: list[str] = []
+    current: BaseException | None = error
+    while current is not None and len(names) < 6:
+        name = type(current).__name__
+        if isinstance(current, anthropic.APIStatusError):
+            body = current.body if isinstance(current.body, dict) else {}
+            details = body.get("error") if isinstance(body.get("error"), dict) else {}
+            kind = details.get("type")
+            name += f" {current.status_code}"
+            if isinstance(kind, str) and kind.replace("_", "").isalpha():
+                name += f" {kind}"
+        names.append(name)
+        current = current.__cause__ or current.__context__
+    return " <- ".join(names)
+
+
 _client: anthropic.Anthropic | None = None
 _client_lock = threading.Lock()
 
@@ -90,7 +137,7 @@ def client() -> anthropic.Anthropic:
     with _client_lock:
         if _client is None:
             _client = anthropic.Anthropic(
-                timeout=anthropic.Timeout(60.0, connect=5.0), max_retries=2
+                api_key=api_key(), timeout=anthropic.Timeout(60.0, connect=5.0), max_retries=2
             )
         return _client
 

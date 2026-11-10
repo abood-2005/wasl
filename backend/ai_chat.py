@@ -22,6 +22,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, Validation
 
 from backend.ai import client as ai_client
 from backend.ai import (
+    failure,
     give_back,
     record_usage,
     refusal,
@@ -447,8 +448,9 @@ def chat(request: ChatRequest, customer: dict = Depends(require_customer)):
         answer = ask_claude(messages, request.language, conversation)
     except (anthropic.APIError, RuntimeError, ValidationError, ValueError) as error:
         give_back(customer["id"], "messages")
-        logger.warning("AI chat failed: %s", type(error).__name__)
-        log_context(errorCode="ai_failed", reason=type(error).__name__)
+        reason = failure(error)
+        logger.warning("AI chat failed: %s", reason)
+        log_context(errorCode="ai_failed", reason=reason)
         raise refusal(status.HTTP_503_SERVICE_UNAVAILABLE, "ai_unavailable", BUSY) from None
     except Exception:
         give_back(customer["id"], "messages")
