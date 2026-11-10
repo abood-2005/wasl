@@ -38,7 +38,6 @@
     <link rel="modulepreload" href="../shared/date-picker.js" />
     <link rel="modulepreload" href="./account-list.js" />
     <link rel="modulepreload" href="./receipt-exporter.js" />
-    <link rel="modulepreload" href="./analytics-chart.js" />
     <script src="../shared/chart.umd.min.js" defer></script>
     <script type="module" src="./auth-guard.js"></script>
   </head>
@@ -651,18 +650,14 @@
                 <option value="range">Multiple months</option>
               </select>
             </label>
-            <div id="admin-analytics-week-field" class="week-nav">
-              <span class="week-nav-title">Week</span>
-              <div class="week-nav-controls">
-                <button type="button" id="admin-analytics-week-prev" aria-label="Previous week">
-                  &larr;
-                </button>
-                <span id="admin-analytics-week-label"></span>
-                <button type="button" id="admin-analytics-week-next" aria-label="Next week">
-                  &rarr;
-                </button>
-              </div>
-            </div>
+            <label id="admin-analytics-week-field"
+              >Weeks
+              <select id="admin-analytics-weeks" class="role-select">
+                <option value="1">Past week</option>
+                <option value="2">Past 2 weeks</option>
+                <option value="3">Past 3 weeks</option>
+              </select>
+            </label>
             <label id="admin-analytics-month-field" hidden
               >Month<input type="month" id="admin-analytics-month" required
             /></label>
@@ -673,45 +668,31 @@
                 required
             /></label>
           </div>
-          <p id="admin-analytics-message" role="status"></p>
+          <p id="admin-analytics-message" class="analytics-message" role="status"></p>
 
-          <div class="analytics-panels">
-            <div class="details-panel chart-card">
+          <div id="admin-analytics-cards" class="analytics-measures"></div>
+          <p id="admin-analytics-hint" class="analytics-hint">
+            Choose one of the cards above to see its chart.
+          </p>
+
+          <div id="admin-analytics-chart-panel" class="details-panel analytics-chart-panel" hidden>
+            <div class="analytics-chart-heading">
               <h3>
-                Stores joined
-                <span id="admin-analytics-stores-trend" class="trend-badge" hidden></span>
+                <span id="admin-analytics-chart-title"></span>
+                <span id="admin-analytics-chart-trend" class="trend-badge" hidden></span>
               </h3>
-              <p id="admin-analytics-stores-description" class="chart-description"></p>
-              <svg id="admin-analytics-stores-chart" class="analytics-chart"></svg>
-              <p id="admin-analytics-stores-total" class="chart-total"></p>
+              <button id="admin-analytics-chart-close" class="table-action" type="button">
+                Hide chart
+              </button>
             </div>
-            <div class="details-panel chart-card">
-              <h3>
-                New app customers
-                <span id="admin-analytics-customers-trend" class="trend-badge" hidden></span>
-              </h3>
-              <p id="admin-analytics-customers-description" class="chart-description"></p>
-              <svg id="admin-analytics-customers-chart" class="analytics-chart"></svg>
-              <p id="admin-analytics-customers-total" class="chart-total"></p>
+            <p id="admin-analytics-chart-description" class="chart-description"></p>
+            <div class="analytics-canvas">
+              <canvas id="admin-analytics-chart-canvas" role="img"></canvas>
             </div>
-            <div class="details-panel chart-card">
-              <h3>
-                Customers buying
-                <span id="admin-analytics-buyers-trend" class="trend-badge" hidden></span>
-              </h3>
-              <p id="admin-analytics-buyers-description" class="chart-description"></p>
-              <svg id="admin-analytics-buyers-chart" class="analytics-chart"></svg>
-              <p id="admin-analytics-buyers-total" class="chart-total"></p>
-            </div>
-            <div class="details-panel chart-card">
-              <h3>
-                Total orders
-                <span id="admin-analytics-orders-trend" class="trend-badge" hidden></span>
-              </h3>
-              <p id="admin-analytics-orders-description" class="chart-description"></p>
-              <svg id="admin-analytics-orders-chart" class="analytics-chart"></svg>
-              <p id="admin-analytics-orders-total" class="chart-total"></p>
-            </div>
+            <p id="admin-analytics-chart-unavailable" class="chart-description" hidden>
+              The chart could not load. Refresh the page to try again.
+            </p>
+            <p id="admin-analytics-chart-total" class="chart-total"></p>
           </div>
         </section>
 

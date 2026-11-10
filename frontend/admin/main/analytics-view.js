@@ -1,11 +1,12 @@
 import { apiRequest } from "../api.js";
 import { monthPicker, monthRangePicker } from "../shared/date-picker.js";
-import { renderChart } from "./analytics-chart.js";
 
 // Spelled out: the browser's "en-GB" short name for September is "Sept".
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const NS = "http://www.w3.org/2000/svg";
+const FONT = "Georgia, 'Times New Roman', serif";
+const COLORS = { line: "#0c1736", fill: "rgba(12, 23, 54, 0.14)", before: "#b08d57", grid: "#ece8df" };
 
 const pad = (number) => String(number).padStart(2, "0");
 const isoDay = (date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
@@ -16,12 +17,7 @@ const parseIso = (iso) => {
   return new Date(year, month - 1, day);
 };
 const plural = (count, one, many) => `${count} ${count === 1 ? one : many}`;
-
-function mondayOf(date) {
-  const monday = new Date(date.getFullYear(), date.getMonth(), date.getDate());
-  monday.setDate(monday.getDate() - ((monday.getDay() || 7) - 1));
-  return monday;
-}
+const addDays = (date, days) => new Date(date.getFullYear(), date.getMonth(), date.getDate() + days);
 
 function bucketLabel(iso, unit) {
   const date = parseIso(iso);
@@ -30,17 +26,37 @@ function bucketLabel(iso, unit) {
     : `${WEEKDAYS[date.getDay()]} ${shortDate(date)}`;
 }
 
-// The same number of days just before [start, end], for the trend badges.
-function previousRange(start, end) {
+// "3 – 9 Nov 2026", "28 Oct – 3 Nov 2026", "Oct 2026", "Sep – Nov 2026".
+function rangeName(start, end, byMonth) {
   const from = parseIso(start);
+  const to = parseIso(end);
+  if (byMonth) {
+    const first = `${MONTHS[from.getMonth()]}${from.getFullYear() === to.getFullYear() ? "" : ` ${from.getFullYear()}`}`;
+    return start.slice(0, 7) === end.slice(0, 7)
+      ? `${MONTHS[to.getMonth()]} ${to.getFullYear()}`
+      : `${first} – ${MONTHS[to.getMonth()]} ${to.getFullYear()}`;
+  }
+  if (from.getMonth() === to.getMonth() && from.getFullYear() === to.getFullYear()) {
+    return `${from.getDate()} – ${shortDate(to)} ${to.getFullYear()}`;
+  }
+  return `${shortDate(from)} – ${shortDate(to)} ${to.getFullYear()}`;
+}
+
+// The period just before [start, end], for the trend badges and the dashed line: the same
+// number of days for weeks, the same number of whole months for months.
+function previousRange(start, end, byMonth) {
+  const from = parseIso(start);
+  if (byMonth) {
+    const to = parseIso(end);
+    const months = (to.getFullYear() - from.getFullYear()) * 12 + to.getMonth() - from.getMonth() + 1;
+    return {
+      start: isoDay(new Date(from.getFullYear(), from.getMonth() - months, 1)),
+      end: isoDay(new Date(from.getFullYear(), from.getMonth(), 0))
+    };
+  }
   const dayCount = Math.round((parseIso(end) - from) / 86_400_000) + 1;
-  const previousEnd = new Date(from.getFullYear(), from.getMonth(), from.getDate() - 1);
-  const previousStart = new Date(
-    previousEnd.getFullYear(),
-    previousEnd.getMonth(),
-    previousEnd.getDate() - (dayCount - 1)
-  );
-  return { start: isoDay(previousStart), end: isoDay(previousEnd) };
+  const previousEnd = addDays(from, -1);
+  return { start: isoDay(addDays(previousEnd, -(dayCount - 1))), end: isoDay(previousEnd) };
 }
 
 // null when there's nothing meaningful to say (no earlier data, or no change).
@@ -62,63 +78,71 @@ function trendIcon(up) {
   icon.append(path);
   return icon;
 }
-// What the trend badge compares with, for the totals line: "the week before".
-function previousName(mode, buckets, unit) {
-  if (mode === "week") return "the week before";
-  const months =
-    unit === "month" ? buckets.length : new Set(buckets.map((b) => b.date.slice(0, 7))).size;
-  return months > 1 ? `the ${months} months before` : "the month before";
+
+function showTrend(badge, change, beforeName) {
+  badge.hidden = !change;
+  if (!change) return;
+  badge.title = `Compared with ${beforeName}`;
+  badge.replaceChildren(trendIcon(change.up), change.text);
+  badge.classList.toggle("is-up", change.up);
+  badge.classList.toggle("is-down", !change.up);
 }
 
-// One chart per series; `key` matches the API's bucket fields and the page's ids.
+// One measure per card; `key` matches the API's bucket and total fields.
 const SERIES = [
   {
     key: "stores",
+    title: "Stores joined",
     one: "store",
     many: "stores",
-    describe: (each) => `Stores added to Mooda ${each}.`,
-    total: (count) => `${plural(count, "store", "stores")} joined in this range`
+    describe: (each) => `Stores added to Mooda ${each}.`
   },
   {
     key: "customers",
+    title: "New app customers",
     one: "new customer",
     many: "new customers",
-    describe: (each) => `Customers who signed in to the Mooda app for the first time ${each}.`,
-    total: (count) => `${plural(count, "new customer", "new customers")} in this range`
+    describe: (each) => `Customers who signed in to the Mooda app for the first time ${each}.`
   },
   {
     key: "buyers",
+    title: "Customers buying",
     one: "customer",
     many: "customers",
     describe: (each) =>
-      `Customers who placed at least one order in the app ${each}. Cancelled orders don't count.`,
-    total: (count) => `${plural(count, "customer", "customers")} bought in this range`
+      `Customers who placed at least one order in the app ${each}. Cancelled orders don't count.`
   },
   {
     key: "orders",
+    title: "Total orders",
     one: "order",
     many: "orders",
     describe: (each) =>
-      `Orders placed in the Mooda app ${each}, in all stores. Orders added on the seller site and cancelled orders don't count.`,
-    total: (count) => `${plural(count, "order", "orders")} in this range`
+      `Orders placed in the Mooda app ${each}, in all stores. Orders added on the seller site and cancelled orders don't count.`
   }
 ];
 
+// The admin Analytics page: a card per measure with its total and trend; choosing a card
+// shows its chart (Chart.js, loaded by index.html as window.Chart), with the period before
+// as a dashed line.
 export class AnalyticsView {
   constructor(panel) {
     this.panel = panel;
     this.mode = panel.querySelector("#admin-analytics-mode");
+    this.weeks = panel.querySelector("#admin-analytics-weeks");
     this.weekField = panel.querySelector("#admin-analytics-week-field");
-    this.weekLabel = panel.querySelector("#admin-analytics-week-label");
     this.monthField = panel.querySelector("#admin-analytics-month-field");
     this.rangeField = panel.querySelector("#admin-analytics-range-field");
     this.month = panel.querySelector("#admin-analytics-month");
     this.fromMonth = panel.querySelector("#admin-analytics-from-month");
     this.toMonth = panel.querySelector("#admin-analytics-to-month");
     this.message = panel.querySelector("#admin-analytics-message");
-    this.monday = mondayOf(new Date());
+    this.cards = panel.querySelector("#admin-analytics-cards");
+    this.chartPanel = panel.querySelector("#admin-analytics-chart-panel");
+    this.hint = panel.querySelector("#admin-analytics-hint");
+    this.selected = null;
+    this.chart = null;
     this.data = null;
-    this.previous = null;
     this.requestId = 0;
 
     this.month.value = monthValue();
@@ -126,21 +150,51 @@ export class AnalyticsView {
     this.toMonth.value = monthValue();
     monthPicker(this.month);
     monthRangePicker(this.fromMonth, this.toMonth);
+    this.buildCards();
     this.showModeFields();
 
     this.mode.addEventListener("change", () => {
       this.showModeFields();
       this.load();
     });
-    panel
-      .querySelector("#admin-analytics-week-prev")
-      .addEventListener("click", () => this.moveWeek(-7));
-    panel
-      .querySelector("#admin-analytics-week-next")
-      .addEventListener("click", () => this.moveWeek(7));
+    this.weeks.addEventListener("change", () => this.load());
     // A month range announces its change on its end field, once both ends are set.
     this.month.addEventListener("change", () => this.load());
     this.toMonth.addEventListener("change", () => this.load());
+    panel
+      .querySelector("#admin-analytics-chart-close")
+      .addEventListener("click", () => this.choose(null));
+  }
+
+  buildCards() {
+    this.cardFor = new Map();
+    for (const series of SERIES) {
+      const card = document.createElement("button");
+      card.type = "button";
+      card.className = "analytics-measure";
+      card.setAttribute("aria-pressed", "false");
+      card.setAttribute("aria-controls", "admin-analytics-chart-panel");
+      const title = document.createElement("span");
+      title.className = "analytics-measure-title";
+      title.textContent = series.title;
+      const total = document.createElement("strong");
+      total.className = "analytics-measure-total";
+      total.textContent = "\u2013";
+      const badge = document.createElement("span");
+      badge.className = "trend-badge";
+      badge.hidden = true;
+      const before = document.createElement("span");
+      before.className = "analytics-measure-before";
+      const row = document.createElement("span");
+      row.className = "analytics-measure-row";
+      row.append(total, badge);
+      card.append(title, row, before);
+      card.addEventListener("click", () =>
+        this.choose(this.selected === series.key ? null : series.key)
+      );
+      this.cards.append(card);
+      this.cardFor.set(series.key, { card, total, badge, before });
+    }
   }
 
   showModeFields() {
@@ -148,24 +202,15 @@ export class AnalyticsView {
     this.weekField.hidden = mode !== "week";
     this.monthField.hidden = mode !== "month";
     this.rangeField.hidden = mode !== "range";
-    const sunday = new Date(this.monday);
-    sunday.setDate(sunday.getDate() + 6);
-    this.weekLabel.textContent = `${shortDate(this.monday)} \u2013 ${shortDate(sunday)} ${sunday.getFullYear()}`;
   }
 
-  moveWeek(days) {
-    this.monday.setDate(this.monday.getDate() + days);
-    this.showModeFields();
-    this.load();
-  }
-
-  // The dates to show, and whether each bar is a day or a month.
+  // The dates to show, and whether each point is a day or a month.
   range() {
     const mode = this.mode.value;
     if (mode === "week") {
-      const sunday = new Date(this.monday);
-      sunday.setDate(sunday.getDate() + 6);
-      return { start: isoDay(this.monday), end: isoDay(sunday), unit: "day" };
+      const today = new Date();
+      const days = 7 * Number(this.weeks.value || 1);
+      return { start: isoDay(addDays(today, -(days - 1))), end: isoDay(today), unit: "day" };
     }
     const parts = (value) => (value || monthValue()).split("-").map(Number);
     const [fromYear, fromMonth] = parts(mode === "month" ? this.month.value : this.fromMonth.value);
@@ -179,6 +224,20 @@ export class AnalyticsView {
     };
   }
 
+  // What the trend compares with: "the week before", "the 2 weeks before".
+  beforeName() {
+    const mode = this.data?.mode;
+    if (mode === "week") {
+      const weeks = this.data.weeks;
+      return weeks === 1 ? "the week before" : `the ${weeks} weeks before`;
+    }
+    const months =
+      this.data.unit === "month"
+        ? this.data.buckets.length
+        : new Set(this.data.buckets.map((bucket) => bucket.date.slice(0, 7))).size;
+    return months > 1 ? `the ${months} months before` : "the month before";
+  }
+
   async load() {
     const { start, end, unit } = this.range();
     if (start > end) {
@@ -187,7 +246,7 @@ export class AnalyticsView {
     }
     const requestId = ++this.requestId;
     this.message.textContent = "Loading...";
-    const previous = previousRange(start, end);
+    const previous = previousRange(start, end, this.mode.value !== "week");
     const fetchRange = (from, to) =>
       apiRequest(`/api/admin/analytics?${new URLSearchParams({ start: from, end: to, unit })}`);
 
@@ -200,10 +259,15 @@ export class AnalyticsView {
         throw new Error("Unexpected analytics response.");
       }
       if (requestId !== this.requestId) return;
-      this.data = data;
-      this.previous = before;
-      this.dataMode = this.mode.value;
-      this.message.textContent = "";
+      this.data = {
+        ...data,
+        before,
+        mode: this.mode.value,
+        weeks: Number(this.weeks.value || 1),
+        name: rangeName(start, end, this.mode.value !== "week"),
+        beforeRange: rangeName(previous.start, previous.end, this.mode.value !== "week")
+      };
+      this.message.textContent = `${this.data.name} \u00b7 compared with ${this.data.beforeRange}`;
       this.render();
     } catch (error) {
       if (requestId !== this.requestId) return;
@@ -212,35 +276,157 @@ export class AnalyticsView {
   }
 
   render() {
-    const { unit, buckets, totals } = this.data;
-    const each = unit === "month" ? "each month" : "each day";
-    const beforeName = previousName(this.dataMode ?? "week", buckets, unit);
+    const beforeName = this.beforeName();
     for (const series of SERIES) {
-      const field = (name) => this.panel.querySelector(`#admin-analytics-${series.key}-${name}`);
-      field("description").textContent = series.describe(each);
-      renderChart(
-        field("chart"),
-        buckets.map((bucket) => ({
-          iso: bucket.date,
-          label: bucketLabel(bucket.date, unit),
-          value: bucket[series.key]
-        })),
-        { unit, formatValue: (count) => plural(count, series.one, series.many) }
-      );
-      const previousTotal = this.previous.totals[series.key];
-      field("total").textContent =
-        `${series.total(totals[series.key])} · ` +
-        `${plural(previousTotal, series.one, series.many)} ${beforeName}`;
-
-      const badge = field("trend");
-      const change = trend(totals[series.key], previousTotal);
-      badge.hidden = !change;
-      if (change) {
-        badge.title = `Compared with ${beforeName}`;
-        badge.replaceChildren(trendIcon(change.up), change.text);
-        badge.classList.toggle("is-up", change.up);
-        badge.classList.toggle("is-down", !change.up);
-      }
+      const { total, badge, before } = this.cardFor.get(series.key);
+      const now = this.data.totals[series.key];
+      const then = this.data.before.totals[series.key];
+      total.textContent = String(now);
+      showTrend(badge, trend(now, then), beforeName);
+      before.textContent = `${plural(then, series.one, series.many)} ${beforeName}`;
     }
+    this.renderChart();
+  }
+
+  // Shows the chosen measure's chart, or none (null).
+  choose(key) {
+    this.selected = key;
+    for (const [seriesKey, { card }] of this.cardFor) {
+      const active = seriesKey === key;
+      card.classList.toggle("is-selected", active);
+      card.setAttribute("aria-pressed", String(active));
+    }
+    this.renderChart();
+    if (key) this.chartPanel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+
+  renderChart() {
+    const series = SERIES.find((item) => item.key === this.selected);
+    this.chartPanel.hidden = !series;
+    this.hint.hidden = Boolean(series);
+    if (!series) {
+      this.chart?.destroy();
+      this.chart = null;
+      return;
+    }
+
+    const field = (name) => this.panel.querySelector(`#admin-analytics-chart-${name}`);
+    field("title").textContent = series.title;
+    if (!this.data) {
+      field("description").textContent = "Loading...";
+      return;
+    }
+    const { unit, buckets, before } = this.data;
+    const beforeName = this.beforeName();
+    field("description").textContent = series.describe(
+      unit === "month" ? "each month" : "each day"
+    );
+    showTrend(
+      field("trend"),
+      trend(this.data.totals[series.key], before.totals[series.key]),
+      beforeName
+    );
+    field("total").textContent =
+      `${plural(this.data.totals[series.key], series.one, series.many)} in ${this.data.name} \u00b7 ` +
+      `${plural(before.totals[series.key], series.one, series.many)} ${beforeName}`;
+
+    const note = field("unavailable");
+    const canvas = field("canvas");
+    if (typeof window.Chart !== "function") {
+      note.hidden = false;
+      canvas.parentElement.hidden = true;
+      return;
+    }
+    note.hidden = true;
+    canvas.parentElement.hidden = false;
+
+    const labels = buckets.map((bucket) => bucketLabel(bucket.date, unit));
+    const earlier = buckets.map((_, index) => before.buckets?.[index]?.[series.key] ?? null);
+    const data = {
+      labels,
+      datasets: [
+        {
+          label: this.data.name,
+          data: buckets.map((bucket) => bucket[series.key]),
+          borderColor: COLORS.line,
+          backgroundColor: COLORS.fill,
+          fill: "origin",
+          // Smooth, but never above or below the real counts between two days.
+          cubicInterpolationMode: "monotone",
+          borderWidth: 2.5,
+          pointRadius: buckets.length > 40 ? 0 : 3,
+          pointHoverRadius: 6,
+          pointBackgroundColor: COLORS.line
+        },
+        {
+          label: this.data.beforeRange,
+          data: earlier,
+          borderColor: COLORS.before,
+          borderDash: [6, 5],
+          borderWidth: 2,
+          fill: false,
+          cubicInterpolationMode: "monotone",
+          pointRadius: 0,
+          pointHoverRadius: 4
+        }
+      ]
+    };
+    canvas.setAttribute(
+      "aria-label",
+      `${series.title}: ${labels.map((label, index) => `${label} ${data.datasets[0].data[index]}`).join(", ")}`
+    );
+
+    if (this.chart) {
+      this.chart.data = data;
+      this.chart.options.plugins.tooltip.callbacks.label = this.tooltipLabel(series);
+      this.chart.update();
+      return;
+    }
+    this.chart = new window.Chart(canvas, {
+      type: "line",
+      data,
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        interaction: { intersect: false, mode: "index" },
+        plugins: {
+          filler: { propagate: false },
+          title: { display: false },
+          legend: {
+            position: "bottom",
+            labels: {
+              usePointStyle: true,
+              pointStyle: "line",
+              padding: 16,
+              color: "#33261f",
+              font: { family: FONT, size: 13 }
+            }
+          },
+          tooltip: {
+            titleFont: { family: FONT },
+            bodyFont: { family: FONT },
+            // The period before can be shorter (a 30-day month after a 31-day one).
+            filter: (item) => item.raw !== null,
+            callbacks: { label: this.tooltipLabel(series) }
+          }
+        },
+        scales: {
+          x: {
+            grid: { display: false },
+            ticks: { color: "#6b615a", font: { family: FONT }, maxRotation: 0, autoSkipPadding: 12 }
+          },
+          y: {
+            beginAtZero: true,
+            grid: { color: COLORS.grid },
+            border: { display: false },
+            ticks: { color: "#6b615a", font: { family: FONT }, precision: 0 }
+          }
+        }
+      }
+    });
+  }
+
+  tooltipLabel(series) {
+    return (item) => ` ${item.dataset.label}: ${plural(item.raw, series.one, series.many)}`;
   }
 }
