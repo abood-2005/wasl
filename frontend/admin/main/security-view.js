@@ -39,9 +39,9 @@ const centerTotal = {
   }
 };
 
-// The admin Security page: charts, alerts and blocked accounts (shown only when there are
-// some), wrong sign-ins and recent sign-ins (GET /api/admin/security). Fresh each time the
-// page is opened.
+// The admin Security page (GET /api/admin/security): four cards, each opening its list
+// (recent sign-ins, wrong sign-ins, blocked accounts, alerts) only when clicked, and the
+// charts. Fresh each time the page is opened.
 export class SecurityView {
   constructor(panel) {
     this.panel = panel;
@@ -49,7 +49,29 @@ export class SecurityView {
     this.emailNote = panel.querySelector("#security-email-note");
     this.charts = new Map();
     this.requestId = 0;
+    this.selected = null;
+    this.cards = [...panel.querySelectorAll(".security-stat[data-list]")];
     panel.querySelector("#security-refresh").addEventListener("click", () => this.load());
+    for (const card of this.cards) {
+      const list = card.dataset.list;
+      card.addEventListener("click", () => this.choose(this.selected === list ? null : list));
+    }
+    for (const button of panel.querySelectorAll(".security-hide")) {
+      button.addEventListener("click", () => this.choose(null));
+    }
+  }
+
+  // Shows the chosen card's list, or none (null).
+  choose(list) {
+    this.selected = list;
+    for (const card of this.cards) {
+      const active = card.dataset.list === list;
+      card.classList.toggle("is-selected", active);
+      card.setAttribute("aria-pressed", String(active));
+      this.field(`${card.dataset.list}-panel`).hidden = !active;
+    }
+    this.field("hint").hidden = Boolean(list);
+    if (list) this.field(`${list}-panel`).scrollIntoView({ behavior: "smooth", block: "nearest" });
   }
 
   field(id) {
@@ -90,10 +112,15 @@ export class SecurityView {
     const wrongTotal = sum(wrong);
     const waiting = data.waitingAddresses ?? 0;
 
+    const alertTotal = sum(data.alertCounts);
+
     this.stat("count-ok", byOutcome("ok"), false);
-    this.stat("count-wrong", wrongTotal, wrongTotal > 0);
+    this.stat("count-wrong", wrongTotal, wrongTotal > 0 || waiting > 0);
+    this.field("count-waiting").textContent = waiting
+      ? `${plural(waiting, "address", "addresses")} made to wait now`
+      : "No address made to wait";
     this.stat("count-blocked", data.blockedAccounts.length, data.blockedAccounts.length > 0);
-    this.stat("count-waiting", waiting, waiting > 0);
+    this.stat("count-alerts", alertTotal, alertTotal > 0);
 
     this.doughnut("results", {
       parts: OUTCOMES.map((item) => ({ ...item, value: byOutcome(item.key) })),
@@ -118,9 +145,9 @@ export class SecurityView {
       empty: "No alerts in the last 30 days."
     });
 
-    // Alerts and blocked accounts appear only when there is something to show.
-    this.field("alerts-panel").hidden = data.alerts.length === 0;
-    this.fill("alerts-body", data.alerts, "", (row, alert) => {
+    // Alerts and blocked accounts are red only when there is something to show.
+    this.field("alerts-panel").classList.toggle("is-alert", data.alerts.length > 0);
+    this.fill("alerts-body", data.alerts, "No alerts in the last 30 days.", (row, alert) => {
       row.insertCell().textContent = when(alert.at);
       const title = row.insertCell();
       title.textContent = alert.title;
@@ -133,8 +160,8 @@ export class SecurityView {
         );
     });
 
-    this.field("blocked-panel").hidden = data.blockedAccounts.length === 0;
-    this.fill("blocked-body", data.blockedAccounts, "", (row, account) => {
+    this.field("blocked-panel").classList.toggle("is-alert", data.blockedAccounts.length > 0);
+    this.fill("blocked-body", data.blockedAccounts, "No blocked accounts.", (row, account) => {
       row.insertCell().textContent = account.storeName;
       row.insertCell().textContent = account.name
         ? `${account.name} (${account.email})`

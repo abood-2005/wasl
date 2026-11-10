@@ -713,21 +713,143 @@
           </p>
 
           <div class="security-stats">
-            <div class="security-stat">
+            <button
+              type="button"
+              class="security-stat"
+              data-list="sign-ins"
+              aria-pressed="false"
+              aria-controls="security-sign-ins-panel"
+            >
               <span>Sign-ins today</span>
               <strong id="security-count-ok">0</strong>
-            </div>
-            <div class="security-stat">
+              <small>Sign-ins that worked</small>
+            </button>
+            <button
+              type="button"
+              class="security-stat"
+              data-list="failed"
+              aria-pressed="false"
+              aria-controls="security-failed-panel"
+            >
               <span>Wrong sign-ins today</span>
               <strong id="security-count-wrong">0</strong>
-            </div>
-            <div class="security-stat">
+              <small id="security-count-waiting">No address made to wait</small>
+            </button>
+            <button
+              type="button"
+              class="security-stat"
+              data-list="blocked"
+              aria-pressed="false"
+              aria-controls="security-blocked-panel"
+            >
               <span>Blocked accounts</span>
               <strong id="security-count-blocked">0</strong>
+              <small>Seller accounts blocked now</small>
+            </button>
+            <button
+              type="button"
+              class="security-stat"
+              data-list="alerts"
+              aria-pressed="false"
+              aria-controls="security-alerts-panel"
+            >
+              <span>Alerts</span>
+              <strong id="security-count-alerts">0</strong>
+              <small>Last 30 days</small>
+            </button>
+          </div>
+          <p id="security-hint" class="analytics-hint">
+            Choose one of the cards above to see its list.
+          </p>
+
+          <div id="security-sign-ins-panel" class="details-panel security-panel" hidden>
+            <div class="security-panel-heading">
+              <h3>Recent sign-ins</h3>
+              <button class="table-action security-hide" type="button">Hide list</button>
             </div>
-            <div class="security-stat">
-              <span>Addresses made to wait</span>
-              <strong id="security-count-waiting">0</strong>
+            <p>The latest 50 sign-ins that worked. Check for times or addresses you don't expect.</p>
+            <div class="table-scroll">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Date and time</th>
+                    <th scope="col">Site</th>
+                    <th scope="col">Email</th>
+                    <th scope="col">Store</th>
+                    <th scope="col">Address</th>
+                  </tr>
+                </thead>
+                <tbody id="security-sign-ins-body"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div id="security-failed-panel" class="details-panel security-panel" hidden>
+            <div class="security-panel-heading">
+              <h3>Wrong sign-ins</h3>
+              <button class="table-action security-hide" type="button">Hide list</button>
+            </div>
+            <p>
+              The last 24 hours, one row per email and address. One email from many addresses, or
+              one address with many emails, means someone is guessing. After 20 wrong tries in 15
+              minutes an address is made to wait.
+            </p>
+            <div class="table-scroll">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Site</th>
+                    <th scope="col">Email typed</th>
+                    <th scope="col">Address</th>
+                    <th scope="col">Wrong tries</th>
+                    <th scope="col">Last try</th>
+                    <th scope="col">Now</th>
+                  </tr>
+                </thead>
+                <tbody id="security-failed-body"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div id="security-blocked-panel" class="details-panel security-panel" hidden>
+            <div class="security-panel-heading">
+              <h3>Blocked seller accounts</h3>
+              <button class="table-action security-hide" type="button">Hide list</button>
+            </div>
+            <p>Blocked after 6 wrong passwords. Unblock only if you know it was the seller.</p>
+            <div class="table-scroll">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Store</th>
+                    <th scope="col">Account</th>
+                    <th scope="col">Role</th>
+                    <th scope="col">Action</th>
+                  </tr>
+                </thead>
+                <tbody id="security-blocked-body"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div id="security-alerts-panel" class="details-panel security-panel" hidden>
+            <div class="security-panel-heading">
+              <h3>Alerts</h3>
+              <button class="table-action security-hide" type="button">Hide list</button>
+            </div>
+            <p>Suspicious patterns, newest first. The same alert is not repeated within an hour.</p>
+            <div class="table-scroll">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Date and time</th>
+                    <th scope="col">Alert</th>
+                    <th scope="col">Details</th>
+                    <th scope="col">Email</th>
+                  </tr>
+                </thead>
+                <tbody id="security-alerts-body"></tbody>
+              </table>
             </div>
           </div>
 
@@ -762,85 +884,6 @@
               </div>
               <p class="security-chart-empty">Loading...</p>
             </figure>
-          </div>
-
-          <div id="security-alerts-panel" class="details-panel security-panel is-alert" hidden>
-            <h3>Alerts</h3>
-            <p>Suspicious patterns, newest first. The same alert is not repeated within an hour.</p>
-            <div class="table-scroll">
-              <table class="data-table">
-                <thead>
-                  <tr>
-                    <th scope="col">Date and time</th>
-                    <th scope="col">Alert</th>
-                    <th scope="col">Details</th>
-                    <th scope="col">Email</th>
-                  </tr>
-                </thead>
-                <tbody id="security-alerts-body"></tbody>
-              </table>
-            </div>
-          </div>
-
-          <div id="security-blocked-panel" class="details-panel security-panel is-alert" hidden>
-            <h3>Blocked seller accounts</h3>
-            <p>Blocked after 6 wrong passwords. Unblock only if you know it was the seller.</p>
-            <div class="table-scroll">
-              <table class="data-table">
-                <thead>
-                  <tr>
-                    <th scope="col">Store</th>
-                    <th scope="col">Account</th>
-                    <th scope="col">Role</th>
-                    <th scope="col">Action</th>
-                  </tr>
-                </thead>
-                <tbody id="security-blocked-body"></tbody>
-              </table>
-            </div>
-          </div>
-
-          <div class="details-panel security-panel">
-            <h3>Wrong sign-ins</h3>
-            <p>
-              The last 24 hours, one row per email and address. One email from many addresses, or
-              one address with many emails, means someone is guessing. After 20 wrong tries in 15
-              minutes an address is made to wait.
-            </p>
-            <div class="table-scroll">
-              <table class="data-table">
-                <thead>
-                  <tr>
-                    <th scope="col">Site</th>
-                    <th scope="col">Email typed</th>
-                    <th scope="col">Address</th>
-                    <th scope="col">Wrong tries</th>
-                    <th scope="col">Last try</th>
-                    <th scope="col">Now</th>
-                  </tr>
-                </thead>
-                <tbody id="security-failed-body"></tbody>
-              </table>
-            </div>
-          </div>
-
-          <div class="details-panel security-panel">
-            <h3>Recent sign-ins</h3>
-            <p>The latest 50 sign-ins that worked. Check for times or addresses you don't expect.</p>
-            <div class="table-scroll">
-              <table class="data-table">
-                <thead>
-                  <tr>
-                    <th scope="col">Date and time</th>
-                    <th scope="col">Site</th>
-                    <th scope="col">Email</th>
-                    <th scope="col">Store</th>
-                    <th scope="col">Address</th>
-                  </tr>
-                </thead>
-                <tbody id="security-sign-ins-body"></tbody>
-              </table>
-            </div>
           </div>
         </section>
         <section data-view="database" hidden>

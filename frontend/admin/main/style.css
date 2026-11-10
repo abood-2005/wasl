@@ -1024,7 +1024,51 @@ textarea {
   border: 1px solid #e4e0d6;
   border-left: 4px solid #2f6f4e;
   border-radius: 12px;
+  color: #33261f;
   background-color: #f4f3ee;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease-out,
+    background-color 0.15s ease-out,
+    box-shadow 0.15s ease-out;
+}
+
+.security-stat:hover {
+  border-top-color: #0c1736;
+  border-right-color: #0c1736;
+  border-bottom-color: #0c1736;
+}
+
+.security-stat:focus-visible {
+  outline: 3px solid #0c1736;
+  outline-offset: 2px;
+}
+
+.security-stat.is-selected {
+  border-top-color: #0c1736;
+  border-right-color: #0c1736;
+  border-bottom-color: #0c1736;
+  background-color: white;
+  box-shadow: inset 0 -4px 0 #0c1736;
+}
+
+.security-stat small {
+  color: #6b615a;
+  font-size: 14px;
+}
+
+.security-panel-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.security-panel-heading h3 {
+  margin: 0;
 }
 
 .security-stat span {
