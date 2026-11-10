@@ -8,6 +8,25 @@ const NS = "http://www.w3.org/2000/svg";
 const FONT = "Georgia, 'Times New Roman', serif";
 const COLORS = { line: "#0c1736", fill: "rgba(12, 23, 54, 0.14)", before: "#b08d57", grid: "#ece8df" };
 
+// A dashed up-and-down line on the day under the mouse, drawn behind the lines.
+const HOVER_LINE = {
+  id: "hoverLine",
+  beforeDatasetsDraw(chart) {
+    const active = chart.tooltip?.getActiveElements() ?? [];
+    if (!active.length) return;
+    const { ctx, chartArea } = chart;
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(active[0].element.x, chartArea.top);
+    ctx.lineTo(active[0].element.x, chartArea.bottom);
+    ctx.lineWidth = 1;
+    ctx.setLineDash([4, 4]);
+    ctx.strokeStyle = "rgba(12, 23, 54, 0.45)";
+    ctx.stroke();
+    ctx.restore();
+  }
+};
+
 const pad = (number) => String(number).padStart(2, "0");
 const isoDay = (date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 const monthValue = (date = new Date()) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}`;
@@ -367,7 +386,8 @@ export class AnalyticsView {
           fill: false,
           cubicInterpolationMode: "monotone",
           pointRadius: 0,
-          pointHoverRadius: 4
+          pointHoverRadius: 5,
+          pointHoverBackgroundColor: COLORS.before
         }
       ]
     };
@@ -379,12 +399,14 @@ export class AnalyticsView {
     if (this.chart) {
       this.chart.data = data;
       this.chart.options.plugins.tooltip.callbacks.label = this.tooltipLabel(series);
+      this.chart.options.plugins.tooltip.callbacks.title = this.tooltipTitle(series);
       this.chart.update();
       return;
     }
     this.chart = new window.Chart(canvas, {
       type: "line",
       data,
+      plugins: [HOVER_LINE],
       options: {
         responsive: true,
         maintainAspectRatio: false,
@@ -403,11 +425,31 @@ export class AnalyticsView {
             }
           },
           tooltip: {
-            titleFont: { family: FONT },
-            bodyFont: { family: FONT },
+            backgroundColor: "white",
+            borderColor: "#e4e0d6",
+            borderWidth: 1,
+            cornerRadius: 8,
+            padding: 12,
+            caretSize: 7,
+            titleColor: "#33261f",
+            bodyColor: "#33261f",
+            titleFont: { family: FONT, size: 16, weight: "bold" },
+            bodyFont: { family: FONT, size: 14 },
+            titleMarginBottom: 8,
+            bodySpacing: 6,
+            boxWidth: 10,
+            boxHeight: 10,
+            boxPadding: 6,
             // The period before can be shorter (a 30-day month after a 31-day one).
             filter: (item) => item.raw !== null,
-            callbacks: { label: this.tooltipLabel(series) }
+            callbacks: {
+              title: this.tooltipTitle(series),
+              label: this.tooltipLabel(series),
+              labelColor: (item) => ({
+                borderColor: item.dataset.borderColor,
+                backgroundColor: item.dataset.borderColor
+              })
+            }
           }
         },
         scales: {
@@ -426,7 +468,20 @@ export class AnalyticsView {
     });
   }
 
+  // The hover box: "Mon 2 Nov" over "4 orders", then "Fri 2 Oct: 6 orders" for the period before.
+  tooltipTitle(series) {
+    return (items) => {
+      const item = items[0];
+      return item ? `${item.label} \u00b7 ${series.title}` : "";
+    };
+  }
+
   tooltipLabel(series) {
-    return (item) => ` ${item.dataset.label}: ${plural(item.raw, series.one, series.many)}`;
+    return (item) => {
+      const count = plural(item.raw, series.one, series.many);
+      if (item.datasetIndex === 0) return ` ${count}`;
+      const earlier = this.data?.before.buckets?.[item.dataIndex];
+      return earlier ? ` ${bucketLabel(earlier.date, this.data.unit)}: ${count}` : ` ${count}`;
+    };
   }
 }
