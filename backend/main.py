@@ -17,6 +17,7 @@ from backend.admin_security import router as admin_security_router
 from backend.admin_stores import router as admin_stores_router
 from backend.admin_two_factor import router as admin_two_factor_router
 from backend.ai import router as ai_router
+from backend.ai_chat import router as ai_chat_router
 from backend.auth import router as auth_router
 from backend.customer_auth import router as customer_auth_router
 from backend.customer_coupons import router as customer_coupons_router
@@ -149,6 +150,7 @@ app.include_router(customer_auth_router)
 app.include_router(customer_orders_router)
 app.include_router(customer_coupons_router)
 app.include_router(ai_router)
+app.include_router(ai_chat_router)
 
 
 @app.get("/health")
