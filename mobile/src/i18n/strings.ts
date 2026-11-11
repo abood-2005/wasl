@@ -273,6 +273,12 @@ noProductsHere: 'Nothing here yet',
   assistantBadPhoto: "This photo couldn't be read. Please try another one.",
   cameraOffTitle: 'Camera is off',
   cameraOff: 'Allow camera access in Settings to search by photo.',
+  photoResults: 'Products like your photo',
+  photoSearching: 'Looking for products like your photo…',
+  photoSearchesLeft: '{p} photo searches left today',
+  photoNoMatch: 'Nothing looks like this photo yet',
+  photoNoMatchHint: 'Try a clearer photo of just the product.',
+  photoSearchSignIn: 'Sign in to search by photo.',
 };
 
 export type StringKey = keyof typeof en;
@@ -553,6 +559,12 @@ const ar: Record<StringKey, string> = {
   assistantBadPhoto: 'تعذرت قراءة هذه الصورة. جرّب صورة أخرى.',
   cameraOffTitle: 'الكاميرا غير مفعّلة',
   cameraOff: 'اسمح بالوصول إلى الكاميرا من الإعدادات للبحث بالصورة.',
+  photoResults: 'منتجات تشبه صورتك',
+  photoSearching: 'نبحث عن منتجات تشبه صورتك…',
+  photoSearchesLeft: 'متبقي اليوم: {p} بحث بالصور',
+  photoNoMatch: 'لا توجد منتجات تشبه هذه الصورة بعد',
+  photoNoMatchHint: 'جرّب صورة أوضح للمنتج وحده.',
+  photoSearchSignIn: 'سجّل الدخول للبحث بالصورة.',
 };
 
 export const strings: Record<Language, Record<StringKey, string>> = { en, ar };
