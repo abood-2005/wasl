@@ -15,6 +15,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useCart } from '@/cart/cart-context';
 import Chip from '@/components/chip';
+import ColorPicker from '@/components/color-picker';
 import ErrorState from '@/components/error-state';
 import PhotoCarousel from '@/components/photo-carousel';
 import ProductRail from '@/components/product-rail';
@@ -23,7 +24,9 @@ import RatingStars from '@/components/rating-stars';
 import SizeMeasurements from '@/components/size-measurements';
 import { SkeletonBlock } from '@/components/skeleton';
 import StoreRating from '@/components/store-rating';
+import { COLOR_LABELS, type Color } from '@/data/colors';
 import { fetchLooksLike, fetchMoreFromStore, fetchProduct, peekProduct } from '@/data/products-api';
+import { piecesLeft } from '@/data/stock';
 import { SIZES, type ProductCardItem, type ProductDetails, type Size } from '@/data/types';
 import { useFavorites } from '@/favorites/favorites-context';
 import { useRecentlyViewed } from '@/history/recently-viewed-context';
@@ -58,6 +61,8 @@ export default function ProductScreen() {
   const [product, setProduct] = useState<ProductDetails | null>(kept);
   const [loading, setLoading] = useState(kept === null);
   const [size, setSize] = useState<Size | null>(null);
+  // The chosen colour; the first in stock until the customer chooses another.
+  const [color, setColor] = useState<Color | null>(kept?.colors?.[0]?.color ?? null);
   const [quantity, setQuantity] = useState(1);
   const [added, setAdded] = useState(false);
   const [more, setMore] = useState<ProductCardItem[]>([]);
@@ -86,6 +91,10 @@ export default function ProductScreen() {
           setSize(null);
           setQuantity(1);
         }
+        // A colour that sold out since (or none chosen yet) becomes the first in stock.
+        setColor((chosen) =>
+          result?.colors?.some((option) => option.color === chosen) ? chosen : (result?.colors?.[0]?.color ?? null),
+        );
         setLoading(false);
       })
       .catch(() => {
@@ -168,17 +177,28 @@ export default function ProductScreen() {
     );
   }
 
-  const { store, sizeStock } = product;
+  const { store } = product;
   const textAlign = 'left';
   const favorite = isFavoriteProduct(product.id);
-  // The most the customer can buy: the chosen size's stock, or all the stock for a product without sizes.
-  const maxQuantity = sizeStock ? (size ? sizeStock[size] : 0) : product.stock;
+  // A product with colours: only those in stock, each with its own stock and sizes.
+  const colorOptions = product.colors ?? null;
+  const chosenColor = colorOptions?.find((option) => option.color === color) ?? null;
+  // The sizes' stock of the chosen colour, or of the whole product.
+  const sizeStock = colorOptions ? (chosenColor?.sizeStock ?? product.sizeStock) : product.sizeStock;
+  const needsColor = colorOptions !== null && chosenColor === null;
   const needsSize = sizeStock !== null && size === null;
-  const canAdd = product.stock > 0 && !needsSize && maxQuantity > 0;
+  // The most the customer can buy of the chosen size and colour.
+  const maxQuantity = piecesLeft(product, sizeStock ? size : null, chosenColor?.color ?? null);
+  const canAdd = product.stock > 0 && !needsColor && !needsSize && maxQuantity > 0;
   // "Only 3 left" when 1 to LOW_STOCK pieces are left: of the chosen size once one is picked,
-  // otherwise of the whole product.
-  const shownStock = sizeStock && size ? sizeStock[size] : product.stock;
+  // otherwise of the chosen colour, otherwise of the whole product.
+  const shownStock = sizeStock && size ? sizeStock[size] : (chosenColor?.stock ?? product.stock);
   const lowStock = shownStock >= 1 && shownStock <= LOW_STOCK;
+  // The chosen colour's own photo first, then the product's.
+  const photos = chosenColor?.photo
+    ? [chosenColor.photo, ...product.photos.filter((photo) => photo !== chosenColor.photo)]
+    : product.photos;
+
   function chooseSize(option: Size) {
     setSize(option);
     if (sizeStock) {
@@ -186,9 +206,31 @@ export default function ProductScreen() {
     }
   }
 
+  // Another colour keeps the size if that colour has it, and no more pieces than it has.
+  function chooseColor(option: Color) {
+    setColor(option);
+    const next = colorOptions?.find((other) => other.color === option);
+    if (!next) return;
+    let keptSize = size;
+    if (next.sizeStock && size && next.sizeStock[size] === 0) {
+      keptSize = null;
+      setSize(null);
+    }
+    const left = next.sizeStock ? (keptSize ? next.sizeStock[keptSize] : null) : next.stock;
+    if (left !== null) setQuantity((current) => Math.max(1, Math.min(current, left)));
+  }
+
   function addToCart() {
     if (!product || !canAdd) return;
-    addItem({ productId: product.id, size: sizeStock ? size : null, quantity }, maxQuantity);
+    addItem(
+      {
+        productId: product.id,
+        size: sizeStock ? size : null,
+        color: chosenColor?.color ?? null,
+        quantity,
+      },
+      maxQuantity,
+    );
     successFeedback();
     setAdded(true);
   }
@@ -205,8 +247,10 @@ export default function ProductScreen() {
   }
 
   let buttonLabel = `${t('addToCart')} · ${formatPrice(product.price * quantity, t('currency'))}`;
-  if (product.stock === 0) {
+  if (product.stock === 0 || colorOptions?.length === 0) {
     buttonLabel = t('soldOut');
+  } else if (needsColor) {
+    buttonLabel = t('chooseColor');
   } else if (needsSize) {
     buttonLabel = t('chooseSize');
   } else if (added) {
@@ -232,7 +276,8 @@ export default function ProductScreen() {
           <Ionicons name={isRTL ? 'chevron-back' : 'chevron-forward'} size={22} color={colors.muted} />
         </Pressable>
 
-        <PhotoCarousel photos={product.photos} size={width - GUTTER * 2} />
+        {/* A new colour starts at its own first photo. */}
+        <PhotoCarousel key={chosenColor?.color ?? 'all'} photos={photos} size={width - GUTTER * 2} />
 
         <View style={styles.titleRow}>
           <View style={styles.titleText}>
@@ -267,12 +312,20 @@ export default function ProductScreen() {
             <Text style={[styles.lowStockText, { color: colors.danger, textAlign }]}>
               {sizeStock && size
                 ? t('onlyLeftInSize').replace('{n}', String(shownStock)).replace('{size}', t(SIZE_LABELS[size]))
-                : t('onlyLeft').replace('{n}', String(shownStock))}
+                : chosenColor
+                  ? t('onlyLeftInColor')
+                      .replace('{n}', String(shownStock))
+                      .replace('{color}', t(COLOR_LABELS[chosenColor.color]))
+                  : t('onlyLeft').replace('{n}', String(shownStock))}
             </Text>
           </View>
         )}
         {product.description !== '' && (
           <Text style={[styles.description, { color: colors.text, textAlign }]}>{product.description}</Text>
+        )}
+
+        {colorOptions && colorOptions.length > 0 && (
+          <ColorPicker options={colorOptions} selected={chosenColor?.color ?? null} onSelect={chooseColor} />
         )}
 
         {sizeStock && (

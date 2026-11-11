@@ -11,15 +11,27 @@ from backend.observability import log_event
 from backend.permissions import Permission
 from backend.push import notify_order_status
 from backend.store_helpers import (
+    Color,
     Size,
+    StockProblem,
     iqd,
     lock_active_store,
     move_line_stock,
     next_reference,
     order_lines,
+    piece_text,
+    pieces_change,
     record_store_activity,
-    size_stock,
 )
+
+# What the seller site shows when an order's pieces can't be taken (StockProblem.kind).
+STOCK_PROBLEMS = {
+    "choose_size": "Choose a size.",
+    "no_sizes": "This product has no sizes.",
+    "choose_color": "Choose a colour.",
+    "no_colors": "This product has no colours.",
+    "unknown_color": "This product doesn't come in that colour.",
+}
 
 router = APIRouter(prefix="/api/store", tags=["store"])
 
@@ -45,6 +57,8 @@ class CreateStoreOrderRequest(BaseModel):
     quantity: int = Field(strict=True, ge=1)
     # Needed for a product with sizes (clothes), and only then.
     size: Size | None = None
+    # Needed for a product with colours, and only then.
+    color: Color | None = None
 
 
 class UpdateStoreOrderStatusRequest(BaseModel):
@@ -167,24 +181,25 @@ def create_store_order(
                 or stock < 0
             ):
                 raise HTTPException(status_code=409, detail="Product data is invalid.")
-            if stock < request.quantity:
-                raise HTTPException(status_code=409, detail="Not enough stock.")
 
-            sizes = size_stock(product)
-            stock_change = {"stock": stock - request.quantity}
-            if sizes is not None:
-                if request.size is None:
-                    raise HTTPException(status_code=409, detail="Choose a size.")
-                if sizes[request.size] < request.quantity:
+            try:
+                stock_change = pieces_change(
+                    product, request.size, request.color, -request.quantity
+                )
+            except StockProblem as trouble:
+                if trouble.kind != "not_enough":
                     raise HTTPException(
-                        status_code=409, detail=f"Not enough stock in size {request.size}."
-                    )
-                stock_change["sizeStock"] = {
-                    **sizes,
-                    request.size: sizes[request.size] - request.quantity,
-                }
-            elif request.size is not None:
-                raise HTTPException(status_code=409, detail="This product has no sizes.")
+                        status_code=409, detail=STOCK_PROBLEMS[trouble.kind]
+                    ) from None
+                where = " ".join(
+                    part
+                    for part in (request.color, f"size {request.size}" if request.size else None)
+                    if part
+                )
+                raise HTTPException(
+                    status_code=409,
+                    detail=f"Not enough stock in {where}." if where else "Not enough stock.",
+                ) from None
 
             reference = next_reference(cursor, identity["store_id"], "order")
             order_data = {
@@ -194,6 +209,7 @@ def create_store_order(
                 "productId": request.productId,
                 "quantity": request.quantity,
                 **({"size": request.size} if request.size else {}),
+                **({"color": request.color} if request.color else {}),
                 # Like the app's orders, so the order keeps its product's name and SKU
                 # even if the product is deleted for good later.
                 "lines": [
@@ -202,6 +218,7 @@ def create_store_order(
                         "name": product.get("name"),
                         "sku": product.get("sku"),
                         "size": request.size,
+                        "color": request.color,
                         "quantity": request.quantity,
                         "priceIqd": price,
                     }
@@ -230,9 +247,9 @@ def create_store_order(
             cursor.execute(
                 """
                 INSERT INTO wasl_order_lines
-                    (store_id, order_reference, line, product_id, name, sku, size, quantity,
-                     price_iqd)
-                VALUES (%s, %s, 1, %s, %s, %s, %s, %s, %s)
+                    (store_id, order_reference, line, product_id, name, sku, size, color,
+                     quantity, price_iqd)
+                VALUES (%s, %s, 1, %s, %s, %s, %s, %s, %s, %s)
                 """,
                 (
                     identity["store_id"],
@@ -241,6 +258,7 @@ def create_store_order(
                     product.get("name"),
                     product.get("sku"),
                     request.size,
+                    request.color,
                     request.quantity,
                     price,
                 ),
@@ -250,6 +268,7 @@ def create_store_order(
                 identity,
                 "Order created",
                 f"{reference}: {request.quantity} × {product.get('name')} ({product.get('sku')})"
+                + (f", {request.color}" if request.color else "")
                 + (f", size {request.size}" if request.size else "")
                 + f", {iqd(order_data['productValueIqd'])} + {iqd(delivery_fee)} delivery.",
             )
@@ -327,10 +346,8 @@ def update_store_order_status(
                 if not lines:
                     raise HTTPException(status_code=409, detail="Order data is invalid.")
                 for line in lines:
-                    # "2 × T-shirt (size Large)"
-                    pieces = f"{line['quantity']} × {line['name']}" + (
-                        f" (size {line['size']})" if line["size"] else ""
-                    )
+                    # "2 × T-shirt (Black, size Large)"
+                    pieces = piece_text(line)
                     if move_line_stock(cursor, identity["store_id"], line, reopening=reopening):
                         moved.append(pieces)
                     else:
@@ -358,7 +375,7 @@ def update_store_order_status(
                 if kept:
                     stock_note += (
                         f"; not returned to stock: {', '.join(kept)}"
-                        " (its product was deleted, or has sizes now)"
+                        " (its product was deleted, or its sizes or colours changed)"
                     )
             elif reopening:
                 action = "Order reopened"

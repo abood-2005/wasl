@@ -9,7 +9,9 @@ import { useCart, type CartItem } from '@/cart/cart-context';
 import StoreRating from '@/components/store-rating';
 import ErrorState from '@/components/error-state';
 import MarkLoader from '@/components/mark-loader';
+import { COLOR_LABELS } from '@/data/colors';
 import { fetchCartProducts } from '@/data/products-api';
+import { piecesLeft } from '@/data/stock';
 import type { ProductDetails, Size, Store } from '@/data/types';
 import type { StringKey } from '@/i18n/strings';
 import { useSettings } from '@/settings/settings-context';
@@ -25,7 +27,7 @@ const SIZE_LABELS: Record<Size, StringKey> = {
 type Line = {
   item: CartItem;
   product: ProductDetails;
-  // How many are left of this product (and size) right now.
+  // How many are left of this product (in this size and colour) right now.
   available: number;
 };
 
@@ -41,7 +43,7 @@ function groupByStore(items: CartItem[], products: Record<string, ProductDetails
   for (const item of items) {
     const product = products[item.productId];
     if (!product) continue;
-    const available = item.size ? (product.sizeStock?.[item.size] ?? 0) : product.stock;
+    const available = piecesLeft(product, item.size, item.color);
     let group = groups.find((g) => g.store.id === product.store.id);
     if (!group) {
       group = { store: product.store, lines: [] };
@@ -75,7 +77,7 @@ export default function CartScreen() {
   // A product the store deleted can't be bought, so it leaves the cart.
   const removeGone = useEffectEvent((found: Set<string>) => {
     for (const item of items) {
-      if (!found.has(item.productId)) removeItem(item.productId, item.size);
+      if (!found.has(item.productId)) removeItem(item);
     }
   });
 
@@ -168,7 +170,7 @@ function StoreCart({ group }: { group: StoreGroup }) {
       </Pressable>
 
       {lines.map((line) => (
-        <CartLine key={`${line.item.productId}-${line.item.size ?? ''}`} line={line} />
+        <CartLine key={`${line.item.productId}-${line.item.size ?? ''}-${line.item.color ?? ''}`} line={line} />
       ))}
 
       <View style={[styles.divider, { backgroundColor: colors.border }]} />
@@ -204,11 +206,15 @@ function CartLine({ line }: { line: Line }) {
   function openProduct() {
     leaveCartFor(() => router.push({ pathname: '/product/[id]', params: { id: product.id } }));
   }
+  // The chosen colour's own photo, when it has one.
+  const photo = product.colors?.find((option) => option.color === item.color)?.photo ?? product.photo;
+  // A product that got colours after it was added: the customer chooses one on its page.
+  const needsColor = Boolean(product.colors && !item.color);
 
   return (
     <View style={styles.line}>
       <Pressable onPress={openProduct}>
-        <Image source={product.photo} style={[styles.linePhoto, { backgroundColor: colors.surface }]} />
+        <Image source={photo} style={[styles.linePhoto, { backgroundColor: colors.surface }]} />
       </Pressable>
 
       <View style={styles.lineInfo}>
@@ -220,6 +226,11 @@ function CartLine({ line }: { line: Line }) {
             {formatPrice(product.price * item.quantity, t('currency'))}
           </Text>
         </View>
+        {item.color && (
+          <Text style={[styles.lineSize, { color: colors.muted, textAlign }]}>
+            {t('color')}: {t(COLOR_LABELS[item.color])}
+          </Text>
+        )}
         {item.size && (
           <Text style={[styles.lineSize, { color: colors.muted, textAlign }]}>
             {t('size')}: {t(SIZE_LABELS[item.size])}
@@ -227,13 +238,17 @@ function CartLine({ line }: { line: Line }) {
         )}
         {tooMany && (
           <Text style={[styles.warning, { color: colors.danger, textAlign }]}>
-            {available === 0 ? t('soldOut') : t('onlyLeft').replace('{n}', String(available))}
+            {needsColor
+              ? t('chooseColorAgain')
+              : available === 0
+                ? t('soldOut')
+                : t('onlyLeft').replace('{n}', String(available))}
           </Text>
         )}
 
         <View style={[styles.stepper, { borderColor: colors.border }]}>
           <Pressable
-            onPress={() => (item.quantity === 1 ? removeItem(item.productId, item.size) : setQuantity(item.productId, item.size, item.quantity - 1))}
+            onPress={() => (item.quantity === 1 ? removeItem(item) : setQuantity(item, item.quantity - 1))}
             hitSlop={6}
             accessibilityLabel={item.quantity === 1 ? t('removeItem') : '−'}
             style={styles.stepButton}>
@@ -241,7 +256,7 @@ function CartLine({ line }: { line: Line }) {
           </Pressable>
           <Text style={[styles.stepValue, { color: colors.text }]}>{item.quantity}</Text>
           <Pressable
-            onPress={() => setQuantity(item.productId, item.size, item.quantity + 1)}
+            onPress={() => setQuantity(item, item.quantity + 1)}
             disabled={item.quantity >= available}
             hitSlop={6}
             accessibilityLabel="+"

@@ -11,7 +11,7 @@ from fastapi import APIRouter, Header, HTTPException, Query
 
 from backend.database import open_database
 from backend.short_cache import remembered
-from backend.store_helpers import photo_response
+from backend.store_helpers import Color, photo_response
 
 router = APIRouter(prefix="/api/customer", tags=["customer"])
 
@@ -22,13 +22,15 @@ SearchText = Annotated[str, Query(max_length=100)]
 PhotoVersion = Annotated[str | None, Query(max_length=64)]
 
 # The columns `product_json` reads, in its order. Used after "FROM wasl_products AS p
-# JOIN wasl_stores AS s ON s.id = p.store_id"; `sold` counts pieces in delivered orders.
-# The columns `product_json` reads, in its order. Used after "FROM wasl_products AS p
-# JOIN wasl_stores AS s ON s.id = p.store_id". `rating` and `rating_count`: the product's
-# stars in rated orders; `sold` (always last): pieces in delivered orders.
+# JOIN wasl_stores AS s ON s.id = p.store_id". `color_photos`: each colour's photo version,
+# {"Black": "3fa2..."}; `rating` and `rating_count`: the product's stars in rated orders;
+# `sold` (always last): pieces in delivered orders.
 PRODUCT_COLUMNS = """
     p.id, p.store_id, s.name, p.category_id, p.name, p.price_iqd, p.stock,
     p.data, p.photo_bytes IS NOT NULL, p.photo_version, p.created_at,
+    (SELECT jsonb_object_agg(c.color, c.photo_version)
+     FROM wasl_product_color_photos AS c
+     WHERE c.store_id = p.store_id AND c.product_id = p.id) AS color_photos,
     (SELECT round(r.stars_total::numeric / nullif(r.ratings, 0), 1)
      FROM wasl_product_ratings AS r
      WHERE r.store_id = p.store_id AND r.product_id = p.id) AS rating,
@@ -41,7 +43,7 @@ PRODUCT_COLUMNS = """
         WHERE l.store_id = p.store_id AND l.product_id = p.id AND o.status = 'Delivered'
     ), 0) AS sold
 """
-PRODUCT_COLUMN_COUNT = 14
+PRODUCT_COLUMN_COUNT = 15
 # A product the customer may see and buy.
 SHOWN_PRODUCT = "p.deleted_at IS NULL AND s.deleted_at IS NULL AND p.stock > 0"
 
@@ -94,6 +96,36 @@ def store_json(row) -> dict:
     }
 
 
+def colors_json(store_id: str, product_id: str, data: dict, color_photos) -> list[dict] | None:
+    """The colours in stock, in the seller's order, each with its stock (and sizes) and its
+    own photo (null: the product's photo shows). None for a product without colours."""
+    colors = data.get("colorStock")
+    if not isinstance(colors, list):
+        return None
+    color_photos = color_photos if isinstance(color_photos, dict) else {}
+    shown = []
+    for entry in colors:
+        if not isinstance(entry, dict) or not isinstance(entry.get("color"), str):
+            continue
+        stock = entry.get("stock")
+        if isinstance(stock, bool) or not isinstance(stock, int) or stock <= 0:
+            continue
+        color = entry["color"]
+        shown.append(
+            {
+                "color": color,
+                "stock": stock,
+                "sizeStock": entry.get("sizeStock"),
+                "photoUrl": photo_url(
+                    f"/api/customer/stores/{store_id}/products/{product_id}/colors/{color}/photo",
+                    color in color_photos,
+                    color_photos.get(color),
+                ),
+            }
+        )
+    return shown
+
+
 def product_json(row) -> dict:
     (
         product_id,
@@ -107,6 +139,7 @@ def product_json(row) -> dict:
         has_photo,
         version,
         created_at,
+        color_photos,
         rating,
         rating_count,
         sold,
@@ -127,6 +160,8 @@ def product_json(row) -> dict:
         "stock": stock,
         "sizeStock": data.get("sizeStock"),
         "sizeMeasurements": data.get("sizeMeasurements"),
+        # Null: no colours to choose. Otherwise only the colours in stock.
+        "colors": colors_json(store_id, product_id, data, color_photos),
         "rating": stars(rating),
         "ratingCount": rating_count,
         "sold": int(sold),
@@ -359,5 +394,36 @@ def get_product_photo(
         requested_version=v,
         if_none_match=if_none_match,
         not_found="Product photo not found.",
+        public=True,
+    )
+
+
+@router.get("/stores/{store_id}/products/{product_id}/colors/{color}/photo")
+def get_product_color_photo(
+    store_id: str,
+    product_id: str,
+    color: Color,
+    v: PhotoVersion = None,
+    if_none_match: str | None = Header(default=None),
+):
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT c.photo_bytes, c.photo_content_type, c.photo_version
+                FROM wasl_product_color_photos AS c
+                JOIN wasl_products AS p ON p.store_id = c.store_id AND p.id = c.product_id
+                JOIN wasl_stores AS s ON s.id = p.store_id
+                WHERE c.store_id = %s AND c.product_id = %s AND c.color = %s
+                  AND p.deleted_at IS NULL AND s.deleted_at IS NULL
+                """,
+                (store_id, product_id, color),
+            )
+            photo = cursor.fetchone()
+    return photo_response(
+        photo,
+        requested_version=v,
+        if_none_match=if_none_match,
+        not_found="Colour photo not found.",
         public=True,
     )

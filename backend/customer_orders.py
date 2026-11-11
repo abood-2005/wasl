@@ -34,13 +34,16 @@ from backend.customer_stores import photo_url
 from backend.database import open_database
 from backend.observability import log_event
 from backend.store_helpers import (
+    Color,
     Size,
+    StockProblem,
     iqd,
     lock_active_store,
     move_line_stock,
     next_reference,
     order_lines,
-    size_stock,
+    piece_text,
+    pieces_change,
 )
 
 router = APIRouter(prefix="/api/customer", tags=["customer"])
@@ -85,6 +88,8 @@ class OrderAddress(ApiModel):
 class OrderLineRequest(ApiModel):
     productId: Id
     size: Size | None = None
+    # Needed for a product with colours, and only then.
+    color: Color | None = None
     quantity: int = Field(strict=True, ge=1, le=MAX_PIECES)
 
 
@@ -118,11 +123,8 @@ def problem(status_code: int, code: str, message: str, **extra) -> HTTPException
 
 
 def lines_text(lines: list[dict]) -> str:
-    """'2 × T-shirt (size Large), 1 × Cap' for the activity log."""
-    return ", ".join(
-        f"{line['quantity']} × {line['name']}" + (f" (size {line['size']})" if line["size"] else "")
-        for line in lines
-    )
+    """'2 × T-shirt (Black, size Large), 1 × Cap' for the activity log."""
+    return ", ".join(piece_text(line) for line in lines)
 
 
 def order_json(row) -> dict:
@@ -163,12 +165,37 @@ def record_customer_activity(cursor, store_id: str, customer: dict, action: str,
     record_activity(cursor, store_id, customer["phone"], action, details, actor_type="customer")
 
 
+def stock_problem(
+    trouble: StockProblem, name: str, product_id: str, size: str | None, color: str | None
+) -> HTTPException:
+    """The app's explanation of a StockProblem with one line of the cart."""
+    if trouble.kind == "choose_size":
+        return problem(409, "choose_size", f"Choose a size for {name}.", productId=product_id)
+    if trouble.kind == "no_sizes":
+        return problem(409, "no_sizes", f"{name} has no sizes.", productId=product_id)
+    if trouble.kind == "choose_color":
+        return problem(409, "choose_color", f"Choose a colour for {name}.", productId=product_id)
+    if trouble.kind == "no_colors":
+        return problem(409, "no_colors", f"{name} has no colours.", productId=product_id)
+    # Not enough, or a colour the store no longer sells: 0 left.
+    where = " ".join(part for part in (color, f"size {size}" if size else None) if part)
+    return problem(
+        409,
+        "not_enough_stock",
+        f"Only {trouble.available} left of {name}" + (f" in {where}." if where else "."),
+        productId=product_id,
+        size=size,
+        color=color,
+        available=trouble.available,
+    )
+
+
 def take_from_stock(cursor, store_id: str, wanted: dict) -> list[dict]:
-    """Take the wanted pieces ({(productId, size): quantity}) from stock and return the
+    """Take the wanted pieces ({(productId, size, color): quantity}) from stock and return the
     order's lines with today's names, SKUs and prices. Raises 409 when one can't be had."""
     lines = []
     # Each product locked once, in the same order as everywhere else (order_lines).
-    for product_id in sorted({product_id for product_id, _ in wanted}):
+    for product_id in sorted({product_id for product_id, _, _ in wanted}):
         cursor.execute(
             """
             SELECT data, photo_bytes IS NOT NULL, photo_version FROM wasl_products
@@ -207,47 +234,45 @@ def take_from_stock(cursor, store_id: str, wanted: dict) -> list[dict]:
                 f"{name} can't be ordered right now.",
                 productId=product_id,
             )
-        sizes = size_stock(product)
-        left = dict(sizes) if sizes is not None else None
+        # Each colour's own photo, when the seller added one.
+        cursor.execute(
+            """
+            SELECT color, photo_version FROM wasl_product_color_photos
+            WHERE store_id = %s AND product_id = %s
+            """,
+            (store_id, product_id),
+        )
+        color_photos = dict(cursor.fetchall())
 
-        for (line_product, size), quantity in wanted.items():
+        change: dict = {}
+        for (line_product, size, color), quantity in wanted.items():
             if line_product != product_id:
                 continue
-            if sizes is not None and size is None:
-                raise problem(
-                    409, "choose_size", f"Choose a size for {name}.", productId=product_id
-                )
-            if sizes is None and size is not None:
-                raise problem(409, "no_sizes", f"{name} has no sizes.", productId=product_id)
-            available = left[size] if left is not None else stock
-            if available < quantity or stock < quantity:
-                raise problem(
-                    409,
-                    "not_enough_stock",
-                    f"Only {min(available, stock)} left of {name}"
-                    + (f" in size {size}." if size else "."),
-                    productId=product_id,
-                    size=size,
-                    available=min(available, stock),
-                )
-            stock -= quantity
-            if left is not None:
-                left[size] -= quantity
+            try:
+                taken = pieces_change({**product, **change}, size, color, -quantity)
+            except StockProblem as trouble:
+                raise stock_problem(trouble, name, product_id, size, color) from None
+            change.update(taken)
             lines.append(
                 {
                     "productId": product_id,
                     "name": name,
                     "sku": product.get("sku"),
                     "size": size,
+                    "color": color,
                     "quantity": quantity,
                     "priceIqd": price,
-                    "photoUrl": photo,
+                    "photoUrl": photo_url(
+                        f"/api/customer/stores/{store_id}/products/{product_id}"
+                        f"/colors/{color}/photo",
+                        True,
+                        color_photos[color],
+                    )
+                    if color in color_photos
+                    else photo,
                 }
             )
 
-        change = {"stock": stock}
-        if left is not None:
-            change["sizeStock"] = left
         cursor.execute(
             "UPDATE wasl_products SET data = data || %s WHERE store_id = %s AND id = %s",
             (Jsonb(change), store_id, product_id),
@@ -260,10 +285,10 @@ def place_order(request: PlaceOrderRequest, customer: dict = Depends(require_cus
     if not customer["name"]:
         raise problem(409, "name_required", "Add your name before ordering.")
 
-    # The same product and size twice in the list counts as one line.
-    wanted: dict[tuple[str, str | None], int] = {}
+    # The same product, size and colour twice in the list counts as one line.
+    wanted: dict[tuple[str, str | None, str | None], int] = {}
     for line in request.lines:
-        key = (line.productId, line.size)
+        key = (line.productId, line.size, line.color)
         wanted[key] = wanted.get(key, 0) + line.quantity
     if any(quantity > MAX_PIECES for quantity in wanted.values()):
         raise problem(422, "too_many_pieces", f"At most {MAX_PIECES} pieces of one product.")
@@ -313,7 +338,9 @@ def place_order(request: PlaceOrderRequest, customer: dict = Depends(require_cus
             lines = take_from_stock(cursor, request.storeId, wanted)
             # Back in the order the customer added them.
             order = list(wanted)
-            lines.sort(key=lambda line: order.index((line["productId"], line["size"])))
+            lines.sort(
+                key=lambda line: order.index((line["productId"], line["size"], line["color"]))
+            )
             subtotal = sum(line["priceIqd"] * line["quantity"] for line in lines)
             if request.expectedSubtotal is not None and request.expectedSubtotal != subtotal:
                 raise problem(
@@ -378,9 +405,9 @@ def place_order(request: PlaceOrderRequest, customer: dict = Depends(require_cus
             cursor.executemany(
                 """
                 INSERT INTO wasl_order_lines
-                    (store_id, order_reference, line, product_id, name, sku, size, quantity,
-                     price_iqd)
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+                    (store_id, order_reference, line, product_id, name, sku, size, color,
+                     quantity, price_iqd)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                 """,
                 [
                     (
@@ -391,6 +418,7 @@ def place_order(request: PlaceOrderRequest, customer: dict = Depends(require_cus
                         line["name"],
                         line["sku"],
                         line["size"],
+                        line["color"],
                         line["quantity"],
                         line["priceIqd"],
                     )
@@ -530,14 +558,24 @@ def cancel_my_order(store_id: str, reference: str, customer: dict = Depends(requ
                     "The store already confirmed this order, so it can't be cancelled.",
                 )
             lines = order_lines(cursor, store_id, reference)
-            for line in lines:
-                move_line_stock(cursor, store_id, line, reopening=False)
+            # The pieces that went back in stock, and those that couldn't (their product was
+            # deleted, or its sizes or colours changed since the order).
+            moved = [
+                line for line in lines if move_line_stock(cursor, store_id, line, reopening=False)
+            ]
+            kept = [line for line in lines if line not in moved]
+            stock_note = f"; {lines_text(moved)} returned to stock" if moved else ""
+            if kept:
+                stock_note += (
+                    f"; not returned to stock: {lines_text(kept)}"
+                    " (its product was deleted, or its sizes or colours changed)"
+                )
             record_customer_activity(
                 cursor,
                 store_id,
                 customer,
                 "Order cancelled",
-                f"{reference}: cancelled by the customer; {lines_text(lines)} returned to stock.",
+                f"{reference}: cancelled by the customer{stock_note}.",
             )
             log_event(
                 "order_status_changed",

@@ -1,5 +1,6 @@
 import type { NewAddress } from '@/checkout/addresses-context';
 import { apiGet, apiSend, photoUrl } from '@/data/api-client';
+import { isColor, type Color } from '@/data/colors';
 import type { Size } from '@/data/types';
 import type { Order, OrderRating, OrderStatus } from '@/orders/orders-context';
 
@@ -34,6 +35,8 @@ export type ApiOrder = {
     productId: string;
     name: string;
     size: Size | null;
+    // Missing on orders from before colours.
+    color?: string | null;
     quantity: number;
     priceIqd: number;
     photoUrl?: string | null;
@@ -60,7 +63,7 @@ export type PlaceOrderRequest = {
   // A new one for each order; sending the same one again gets the same order, never a second.
   requestId: string;
   storeId: string;
-  lines: { productId: string; size: Size | null; quantity: number }[];
+  lines: { productId: string; size: Size | null; color: Color | null; quantity: number }[];
   address: OrderAddress;
   // The products' total the customer saw (before the coupon); the API refuses the order when
   // prices changed since.
@@ -92,6 +95,7 @@ export function toOrder(order: ApiOrder): Order {
       name: line.name,
       photo: photoUrl(line.photoUrl ?? null),
       size: line.size,
+      color: isColor(line.color) ? line.color : null,
       quantity: line.quantity,
       price: line.priceIqd,
     })),

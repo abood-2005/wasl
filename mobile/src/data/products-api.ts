@@ -1,6 +1,14 @@
 import { ApiError, apiGet, photoUrl } from '@/data/api-client';
 import { peekCache, writeCache } from '@/data/cache';
-import type { Category, ProductCardItem, ProductDetails, ProductFilters, Store } from '@/data/types';
+import { isColor } from '@/data/colors';
+import type {
+  Category,
+  ColorOption,
+  ProductCardItem,
+  ProductDetails,
+  ProductFilters,
+  Store,
+} from '@/data/types';
 
 export type ProductPage = {
   items: ProductCardItem[];
@@ -10,7 +18,12 @@ export type ProductPage = {
 // What the API sends (backend/customer_stores.py and customer_products.py). Photo addresses
 // come without the server, so they are completed here.
 type ApiStore = Omit<Store, 'photo'> & { photoUrl: string | null };
-type ApiProduct = Omit<ProductCardItem, 'photo' | 'photos'> & { photoUrl: string | null; photos: string[] };
+type ApiColor = Omit<ColorOption, 'photo'> & { photoUrl: string | null };
+type ApiProduct = Omit<ProductCardItem, 'photo' | 'photos' | 'colors'> & {
+  photoUrl: string | null;
+  photos: string[];
+  colors?: ApiColor[] | null;
+};
 type ApiProductPage = { items: ApiProduct[]; nextPage: number | null };
 export type ApiDetails = ApiProduct & { store: ApiStore };
 
@@ -18,11 +31,17 @@ function toStore({ photoUrl: photo, ...store }: ApiStore): Store {
   return { ...store, photo: photoUrl(photo) };
 }
 
-function toProduct({ photoUrl: photo, photos, ...product }: ApiProduct): ProductCardItem {
+function toProduct({ photoUrl: photo, photos, colors, ...product }: ApiProduct): ProductCardItem {
   return {
     ...product,
     photo: photoUrl(photo),
     photos: photos.flatMap((path) => photoUrl(path) ?? []),
+    // Only the colours this app knows; a newer one is left out until the app is updated.
+    colors: colors
+      ? colors.flatMap(({ photoUrl: colorPhoto, ...option }) =>
+          isColor(option.color) ? [{ ...option, photo: photoUrl(colorPhoto) }] : [],
+        )
+      : null,
   };
 }
 

@@ -91,7 +91,7 @@ function OrderCard({ order }: { order: Order }) {
       <View style={styles.thumbnails}>
         {order.lines.slice(0, MAX_THUMBNAILS).map((line) => (
           <Image
-            key={`${line.productId}-${line.size ?? ''}`}
+            key={`${line.productId}-${line.size ?? ''}-${line.color ?? ''}`}
             source={line.photo}
             style={[styles.thumbnail, { backgroundColor: colors.surface }]}
             contentFit="cover"

@@ -38,23 +38,173 @@ def sizes_text(sizes: dict | None) -> str:
     return ", ".join(f"{size} {sizes[size]}" for size in SIZES)
 
 
+# The colours a product can come in (clothes), in the order the seller site and the app show
+# them. A product with colours keeps each colour's stock in data.colorStock, in the seller's
+# order: [{"color": "Black", "stock": 5, "sizeStock": {...}}, ...], with "sizeStock" null for
+# a product without sizes. data.stock stays the total of all colours, and data.sizeStock (a
+# product with sizes) the total of each size over the colours, so lists, filters and alerts
+# read them as before.
+COLORS = (
+    "Black",
+    "White",
+    "Grey",
+    "Beige",
+    "Brown",
+    "Red",
+    "Pink",
+    "Orange",
+    "Yellow",
+    "Green",
+    "Olive",
+    "Blue",
+    "Navy",
+    "Purple",
+    "Gold",
+    "Silver",
+    "Multicolour",
+)
+Color = Literal[
+    "Black",
+    "White",
+    "Grey",
+    "Beige",
+    "Brown",
+    "Red",
+    "Pink",
+    "Orange",
+    "Yellow",
+    "Green",
+    "Olive",
+    "Blue",
+    "Navy",
+    "Purple",
+    "Gold",
+    "Silver",
+    "Multicolour",
+]
+
+
+def _bad_count(value) -> bool:
+    return isinstance(value, bool) or not isinstance(value, int) or value < 0
+
+
+def color_stock(product: dict) -> list[dict] | None:
+    """The product's stock for each colour, or None for a product without colours."""
+    colors = product.get("colorStock")
+    if colors is None:
+        return None
+    has_sizes = product.get("sizeStock") is not None
+    valid = (
+        isinstance(colors, list)
+        and 0 < len(colors) <= len(COLORS)
+        and all(
+            isinstance(entry, dict)
+            and entry.get("color") in COLORS
+            and not _bad_count(entry.get("stock"))
+            for entry in colors
+        )
+        and len({entry["color"] for entry in colors}) == len(colors)
+    )
+    if valid:
+        for entry in colors:
+            sizes = entry.get("sizeStock")
+            if has_sizes:
+                valid = (
+                    isinstance(sizes, dict)
+                    and set(sizes) == set(SIZES)
+                    and not any(_bad_count(n) for n in sizes.values())
+                    and sum(sizes.values()) == entry["stock"]
+                )
+            else:
+                valid = sizes is None
+            if not valid:
+                break
+    if not valid:
+        raise HTTPException(status_code=409, detail="Product colours are invalid.")
+    return colors
+
+
+def colors_text(colors: list[dict] | None) -> str:
+    """E.g. "Black 5, White 3", or "none"."""
+    if not colors:
+        return "none"
+    return ", ".join(f"{entry['color']} {entry['stock']}" for entry in colors)
+
+
+def piece_text(line: dict) -> str:
+    """'2 × T-shirt (Black, size Large)' for activity logs."""
+    details = [line["color"]] if line.get("color") else []
+    if line.get("size"):
+        details.append(f"size {line['size']}")
+    return f"{line['quantity']} × {line['name']}" + (f" ({', '.join(details)})" if details else "")
+
+
+class StockProblem(Exception):
+    """Why pieces of a product can't be taken or put back. `kind`: choose_size, no_sizes,
+    choose_color, no_colors, unknown_color (not one of the product's colours now), or
+    not_enough (then `available` is how many there are)."""
+
+    def __init__(self, kind: str, available: int = 0):
+        super().__init__(kind)
+        self.kind = kind
+        self.available = available
+
+
+def pieces_change(product: dict, size: str | None, color: str | None, change: int) -> dict:
+    """The data change that adds `change` pieces (negative: takes them) of one size and colour
+    to the product's stock: data.stock, and data.sizeStock and data.colorStock when it has them.
+    The product's stock must be a valid count. Raises StockProblem."""
+    stock = product["stock"]
+    sizes = size_stock(product)
+    colors = color_stock(product)
+    if sizes is not None and size is None:
+        raise StockProblem("choose_size")
+    if sizes is None and size is not None:
+        raise StockProblem("no_sizes")
+    if colors is not None and color is None:
+        raise StockProblem("choose_color")
+    if colors is None and color is not None:
+        raise StockProblem("no_colors")
+
+    patch: dict = {"stock": stock + change}
+    available = stock
+    if sizes is not None:
+        available = min(available, sizes[size])
+        patch["sizeStock"] = {**sizes, size: sizes[size] + change}
+    if colors is not None:
+        entry = next((entry for entry in colors if entry["color"] == color), None)
+        if entry is None:
+            raise StockProblem("unknown_color")
+        moved = {**entry, "stock": entry["stock"] + change}
+        if sizes is not None:
+            available = min(available, entry["sizeStock"][size])
+            moved["sizeStock"] = {**entry["sizeStock"], size: entry["sizeStock"][size] + change}
+        else:
+            available = min(available, entry["stock"])
+        patch["colorStock"] = [moved if other is entry else other for other in colors]
+    if change < 0 and available < -change:
+        raise StockProblem("not_enough", available)
+    return patch
+
+
 def order_lines(cursor, store_id: str, reference: str) -> list[dict]:
-    """The order's products from wasl_order_lines: [{"productId", "name", "size", "quantity"}].
+    """The order's products from wasl_order_lines:
+    [{"productId", "name", "size", "color", "quantity"}].
 
     Sorted by product, so requests that lock several products lock them in the same
     order and can't wait for each other forever.
     """
     cursor.execute(
         """
-        SELECT product_id, name, size, quantity FROM wasl_order_lines
+        SELECT product_id, name, size, color, quantity FROM wasl_order_lines
         WHERE store_id = %s AND order_reference = %s
         ORDER BY product_id, line
         """,
         (store_id, reference),
     )
     return [
-        {"productId": product_id, "name": name, "size": size, "quantity": quantity}
-        for product_id, name, size, quantity in cursor.fetchall()
+        {"productId": product_id, "name": name, "size": size, "color": color, "quantity": quantity}
+        for product_id, name, size, color, quantity in cursor.fetchall()
     ]
 
 
@@ -63,8 +213,9 @@ def move_line_stock(cursor, store_id: str, line: dict, *, reopening: bool) -> bo
     again (a cancelled order reopened).
 
     Returns False when cancelling could not put them back: the product was deleted for
-    good, or it got sizes after the order was made (its size is unknown, so the seller adds
-    them by hand). Raises 409 when reopening isn't possible.
+    good, it got sizes or colours after the order was made, or the line's colour isn't one of
+    the product's colours any more (so the seller adds them by hand). Raises 409 when
+    reopening isn't possible.
     """
     cursor.execute(
         """
@@ -93,29 +244,35 @@ def move_line_stock(cursor, store_id: str, line: dict, *, reopening: bool) -> bo
     if reopening:
         if product_deleted_at is not None:
             raise HTTPException(status_code=409, detail="Restore the product first.")
-        if stock < quantity:
-            raise HTTPException(status_code=409, detail="Not enough stock.")
         change = -quantity
     else:
         change = quantity
 
-    stock_change = {"stock": stock + change}
-    sizes = size_stock(product)
-    size = line["size"]
-    if sizes is not None and size in sizes:
-        if sizes[size] + change < 0:
-            raise HTTPException(status_code=409, detail=f"Not enough stock in size {size}.")
-        stock_change["sizeStock"] = {**sizes, size: sizes[size] + change}
-    elif sizes is not None:
-        # The product got sizes after this order was made, so its size is unknown.
+    # A product that no longer has sizes (or colours) takes the pieces back without them.
+    size = line["size"] if size_stock(product) is not None else None
+    color = line.get("color") if color_stock(product) is not None else None
+    try:
+        stock_change = pieces_change(product, size, color, change)
+    except StockProblem as problem:
+        if problem.kind == "not_enough":
+            detail = "Not enough stock."
+            if color or size:
+                detail = (
+                    "Not enough stock in "
+                    + " ".join(part for part in (color, f"size {size}" if size else None) if part)
+                    + "."
+                )
+            raise HTTPException(status_code=409, detail=detail) from None
+        # The product got sizes or colours after this order was made, or the order's colour
+        # was removed from the product: where its pieces go is unknown.
         if reopening:
             raise HTTPException(
                 status_code=409,
                 detail=(
-                    "This product has sizes now, so this older order can't be "
-                    "reopened. Create a new order instead."
+                    "This product's sizes or colours changed since this order was made, "
+                    "so it can't be reopened. Create a new order instead."
                 ),
-            )
+            ) from None
         return False
 
     cursor.execute(

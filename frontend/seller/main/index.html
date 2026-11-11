@@ -212,6 +212,9 @@
               <label>Customer phone<input name="phone" type="tel" maxlength="30" required /></label>
               <label>Delivery address<input name="address" maxlength="250" required /></label>
               <label>Product<select name="productId" id="order-product" required></select></label>
+              <label id="order-color-field" hidden
+                >Colour<select name="color" id="order-color"></select
+              ></label>
               <label id="order-size-field" hidden
                 >Size<select name="size" id="order-size"></select
               ></label>
@@ -344,6 +347,25 @@
                       <tbody id="product-measurements-body"></tbody>
                     </table>
                   </div>
+                </fieldset>
+                <label class="check-row full-width"
+                  ><input name="hasColors" type="checkbox" /> This product comes in different
+                  colours</label
+                >
+                <fieldset id="product-colors" class="full-width color-fieldset" hidden>
+                  <legend>Colours</legend>
+                  <p class="muted color-hint">
+                    Choose the colours you sell. Each colour has its own stock and can have its own
+                    photo, which customers see when they choose that colour. Customers only see the
+                    colours that are in stock.
+                  </p>
+                  <div
+                    id="product-color-choices"
+                    class="color-choices"
+                    role="group"
+                    aria-label="Colours"
+                  ></div>
+                  <div id="product-color-rows" class="color-rows"></div>
                 </fieldset>
                 <label class="full-width"
                   >Description (optional)<textarea

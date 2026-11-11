@@ -166,9 +166,26 @@ export const orderMethods = {
     this.renderOrderPricePreview();
   },
 
-  // A product with sizes: choose one; sizes with none left can't be chosen.
+  // A product with colours: choose one, then a size of that colour (a product with sizes);
+  // colours and sizes with none left can't be chosen.
   renderOrderSizes() {
     const product = this.product(document.querySelector("#order-product").value);
+    const colorField = document.querySelector("#order-color-field");
+    const colorSelect = document.querySelector("#order-color");
+    const previousColor = colorSelect.value;
+    colorField.hidden = !product?.colorStock;
+    colorSelect.required = Boolean(product?.colorStock);
+    colorSelect.replaceChildren(new Option("Choose a colour", ""));
+    for (const entry of product?.colorStock ?? []) {
+      const option = new Option(`${entry.color} (${entry.stock} left)`, entry.color);
+      option.disabled = entry.stock < 1;
+      colorSelect.add(option);
+    }
+    const chosenColor = product?.colorStock?.find(
+      (entry) => entry.color === previousColor && entry.stock > 0
+    );
+    colorSelect.value = chosenColor ? previousColor : "";
+
     const field = document.querySelector("#order-size-field");
     const select = document.querySelector("#order-size");
     const previousSize = select.value;
@@ -177,12 +194,14 @@ export const orderMethods = {
     select.replaceChildren(new Option("Choose a size", ""));
     if (!product?.sizeStock) return;
 
+    // The chosen colour's sizes; every colour's together until one is chosen.
+    const sizeStock = chosenColor?.sizeStock ?? product.sizeStock;
     for (const size of sizes) {
-      const option = new Option(`${size} (${product.sizeStock[size]} left)`, size);
-      option.disabled = product.sizeStock[size] < 1;
+      const option = new Option(`${size} (${sizeStock[size]} left)`, size);
+      option.disabled = sizeStock[size] < 1;
       select.add(option);
     }
-    select.value = product.sizeStock[previousSize] > 0 ? previousSize : "";
+    select.value = sizeStock[previousSize] > 0 ? previousSize : "";
   },
 
   renderOrderPricePreview() {
@@ -232,13 +251,19 @@ export const orderMethods = {
     const product = this.product(String(data.get("productId")));
     const quantity = Number(data.get("quantity"));
     const size = product?.sizeStock ? String(data.get("size") ?? "") : null;
+    const color = product?.colorStock ? String(data.get("color") ?? "") : null;
     if (!customer || !phone || !address) {
       return showMessage("#order-message", "Complete every order field.", true);
+    }
+    if (product?.colorStock && !color) {
+      return showMessage("#order-message", "Choose a colour.", true);
     }
     if (product?.sizeStock && !size) {
       return showMessage("#order-message", "Choose a size.", true);
     }
-    const available = size ? product.sizeStock[size] : product?.stock;
+    // What is left of the chosen colour (and size), or of the product.
+    const stockOf = color ? product.colorStock.find((entry) => entry.color === color) : product;
+    const available = size ? stockOf?.sizeStock?.[size] : stockOf?.stock;
     if (
       !product ||
       product.deletedAt ||
@@ -264,7 +289,8 @@ export const orderMethods = {
           address,
           productId: product.id,
           quantity,
-          ...(size ? { size } : {})
+          ...(size ? { size } : {}),
+          ...(color ? { color } : {})
         }
       });
       form.reset();
@@ -297,6 +323,8 @@ export function bindOrders(portal) {
     portal.renderOrderSizes();
     portal.renderOrderPricePreview();
   });
+  // Each colour has its own sizes' stock.
+  document.querySelector("#order-color").addEventListener("change", () => portal.renderOrderSizes());
   document
     .querySelector("#order-quantity")
     .addEventListener("input", () => portal.renderOrderPricePreview());

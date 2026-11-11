@@ -154,10 +154,13 @@ def settlement_report(
                        (SELECT string_agg(l.sku, ', ' ORDER BY l.line)
                         FROM wasl_order_lines AS l
                         WHERE l.store_id = o.store_id AND l.order_reference = o.reference),
-                       -- "T-shirt (Medium) × 2, Cap": each product, its size and pieces,
-                       -- as named when it was ordered.
+                       -- "T-shirt (Black, Medium) × 2, Cap": each product, its colour, size
+                       -- and pieces, as named when it was ordered.
                        (SELECT string_agg(
-                                   l.name || coalesce(' (' || l.size || ')', '')
+                                   l.name
+                                   || CASE WHEN l.color IS NULL AND l.size IS NULL THEN ''
+                                           ELSE ' (' || concat_ws(', ', l.color, l.size) || ')'
+                                      END
                                    || CASE WHEN l.quantity > 1 THEN ' × ' || l.quantity
                                            ELSE '' END,
                                    ', ' ORDER BY l.line)

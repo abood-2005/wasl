@@ -22,7 +22,9 @@ import MarkLoader from '@/components/mark-loader';
 import { ApiError } from '@/data/api-client';
 import { fetchCheckoutInfo, type CheckoutInfo } from '@/data/checkout-api';
 import { couponDiscount, type Coupon } from '@/data/coupons-api';
+import { COLOR_LABELS } from '@/data/colors';
 import { fetchCartProducts } from '@/data/products-api';
+import { piecesLeft } from '@/data/stock';
 import type { ProductDetails, Size } from '@/data/types';
 import type { StringKey } from '@/i18n/strings';
 import { orderProblem } from '@/orders/order-problems';
@@ -138,7 +140,7 @@ export default function CheckoutScreen() {
   const lines: Line[] = items.flatMap((item) => {
     const product = products[item.productId];
     if (!product || product.store.id !== storeId) return [];
-    const available = item.size ? (product.sizeStock?.[item.size] ?? 0) : product.stock;
+    const available = piecesLeft(product, item.size, item.color);
     return [{ item, product, available }];
   });
 
@@ -189,7 +191,12 @@ export default function CheckoutScreen() {
     const request = {
       requestId,
       storeId: store.id,
-      lines: lines.map(({ item }) => ({ productId: item.productId, size: item.size, quantity: item.quantity })),
+      lines: lines.map(({ item }) => ({
+        productId: item.productId,
+        size: item.size,
+        color: item.color,
+        quantity: item.quantity,
+      })),
       address: { text: addressText(address, info.governorates, language, t('pinnedLocation')), details: address },
       expectedSubtotal: subtotal,
       couponCode: coupon?.code,
@@ -203,7 +210,7 @@ export default function CheckoutScreen() {
     }
     if (choice === NEW_ADDRESS && saveAddress) addAddress(address);
     for (const line of lines) {
-      removeItem(line.item.productId, line.item.size);
+      removeItem(line.item);
     }
     setAnswer(order);
   }
@@ -219,13 +226,17 @@ export default function CheckoutScreen() {
             </Text>
           </View>
           {lines.map(({ item, product, available }) => (
-            <View key={`${product.id}-${item.size ?? ''}`} style={styles.line}>
-              <Image source={product.photo} style={[styles.linePhoto, { backgroundColor: colors.surface }]} />
+            <View key={`${product.id}-${item.size ?? ''}-${item.color ?? ''}`} style={styles.line}>
+              <Image
+                source={product.colors?.find((option) => option.color === item.color)?.photo ?? product.photo}
+                style={[styles.linePhoto, { backgroundColor: colors.surface }]}
+              />
               <View style={styles.lineInfo}>
                 <Text numberOfLines={1} style={[styles.lineName, { color: colors.text, textAlign: 'left' }]}>
                   {product.name}
                 </Text>
                 <Text style={[styles.lineDetail, { color: colors.muted, textAlign: 'left' }]}>
+                  {item.color ? `${t(COLOR_LABELS[item.color])} · ` : ''}
                   {item.size ? `${t(SIZE_LABELS[item.size])} · ` : ''}×{item.quantity}
                 </Text>
                 {item.quantity > available && (

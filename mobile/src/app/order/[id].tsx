@@ -9,6 +9,7 @@ import AddressSheet from '@/components/address-sheet';
 import StatusBadge, { formatDate, formatOrderDate, STATUS_LABELS } from '@/components/order-status';
 import StarPicker from '@/components/star-picker';
 import { fetchCheckoutInfo, type Governorate } from '@/data/checkout-api';
+import { COLOR_LABELS } from '@/data/colors';
 import type { Size } from '@/data/types';
 import type { StringKey } from '@/i18n/strings';
 import { orderProblem } from '@/orders/order-problems';
@@ -204,7 +205,7 @@ export default function OrderScreen() {
 
         {order.lines.map((line) => (
           <Pressable
-            key={`${line.productId}-${line.size ?? ''}`}
+            key={`${line.productId}-${line.size ?? ''}-${line.color ?? ''}`}
             onPress={() => router.push({ pathname: '/product/[id]', params: { id: line.productId } })}
             style={styles.line}>
             <Image source={line.photo} style={[styles.linePhoto, { backgroundColor: colors.surface }]} />
@@ -213,6 +214,7 @@ export default function OrderScreen() {
                 {line.name}
               </Text>
               <Text style={[styles.lineDetail, { color: colors.muted, textAlign: 'left' }]}>
+                {line.color ? `${t(COLOR_LABELS[line.color])} · ` : ''}
                 {line.size ? `${t(SIZE_LABELS[line.size])} · ` : ''}×{line.quantity}
               </Text>
             </View>

@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { useAuth } from '@/auth/auth-context';
 import type { NewAddress } from '@/checkout/addresses-context';
 import * as api from '@/data/orders-api';
+import type { Color } from '@/data/colors';
 import type { Size } from '@/data/types';
 
 // What the customer bought, copied at the moment of ordering, so later price changes don't alter it.
@@ -12,6 +13,8 @@ export type OrderLine = {
   name: string;
   photo: string | null;
   size: Size | null;
+  // Missing on orders the phone kept from before colours.
+  color?: Color | null;
   quantity: number;
   price: number;
 };

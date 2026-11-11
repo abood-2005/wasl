@@ -2,7 +2,7 @@
 // customer's name, phone and address, its products and prices, and its status. Opened by
 // clicking an order row in Orders or Back office. Nothing here changes the order; status
 // changes still happen from the table's own select.
-import { formatIqd, orderLines } from "./helpers.js";
+import { formatIqd, lineChoiceText, orderLines } from "./helpers.js";
 
 const STATUS_LABELS = {
   New: "New",
@@ -61,7 +61,7 @@ function fillProducts(value, order) {
     const name = line.name ?? "Product";
     item.textContent =
       `${line.quantity} × ${name}` +
-      (line.size ? ` (${line.size})` : "") +
+      (lineChoiceText(line) ? ` (${lineChoiceText(line)})` : "") +
       ` — ${formatIqd(line.priceIqd * line.quantity)}`;
     list.append(item);
   });

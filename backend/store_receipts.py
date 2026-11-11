@@ -212,6 +212,7 @@ def create_store_receipt(
                         "productId",
                         "quantity",
                         "size",
+                        "color",
                         "lines",
                         "productValueIqd",
                         "deliveryFeeIqd",

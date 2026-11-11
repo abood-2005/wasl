@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, useContext, useEffect, useState, type PropsWithChildren } from 'react';
 
+import { isColor, type Color } from '@/data/colors';
 import { SIZES, type Size } from '@/data/types';
 import { syncCartReminders } from '@/notifications/cart-reminders';
 import { useSettings } from '@/settings/settings-context';
@@ -8,6 +9,8 @@ export type CartItem = {
   productId: string;
   // The chosen size for clothes; null for a product without sizes.
   size: Size | null;
+  // The chosen colour; null for a product without colours.
+  color: Color | null;
   quantity: number;
 };
 
@@ -15,30 +18,40 @@ type Cart = {
   items: CartItem[];
   // All the pieces in the cart, for the number on the cart button.
   count: number;
-  // Adds to the same product and size if it is already in the cart, never above `max` (the stock left).
+  // Adds to the same product, size and colour if it is already in the cart, never above `max`
+  // (the stock left).
   addItem: (item: CartItem, max: number) => void;
-  setQuantity: (productId: string, size: Size | null, quantity: number) => void;
-  removeItem: (productId: string, size: Size | null) => void;
+  setQuantity: (item: CartItem, quantity: number) => void;
+  removeItem: (item: CartItem) => void;
 };
 
 const STORAGE_KEY = 'wasl.cart';
 
 const CartContext = createContext<Cart | null>(null);
 
-function isCartItem(value: unknown): value is CartItem {
-  if (typeof value !== 'object' || value === null) return false;
+// A saved cart line, or null for anything damaged. Lines saved before colours have none.
+function readCartItem(value: unknown): CartItem | null {
+  if (typeof value !== 'object' || value === null) return null;
   const item = value as Record<string, unknown>;
-  return (
+  const valid =
     typeof item.productId === 'string' &&
     (item.size === null || SIZES.includes(item.size as Size)) &&
+    (item.color === undefined || item.color === null || isColor(item.color)) &&
     typeof item.quantity === 'number' &&
     Number.isInteger(item.quantity) &&
-    item.quantity > 0
-  );
+    item.quantity > 0;
+  if (!valid) return null;
+  return {
+    productId: item.productId as string,
+    size: item.size as Size | null,
+    color: (item.color as Color | undefined) ?? null,
+    quantity: item.quantity as number,
+  };
 }
 
-function sameLine(item: CartItem, productId: string, size: Size | null) {
-  return item.productId === productId && item.size === size;
+// The same product in the same size and colour is one line.
+function sameLine(item: CartItem, other: Pick<CartItem, 'productId' | 'size' | 'color'>) {
+  return item.productId === other.productId && item.size === other.size && item.color === other.color;
 }
 
 // Saved on the phone; at checkout the backend checks prices and stock again.
@@ -54,7 +67,7 @@ export function CartProvider({ children }: PropsWithChildren) {
         try {
           const parsed = JSON.parse(text);
           if (Array.isArray(parsed)) {
-            setItems(parsed.filter(isCartItem));
+            setItems(parsed.flatMap((value) => readCartItem(value) ?? []));
           }
         } catch {
           // A damaged value is ignored, and the cart starts empty.
@@ -81,25 +94,25 @@ export function CartProvider({ children }: PropsWithChildren) {
   }, [items, loaded, t]);
   function addItem(item: CartItem, max: number) {
     setItems((current) => {
-      const existing = current.find((other) => sameLine(other, item.productId, item.size));
+      const existing = current.find((other) => sameLine(other, item));
       if (!existing) {
         return [...current, { ...item, quantity: Math.min(item.quantity, max) }];
       }
       const quantity = Math.min(existing.quantity + item.quantity, max);
-      return current.map((other) => (sameLine(other, item.productId, item.size) ? { ...other, quantity } : other));
+      return current.map((other) => (sameLine(other, item) ? { ...other, quantity } : other));
     });
   }
 
-  function removeItem(productId: string, size: Size | null) {
-    setItems((current) => current.filter((item) => !sameLine(item, productId, size)));
+  function removeItem(line: CartItem) {
+    setItems((current) => current.filter((item) => !sameLine(item, line)));
   }
 
-  function setQuantity(productId: string, size: Size | null, quantity: number) {
+  function setQuantity(line: CartItem, quantity: number) {
     if (quantity < 1) {
-      removeItem(productId, size);
+      removeItem(line);
       return;
     }
-    setItems((current) => current.map((item) => (sameLine(item, productId, size) ? { ...item, quantity } : item)));
+    setItems((current) => current.map((item) => (sameLine(item, line) ? { ...item, quantity } : item)));
   }
 
   const count = items.reduce((sum, item) => sum + item.quantity, 0);

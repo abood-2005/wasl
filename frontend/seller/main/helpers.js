@@ -10,18 +10,70 @@ export function sizeStockText(sizeStock) {
   return sizes.map((size) => `${shortSizes[size]} ${sizeStock[size]}`).join(" · ");
 }
 
+// The colours a product can come in (the API's list, backend/store_helpers.py COLORS), in the
+// order the colour picker shows them, with the swatch each one gets.
+export const colorSwatches = {
+  Black: "#111111",
+  White: "#ffffff",
+  Grey: "#9ca3af",
+  Beige: "#e8d9bf",
+  Brown: "#7b4b2a",
+  Red: "#d62828",
+  Pink: "#f4a6c0",
+  Orange: "#f28c28",
+  Yellow: "#f5d33b",
+  Green: "#2e8b57",
+  Olive: "#6b7a2e",
+  Blue: "#2f6fde",
+  Navy: "#1f2a5a",
+  Purple: "#7a4fb5",
+  Gold: "#c9a43b",
+  Silver: "#c0c4cc",
+  Multicolour: "conic-gradient(#d62828, #f5d33b, #2e8b57, #2f6fde, #7a4fb5, #d62828)"
+};
+export const colors = Object.keys(colorSwatches);
+
+// A small round swatch of the colour, for labels and lists.
+export function colorSwatch(color) {
+  const swatch = document.createElement("span");
+  swatch.className = "color-swatch";
+  swatch.style.background = colorSwatches[color] ?? "transparent";
+  swatch.setAttribute("aria-hidden", "true");
+  return swatch;
+}
+
+// "Black 3 · White 0" for product cards.
+export function colorStockText(colorStock) {
+  return colorStock.map((entry) => `${entry.color} ${entry.stock}`).join(" · ");
+}
+
+// "Black, Large" for a line with a colour and a size; "" for neither.
+export function lineChoiceText(line) {
+  return [line.color, line.size].filter(Boolean).join(", ");
+}
+
 // An order's products: `lines` for an order from the Mooda app (several products, their
 // names kept from when it was ordered), else the one product of a seller-site order.
 export function orderLines(order) {
-  return order.lines ?? [{ productId: order.productId, size: order.size, quantity: order.quantity }];
+  return (
+    order.lines ?? [
+      {
+        productId: order.productId,
+        size: order.size,
+        color: order.color,
+        quantity: order.quantity
+      }
+    ]
+  );
 }
 
-// "T-shirt (Medium) x 2, Cap x 1" for an order row.
+// "T-shirt (Black, Medium) x 2, Cap x 1" for an order row.
 export function orderItemText(portal, order) {
   return orderLines(order)
     .map((line) => {
       const name = line.name ?? portal.product(line.productId)?.name ?? "Unknown product";
-      return `${name}${line.size ? ` (${line.size})` : ""} x ${line.quantity}`;
+      const choice = lineChoiceText(line);
+      return `${name}${choice ? ` (${choice})` : ""} x ${line.quantity}`;
     })
     .join(", ");
 }

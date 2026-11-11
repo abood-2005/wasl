@@ -15,6 +15,9 @@ export function orderProblem(
       return t('notEnoughStock')
         .replace('{n}', String(error.details.available ?? 0))
         .replace('{name}', nameOf(String(error.details.productId ?? '')));
+    case 'choose_color':
+    case 'choose_size':
+      return t('chooseAgain').replace('{name}', nameOf(String(error.details.productId ?? '')));
     case 'prices_changed':
       return t('pricesChanged');
     case 'product_unavailable':

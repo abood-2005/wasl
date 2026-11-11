@@ -96,7 +96,7 @@ Rules:
 - Always use the tools for products, prices, stock, sizes and orders. Never make up a \
 product, a price, a size, a delivery time or an order status. Mention only products \
 that a tool returned.
-- Sizes are Small, Medium, Large and XLarge (S, M, L, XL).
+- Sizes are Small, Medium, Large and XLarge (S, M, L, XL). Some clothes come in colours: mention only the colours in colorsInStock.
 - Answer in the customer's language and way of speaking (Iraqi Arabic, standard Arabic \
 or English). Keep answers short and friendly: a few sentences, plain text, no markdown, \
 no tables. Don't repeat details the product cards already show, like every price.
@@ -255,6 +255,10 @@ def product_for_claude(product: dict, categories: dict[str, str]) -> dict:
         "priceIqd": product["price"],
         "category": categories.get(product.get("categoryId") or "", None),
         "sizesInStock": sizes,
+        # Null: the product has no colours to choose.
+        "colorsInStock": [entry["color"] for entry in product["colors"]]
+        if product.get("colors") is not None
+        else None,
         "piecesInStock": product["stock"],
         "rating": product["rating"] or None,
         "ratings": product["ratingCount"],
@@ -274,7 +278,12 @@ def order_for_claude(order: dict) -> dict:
         "totalIqd": order["total"],
         "deliveryFeeIqd": order["deliveryFee"],
         "items": [
-            {"name": line.get("name"), "size": line.get("size"), "quantity": line.get("quantity")}
+            {
+                "name": line.get("name"),
+                "size": line.get("size"),
+                "color": line.get("color"),
+                "quantity": line.get("quantity"),
+            }
             for line in order["lines"]
         ],
         "rated": order["rating"] is not None,

@@ -1,5 +1,14 @@
 import { sellerApi } from "../api.js";
-import { addImage, formatIqd, showMessage, sizes, sizeStockText } from "./helpers.js";
+import {
+  addImage,
+  colorStockText,
+  colorSwatch,
+  colors,
+  formatIqd,
+  showMessage,
+  sizes,
+  sizeStockText
+} from "./helpers.js";
 
 // The API shrinks photos after upload, so phone photos up to 8 MB are fine.
 const maxPhotoBytes = 8 * 1024 * 1024;
@@ -125,12 +134,177 @@ export function showProductPhoto(picture, product, fallback, group) {
   observer.observe(picture);
 }
 
-// With sizes on, stock is entered per size and the total is filled in.
+function colorPhotoPath(productId, color) {
+  return `/api/store/products/${encodeURIComponent(productId)}/colors/${encodeURIComponent(color)}/photo`;
+}
+
+// Colour photos shown in the open form, given back to the browser when it closes.
+const colorThumbs = [];
+
+function colorRows() {
+  return [...document.querySelectorAll("#product-color-rows .color-row")];
+}
+
+// Each chosen colour's stock, in the order the seller chose them: with sizes, the stock of each
+// size and their total; without, the colour's own number.
+function readColors(form) {
+  const hasSizes = form.elements.namedItem("hasSizes").checked;
+  return colorRows().map((row) => {
+    const color = row.dataset.color;
+    const number = (name) => Number(form.elements.namedItem(name).value);
+    if (!hasSizes) return { color, stock: number(`color-${color}-stock`), sizeStock: null };
+    const sizeStock = Object.fromEntries(
+      sizes.map((size) => [size, number(`color-${color}-size-${size}`)])
+    );
+    const stock = Object.values(sizeStock).reduce((total, count) => total + count, 0);
+    return { color, stock, sizeStock };
+  });
+}
+
+function numberInput(name, value, label) {
+  const input = document.createElement("input");
+  input.type = "number";
+  input.name = name;
+  input.min = "0";
+  input.step = "1";
+  input.value = String(value ?? 0);
+  if (label) input.setAttribute("aria-label", label);
+  return input;
+}
+
+// One chosen colour in the form: its stock (or its sizes' stock) and its own photo.
+function addColorRow(form, color, entry = null, product = null) {
+  const row = document.createElement("div");
+  row.className = "color-row";
+  row.dataset.color = color;
+
+  const heading = document.createElement("div");
+  heading.className = "color-row-heading";
+  const title = document.createElement("strong");
+  title.append(colorSwatch(color), color);
+  const remove = document.createElement("button");
+  remove.type = "button";
+  remove.className = "text-button";
+  remove.textContent = "Remove";
+  remove.addEventListener("click", () => toggleColor(form, color));
+  heading.append(title, remove);
+
+  const plain = document.createElement("label");
+  plain.className = "color-stock";
+  plain.append("Items in stock", numberInput(`color-${color}-stock`, entry?.stock));
+
+  const sized = document.createElement("div");
+  sized.className = "color-size-grid";
+  for (const size of sizes) {
+    const label = document.createElement("label");
+    label.append(
+      size,
+      numberInput(`color-${color}-size-${size}`, entry?.sizeStock?.[size], `${color} ${size}`)
+    );
+    sized.append(label);
+  }
+
+  const photo = document.createElement("div");
+  photo.className = "color-photo";
+  const thumb = document.createElement("div");
+  thumb.className = "color-photo-thumb";
+  const file = document.createElement("input");
+  file.type = "file";
+  file.name = `color-${color}-photo`;
+  file.accept = "image/png,image/jpeg";
+  file.hidden = true;
+  const choose = document.createElement("button");
+  choose.type = "button";
+  choose.className = "file-button";
+  choose.textContent = "Choose photo";
+  choose.addEventListener("click", () => file.click());
+  const note = document.createElement("span");
+  note.className = "muted";
+  const version = product?.colorPhotos?.[color];
+  note.textContent = version
+    ? `${color} has its own photo`
+    : `No photo: the main photo shows for ${color}`;
+  file.addEventListener("change", () => {
+    note.textContent = file.files[0]?.name ?? note.textContent;
+  });
+  photo.append(thumb, choose, file, note);
+  if (version) {
+    const keep = document.createElement("label");
+    keep.className = "check-row";
+    const removePhoto = document.createElement("input");
+    removePhoto.type = "checkbox";
+    removePhoto.name = `color-${color}-removePhoto`;
+    keep.append(removePhoto, "Use the main photo instead");
+    photo.append(keep);
+    sellerApi
+      .request(`${colorPhotoPath(product.id, color)}?v=${encodeURIComponent(version)}`, {
+        responseType: "blob"
+      })
+      .then((blob) => {
+        const url = URL.createObjectURL(blob);
+        colorThumbs.push(url);
+        if (row.isConnected) addImage(thumb, url, "");
+      })
+      .catch(() => {
+        // The note still says it has a photo.
+      });
+  }
+
+  row.append(heading, plain, sized, photo);
+  document.querySelector("#product-color-rows").append(row);
+}
+
+// The colour chips: choosing one adds its row; choosing it again (or Remove) takes it away.
+function toggleColor(form, color) {
+  const row = colorRows().find((item) => item.dataset.color === color);
+  if (row) row.remove();
+  else addColorRow(form, color);
+  updateSizeFields(form);
+}
+
+function clearColorRows() {
+  document.querySelector("#product-color-rows").replaceChildren();
+  for (const url of colorThumbs.splice(0)) URL.revokeObjectURL(url);
+}
+
+function buildColorChoices(form) {
+  const box = document.querySelector("#product-color-choices");
+  for (const color of colors) {
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = "color-chip";
+    chip.dataset.color = color;
+    chip.setAttribute("aria-pressed", "false");
+    chip.append(colorSwatch(color), color);
+    chip.addEventListener("click", () => toggleColor(form, color));
+    box.append(chip);
+  }
+}
+
 // With sizes on, stock is entered per size and the total is filled in, and
-// every size's measurements become required.
+// every size's measurements become required. With colours on, stock (and each size's)
+// is entered per colour and the totals are filled in.
 function updateSizeFields(form) {
   const hasSizes = form.elements.namedItem("hasSizes").checked;
-  document.querySelector("#product-sizes").hidden = !hasSizes;
+  const hasColors = form.elements.namedItem("hasColors").checked;
+  document.querySelector("#product-colors").hidden = !hasColors;
+  const chosen = new Set(colorRows().map((row) => row.dataset.color));
+  for (const chip of document.querySelectorAll("#product-color-choices .color-chip")) {
+    chip.setAttribute("aria-pressed", String(chosen.has(chip.dataset.color)));
+  }
+  for (const row of colorRows()) {
+    row.querySelector(".color-stock").hidden = hasSizes;
+    row.querySelector(".color-size-grid").hidden = !hasSizes;
+  }
+  const colorStock = hasColors ? readColors(form) : null;
+  if (colorStock && hasSizes) {
+    for (const size of sizes) {
+      form.elements.namedItem(`size${size}`).value = String(
+        colorStock.reduce((total, entry) => total + (entry.sizeStock[size] || 0), 0)
+      );
+    }
+  }
+  document.querySelector("#product-sizes").hidden = !hasSizes || hasColors;
   document.querySelector("#product-measurements").hidden = !hasSizes;
   // Only a size with stock needs its measurements; the others may stay empty.
   for (const size of sizes) {
@@ -142,8 +316,10 @@ function updateSizeFields(form) {
     }
   }
   const stock = form.elements.namedItem("stock");
-  stock.readOnly = hasSizes;
-  if (hasSizes) {
+  stock.readOnly = hasSizes || hasColors;
+  if (colorStock) {
+    stock.value = String(colorStock.reduce((total, entry) => total + (entry.stock || 0), 0));
+  } else if (hasSizes) {
     stock.value = String(
       sizes.reduce(
         (total, size) => total + (Number(form.elements.namedItem(`size${size}`).value) || 0),
@@ -277,6 +453,17 @@ export const productMethods = {
       facts.append(stock, price);
 
       copy.append(title, sku, description);
+      if (product.colorStock) {
+        const colorLine = document.createElement("div");
+        colorLine.className = "product-colors";
+        colorLine.setAttribute("aria-label", colorStockText(product.colorStock));
+        for (const entry of product.colorStock) {
+          const item = document.createElement("span");
+          item.append(colorSwatch(entry.color), `${entry.color} ${entry.stock}`);
+          colorLine.append(item);
+        }
+        copy.append(colorLine);
+      }
       if (product.sizeStock) {
         const sizeLine = document.createElement("div");
         sizeLine.className = "product-sizes";
@@ -316,6 +503,8 @@ export const productMethods = {
     // stock number from one that orders have changed in the meantime.
     this.editingProductStock = product?.stock ?? null;
     this.editingProductSizes = product?.sizeStock ?? null;
+    this.editingProductColors = product?.colorStock ?? null;
+    clearColorRows();
     if (product) {
       for (const field of ["name", "sku", "priceIqd", "stock", "description"]) {
         form.elements.namedItem(field).value = product[field] ?? "";
@@ -324,6 +513,8 @@ export const productMethods = {
     form.elements.namedItem("categoryId").value = product?.categoryId ?? "";
     form.elements.namedItem("gender").value = product?.gender ?? "";
     form.elements.namedItem("hasSizes").checked = Boolean(product?.sizeStock);
+    form.elements.namedItem("hasColors").checked = Boolean(product?.colorStock);
+    for (const entry of product?.colorStock ?? []) addColorRow(form, entry.color, entry, product);
     for (const size of sizes) {
       form.elements.namedItem(`size${size}`).value = product?.sizeStock?.[size] ?? 0;
     }
@@ -360,11 +551,13 @@ export const productMethods = {
     if (dialog.open) dialog.close();
     document.querySelector("#product-form-home").append(form);
     form.reset();
+    clearColorRows();
     updateSizeFields(form);
     form.hidden = true;
     this.editingProductId = null;
     this.editingProductStock = null;
     this.editingProductSizes = null;
+    this.editingProductColors = null;
     document.querySelector("#product-image-filename").textContent = "No photo selected";
     showMessage("#product-message", "");
   },
@@ -381,13 +574,35 @@ export const productMethods = {
     const categoryId = String(data.get("categoryId") ?? "");
     const gender = String(data.get("gender") ?? "");
     const priceIqd = Number(data.get("priceIqd"));
+    const colorStock = data.get("hasColors") === "on" ? readColors(form) : null;
     const sizeStock =
       data.get("hasSizes") === "on"
-        ? Object.fromEntries(sizes.map((size) => [size, Number(data.get(`size${size}`))]))
+        ? Object.fromEntries(
+            sizes.map((size) => [
+              size,
+              colorStock
+                ? colorStock.reduce((total, entry) => total + entry.sizeStock[size], 0)
+                : Number(data.get(`size${size}`))
+            ])
+          )
         : null;
-    const stock = sizeStock
-      ? Object.values(sizeStock).reduce((total, count) => total + count, 0)
-      : Number(data.get("stock"));
+    const stock = colorStock
+      ? colorStock.reduce((total, entry) => total + entry.stock, 0)
+      : sizeStock
+        ? Object.values(sizeStock).reduce((total, count) => total + count, 0)
+        : Number(data.get("stock"));
+    // Each colour's new photo, and the colours going back to the main photo.
+    const colorPhotos = (colorStock ?? []).flatMap(({ color }) => {
+      const chosen = data.get(`color-${color}-photo`);
+      return chosen instanceof File && chosen.size > 0 ? [{ color, file: chosen }] : [];
+    });
+    const removedColorPhotos = (colorStock ?? [])
+      .map(({ color }) => color)
+      .filter(
+        (color) =>
+          data.get(`color-${color}-removePhoto`) === "on" &&
+          !colorPhotos.some((photo) => photo.color === color)
+      );
     // A size with no stock and every box empty sends null (no measurements).
     const sizeMeasurements = sizeStock
       ? Object.fromEntries(
@@ -443,7 +658,14 @@ export const productMethods = {
     ) {
       return showMessage("#product-message", "This SKU already exists.", true);
     }
-    const counts = [stock, ...Object.values(sizeStock ?? {})];
+    if (colorStock && !colorStock.length) {
+      return showMessage("#product-message", "Choose at least one colour.", true);
+    }
+    const counts = [
+      stock,
+      ...Object.values(sizeStock ?? {}),
+      ...(colorStock ?? []).flatMap((entry) => [entry.stock, ...Object.values(entry.sizeStock ?? {})])
+    ];
     if (
       !Number.isInteger(priceIqd) ||
       priceIqd < 0 ||
@@ -457,6 +679,14 @@ export const productMethods = {
     }
     if (hasNewPhoto && !isAllowedPhoto(file)) {
       return showMessage("#product-message", "Choose a PNG or JPEG photo under 8 MB.", true);
+    }
+    const badColorPhoto = colorPhotos.find((photo) => !isAllowedPhoto(photo.file));
+    if (badColorPhoto) {
+      return showMessage(
+        "#product-message",
+        `Choose a PNG or JPEG photo under 8 MB for ${badColorPhoto.color}.`,
+        true
+      );
     }
 
     const button = document.querySelector("#product-form-submit");
@@ -473,13 +703,15 @@ export const productMethods = {
             stock,
             sizeStock,
             sizeMeasurements,
+            colorStock,
             description,
             categoryId,
             ...(gender ? { gender } : {}),
             ...(existing
               ? {
                   expectedStock: this.editingProductStock,
-                  expectedSizeStock: this.editingProductSizes
+                  expectedSizeStock: this.editingProductSizes,
+                  expectedColorStock: this.editingProductColors
                 }
               : {})
           }
@@ -507,6 +739,29 @@ export const productMethods = {
           photoError = error.message || "Photo upload failed.";
         }
       }
+      for (const { color, file: colorFile } of colorPhotos) {
+        try {
+          await sellerApi.request(colorPhotoPath(savedProduct.id, color), {
+            method: "PUT",
+            file: colorFile,
+            responseType: "none"
+          });
+        } catch (error) {
+          photoError ??= `${color}: ${error.message || "Photo upload failed."}`;
+        }
+      }
+      for (const color of removedColorPhotos) {
+        try {
+          await sellerApi.request(colorPhotoPath(savedProduct.id, color), {
+            method: "DELETE",
+            responseType: "none"
+          });
+        } catch (error) {
+          photoError ??= `${color}: ${error.message || "Could not remove the photo."}`;
+        }
+      }
+      // The colours' photo versions changed: read them again.
+      if (colorPhotos.length || removedColorPhotos.length) await this.loadProducts();
 
       this.closeProductForm();
       this.renderProducts();
@@ -592,6 +847,7 @@ export const productMethods = {
 
 export function bindProducts(portal) {
   buildMeasurementRows();
+  buildColorChoices(document.querySelector("#product-form"));
   // Opening Products reloads them: stock changes as orders come in.
   document
     .querySelector('[data-page="products"]')
@@ -616,6 +872,12 @@ export function bindProducts(portal) {
   productForm.elements
     .namedItem("hasSizes")
     .addEventListener("change", () => updateSizeFields(productForm));
+  productForm.elements
+    .namedItem("hasColors")
+    .addEventListener("change", () => updateSizeFields(productForm));
+  document
+    .querySelector("#product-color-rows")
+    .addEventListener("input", () => updateSizeFields(productForm));
   document
     .querySelector("#product-sizes")
     .addEventListener("input", () => updateSizeFields(productForm));

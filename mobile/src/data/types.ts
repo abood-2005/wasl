@@ -1,6 +1,7 @@
 import type Ionicons from '@expo/vector-icons/Ionicons';
 import type { ComponentProps } from 'react';
 
+import type { Color } from '@/data/colors';
 import type { Language } from '@/i18n/strings';
 
 export const SIZES = ['Small', 'Medium', 'Large', 'XLarge'] as const;
@@ -50,6 +51,8 @@ export type Product = {
   sizeStock: Record<Size, number> | null;
   // Each size's measurements in cm for clothes; a size the seller left empty is null.
   sizeMeasurements?: Record<Size, Record<Measurement, number> | null> | null;
+  // The colours in stock, in the seller's order; null (or missing) for a product without colours.
+  colors?: ColorOption[] | null;
   // Average stars from customers with a Delivered order, and how many rated.
   rating: number;
   ratingCount: number;
@@ -57,6 +60,15 @@ export type Product = {
   sold: number;
   // When the store added the product (ISO date and time).
   addedAt: string | null;
+};
+
+// One colour the product comes in, in stock: its stock (and each size's, for clothes with sizes)
+// and its own photo (null: the product's photo shows).
+export type ColorOption = {
+  color: Color;
+  stock: number;
+  sizeStock: Record<Size, number> | null;
+  photo: string | null;
 };
 
 export type ProductCardItem = Product & { storeName: string };
