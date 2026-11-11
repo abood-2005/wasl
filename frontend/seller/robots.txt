@@ -1,0 +1,3 @@
+# Mooda's seller, admin and API addresses are private tools, not public pages.
+User-agent: *
+Disallow: /

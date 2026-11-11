@@ -8,6 +8,7 @@ from fastapi.exception_handlers import (
 )
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import PlainTextResponse
 
 from backend.admin_activity import router as admin_activity_router
 from backend.admin_analytics import router as admin_analytics_router
@@ -163,6 +164,12 @@ app.include_router(looks_router)
 @app.get("/health")
 def health():
     return {"status": "ok"}
+
+
+# The API is for the app and the sites only: no crawler needs any of it.
+@app.get("/robots.txt", include_in_schema=False, response_class=PlainTextResponse)
+def robots_txt():
+    return "User-agent: *\nDisallow: /\n"
 
 
 @app.get("/health/database")
