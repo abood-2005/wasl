@@ -47,6 +47,11 @@ const SIZE_LABELS: Record<Size, StringKey> = {
 const LOW_STOCK = 7;
 
 
+// A product's one colour in stock, chosen for the customer; null when there are several (or none).
+function onlyColor(product: ProductDetails | null): Color | null {
+  return product?.colors?.length === 1 ? product.colors[0].color : null;
+}
+
 export default function ProductScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { colors, isRTL, t } = useSettings();
@@ -61,8 +66,9 @@ export default function ProductScreen() {
   const [product, setProduct] = useState<ProductDetails | null>(kept);
   const [loading, setLoading] = useState(kept === null);
   const [size, setSize] = useState<Size | null>(null);
-  // The chosen colour; the first in stock until the customer chooses another.
-  const [color, setColor] = useState<Color | null>(kept?.colors?.[0]?.color ?? null);
+  // The chosen colour: none until the customer chooses one (the page opens on the main photo,
+  // the one on the product's card), unless the product has only one colour.
+  const [color, setColor] = useState<Color | null>(onlyColor(kept));
   const [quantity, setQuantity] = useState(1);
   const [added, setAdded] = useState(false);
   const [more, setMore] = useState<ProductCardItem[]>([]);
@@ -91,9 +97,9 @@ export default function ProductScreen() {
           setSize(null);
           setQuantity(1);
         }
-        // A colour that sold out since (or none chosen yet) becomes the first in stock.
+        // A colour that sold out since is no longer chosen.
         setColor((chosen) =>
-          result?.colors?.some((option) => option.color === chosen) ? chosen : (result?.colors?.[0]?.color ?? null),
+          result?.colors?.some((option) => option.color === chosen) ? chosen : onlyColor(result),
         );
         setLoading(false);
       })
@@ -194,10 +200,8 @@ export default function ProductScreen() {
   // otherwise of the chosen colour, otherwise of the whole product.
   const shownStock = sizeStock && size ? sizeStock[size] : (chosenColor?.stock ?? product.stock);
   const lowStock = shownStock >= 1 && shownStock <= LOW_STOCK;
-  // The chosen colour's own photo first, then the product's.
-  const photos = chosenColor?.photo
-    ? [chosenColor.photo, ...product.photos.filter((photo) => photo !== chosenColor.photo)]
-    : product.photos;
+  // The chosen colour's own photo; the main photo (the card's) until a colour is chosen.
+  const photos = chosenColor?.photo ? [chosenColor.photo] : product.photos;
 
   function chooseSize(option: Size) {
     setSize(option);
