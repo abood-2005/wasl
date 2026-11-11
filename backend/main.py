@@ -36,6 +36,7 @@ from backend.observability import (
     log_context,
     logger,
 )
+from backend.origin_guard import OriginGuardMiddleware
 from backend.push import start_low_stock_alerts
 from backend.security_headers import SecurityHeadersMiddleware
 from backend.store_accounts import router as store_accounts_router
@@ -128,6 +129,8 @@ app.add_middleware(
 # Added last, so it is outermost: every response gets the headers, CORS
 # answers and server errors included.
 app.add_middleware(SecurityHeadersMiddleware)
+# Outermost of all: a request that went around Cloudflare is refused before anything else.
+app.add_middleware(OriginGuardMiddleware)
 
 app.include_router(auth_router)
 app.include_router(admin_two_factor_router)
