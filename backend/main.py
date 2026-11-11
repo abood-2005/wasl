@@ -27,6 +27,8 @@ from backend.customer_products import router as customer_products_router
 from backend.customer_push import router as customer_push_router
 from backend.customer_stores import router as customer_stores_router
 from backend.database import close_pool, database_is_available, open_pool
+from backend.looks import router as looks_router
+from backend.looks import start_looks_job
 from backend.observability import (
     RequestContextMiddleware,
     configure_logging,
@@ -58,7 +60,9 @@ async def lifespan(app: FastAPI):
     open_pool()
     logger.info("Startup complete: database pool open")
     stop_low_stock_alerts = start_low_stock_alerts()
+    stop_looks_job = start_looks_job()
     yield
+    stop_looks_job.set()
     stop_low_stock_alerts.set()
     close_pool()
     logger.info("Shutdown complete: database pool closed")
@@ -153,6 +157,7 @@ app.include_router(customer_coupons_router)
 app.include_router(ai_router)
 app.include_router(ai_chat_router)
 app.include_router(ai_photo_router)
+app.include_router(looks_router)
 
 
 @app.get("/health")

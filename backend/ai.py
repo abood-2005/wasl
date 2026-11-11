@@ -1,5 +1,6 @@
 """The Mooda app's AI (Claude, by Anthropic): its settings, each customer's daily allowance,
-and the Anthropic client. The features (smart search, chat and order help, search by photo)
+and the Anthropic client. The features (chat with smart search and order help, and the daily
+allowance of search by photo, which uses Voyage AI instead: backend/looks.py)
 use `require_ai`, `use_allowance`, `give_back`, `record_usage` and `client` from here.
 
 Railway variables:
@@ -8,8 +9,7 @@ Railway variables:
 - AI_ENABLED: "on" lets customers use the AI. Off when missing, so new AI code arrives
   switched off; turn it on per environment when it has been tried.
 - AI_TEXT_MODEL (claude-haiku-5-5): smart search, chat and order help.
-- AI_PHOTO_MODEL (claude-sonnet-5-5): search by photo.
-- AI_MESSAGES_PER_DAY (50) and AI_PHOTOS_PER_DAY (5): each customer's allowance for a
+- AI_MESSAGES_PER_DAY (50) and AI_PHOTOS_PER_DAY (20): each customer's allowance for a
   Baghdad day. Messages count chat, order help and smart search together.
 """
 
@@ -33,7 +33,7 @@ router = APIRouter(prefix="/api/customer", tags=["customer"])
 Kind = Literal["messages", "photos"]
 # The usage table's column for each kind; also the only names put into its SQL.
 COLUMNS: dict[str, str] = {"messages": "messages", "photos": "photos"}
-DEFAULTS = {"messages": 50, "photos": 5}
+DEFAULTS = {"messages": 50, "photos": 20}
 TODAY = "(now() AT TIME ZONE 'Asia/Baghdad')::date"
 KEEP_DAYS = 90
 
@@ -79,10 +79,6 @@ def available() -> bool:
 
 def text_model() -> str:
     return os.getenv("AI_TEXT_MODEL", "").strip() or "claude-haiku-5-5"
-
-
-def photo_model() -> str:
-    return os.getenv("AI_PHOTO_MODEL", "").strip() or "claude-sonnet-5-5"
 
 
 def per_day(kind: Kind) -> int:
