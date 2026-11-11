@@ -44,7 +44,7 @@ class SettingsTests(unittest.TestCase):
                 self.assertEqual(looks.available(), expected is not None)
 
     def test_min_similarity(self):
-        for value, expected in (("", 0.65), ("0.8", 0.8), ("2", 1.0), ("-1", 0.0), ("x", 0.65)):
+        for value, expected in (("", 0.5), ("0.8", 0.8), ("2", 1.0), ("-1", 0.0), ("x", 0.5)):
             with (
                 self.subTest(value=value),
                 mock.patch.dict(os.environ, {"LOOKS_MIN_SIMILARITY": value}),

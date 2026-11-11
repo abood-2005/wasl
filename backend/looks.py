@@ -10,9 +10,9 @@ photo is fingerprinted when they search with it, and is not kept.
 Railway variables:
 - VOYAGE_API_KEY: the key from the Voyage AI dashboard, only the key itself. Without it there
   are no fingerprints, "Looks like this" is empty and search by photo is off.
-- LOOKS_MIN_SIMILARITY (0.65): how alike (0 to 1) a product must look to be shown. Measured:
-  the same kind of item scores about 0.75 or more (also in another colour), only the same
-  colour about 0.55, unrelated photos under 0.4.
+- LOOKS_MIN_SIMILARITY (0.5): how alike (0 to 1) a product must look to be shown. Measured on
+  real product photos: the same kind of item scores about 0.5 to 0.8 (shoes with shoes, shirts
+  with shirts), while half of all pairs are under 0.3 and nine in ten under 0.5.
 """
 
 import base64
@@ -48,7 +48,7 @@ PER_RUN = 16
 RUN_SECONDS = 60
 # The photo kinds Voyage reads (product photos are always one of these).
 KINDS = ("image/jpeg", "image/png")
-DEFAULT_MIN_SIMILARITY = 0.65
+DEFAULT_MIN_SIMILARITY = 0.5
 MOST_ALIKE = 10
 
 FROM_LOOKS = """

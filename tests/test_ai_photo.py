@@ -30,6 +30,9 @@ class PhotoTests(unittest.TestCase):
             "give_back": mock.Mock(),
             "fingerprints": mock.Mock(return_value=([VECTOR], 1_048_576)),
             "closest_products": mock.Mock(return_value=[{"id": "p1"}, {"id": "p2"}]),
+            "list_products_by_ids": mock.Mock(
+                side_effect=lambda ids: [{"id": i, "store": {"id": "s1"}} for i in ids]
+            ),
         }
         self.mocks = {}
         for name, fake in patches.items():
@@ -45,7 +48,12 @@ class PhotoTests(unittest.TestCase):
     def test_shows_the_products_that_look_most_alike(self):
         answer = self.search(language="en")
         self.assertEqual(answer["reply"], ai_photo.FOUND["en"])
-        self.assertEqual(answer["products"], [{"id": "p1"}, {"id": "p2"}])
+        # With their stores, as the app reads them.
+        self.assertEqual(
+            answer["products"],
+            [{"id": "p1", "store": {"id": "s1"}}, {"id": "p2", "store": {"id": "s1"}}],
+        )
+        self.mocks["list_products_by_ids"].assert_called_once_with(["p1", "p2"])
         self.assertEqual(answer["photosLeft"], 19)
         self.mocks["fingerprints"].assert_called_once_with([(JPEG_BYTES, "image/jpeg")])
         self.mocks["closest_products"].assert_called_once_with(
@@ -63,6 +71,7 @@ class PhotoTests(unittest.TestCase):
         answer = self.search()
         self.assertEqual(answer["reply"], ai_photo.NOTHING_ALIKE["ar"])
         self.assertEqual(answer["products"], [])
+        self.mocks["list_products_by_ids"].assert_not_called()
         self.mocks["give_back"].assert_not_called()
 
     def test_when_voyage_fails_the_photo_is_given_back(self):

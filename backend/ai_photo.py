@@ -17,6 +17,7 @@ from pydantic import BaseModel, ConfigDict, StringConstraints
 
 from backend.ai import give_back, refusal, require_ai, use_allowance
 from backend.customer_auth import require_customer
+from backend.customer_products import list_products_by_ids
 from backend.looks import LooksError, available, closest_products, fingerprints
 from backend.observability import log_context
 
@@ -91,7 +92,9 @@ def search_by_photo(request: PhotoRequest, customer: dict = Depends(require_cust
     left = use_allowance(customer["id"], "photos")
     try:
         (vector,), pixels = fingerprints([(data, kind)])
-        products = closest_products(vector, exclude_id=None, limit=MOST_PRODUCTS)
+        alike = closest_products(vector, exclude_id=None, limit=MOST_PRODUCTS)
+        # Each with its store, the way the app reads the products of an answer.
+        products = list_products_by_ids([product["id"] for product in alike]) if alike else []
     except LooksError as error:
         give_back(customer["id"], "photos")
         logger.warning("Photo search failed: %s", error)
