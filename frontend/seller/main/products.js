@@ -221,21 +221,21 @@ function addColorRow(form, color, entry = null, product = null) {
   const note = document.createElement("span");
   note.className = "muted";
   const version = product?.colorPhotos?.[color];
+  // Every colour needs its own photo, so customers always see the colour they choose.
   note.textContent = version
-    ? `${color} has its own photo`
-    : `No photo: the main photo shows for ${color}`;
+    ? `${color}'s photo (choose another to change it)`
+    : `Required: a photo of the product in ${color}`;
   file.addEventListener("change", () => {
-    note.textContent = file.files[0]?.name ?? note.textContent;
+    const chosen = file.files[0];
+    if (!chosen) return;
+    note.textContent = chosen.name;
+    const url = URL.createObjectURL(chosen);
+    colorThumbs.push(url);
+    thumb.replaceChildren();
+    addImage(thumb, url, "");
   });
   photo.append(thumb, choose, file, note);
   if (version) {
-    const keep = document.createElement("label");
-    keep.className = "check-row";
-    const removePhoto = document.createElement("input");
-    removePhoto.type = "checkbox";
-    removePhoto.name = `color-${color}-removePhoto`;
-    keep.append(removePhoto, "Use the main photo instead");
-    photo.append(keep);
     sellerApi
       .request(`${colorPhotoPath(product.id, color)}?v=${encodeURIComponent(version)}`, {
         responseType: "blob"
@@ -591,17 +591,16 @@ export const productMethods = {
       : sizeStock
         ? Object.values(sizeStock).reduce((total, count) => total + count, 0)
         : Number(data.get("stock"));
-    // Each colour's new photo, and the colours going back to the main photo.
+    // Each colour's new photo, and the colours that still have none.
     const colorPhotos = (colorStock ?? []).flatMap(({ color }) => {
       const chosen = data.get(`color-${color}-photo`);
       return chosen instanceof File && chosen.size > 0 ? [{ color, file: chosen }] : [];
     });
-    const removedColorPhotos = (colorStock ?? [])
+    const colorsWithoutPhoto = (colorStock ?? [])
       .map(({ color }) => color)
       .filter(
         (color) =>
-          data.get(`color-${color}-removePhoto`) === "on" &&
-          !colorPhotos.some((photo) => photo.color === color)
+          !existing?.colorPhotos?.[color] && !colorPhotos.some((photo) => photo.color === color)
       );
     // A size with no stock and every box empty sends null (no measurements).
     const sizeMeasurements = sizeStock
@@ -660,6 +659,13 @@ export const productMethods = {
     }
     if (colorStock && !colorStock.length) {
       return showMessage("#product-message", "Choose at least one colour.", true);
+    }
+    if (colorsWithoutPhoto.length) {
+      return showMessage(
+        "#product-message",
+        `Choose a photo for ${colorsWithoutPhoto.join(", ")}. Each colour needs its own photo.`,
+        true
+      );
     }
     const counts = [
       stock,
@@ -750,18 +756,8 @@ export const productMethods = {
           photoError ??= `${color}: ${error.message || "Photo upload failed."}`;
         }
       }
-      for (const color of removedColorPhotos) {
-        try {
-          await sellerApi.request(colorPhotoPath(savedProduct.id, color), {
-            method: "DELETE",
-            responseType: "none"
-          });
-        } catch (error) {
-          photoError ??= `${color}: ${error.message || "Could not remove the photo."}`;
-        }
-      }
       // The colours' photo versions changed: read them again.
-      if (colorPhotos.length || removedColorPhotos.length) await this.loadProducts();
+      if (colorPhotos.length) await this.loadProducts();
 
       this.closeProductForm();
       this.renderProducts();
