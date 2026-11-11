@@ -5,6 +5,7 @@ FROM postgres:18-alpine
 
 RUN apk add --no-cache rclone
 
+COPY receipt.sh /receipt.sh
 COPY backup.sh /backup.sh
 COPY restore_check.sh /restore_check.sh
 COPY restore.sh /restore.sh

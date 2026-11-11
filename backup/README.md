@@ -15,7 +15,23 @@ A lifecycle rule on the bucket deletes backups after 30 days.
   - `R2_BUCKET` = `mooda-backups`
   - `R2_ENDPOINT`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` from the R2 API token
 
-A run's log ends with `Backup uploaded: r2:mooda-backups/test/2026-11-12T00-00Z.dump (… bytes)`.
+A run's log ends with
+`Backup uploaded: r2:mooda-backups/test/2026-11-12T00-00Z.dump (… bytes, … tables, … rows)`.
+
+## How you know all the data came back
+
+Next to every `.dump`, backup.sh uploads a `.receipt` (see `receipt.sh`): the row count of
+every table in the dump, and the dump file's fingerprint (SHA-256). The counts come from
+the dump itself, which `pg_dump` takes as one consistent snapshot, so they are exactly the
+database at the moment of the backup.
+
+A restore (and `--check`) then proves two things before anything is swapped in:
+
+- the downloaded file's fingerprint equals the receipt's: the file is not damaged;
+- every table in the restored copy has exactly the receipt's row count, printed table by
+  table (`public.wasl_orders 152340 = 152340 ok`). One table off and nothing is swapped.
+
+Backups made before receipts existed still restore, with only the basic check.
 
 ## The db-tools service (for restores, run by hand)
 

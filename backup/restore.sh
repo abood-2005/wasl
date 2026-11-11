@@ -5,13 +5,15 @@
 #   3. swaps the databases: the live one is renamed "<name>_before_restore_<time>" and kept,
 #      the restored one takes the live name.
 # The API's DATABASE_URL stays exactly the same: it simply finds the restored data.
-# Nothing is swapped unless the restore and its check succeed.
+# Nothing is swapped unless the restore and its check succeed: with the backup's receipt
+# (see receipt.sh) the file's fingerprint and every table's row count must match exactly.
 #
 # Run from a computer with tools/restore_db.py, which runs it inside the db-tools service:
 #   RESTORE_CONFIRM      restore-test (or restore-production): a safety catch
 #   RESTORE_FILE         optional, e.g. 2026-12-03T00-00Z.dump; the newest when left out
 # "/restore.sh --list" only lists the backups.
 set -eu
+. "$(dirname "$0")/receipt.sh"
 
 for name in DATABASE_URL BACKUP_PREFIX R2_BUCKET R2_ENDPOINT R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY; do
   eval "value=\${$name:-}"
@@ -62,8 +64,23 @@ if [ -z "$file_name" ]; then
   exit 1
 fi
 file=/tmp/restore.dump
+receipt=/tmp/restore.receipt
 rclone copyto "r2:$R2_BUCKET/$BACKUP_PREFIX/$file_name" "$file"
 echo "Restoring $BACKUP_PREFIX/$file_name ($(wc -c < "$file") bytes) over database $live"
+has_receipt=yes
+fetch_receipt "$file_name" "$receipt" || case $? in
+  1) has_receipt=no ;;
+  *) echo "Not restored: the backup's receipt could not be downloaded." >&2; exit 1 ;;
+esac
+if [ "$has_receipt" = yes ]; then
+  if ! check_fingerprint "$file" "$receipt"; then
+    echo "Not restored: the downloaded file is not the one that was backed up (damaged)." >&2
+    exit 1
+  fi
+  echo "The file's fingerprint matches its receipt."
+else
+  echo "This backup has no receipt (made before receipts existed): only the basic check."
+fi
 
 # 2. Restore into the staging database. If anything fails before the swap, the staging
 # database is removed and the live one is untouched.
@@ -78,7 +95,7 @@ cleanup() {
     fi
     psql "$admin_url" -q -c "DROP DATABASE IF EXISTS $staging WITH (FORCE)" >/dev/null 2>&1 || true
   fi
-  rm -f "$file"
+  rm -f "$file" "$receipt"
 }
 trap cleanup EXIT
 psql "$admin_url" -q -v ON_ERROR_STOP=1 -c "DROP DATABASE IF EXISTS $staging WITH (FORCE)"
@@ -96,6 +113,13 @@ echo "$restored_counts"
 if [ "$(psql "$staging_url" -tA -c "SELECT count(*) FROM wasl_stores")" -eq 0 ]; then
   echo "Not restored: the backup has no stores, so it looks empty." >&2
   exit 1
+fi
+if [ "$has_receipt" = yes ]; then
+  echo "Every table against the receipt:"
+  if ! check_rows "$staging_url" "$receipt"; then
+    echo "Not restored: the restored copy is missing data (see DIFFERENT above)." >&2
+    exit 1
+  fi
 fi
 
 # 3. The swap. The live database stops taking connections, its connections are closed, and the
