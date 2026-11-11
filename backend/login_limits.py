@@ -68,9 +68,14 @@ def client_ip(request: Request) -> str:
 
 
 def client_country(request: Request) -> str | None:
-    """The visitor's country ("IQ"), when Cloudflare says; None otherwise."""
-    if not _via_cloudflare(request):
-        return None
+    """The visitor's country ("IQ"), when Cloudflare says (its IP Geolocation setting adds the
+    CF-IPCountry header); None otherwise.
+
+    Railway already puts the real visitor's address in X-Real-IP for requests that come through
+    Cloudflare, so the request can't be checked against Cloudflare's addresses here. The country
+    is only a label for the sign-in log: a request sent straight to Railway could at most put a
+    wrong country next to its own real address.
+    """
     country = (request.headers.get("cf-ipcountry") or "").strip().upper()
     # XX: unknown, T1: Tor.
     if len(country) == 2 and country.isalpha() and country != "XX":
