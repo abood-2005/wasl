@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import { useEffect, useEffectEvent, useState } from 'react';
 import { FlatList, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -94,7 +95,12 @@ export default function FavoritesScreen() {
           renderItem={({ item }) => <ProductCard product={item} width={cardWidth} />}
           ListHeaderComponent={header}
           ListEmptyComponent={
-            <EmptyState icon="heart-outline" title={t('noSavedProducts')} hint={t('noSavedProductsHint')} />
+            <EmptyState
+              icon="heart-outline"
+              title={t('noSavedProducts')}
+              hint={t('noSavedProductsHint')}
+              action={{ label: t('startShopping'), onPress: () => router.navigate('/') }}
+            />
           }
         />
       ) : (
@@ -106,7 +112,12 @@ export default function FavoritesScreen() {
           renderItem={({ item }) => <StoreRow store={item} />}
           ListHeaderComponent={header}
           ListEmptyComponent={
-            <EmptyState icon="storefront-outline" title={t('noSavedStores')} hint={t('noSavedStoresHint')} />
+            <EmptyState
+              icon="storefront-outline"
+              title={t('noSavedStores')}
+              hint={t('noSavedStoresHint')}
+              action={{ label: t('browseStores'), onPress: () => router.navigate('/search') }}
+            />
           }
         />
       )}

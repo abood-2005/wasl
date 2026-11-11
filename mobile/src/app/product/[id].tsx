@@ -143,10 +143,10 @@ export default function ProductScreen() {
   }, [id]);
 
 
-  // "Added to cart" shows for two seconds, then the button goes back to normal.
+  // "Added to cart" and "View cart" show for four seconds, then the button goes back to normal.
   useEffect(() => {
     if (!added) return;
-    const timer = setTimeout(() => setAdded(false), 2000);
+    const timer = setTimeout(() => setAdded(false), 4000);
     return () => clearTimeout(timer);
   }, [added]);
 
@@ -378,13 +378,27 @@ export default function ProductScreen() {
           styles.footer,
           { borderColor: colors.border, backgroundColor: colors.background, paddingBottom: insets.bottom + 12 },
         ]}>
-        <Pressable
-          onPress={addToCart}
-          disabled={!canAdd}
-          style={[styles.addButton, { backgroundColor: canAdd ? colors.tint : colors.surface }]}>
-          {added && <Ionicons name="checkmark" size={22} color="#FFFFFF" />}
-          <Text style={[styles.addText, { color: canAdd ? '#FFFFFF' : colors.muted }]}>{buttonLabel}</Text>
-        </Pressable>
+        <View style={styles.footerRow}>
+          {/* Just added: the way to the cart, so the customer doesn't have to look for it. */}
+          {added && (
+            <Pressable
+              onPress={() => router.push('/cart')}
+              accessibilityRole="button"
+              style={[styles.viewCart, { borderColor: colors.tint }]}>
+              <Ionicons name="cart-outline" size={20} color={colors.tint} />
+              <Text style={[styles.viewCartText, { color: colors.tint }]}>{t('viewCart')}</Text>
+            </Pressable>
+          )}
+          <Pressable
+            onPress={addToCart}
+            disabled={!canAdd}
+            style={[styles.addButton, { backgroundColor: canAdd ? colors.tint : colors.surface }]}>
+            {added && <Ionicons name="checkmark" size={22} color="#FFFFFF" />}
+            <Text numberOfLines={1} style={[styles.addText, { color: canAdd ? '#FFFFFF' : colors.muted }]}>
+              {buttonLabel}
+            </Text>
+          </Pressable>
+        </View>
       </View>
     </View>
   );
@@ -488,13 +502,33 @@ const styles = StyleSheet.create({
     paddingHorizontal: GUTTER,
     paddingTop: 12,
   },
+  footerRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
   addButton: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
     height: 56,
     borderRadius: 28,
+    paddingHorizontal: 12,
+  },
+  viewCart: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    height: 56,
+    borderRadius: 28,
+    borderWidth: 2,
+    paddingHorizontal: 20,
+  },
+  viewCartText: {
+    fontSize: 17,
+    fontWeight: '700',
   },
   addText: {
     fontSize: 17,
