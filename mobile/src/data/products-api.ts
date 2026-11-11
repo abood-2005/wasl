@@ -185,6 +185,13 @@ export async function fetchMoreFromStore(
   return (await apiGet<ApiProduct[]>(path, { limit })).map(toProduct);
 }
 
+// The product page's "Looks like this": products whose photos look most like this product's
+// (backend/looks.py compares Voyage AI photo fingerprints). Empty until the photo is fingerprinted.
+export async function fetchLooksLike(productId: string, limit = 10): Promise<ProductCardItem[]> {
+  const path = `/api/customer/products/${encodeURIComponent(productId)}/looks-like`;
+  return (await apiGet<ApiProduct[]>(path, { limit })).map(toProduct);
+}
+
 // The categories that have products to show, for the Home filter's Category row.
 // They rarely change, so the list is asked for at most once every few minutes.
 export async function fetchCategories(): Promise<Category[]> {

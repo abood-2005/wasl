@@ -23,7 +23,7 @@ import RatingStars from '@/components/rating-stars';
 import SizeMeasurements from '@/components/size-measurements';
 import { SkeletonBlock } from '@/components/skeleton';
 import StoreRating from '@/components/store-rating';
-import { fetchMoreFromStore, fetchProduct, peekProduct } from '@/data/products-api';
+import { fetchLooksLike, fetchMoreFromStore, fetchProduct, peekProduct } from '@/data/products-api';
 import { SIZES, type ProductCardItem, type ProductDetails, type Size } from '@/data/types';
 import { useFavorites } from '@/favorites/favorites-context';
 import { useRecentlyViewed } from '@/history/recently-viewed-context';
@@ -61,6 +61,7 @@ export default function ProductScreen() {
   const [quantity, setQuantity] = useState(1);
   const [added, setAdded] = useState(false);
   const [more, setMore] = useState<ProductCardItem[]>([]);
+  const [alike, setAlike] = useState<ProductCardItem[]>([]);
   const [failed, setFailed] = useState(false);
   // Raised by Try again, to load once more.
   const [attempt, setAttempt] = useState(0);
@@ -112,6 +113,19 @@ export default function ProductScreen() {
       current = false;
     };
   }, [storeId, id]);
+
+  // "Looks like this": products whose photos look like this one, from any store.
+  useEffect(() => {
+    let current = true;
+    fetchLooksLike(id)
+      .then((found) => {
+        if (current) setAlike(found);
+      })
+      .catch(() => {});
+    return () => {
+      current = false;
+    };
+  }, [id]);
 
 
   // "Added to cart" shows for two seconds, then the button goes back to normal.
@@ -290,6 +304,8 @@ export default function ProductScreen() {
             <QuantityStepper value={quantity} max={maxQuantity} onChange={setQuantity} />
           </View>
         )}
+
+        <ProductRail icon="shirt" title={t('looksLikeThis')} products={alike} />
 
         <ProductRail
           icon="storefront"
