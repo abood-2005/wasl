@@ -171,6 +171,8 @@ export default function ProfileScreen() {
       </View>
 
       <View style={cardStyle}>
+        <LinkRow icon="help-circle-outline" label={t('helpFaq')} onPress={() => router.push('/faq')} />
+        <View style={[styles.divider, { backgroundColor: colors.border }]} />
         <LinkRow
           icon="shield-checkmark-outline"
           label={t('privacyPolicy')}
