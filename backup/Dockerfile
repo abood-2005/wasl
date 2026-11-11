@@ -7,6 +7,7 @@ RUN apk add --no-cache rclone
 
 COPY backup.sh /backup.sh
 COPY restore_check.sh /restore_check.sh
+COPY restore.sh /restore.sh
 
 # Runs as the image's ordinary "postgres" user, not root.
 USER postgres

@@ -17,21 +17,46 @@ A lifecycle rule on the bucket deletes backups after 30 days.
 
 A run's log ends with `Backup uploaded: r2:mooda-backups/test/2026-11-12T00-00Z.dump (… bytes)`.
 
-## Checking that a backup restores (test it once a month)
+## The db-tools service (for restores, run by hand)
 
-`restore_check.sh` downloads the newest backup, restores it into a temporary database
-`restore_check` on the same Postgres, compares row counts with the live database, and
-deletes the temporary database. The live database is only read.
+A second service from the same folder that sits idle and does nothing by itself. Restores and
+checks run inside it only when you start them from your computer with
+`python tools/restore_db.py` (it uses `railway ssh`, so the Railway CLI must be signed in).
+It never restores on start: every push redeploys it, and a restore must only happen when you
+ask for one.
 
-1. db-backup → Settings → **Custom Start Command** `/bin/sh /restore_check.sh`, and
-   **Cron Schedule** `*/5 * * * *`. Deploy.
-2. Within 5 minutes the run's log ends with `Restore check passed: …`.
-3. Remove the start command and set the schedule back to `0 0 * * *`. Deploy.
+- New service from this GitHub repo, name **`db-tools`**, **Root Directory** `backup`.
+- **Custom Start Command** `tail -f /dev/null`. No cron schedule, no public domain.
+- The same six variables as db-backup (`DATABASE_URL`, `BACKUP_PREFIX`, `R2_BUCKET`,
+  `R2_ENDPOINT`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`).
 
-## Restoring
+## The commands (from the Wasl folder)
+Use `production` in place of `test` for production. Add `--dry-run` to only print the command.
 
-1. In Cloudflare → R2 → `mooda-backups`, download the `.dump` you want.
-2. Restore it into an **empty** database (never straight over the live one):
+## Checking that a backup restores (once a month)
 
-The database needs the `vector` extension available (Railway's Postgres has it).
-3. Check it (stores, products, orders), then point the API at it, or copy the tables you need.
+`python tools/restore_db.py production --check` runs `restore_check.sh`: it downloads the
+newest backup, restores it into a temporary database `restore_check`, compares row counts
+with the live database, and deletes the temporary database. The live database is only read.
+It ends with `Restore check passed: …`.
+
+## Restoring (when something goes wrong)
+
+`python tools/restore_db.py production` shows which backup it will use and asks you to type
+`production`. Then `restore.sh` downloads that backup, restores it into a new database
+`restore_staging`, checks it, and only then swaps it in: the live database is renamed
+`<name>_before_restore_<time>` and kept, and the restored one takes the live name. The API's
+`DATABASE_URL` stays the same, so no variable changes; the API reconnects by itself.
+Anything done after that backup (up to a day) is not in it.
+
+- It ends with `Restore done: …`. If anything fails before the swap, the live database is
+  untouched (and open again, if it had been closed for the swap).
+- Check the app and the seller site. Once you are sure, delete the kept
+  `<name>_before_restore_<time>` database (Postgres → Data, or `DROP DATABASE`).
+
+**Undo a restore:** the old database is still there. Rename it back in the Postgres service
+(Data → Query, connected to the `postgres` database):
+
+**Only some data lost** (e.g. products deleted by mistake): don't swap. Restore the backup
+into a side database instead and copy back just those rows. Ask for help with this one;
+`restore_check.sh` shows how a backup is restored into a side database.
