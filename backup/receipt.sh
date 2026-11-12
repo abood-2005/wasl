@@ -6,10 +6,11 @@
 # The counts come from the dump itself, which pg_dump takes as one consistent snapshot, so
 # they are exactly the database at the moment of the backup.
 
-# write_receipt DUMP RECEIPT
+# write_receipt DUMP RECEIPT [UPLOADED]: the row counts come from DUMP; the fingerprint is
+# of UPLOADED, the file that goes to R2 (the encrypted one), or of DUMP without it.
 write_receipt() {
   {
-    echo "sha256 $(sha256sum "$1" | cut -d ' ' -f 1)"
+    echo "sha256 $(sha256sum "${3:-$1}" | cut -d ' ' -f 1)"
     # Each table's data is a "COPY <table> (...) FROM stdin;" block, one line per row, ending
     # with a line "\.". A row can never be exactly "\." (a backslash in data is written "\\").
     pg_restore --data-only --file=- "$1" | awk '
@@ -55,6 +56,32 @@ check_rows() {
     return 1
   fi
   echo "  all $rows_tables tables match the receipt ($rows_total rows)"
+}
+
+# is_encrypted FILE: the file is an age-encrypted backup (see backup.sh).
+is_encrypted() {
+  [ "$(head -c 21 "$1")" = "age-encryption.org/v1" ]
+}
+
+# decrypt_backup FILE: decrypts an encrypted backup in place with the secret key in
+# BACKUP_AGE_KEY (set on db-tools only). An unencrypted (older) backup is left as it is.
+decrypt_backup() {
+  is_encrypted "$1" || return 0
+  if [ -z "${BACKUP_AGE_KEY:-}" ]; then
+    echo "This backup is encrypted, and BACKUP_AGE_KEY (the secret key) is not set." >&2
+    return 1
+  fi
+  # The key goes to a private temporary file (mktemp makes it readable by this user only).
+  key_file=$(mktemp)
+  printf '%s\n' "$BACKUP_AGE_KEY" > "$key_file"
+  if age --decrypt --identity "$key_file" --output "$1.plain" "$1"; then
+    rm -f "$key_file"
+    mv "$1.plain" "$1"
+  else
+    rm -f "$key_file" "$1.plain"
+    echo "The backup could not be decrypted: BACKUP_AGE_KEY is not the right key." >&2
+    return 1
+  fi
 }
 
 # fetch_receipt DUMP_NAME DEST: downloads <time>.receipt for <time>.dump.

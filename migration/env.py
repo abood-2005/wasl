@@ -2,6 +2,10 @@
 
 Migrations are plain SQL (op.execute); there are no SQLAlchemy models.
 SQLAlchemy is only used here to give Alembic a connection.
+
+Migrations change tables, so they sign in with the server's main account
+(MIGRATION_DATABASE_URL); the API itself signs in as the limited role mooda_api
+(DATABASE_URL, see backend/api_role.py). Without MIGRATION_DATABASE_URL they use DATABASE_URL.
 """
 
 import os
@@ -9,6 +13,8 @@ from logging.config import fileConfig
 
 from alembic import context
 from sqlalchemy import create_engine, pool, text
+
+from backend.api_role import password_sql
 
 config = context.config
 if config.config_file_name is not None:
@@ -20,9 +26,9 @@ MIGRATION_LOCK_KEY = 727_500_001
 
 
 def database_url() -> str:
-    url = os.getenv("DATABASE_URL")
+    url = os.getenv("MIGRATION_DATABASE_URL") or os.getenv("DATABASE_URL")
     if not url:
-        raise RuntimeError("DATABASE_URL is not configured")
+        raise RuntimeError("MIGRATION_DATABASE_URL or DATABASE_URL is not configured")
     # Tell SQLAlchemy to use psycopg 3, the driver the API already uses.
     for prefix in ("postgresql://", "postgres://"):
         if url.startswith(prefix):
@@ -51,6 +57,11 @@ def run_migrations_online() -> None:
             with context.begin_transaction():
                 context.run_migrations()
             connection.commit()
+            # mooda_api's password from API_DB_PASSWORD, on every deploy (backend/api_role.py).
+            set_password = password_sql()
+            if set_password:
+                connection.execute(text(set_password))
+                connection.commit()
         finally:
             connection.execute(text("SELECT pg_advisory_unlock(:key)"), {"key": MIGRATION_LOCK_KEY})
             connection.commit()

@@ -11,6 +11,7 @@
 # Run from a computer with tools/restore_db.py, which runs it inside the db-tools service:
 #   RESTORE_CONFIRM      restore-test (or restore-production): a safety catch
 #   RESTORE_FILE         optional, e.g. 2026-12-03T00-00Z.dump; the newest when left out
+#   BACKUP_AGE_KEY       the age secret key, to open encrypted backups (on db-tools)
 # "/restore.sh --list" only lists the backups.
 set -eu
 . "$(dirname "$0")/receipt.sh"
@@ -81,6 +82,11 @@ if [ "$has_receipt" = yes ]; then
 else
   echo "This backup has no receipt (made before receipts existed): only the basic check."
 fi
+if ! decrypt_backup "$file"; then
+  rm -f "$file" "$receipt"
+  echo "Not restored: the live database is unchanged." >&2
+  exit 1
+fi
 
 # 2. Restore into the staging database. If anything fails before the swap, the staging
 # database is removed and the live one is untouched.
@@ -121,6 +127,10 @@ if [ "$has_receipt" = yes ]; then
     exit 1
   fi
 fi
+
+# The API's limited role (migration 0032_api_role) gets its rights on the restored copy: a
+# backup holds no rights, so without this the API couldn't read the restored data.
+psql "$staging_url" -q -v ON_ERROR_STOP=1 -f "$(dirname "$0")/api_grants.sql"
 
 # 3. The swap. The live database stops taking connections, its connections are closed, and the
 # two databases change names. The API reconnects by itself a moment later.

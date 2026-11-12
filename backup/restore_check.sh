@@ -47,6 +47,11 @@ if [ "$has_receipt" = yes ]; then
 else
   echo "This backup has no receipt (made before receipts existed): only the basic check."
 fi
+if ! decrypt_backup "$file"; then
+  rm -f "$file" "$receipt"
+  echo "Restore check failed: the backup could not be opened." >&2
+  exit 1
+fi
 
 # The temporary database: same server, its own name. Deleted however the check ends.
 scratch=restore_check

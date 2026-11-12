@@ -3,7 +3,7 @@
 # database into one file, uploaded to the Cloudflare R2 bucket as
 # <BACKUP_PREFIX>/<date and time>.dump, with its receipt <date and time>.receipt (every
 # table's row count and the file's fingerprint, see receipt.sh). Then it exits; Railway
-# starts it again tomorrow.
+# starts it again tomorrow. With BACKUP_AGE_RECIPIENT set, the file is encrypted first.
 #
 # Variables (set on the Railway service):
 #   DATABASE_URL          ${{Postgres.DATABASE_URL}} (the private address, inside Railway)
@@ -12,6 +12,8 @@
 #   R2_ENDPOINT           https://<account id>.r2.cloudflarestorage.com
 #   R2_ACCESS_KEY_ID      from the R2 API token (Object Read & Write, this bucket only)
 #   R2_SECRET_ACCESS_KEY  from the same token
+#   BACKUP_AGE_RECIPIENT  the age public key (age1...): the backup is encrypted for it, so
+#                         the file in R2 is useless without the secret key
 set -eu
 . "$(dirname "$0")/receipt.sh"
 
@@ -32,6 +34,7 @@ export RCLONE_CONFIG_R2_SECRET_ACCESS_KEY="$R2_SECRET_ACCESS_KEY"
 export RCLONE_CONFIG_R2_NO_CHECK_BUCKET=true
 
 file=/tmp/backup.dump
+upload=/tmp/backup.dump.age
 receipt=/tmp/backup.receipt
 stamp=$(date -u +%Y-%m-%dT%H-%MZ)
 target="r2:$R2_BUCKET/$BACKUP_PREFIX/$stamp.dump"
@@ -46,18 +49,34 @@ if ! pg_restore --list "$file" | grep -q "TABLE public wasl_stores"; then
   exit 1
 fi
 
-# The receipt: every table's row count in this dump, and the dump's fingerprint.
-write_receipt "$file" "$receipt"
+# Encrypted for the public key, so a leaked bucket gives away nothing. Only the secret key
+# (on db-tools, and in your password manager) can open it.
+if [ -n "${BACKUP_AGE_RECIPIENT:-}" ]; then
+  case "$BACKUP_AGE_RECIPIENT" in
+    age1*) ;;
+    *) echo "Backup not uploaded: BACKUP_AGE_RECIPIENT is not an age public key (age1...)." >&2
+       exit 1 ;;
+  esac
+  age --encrypt --recipient "$BACKUP_AGE_RECIPIENT" --output "$upload" "$file"
+  encrypted="encrypted"
+else
+  echo "Warning: BACKUP_AGE_RECIPIENT is not set, so this backup is NOT encrypted." >&2
+  cp "$file" "$upload"
+  encrypted="NOT encrypted"
+fi
+
+# The receipt: every table's row count in this dump, and the uploaded file's fingerprint.
+write_receipt "$file" "$receipt" "$upload"
 if ! grep -q '^rows public.wasl_stores ' "$receipt"; then
   echo "Backup not uploaded: its receipt has no stores table." >&2
   exit 1
 fi
 
 # The dump first, then its receipt: a receipt never points at a missing dump.
-rclone copyto --s3-no-check-bucket "$file" "$target"
+rclone copyto --s3-no-check-bucket "$upload" "$target"
 rclone copyto --s3-no-check-bucket "$receipt" "r2:$R2_BUCKET/$BACKUP_PREFIX/$stamp.receipt"
-size=$(wc -c < "$file")
+size=$(wc -c < "$upload")
 tables=$(grep -c '^rows ' "$receipt")
 rows=$(awk '$1 == "rows" { n += $3 } END { print n + 0 }' "$receipt")
-rm -f "$file" "$receipt"
-echo "Backup uploaded: $target ($size bytes, $tables tables, $rows rows)"
+rm -f "$file" "$upload" "$receipt"
+echo "Backup uploaded: $target ($size bytes, $tables tables, $rows rows, $encrypted)"
