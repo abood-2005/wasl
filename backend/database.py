@@ -6,12 +6,44 @@ request reuses an open connection instead of connecting to Postgres again.
 
 import os
 import threading
+from contextlib import contextmanager
+from contextvars import ContextVar
 
 import psycopg
 from psycopg_pool import ConnectionPool, PoolTimeout
 
 _pool: ConnectionPool | None = None
 _pool_lock = threading.Lock()
+
+# The store a seller's request is for. Every connection the request borrows tells Postgres
+# (mooda.store_id), and its Row-Level Security (migration 0033_store_row_security) then
+# hides every other store's rows, even from a query that forgot its store_id check.
+# Customer, admin and background work set no store and see every store, as before.
+# A dict, so that require_store (run in a worker thread with a copy of the request's
+# context) can fill it in for the rest of the request.
+_store_scope: ContextVar[dict | None] = ContextVar("store_scope", default=None)
+
+
+def start_store_scope():
+    """Called once per request (backend/observability.py), before anything else."""
+    return _store_scope.set({})
+
+
+def end_store_scope(token) -> None:
+    _store_scope.reset(token)
+
+
+def limit_to_store(store_id: str) -> None:
+    """From here on, this request's connections see only this store's rows."""
+    scope = _store_scope.get()
+    if scope is not None:
+        scope["store_id"] = store_id
+
+
+def scoped_store() -> str:
+    """The store this request is limited to, or "" for none."""
+    scope = _store_scope.get()
+    return scope.get("store_id", "") if scope else ""
 
 
 def _database_url() -> str:
@@ -63,14 +95,24 @@ def close_pool() -> None:
             _pool = None
 
 
+@contextmanager
 def open_database():
     """Borrow a pooled connection for a `with` block.
 
     Same behaviour as before: the transaction commits when the block ends
     normally and rolls back if it raises; the connection then goes back to
-    the pool instead of being closed.
+    the pool instead of being closed. It first tells Postgres which store this
+    request is limited to ("" for none), for Row-Level Security.
     """
-    return open_pool().connection()
+    with open_pool().connection() as connection:
+        # Outside a transaction and for the whole session, so a commit or rollback inside
+        # the block can't undo it; the next borrower sets its own.
+        connection.autocommit = True
+        try:
+            connection.execute("SELECT set_config('mooda.store_id', %s, false)", (scoped_store(),))
+        finally:
+            connection.autocommit = False
+        yield connection
 
 
 def database_is_available() -> bool:

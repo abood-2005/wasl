@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field
 
-from backend.database import open_database
+from backend.database import limit_to_store, open_database
 from backend.login_limits import (
     BLOCKED_MESSAGE,
     block_if_too_many,
@@ -365,6 +365,8 @@ def require_store(
             detail="Store session expired or invalid",
         )
 
+    # The rest of this request sees only this store's rows (Row-Level Security).
+    limit_to_store(account[0])
     log_context(actor="seller", storeId=account[0], role=account[2])
     return {
         "store_id": account[0],

@@ -33,6 +33,8 @@ import uuid
 import psycopg
 from psycopg_pool import PoolTimeout
 
+from backend.database import end_store_scope, start_store_scope
+
 request_id_var: contextvars.ContextVar[str] = contextvars.ContextVar("request_id", default="-")
 # Which part of Wasl a request is for; lines outside a request are "system".
 section_var: contextvars.ContextVar[str] = contextvars.ContextVar("section", default="system")
@@ -173,6 +175,8 @@ class RequestContextMiddleware:
         section_token = section_var.set(section_of(scope["path"]))
         # Someone signed in becomes "seller", "admin" or "customer" (backend/auth.py).
         fields_token = log_fields_var.set({"actor": "guest"})
+        # No store yet; a seller's sign-in check limits it (backend/database.py).
+        store_token = start_store_scope()
         started = time.perf_counter()
         status = 500
         response_started = False
@@ -238,6 +242,7 @@ class RequestContextMiddleware:
                     }
                 },
             )
+            end_store_scope(store_token)
             log_fields_var.reset(fields_token)
             section_var.reset(section_token)
             request_id_var.reset(token)
