@@ -36,7 +36,9 @@ def prepare_photo(data: bytes, *, keep_transparency: bool) -> tuple[bytes, str]:
         # Pillow warns about very large images; treat that as refusal, not a warning.
         warnings.simplefilter("error", Image.DecompressionBombWarning)
         try:
-            with Image.open(io.BytesIO(data)) as source:
+            # Only the PNG and JPEG readers: Pillow's other formats (GIF, TIFF, EPS...) are
+            # never tried, so their bugs can't be reached through an upload.
+            with Image.open(io.BytesIO(data), formats=["PNG", "JPEG"]) as source:
                 if source.format not in ("PNG", "JPEG"):
                     raise ValueError("Choose a PNG or JPEG image.")
                 if source.width * source.height > MAX_PIXELS:

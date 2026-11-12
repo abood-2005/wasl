@@ -1,0 +1,41 @@
+# Checks the packages for known security holes on every push, and every Monday (a hole can
+# be found in a package that hasn't changed). A red X on GitHub means: look at this run.
+name: Security audit
+
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: "0 5 * * 1" # Mondays, 05:00 UTC (8 AM in Baghdad)
+  workflow_dispatch: # the "Run workflow" button
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    name: API packages (pip-audit)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install pip-audit==2.10.1
+      # Every version in requirements.txt is exact, so they are checked as they are.
+      - name: Known security holes in requirements.txt
+        run: pip-audit --requirement requirements.txt --no-deps --disable-pip --progress-spinner off
+
+  app:
+    name: App packages (npm audit)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # Fails only for critical holes: the lower ones today are in Expo's build tools on your
+      # computer, fixed by updating Expo ("npx expo install --fix"), not in the app on phones.
+      - name: Known security holes in mobile/package-lock.json
+        working-directory: mobile
+        run: npm audit --package-lock-only --audit-level=critical

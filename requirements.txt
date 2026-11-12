@@ -9,7 +9,7 @@ tzdata==2026.5
 alembic==1.20.1
 SQLAlchemy==2.1.6
 openpyxl==3.1.5
-pillow==12.2.0
+pillow==13.0.0
 qrcode==8.2
 # Encrypts the two-step sign-in keys in the database (backend/secret_box.py).
 cryptography==50.0.2

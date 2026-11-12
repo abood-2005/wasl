@@ -1,0 +1,46 @@
+# Dependabot: warns about libraries with known security holes and opens pull requests that
+# update them. Turn it on in GitHub: Settings -> Code security -> "Dependabot alerts" and
+# "Dependabot security updates". Nothing is merged or deployed by itself.
+#
+# Don't press Merge on GitHub: Railway deploys from connect-seller-database, and main must stay
+# a copy of it. Apply the change on connect-seller-database (test first), then close the PR.
+version: 2
+updates:
+  # The API's Python packages (requirements.txt): one weekly pull request for minor and patch
+  # versions, separate ones for major versions.
+  - package-ecosystem: pip
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    groups:
+      python-minor-and-patch:
+        update-types: [minor, patch]
+
+  # The Mooda app: security alerts only. Expo decides its packages' versions together, so
+  # upgrade them with "npx expo install --fix" in mobile/, not one by one.
+  - package-ecosystem: npm
+    directory: "/mobile"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0
+
+  # The website checks (eslint), used only on your computer: security alerts only.
+  - package-ecosystem: npm
+    directory: "/tools/js"
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 0
+
+  # The base images of the API (Dockerfile) and the backup service (backup/Dockerfile).
+  - package-ecosystem: docker
+    directories: ["/", "/backup"]
+    schedule:
+      interval: weekly
+
+  # The actions used by .github/workflows.
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: monthly
