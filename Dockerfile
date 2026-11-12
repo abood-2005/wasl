@@ -1,7 +1,7 @@
 # The API's image. Railway builds it from this file instead of Railpack, which downloads
 # its tools from GitHub on every build (and failed whenever GitHub had an outage).
 # Python comes from Docker Hub and the packages from PyPI, the same versions as before.
-FROM python:3.13-slim
+FROM python:3.15-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
