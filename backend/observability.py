@@ -139,9 +139,12 @@ def _safe_path(path: str) -> str:
     return _EMAIL_IN_PATH.sub("{email}", path)
 
 
-def _error_body(status: int, request_id: str) -> bytes:
+def _error_body(status: int, request_id: str, too_slow: bool = False) -> bytes:
     reference = request_id[:8]
-    if status == 503:
+    if too_slow:
+        # Postgres stopped a query at the statement timeout (backend/database.py).
+        detail = f"That took too long. Please try again. (Reference {reference})"
+    elif status == 503:
         detail = (
             f"The database is not responding. Please try again in a minute. (Reference {reference})"
         )
@@ -187,11 +190,12 @@ class RequestContextMiddleware:
             await self.app(scope, receive, send_with_id)
         except Exception as exc:
             database_down = isinstance(exc, (psycopg.OperationalError, PoolTimeout))
+            too_slow = isinstance(exc, psycopg.errors.QueryCanceled)
             status = 503 if database_down else 500
             logger.exception("Unhandled error on %s %s", scope["method"], _safe_path(scope["path"]))
             if response_started:
                 raise
-            body = _error_body(status, request_id)
+            body = _error_body(status, request_id, too_slow)
             await send(
                 {
                     "type": "http.response.start",

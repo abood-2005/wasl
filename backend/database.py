@@ -21,6 +21,15 @@ def _database_url() -> str:
     return database_url
 
 
+def _statement_timeout_ms() -> int:
+    """The longest one SQL statement may run, in milliseconds (0 = no limit). A runaway
+    query is stopped by Postgres instead of holding a pooled connection for minutes."""
+    value = os.getenv("DATABASE_STATEMENT_TIMEOUT_MS", "").strip() or "10000"
+    if not value.isdigit():
+        raise RuntimeError("DATABASE_STATEMENT_TIMEOUT_MS must be a whole number of ms")
+    return int(value)
+
+
 def open_pool() -> ConnectionPool:
     """Open the shared pool (called once at startup; safe to call again)."""
     global _pool
@@ -35,7 +44,10 @@ def open_pool() -> ConnectionPool:
                 # Drop connections Railway's proxy may have closed while idle.
                 max_idle=300,
                 check=ConnectionPool.check_connection,
-                kwargs={"connect_timeout": 5},
+                kwargs={
+                    "connect_timeout": 5,
+                    "options": f"-c statement_timeout={_statement_timeout_ms()}",
+                },
                 open=False,
             )
             pool.open(wait=False)
