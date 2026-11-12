@@ -41,7 +41,8 @@ checks run inside it only when you start them from your computer with
 It never restores on start: every push redeploys it, and a restore must only happen when you
 ask for one.
 
-- New service from this GitHub repo, name **`db-tools`**, **Root Directory** `backup`.
+- New service from this GitHub repo, name **`db-tools`** (on production it is called
+  **`db_tools`**; `tools/restore_db.py` knows both), **Root Directory** `backup`.
 - **Custom Start Command** `tail -f /dev/null`. No cron schedule, no public domain.
 - The same six variables as db-backup (`DATABASE_URL`, `BACKUP_PREFIX`, `R2_BUCKET`,
   `R2_ENDPOINT`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`).

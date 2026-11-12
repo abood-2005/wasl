@@ -23,7 +23,9 @@ import sys
 from pathlib import Path
 
 PROJECT_ID = "f3fc0e27-a0ef-4214-89a7-af5543ed92c3"
-SERVICE = "db-tools"
+# The idle restore service in each environment (Railway names them per project, so the
+# production one couldn't take the same name).
+SERVICES = {"test": "db-tools", "production": "db_tools"}
 # A backup's name, as backup.sh writes it: 2026-12-03T00-00Z.dump
 BACKUP_NAME = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}-\d{2}Z\.dump$")
 
@@ -41,7 +43,8 @@ def railway_cli() -> str:
 
 
 def ssh_command(environment: str, remote: str, identity: str | None) -> list[str]:
-    command = [railway_cli(), "ssh", "-p", PROJECT_ID, "-e", environment, "-s", SERVICE]
+    service = SERVICES[environment]
+    command = [railway_cli(), "ssh", "-p", PROJECT_ID, "-e", environment, "-s", service]
     if identity:
         command += ["-i", identity]
     return command + ["--", remote]
@@ -94,7 +97,7 @@ def main() -> int:
     if listing.returncode != 0:
         print(listing.stdout, listing.stderr, sep="", file=sys.stderr)
         print(
-            f"Couldn't reach {SERVICE} in {env}. Is the service there and running?",
+            f"Couldn't reach {SERVICES[env]} in {env}. Is the service there and running?",
             file=sys.stderr,
         )
         return 1
