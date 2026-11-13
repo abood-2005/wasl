@@ -9,9 +9,10 @@ Codes are kept only as hashes, last CODE_MINUTES, and allow MAX_ATTEMPTS tries. 
 can ask for a code once every RESEND_SECONDS and PHONE_LIMIT times a day; an internet
 address IP_LIMIT times an hour.
 
-Codes go out by WhatsApp (backend/whatsapp.py) when it is set up (WHATSAPP_PHONE_NUMBER_ID,
-WHATSAPP_ACCESS_TOKEN, WHATSAPP_TEMPLATE_NAME are all set); SMS isn't connected yet, so that
-channel always answers 503. When CUSTOMER_TEST_CODE is set, the code is that number and
+Codes go out through OTPIQ (backend/otpiq.py) when OTPIQ_API_KEY is set, by WhatsApp or SMS
+as the customer chose. Without it, by WhatsApp through Meta (backend/whatsapp.py) when that
+is set up (WHATSAPP_PHONE_NUMBER_ID, WHATSAPP_ACCESS_TOKEN, WHATSAPP_TEMPLATE_NAME), and SMS
+answers 503. When CUSTOMER_TEST_CODE is set, the code is that number and
 nothing is sent: on the test environment for every phone, on production only for the numbers
 in CUSTOMER_TEST_PHONES (the owner's test phone, and later the App Store and Google Play
 reviewers'). With neither set up, every phone gets 503.
@@ -34,6 +35,9 @@ from pydantic import BaseModel, ConfigDict, StringConstraints, field_validator
 from backend.database import open_database
 from backend.login_limits import client_ip
 from backend.observability import log_context, log_event
+from backend.otpiq import OtpiqError
+from backend.otpiq import configured as otpiq_configured
+from backend.otpiq import send_code as send_otpiq_code
 from backend.whatsapp import WhatsAppError
 from backend.whatsapp import configured as whatsapp_configured
 from backend.whatsapp import send_code as send_whatsapp_code
@@ -101,31 +105,45 @@ def test_code(phone: str) -> str | None:
     return None
 
 
+def can_send(channel: str) -> bool:
+    """Whether a real code can go out by this channel now: OTPIQ sends both, Meta only
+    WhatsApp."""
+    if otpiq_configured():
+        return channel in ("whatsapp", "sms")
+    return channel == "whatsapp" and whatsapp_configured()
+
+
 def new_code(phone: str, channel: str) -> str | None:
     """The code to send, or None when `channel` can't reach this phone right now."""
     code = test_code(phone)
     if code is not None:
         return code
-    if channel == "whatsapp" and whatsapp_configured():
+    if can_send(channel):
         return f"{secrets.randbelow(10**6):06d}"
     return None
 
 
 def send_code(phone: str, channel: str, code: str) -> None:
-    """Send the code by WhatsApp. SMS isn't connected yet. In test-code mode, where
-    new_code() made no real code, nothing is sent."""
+    """Send the code through OTPIQ, or Meta for WhatsApp when OTPIQ isn't set up. In
+    test-code mode, where new_code() made no real code, nothing is sent."""
     if test_code(phone):
         return
-    if channel != "whatsapp" or not whatsapp_configured():
+    if not can_send(channel):
         raise HTTPException(status_code=503, detail="Sign-in by phone isn't available yet.")
     try:
-        send_whatsapp_code(phone, code)
-    except WhatsAppError as error:
+        if otpiq_configured():
+            send_otpiq_code(phone, code, channel)
+        else:
+            send_whatsapp_code(phone, code)
+    except (OtpiqError, WhatsAppError) as error:
         log_event(
             "sign_in_code_failed",
-            "Could not send a sign-in code by WhatsApp",
+            "Could not send a sign-in code",
             actor="customer",
-            metaErrorCode=error.meta_code,
+            channel=channel,
+            sender="otpiq" if isinstance(error, OtpiqError) else "meta",
+            otpiqStatus=getattr(error, "status", None),
+            metaErrorCode=getattr(error, "meta_code", None),
         )
         raise HTTPException(
             status_code=503, detail="Couldn't send the code. Try again in a moment."
