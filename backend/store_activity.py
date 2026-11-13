@@ -1,6 +1,8 @@
 """The store's own activity log, for its Owners and Admins."""
 
-from fastapi import APIRouter, Depends, Query, Response
+from datetime import datetime, timedelta
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 
 from backend.auth import require_permission
 from backend.database import open_database
@@ -26,9 +28,17 @@ def list_store_activity(
     response: Response,
     offset: int = Query(default=0, ge=0),
     search: str = Query(default="", max_length=128),
+    # Baghdad time without an offset, as the date picker gives it; `to_at` includes
+    # its whole minute. The same as the admin site's activity filter.
+    from_at: datetime | None = Query(default=None),
+    to_at: datetime | None = Query(default=None),
     identity: dict = Depends(require_permission(Permission.VIEW_ACTIVITY)),
 ):
     response.headers["Cache-Control"] = "private, no-store"
+    if any(value is not None and value.tzinfo is not None for value in (from_at, to_at)):
+        raise HTTPException(status_code=422, detail="Use Baghdad local time without an offset.")
+    if from_at is not None and to_at is not None and from_at > to_at:
+        raise HTTPException(status_code=422, detail="From must be before To.")
 
     conditions = ["store_id = %s"]
     params: list = [identity["store_id"]]
@@ -39,6 +49,12 @@ def list_store_activity(
             " || CASE WHEN actor_type = 'store' THEN actor_email ELSE '' END), lower(%s)) > 0"
         )
         params.append(search.strip())
+    if from_at is not None:
+        conditions.append("at >= (%s::timestamp AT TIME ZONE 'Asia/Baghdad')")
+        params.append(from_at)
+    if to_at is not None:
+        conditions.append("at < (%s::timestamp AT TIME ZONE 'Asia/Baghdad')")
+        params.append(to_at + timedelta(minutes=1))
 
     with open_database() as connection:
         with connection.cursor() as cursor:

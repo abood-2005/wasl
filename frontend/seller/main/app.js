@@ -65,6 +65,11 @@ datePicker(document.querySelector("#settlement-report-date"));
 dateRangePicker(couponForm.elements.startsOn, couponForm.elements.endsOn, {
   placeholder: "Any time"
 });
+dateRangePicker(
+  document.querySelector("#activity-from"),
+  document.querySelector("#activity-to"),
+  { placeholder: "All dates", withTime: true }
+);
 monthPicker(document.querySelector("#analytics-month"));
 monthRangePicker(
   document.querySelector("#analytics-from-month"),

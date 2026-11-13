@@ -2,17 +2,26 @@ import { sellerApi } from "../api.js";
 import { appendNew, emptyRow, showMessage } from "./helpers.js";
 
 export const activityMethods = {
-  // The store's activity log, newest first, 40 at a time.
-  // Opening the page again with the same search keeps the log on screen and
-  // redraws only if new activity arrived. A new search starts afresh.
+  // The store's activity log, newest first, 40 at a time, matching the search and the
+  // dates. Opening the page again with the same filters keeps the log on screen and
+  // redraws only if new activity arrived. New filters start afresh.
   async loadActivity({ append = false } = {}) {
     if (!this.can("viewActivity")) return;
     const offset = append ? this.nextActivityOffset : 0;
     if (offset == null) return;
 
     const search = document.querySelector("#activity-search").value.trim();
-    const refreshing = !append && this.activityState === "ready" && search === this.activitySearch;
+    const fromAt = document.querySelector("#activity-from").value;
+    const toAt = document.querySelector("#activity-to").value;
+    if (fromAt && toAt && fromAt > toAt) {
+      showMessage("#activity-message", "From must be before To.", true);
+      return;
+    }
+    const filters = JSON.stringify([search, fromAt, toAt]);
+    const refreshing = !append && this.activityState === "ready" && filters === this.activityFilters;
     const params = new URLSearchParams({ offset: String(offset), search });
+    if (fromAt) params.set("from_at", fromAt);
+    if (toAt) params.set("to_at", toAt);
     const requestId = (this.activityRequestId ?? 0) + 1;
     this.activityRequestId = requestId;
     if (!refreshing) {
@@ -21,7 +30,7 @@ export const activityMethods = {
         this.activity = [];
         this.nextActivityOffset = null;
         this.activitySnapshot = null;
-        this.activitySearch = search;
+        this.activityFilters = filters;
       }
       this.renderActivity();
     }
@@ -69,7 +78,7 @@ export const activityMethods = {
           ? "Loading activity..."
           : this.activityState === "error"
             ? "Could not load activity."
-            : "No activity found."
+            : "No activity matches these filters."
       );
     }
     document.querySelector("#load-more-activity").hidden =
@@ -86,6 +95,18 @@ export function bindActivity(portal) {
   document.querySelector("#activity-search").addEventListener("input", () => {
     clearTimeout(searchTimer);
     searchTimer = setTimeout(() => portal.loadActivity(), 300);
+  });
+
+  // Dates apply as soon as they are picked.
+  const fromInput = document.querySelector("#activity-from");
+  const toInput = document.querySelector("#activity-to");
+  for (const input of [fromInput, toInput]) {
+    input.addEventListener("change", () => portal.loadActivity());
+  }
+  document.querySelector("#activity-clear-dates").addEventListener("click", () => {
+    fromInput.value = "";
+    toInput.value = "";
+    portal.loadActivity();
   });
 
   const loadMoreButton = document.querySelector("#load-more-activity");
