@@ -12,6 +12,21 @@ function signOut() {
   window.location.replace(signInUrl);
 }
 
+// The Sign out button: the server ends the session too, so a copy of the sign-in stops
+// working at once. Signed out here anyway when the server can't be told (offline).
+async function signOutEverywhere() {
+  try {
+    const { sellerApi } = await import("../api.js");
+    await Promise.race([
+      sellerApi.request("/api/auth/store/logout", { method: "POST", responseType: "none" }),
+      new Promise((resolve) => setTimeout(resolve, 3000))
+    ]);
+  } catch {
+    // Signed out here all the same.
+  }
+  signOut();
+}
+
 async function startSellerPage() {
   try {
     const { sellerApi } = await import("../api.js");
@@ -21,7 +36,7 @@ async function startSellerPage() {
     }
 
     window.waslCloudProfile = profile;
-    document.querySelector("#seller-sign-out").addEventListener("click", signOut);
+    document.querySelector("#seller-sign-out").addEventListener("click", signOutEverywhere);
 
     const app = document.createElement("script");
     app.type = "module";

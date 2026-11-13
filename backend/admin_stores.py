@@ -241,6 +241,12 @@ def delete_store(
                 "Store deleted",
                 "Removed from active views; records retained in Database.",
             )
+            # Everyone in the store is signed out at once; restoring it doesn't bring
+            # their old sessions back.
+            cursor.execute(
+                "DELETE FROM wasl_sessions WHERE subject_type = 'store' AND store_id = %s",
+                (store_id,),
+            )
 
 
 @router.post("/stores/{store_id}/restore")
@@ -407,6 +413,13 @@ def update_account(
                 """,
                 (new_role, new_blocked, new_blocked != old_blocked, store_id, saved_email),
             )
+            if new_blocked and not old_blocked:
+                # Signed out everywhere at once; unblocking doesn't bring the sessions back.
+                cursor.execute(
+                    "DELETE FROM wasl_sessions"
+                    " WHERE subject_type = 'store' AND store_id = %s AND email = %s",
+                    (store_id, saved_email),
+                )
             if old_blocked and not new_blocked:
                 # A fresh start: the next wrong passwords count from zero.
                 clear_store_failures(cursor, saved_email)
@@ -479,6 +492,12 @@ def delete_account(
                 SET deleted_at = now(), blocked = true
                 WHERE store_id = %s AND email = %s
                 """,
+                (store_id, saved_email),
+            )
+            # Signed out everywhere at once, not only when the session runs out.
+            cursor.execute(
+                "DELETE FROM wasl_sessions"
+                " WHERE subject_type = 'store' AND store_id = %s AND email = %s",
                 (store_id, saved_email),
             )
             record_admin_activity(

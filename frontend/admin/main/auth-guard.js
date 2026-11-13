@@ -8,6 +8,20 @@ function signOut() {
   window.location.replace("../sign_in/sign_in.html");
 }
 
+// The Sign out button: the server ends the session too, so a copy of the sign-in stops
+// working at once. Signed out here anyway when the server can't be told (offline).
+async function signOutEverywhere() {
+  try {
+    await Promise.race([
+      apiRequest("/api/auth/admin/logout", { method: "POST" }),
+      new Promise((resolve) => setTimeout(resolve, 3000))
+    ]);
+  } catch {
+    // Signed out here all the same.
+  }
+  signOut();
+}
+
 async function startAdminPage() {
   let token;
   try {
@@ -34,7 +48,7 @@ async function startAdminPage() {
     return;
   }
 
-  document.querySelector("#admin-sign-out").addEventListener("click", signOut);
+  document.querySelector("#admin-sign-out").addEventListener("click", signOutEverywhere);
   await import("./app.js");
 }
 

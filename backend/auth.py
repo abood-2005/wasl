@@ -438,6 +438,30 @@ def change_store_password(
             )
 
 
+def end_session(credentials: HTTPAuthorizationCredentials | None, subject_type: str) -> None:
+    """Deletes the session of this token. Any token is accepted, even one that ran out:
+    holding the token is what gives the right to end it."""
+    if credentials is None:
+        return
+    token_hash = hashlib.sha256(credentials.credentials.encode("utf-8")).hexdigest()
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "DELETE FROM wasl_sessions WHERE token_hash = %s AND subject_type = %s",
+                (token_hash, subject_type),
+            )
+            ended = cursor.rowcount
+    if ended:
+        log_event("signed_out", "Signed out", site=subject_type)
+
+
+@router.post("/store/logout", status_code=status.HTTP_204_NO_CONTENT)
+def store_logout(credentials: HTTPAuthorizationCredentials | None = Depends(bearer)):
+    """The seller site's Sign out: the session ends on the server too, so a copy of its
+    token stops working at once."""
+    end_session(credentials, "store")
+
+
 @router.get("/store/me")
 def current_store(identity: dict = Depends(require_store)):
     with open_database() as connection:
@@ -574,6 +598,12 @@ def change_admin_password(
                 "DELETE FROM wasl_sessions WHERE subject_type = 'admin' AND email = %s",
                 (email,),
             )
+
+
+@router.post("/admin/logout", status_code=status.HTTP_204_NO_CONTENT)
+def admin_logout(credentials: HTTPAuthorizationCredentials | None = Depends(bearer)):
+    """The admin site's Sign out: the session ends on the server too."""
+    end_session(credentials, "admin")
 
 
 @router.get("/me")
