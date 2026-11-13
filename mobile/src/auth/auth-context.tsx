@@ -4,6 +4,7 @@ import { createContext, useContext, useEffect, useState, type PropsWithChildren 
 
 import { deleteAccount, endSession, fetchMe, saveName, type Customer } from '@/data/auth-api';
 import { forgetCache } from '@/data/cache';
+import { thisPhonesPushToken } from '@/notifications/push-token';
 import { holdOpening } from '@/utils/opening-gate';
 
 type Session = Customer & {
@@ -105,7 +106,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
       const token = customer?.token;
       keep(null);
       // Ends the sign-in on the server too; signed out here even when that fails.
-      if (token) endSession(token).catch(() => {});
+      if (token) endSession(token, thisPhonesPushToken()).catch(() => {});
     },
     updateName: async (name) => {
       if (!customer) return;

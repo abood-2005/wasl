@@ -86,6 +86,26 @@ class _RequestIdFilter(logging.Filter):
         return True
 
 
+# Postgres adds the values involved to some errors (DETAIL: Key (phone)=(+964...) already
+# exists; Failing row contains (...)), and a validation error repeats what was sent
+# (input_value=...). Hidden in every logged error: the rest still says what went wrong.
+_PERSONAL = [
+    (re.compile(r"^(\s*(?:DETAIL|CONTEXT|HINT):).*$", re.MULTILINE), r"\1 (hidden)"),
+    (re.compile(r"input_value=.*?(?=, input_type=|\]$)", re.MULTILINE), "input_value=(hidden)"),
+]
+
+
+def without_personal_data(text: str) -> str:
+    for pattern, replacement in _PERSONAL:
+        text = pattern.sub(replacement, text)
+    return text
+
+
+class _SafeTextFormatter(logging.Formatter):
+    def formatException(self, exc_info) -> str:
+        return without_personal_data(super().formatException(exc_info))
+
+
 class _JsonFormatter(logging.Formatter):
     """One JSON object per line: message, level, section, requestId, and the request's
     method, path, status and durationMs when it is a request line."""
@@ -100,7 +120,7 @@ class _JsonFormatter(logging.Formatter):
             **getattr(record, "fields", {}),
         }
         if record.exc_info:
-            entry["error"] = self.formatException(record.exc_info)
+            entry["error"] = without_personal_data(self.formatException(record.exc_info))
         return json.dumps(entry, ensure_ascii=False, default=str)
 
 
@@ -115,7 +135,7 @@ def _split_handlers(format: str) -> list[logging.Handler]:
     problems = logging.StreamHandler(sys.stderr)
     problems.setLevel(logging.WARNING)
     formatter = (
-        logging.Formatter(format)
+        _SafeTextFormatter(format)
         if os.getenv("LOG_FORMAT", "json").lower() == "text"
         else _JsonFormatter()
     )

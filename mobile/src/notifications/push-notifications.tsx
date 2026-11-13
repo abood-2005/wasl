@@ -7,6 +7,7 @@ import { Platform } from 'react-native';
 
 import { useAuth } from '@/auth/auth-context';
 import { savePushDevice } from '@/data/push-api';
+import { rememberPushToken } from '@/notifications/push-token';
 import { useFavorites } from '@/favorites/favorites-context';
 import { useOrders } from '@/orders/orders-context';
 import { useSettings } from '@/settings/settings-context';
@@ -65,6 +66,7 @@ export default function PushNotifications() {
     let current = true;
     getPushToken()
       .then((token) => {
+        rememberPushToken(token);
         if (current) setPushToken(token);
       })
       .catch(() => {});

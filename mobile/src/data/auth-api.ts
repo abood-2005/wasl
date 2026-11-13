@@ -62,8 +62,13 @@ export async function fetchMe(token: string): Promise<Customer | null> {
 }
 
 // Ends this phone's sign-in on the server too.
-export async function endSession(token: string): Promise<void> {
-  await apiSend('/api/customer/auth/sign-out', { method: 'POST', token });
+// pushToken: this phone's, so its notifications stop being this customer's at once.
+export async function endSession(token: string, pushToken?: string | null): Promise<void> {
+  await apiSend('/api/customer/auth/sign-out', {
+    method: 'POST',
+    body: pushToken ? { pushToken } : undefined,
+    token,
+  });
 }
 
 // Deletes the account: the server removes the phone number and name and ends every sign-in.

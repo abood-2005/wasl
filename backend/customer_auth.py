@@ -396,14 +396,31 @@ def update_me(request: NameRequest, customer: dict = Depends(require_customer)):
     return customer_json(customer["id"], customer["phone"], request.name)
 
 
+class SignOutRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # This phone's push token: its notifications stop being this customer's.
+    pushToken: Annotated[str, StringConstraints(max_length=300)] | None = None
+
+
 @router.post("/auth/sign-out", status_code=status.HTTP_204_NO_CONTENT)
-def sign_out(customer: dict = Depends(require_customer)):
+def sign_out(
+    request: SignOutRequest | None = None,
+    customer: dict = Depends(require_customer),
+):
     with open_database() as connection:
         with connection.cursor() as cursor:
             cursor.execute(
                 "DELETE FROM wasl_customer_sessions WHERE token_hash = %s",
                 (customer["token_hash"],),
             )
+            if request is not None and request.pushToken:
+                # The phone stays registered (saved stores, low stock) as a guest's.
+                cursor.execute(
+                    "UPDATE wasl_push_devices SET customer_id = NULL"
+                    " WHERE token = %s AND customer_id = %s",
+                    (request.pushToken, customer["id"]),
+                )
 
 
 @router.delete("/me", status_code=status.HTTP_204_NO_CONTENT)

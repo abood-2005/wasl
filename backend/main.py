@@ -56,8 +56,31 @@ from backend.store_two_factor import router as store_two_factor_router
 configure_logging()
 
 
+def relaxed() -> bool:
+    """Test and this computer (no Railway environment) may skip the protections below;
+    every other environment (production, or a copy of it under another name) must have them."""
+    return (os.getenv("RAILWAY_ENVIRONMENT_NAME") or None) in (None, "test")
+
+
+RELAXED = relaxed()
+
+
+def missing_settings() -> list[str]:
+    """The protection settings this environment needs but doesn't have."""
+    if relaxed():
+        return []
+    # Without ORIGIN_SECRET the API would answer requests that went around Cloudflare.
+    return [name for name in ("ORIGIN_SECRET",) if not os.getenv(name, "").strip()]
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    # Not started at all rather than started without its protections: Railway then
+    # keeps the last working deployment running.
+    missing = missing_settings()
+    if missing:
+        logger.critical("Not started: set %s on this environment", ", ".join(missing))
+        raise RuntimeError("Missing settings: " + ", ".join(missing))
     # The schema is managed by Alembic (`alembic upgrade head`), which Railway
     # runs as the pre-deploy command before this process starts.
     open_pool()
@@ -72,12 +95,10 @@ async def lifespan(app: FastAPI):
 
 
 # The API's documentation pages (/docs, /redoc, /openapi.json) are on the test environment and
-# on this computer: on production they would show anyone a map of every endpoint. To use them on
-# production for a while, set the Railway variable API_DOCS=on there, and delete it afterwards.
-SHOW_DOCS = (
-    os.getenv("RAILWAY_ENVIRONMENT_NAME") != "production"
-    or os.getenv("API_DOCS", "").strip().lower() == "on"
-)
+# on this computer only: anywhere else they would show anyone a map of every endpoint. To use
+# them on production for a while, set the Railway variable API_DOCS=on there, and delete it
+# afterwards.
+SHOW_DOCS = RELAXED or os.getenv("API_DOCS", "").strip().lower() == "on"
 
 app = FastAPI(
     title="Wasl Admin API",
@@ -108,12 +129,14 @@ async def log_invalid_request(request: Request, error: RequestValidationError):
 
 
 # The only websites a browser lets call the API. To try a local copy of a site against
-# the test environment, set the Railway variable EXTRA_CORS_ORIGINS on test only
-# (comma-separated, for example "http://localhost:3100"). Never on production.
+# the test environment, set the Railway variable EXTRA_CORS_ORIGINS on test
+# (comma-separated, for example "http://localhost:3100"). Ignored on production.
 SITE_ORIGINS = ["https://seller.mooda.company", "https://admin.mooda.company"]
-EXTRA_ORIGINS = [
-    origin.strip() for origin in os.getenv("EXTRA_CORS_ORIGINS", "").split(",") if origin.strip()
-]
+EXTRA_ORIGINS = (
+    [origin.strip() for origin in os.getenv("EXTRA_CORS_ORIGINS", "").split(",") if origin.strip()]
+    if RELAXED
+    else []
+)
 
 # Innermost: a request body over the limit is refused before a route reads it all.
 app.add_middleware(BodyLimitMiddleware)
