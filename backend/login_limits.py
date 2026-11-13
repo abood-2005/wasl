@@ -16,7 +16,13 @@ import math
 
 from fastapi import HTTPException, Request
 
+from backend.origin_guard import origin_secret
+
 STORE_BLOCK_AFTER = 6
+# Store sign-in failures: wrong passwords ('store') and wrong two-step codes ('store_code').
+# Both count towards the block and the address limit; a sign-in clears only the
+# passwords, and only a right code clears the codes (see auth.store_login).
+STORE_KINDS = ["store", "store_code"]
 ADMIN_EMAIL_LIMIT = 6
 IP_LIMIT = 20
 WINDOW_MINUTES = 15
@@ -57,6 +63,12 @@ def _via_cloudflare(request: Request) -> bool:
 
 def client_ip(request: Request) -> str:
     """The visitor's internet address."""
+    if origin_secret():
+        # The origin guard lets in only requests that came through Cloudflare, and
+        # Cloudflare always sets CF-Connecting-IP itself (it replaces a visitor's own).
+        visitor = _parse_ip(request.headers.get("cf-connecting-ip"))
+        if visitor is not None:
+            return str(visitor)
     if _via_cloudflare(request):
         visitor = _parse_ip(request.headers.get("cf-connecting-ip"))
         if visitor is not None:
@@ -107,11 +119,16 @@ def refuse_if_limited(cursor, kind: str, email: str, ip: str) -> None:
             extract(epoch FROM min(at) FILTER (WHERE ip = %(ip)s)
                     + make_interval(mins => %(window)s) - now())
         FROM wasl_login_failures
-        WHERE kind = %(kind)s
+        WHERE kind = ANY(%(kinds)s)
           AND at > now() - make_interval(mins => %(window)s)
           AND (email = %(email)s OR ip = %(ip)s)
         """,
-        {"kind": kind, "email": email, "ip": ip, "window": WINDOW_MINUTES},
+        {
+            "kinds": STORE_KINDS if kind == "store" else [kind],
+            "email": email,
+            "ip": ip,
+            "window": WINDOW_MINUTES,
+        },
     )
     email_count, email_wait, ip_count, ip_wait = cursor.fetchone()
 
@@ -137,6 +154,14 @@ def clear_failures(cursor, kind: str, email: str) -> None:
     cursor.execute(
         "DELETE FROM wasl_login_failures WHERE kind = %s AND lower(email) = lower(%s)",
         (kind, email),
+    )
+
+
+def clear_store_failures(cursor, email: str) -> None:
+    """Unblocking: both the wrong passwords and the wrong codes start again."""
+    cursor.execute(
+        "DELETE FROM wasl_login_failures WHERE kind = ANY(%s) AND lower(email) = lower(%s)",
+        (STORE_KINDS, email),
     )
 
 
@@ -169,7 +194,8 @@ def block_if_too_many(cursor, email: str) -> bool:
     cursor.execute(
         """
         SELECT count(*) FROM wasl_login_failures
-        WHERE kind = 'store' AND email = %s AND at > now() - interval '1 day'
+        WHERE kind IN ('store', 'store_code') AND email = %s
+          AND at > now() - interval '1 day'
         """,
         (email,),
     )

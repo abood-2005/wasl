@@ -298,6 +298,8 @@ class Conversation:
         self.categories = {c["id"]: f"{c['name']['en']} / {c['name']['ar']}" for c in categories}
         self.seen_products: set[str] = set()
         self.seen_orders: set[tuple[str, str]] = set()
+        # Answers Claude was paid for; a failure after one still uses up the message.
+        self.billed_rounds = 0
 
     def run_tool(self, name: str, raw: dict) -> str:
         """The tool's result as JSON text; problems are explained to Claude, not raised."""
@@ -400,6 +402,7 @@ def ask_claude(messages: list[dict], language: str, conversation: Conversation) 
                 output_config={"effort": "medium", "format": ANSWER_FORMAT},
                 cache_control={"type": "ephemeral"},
             )
+            conversation.billed_rounds += 1
             usage = response.usage
             totals["input"] += usage.input_tokens or 0
             totals["output"] += usage.output_tokens or 0
@@ -456,13 +459,17 @@ def chat(request: ChatRequest, customer: dict = Depends(require_customer)):
     try:
         answer = ask_claude(messages, request.language, conversation)
     except (anthropic.APIError, RuntimeError, ValidationError, ValueError) as error:
-        give_back(customer["id"], "messages")
+        # Given back only when Claude was never paid: a failure it was paid for (too
+        # long, too many rounds, an unreadable answer) still counts.
+        if conversation.billed_rounds == 0:
+            give_back(customer["id"], "messages")
         reason = failure(error)
         logger.warning("AI chat failed: %s", reason)
         log_context(errorCode="ai_failed", reason=reason)
         raise refusal(status.HTTP_503_SERVICE_UNAVAILABLE, "ai_unavailable", BUSY) from None
     except Exception:
-        give_back(customer["id"], "messages")
+        if conversation.billed_rounds == 0:
+            give_back(customer["id"], "messages")
         raise
 
     if answer is None:

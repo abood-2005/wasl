@@ -300,7 +300,7 @@ def update_store_order_status(
 
             cursor.execute(
                 """
-                SELECT data, customer_id FROM wasl_orders
+                SELECT data, customer_id, coupon_id FROM wasl_orders
                 WHERE store_id = %s AND reference = %s
                   AND deleted_at IS NULL
                 FOR UPDATE
@@ -311,7 +311,7 @@ def update_store_order_status(
             if row is None:
                 raise HTTPException(status_code=404, detail="Order not found.")
 
-            order, customer_id = row
+            order, customer_id, coupon_id = row
             old_status = order.get("status")
             if old_status not in ("New", "Confirmed", "With courier", "Delivered", "Cancelled"):
                 raise HTTPException(status_code=409, detail="Order status is invalid.")
@@ -337,6 +337,25 @@ def update_store_order_status(
                         status_code=409,
                         detail="An order with a receipt cannot be cancelled.",
                     )
+
+            if reopening and coupon_id is not None:
+                # Cancelling gave the coupon's use back; taking it again must fit the
+                # coupon's limits like a new order would (counted over every store, by
+                # wasl_coupon_uses, migration 0034).
+                cursor.execute(
+                    "SELECT * FROM wasl_coupon_uses(%s, %s, %s)",
+                    (coupon_id, customer_id, order.get("phone")),
+                )
+                limits = cursor.fetchone()
+                if limits is not None:
+                    max_uses, max_per_customer, uses, my_uses = limits
+                    if (max_uses is not None and uses >= max_uses) or (
+                        max_per_customer is not None and my_uses >= max_per_customer
+                    ):
+                        raise HTTPException(
+                            status_code=409,
+                            detail="This order's coupon has been used up since, so it can't be reopened.",
+                        )
 
             # The pieces each line put back in stock or took again, for the activity log.
             moved: list[str] = []

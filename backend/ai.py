@@ -163,18 +163,29 @@ def use_allowance(customer_id: str, kind: Kind) -> int:
         with connection.cursor() as cursor:
             forget_old_days(cursor)
             row = None
+            # What this phone already used today with an account it deleted since: the
+            # allowance is per phone, so deleting and signing up again doesn't renew it.
+            cursor.execute(
+                f"""
+                SELECT coalesce(sum(u.{column}), 0) FROM wasl_ai_usage AS u
+                JOIN wasl_customers AS c ON c.id = %s
+                WHERE u.phone = c.phone AND u.day = {TODAY} AND u.customer_id <> %s
+                """,
+                (customer_id, customer_id),
+            )
+            limit -= cursor.fetchone()[0]
             if limit > 0:
                 # One statement, so two requests at once can't both take the last one.
                 cursor.execute(
                     f"""
-                    INSERT INTO wasl_ai_usage (customer_id, day, {column})
-                    VALUES (%s, {TODAY}, 1)
+                    INSERT INTO wasl_ai_usage (customer_id, day, phone, {column})
+                    VALUES (%s, {TODAY}, (SELECT phone FROM wasl_customers WHERE id = %s), 1)
                     ON CONFLICT (customer_id, day) DO UPDATE
                         SET {column} = wasl_ai_usage.{column} + 1
                         WHERE wasl_ai_usage.{column} < %s
                     RETURNING {column}
                     """,
-                    (customer_id, limit),
+                    (customer_id, customer_id, limit),
                 )
                 row = cursor.fetchone()
     if row is None:
@@ -230,10 +241,13 @@ def used_today(customer_id: str) -> dict[str, int]:
         with connection.cursor() as cursor:
             cursor.execute(
                 f"""
-                SELECT messages, photos FROM wasl_ai_usage
-                WHERE customer_id = %s AND day = {TODAY}
+                SELECT coalesce(sum(messages), 0), coalesce(sum(photos), 0)
+                FROM wasl_ai_usage
+                WHERE day = {TODAY}
+                  AND (customer_id = %s
+                       OR phone = (SELECT phone FROM wasl_customers WHERE id = %s))
                 """,
-                (customer_id,),
+                (customer_id, customer_id),
             )
             row = cursor.fetchone()
     messages, photos = row or (0, 0)

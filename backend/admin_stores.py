@@ -10,7 +10,7 @@ from psycopg.types.json import Jsonb
 from backend.admin_activity import record_admin_activity
 from backend.auth import require_admin
 from backend.database import open_database
-from backend.login_limits import clear_failures
+from backend.login_limits import clear_store_failures
 from backend.security import hash_password
 from backend.store_helpers import lock_active_store, reset_two_factor
 from backend.store_models import (
@@ -409,7 +409,7 @@ def update_account(
             )
             if old_blocked and not new_blocked:
                 # A fresh start: the next wrong passwords count from zero.
-                clear_failures(cursor, "store", saved_email)
+                clear_store_failures(cursor, saved_email)
             if new_role != old_role:
                 record_admin_activity(
                     cursor,

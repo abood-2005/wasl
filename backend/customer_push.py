@@ -7,14 +7,18 @@ out), it gets none. The app sends this when it opens and whenever the language, 
 saved stores and products, or the signed-in customer change.
 """
 
+import threading
+import time
+from collections import deque
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from backend.customer_auth import bearer, require_customer
 from backend.database import open_database
+from backend.login_limits import client_ip
 
 router = APIRouter(prefix="/api/customer", tags=["customer"])
 
@@ -33,6 +37,31 @@ class PushDeviceRequest(BaseModel):
     productIds: Annotated[list[Id], Field(max_length=500)] = []
 
 
+# New phones one internet address may register per hour (the app registers a phone once;
+# later calls update it). Kept in memory: the API is a single process.
+NEW_DEVICES_PER_HOUR = 30
+# Phones that haven't opened the app for this long are forgotten.
+FORGET_AFTER_DAYS = 120
+_new_devices: dict[str, deque] = {}
+_lock = threading.Lock()
+_last_cleanup = 0.0
+
+
+def _may_add_device(ip: str) -> bool:
+    now = time.monotonic()
+    with _lock:
+        if len(_new_devices) > 10_000:
+            for key in [k for k, v in _new_devices.items() if not v or now - v[-1] > 3600]:
+                del _new_devices[key]
+        recent = _new_devices.setdefault(ip, deque())
+        while recent and now - recent[0] > 3600:
+            recent.popleft()
+        if len(recent) >= NEW_DEVICES_PER_HOUR:
+            return False
+        recent.append(now)
+        return True
+
+
 def optional_customer(
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
 ) -> dict | None:
@@ -48,10 +77,39 @@ def optional_customer(
 @router.put("/push-device", status_code=status.HTTP_204_NO_CONTENT)
 def save_push_device(
     request: PushDeviceRequest,
+    http_request: Request,
     customer: dict | None = Depends(optional_customer),
 ):
+    global _last_cleanup
     with open_database() as connection:
         with connection.cursor() as cursor:
+            if time.monotonic() - _last_cleanup > 3600:
+                _last_cleanup = time.monotonic()
+                cursor.execute(
+                    "DELETE FROM wasl_push_devices"
+                    " WHERE updated_at < now() - make_interval(days => %s)",
+                    (FORGET_AFTER_DAYS,),
+                )
+            cursor.execute("SELECT 1 FROM wasl_push_devices WHERE token = %s", (request.token,))
+            if cursor.fetchone() is None and not _may_add_device(client_ip(http_request)):
+                raise HTTPException(
+                    status_code=429,
+                    detail="Too many phones registered. Try again later.",
+                    headers={"Retry-After": "3600"},
+                )
+            # Only stores and products that exist are kept.
+            cursor.execute(
+                "SELECT coalesce(array_agg(id), '{}') FROM wasl_stores"
+                " WHERE id = ANY(%s) AND deleted_at IS NULL",
+                (sorted(set(request.storeIds)),),
+            )
+            store_ids = sorted(cursor.fetchone()[0])
+            cursor.execute(
+                "SELECT coalesce(array_agg(DISTINCT id), '{}') FROM wasl_products"
+                " WHERE id = ANY(%s) AND deleted_at IS NULL",
+                (sorted(set(request.productIds)),),
+            )
+            product_ids = sorted(cursor.fetchone()[0])
             cursor.execute(
                 """
                 INSERT INTO wasl_push_devices
@@ -68,7 +126,7 @@ def save_push_device(
                     request.token,
                     customer["id"] if customer else None,
                     request.language,
-                    sorted(set(request.storeIds)),
-                    sorted(set(request.productIds)),
+                    store_ids,
+                    product_ids,
                 ),
             )

@@ -238,7 +238,8 @@ class ChatTests(unittest.TestCase):
         self.replies = [tool_call("list_my_orders", {})] * ai_chat.MOST_ROUNDS
         with self.assertRaises(HTTPException):
             self.ask("هلو")
-        self.assertEqual(self.mocks["give_back"].call_count, 2)
+        # Claude was paid for these rounds, so the messages stay used.
+        self.mocks["give_back"].assert_not_called()
 
     def test_the_last_message_must_be_the_customers_and_costs_nothing(self):
         request = ai_chat.ChatRequest(

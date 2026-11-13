@@ -8,6 +8,7 @@ transparency (a logo) stays PNG so it keeps its see-through background.
 """
 
 import io
+import threading
 import warnings
 
 from fastapi import HTTPException, Request
@@ -30,8 +31,18 @@ def _has_transparency(image: Image.Image) -> bool:
     return image.mode == "P" and "transparency" in image.info
 
 
+# At most this many photos are decoded at once: a full-size one can take a few hundred MB,
+# and the API is one process for every store and customer.
+_DECODING = threading.BoundedSemaphore(2)
+
+
 def prepare_photo(data: bytes, *, keep_transparency: bool) -> tuple[bytes, str]:
     """Return (smaller clean image, content type). Raises ValueError if unusable."""
+    with _DECODING:
+        return _prepare_photo(data, keep_transparency=keep_transparency)
+
+
+def _prepare_photo(data: bytes, *, keep_transparency: bool) -> tuple[bytes, str]:
     with warnings.catch_warnings():
         # Pillow warns about very large images; treat that as refusal, not a warning.
         warnings.simplefilter("error", Image.DecompressionBombWarning)
@@ -43,6 +54,10 @@ def prepare_photo(data: bytes, *, keep_transparency: bool) -> tuple[bytes, str]:
                     raise ValueError("Choose a PNG or JPEG image.")
                 if source.width * source.height > MAX_PIXELS:
                     raise ValueError("This photo is too large. Choose a smaller one.")
+                # A JPEG can be decoded straight at a smaller size: far less memory, and
+                # never smaller than what the thumbnail below keeps.
+                if source.format == "JPEG":
+                    source.draft(source.mode, (MAX_SIDE * 2, MAX_SIDE * 2))
                 # Phones store "rotate me" in the hidden data; apply it before dropping it.
                 image = ImageOps.exif_transpose(source)
                 image.load()

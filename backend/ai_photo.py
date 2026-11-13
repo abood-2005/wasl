@@ -90,18 +90,22 @@ def search_by_photo(request: PhotoRequest, customer: dict = Depends(require_cust
         raise unavailable()
     data, kind = decode_photo(request.image)
     left = use_allowance(customer["id"], "photos")
+    # Given back only when Voyage was never paid (no fingerprint came back).
+    vector = None
     try:
         (vector,), pixels = fingerprints([(data, kind)])
         alike = closest_products(vector, exclude_id=None, limit=MOST_PRODUCTS)
         # Each with its store, the way the app reads the products of an answer.
         products = list_products_by_ids([product["id"] for product in alike]) if alike else []
     except LooksError as error:
-        give_back(customer["id"], "photos")
+        if vector is None:
+            give_back(customer["id"], "photos")
         logger.warning("Photo search failed: %s", error)
         log_context(errorCode="ai_failed", reason=str(error))
         raise unavailable() from None
     except Exception:
-        give_back(customer["id"], "photos")
+        if vector is None:
+            give_back(customer["id"], "photos")
         raise
     log_context(lookPixels=pixels, aiFound=len(products))
     return {

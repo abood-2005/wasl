@@ -19,9 +19,11 @@ reviewers'). With neither set up, every phone gets 503.
 
 import hashlib
 import hmac
+import ipaddress
 import os
 import re
 import secrets
+import unicodedata
 from typing import Annotated, Literal
 from uuid import uuid4
 
@@ -44,6 +46,9 @@ MAX_ATTEMPTS = 5
 RESEND_SECONDS = 60
 PHONE_LIMIT = 10
 IP_LIMIT = 30
+# Every code sent in the last hour, all phones together: WhatsApp messages cost money,
+# so this caps what someone with many internet addresses can make Mooda send.
+ALL_CODES_PER_HOUR = int(os.getenv("CUSTOMER_CODES_PER_HOUR", "300"))
 # A phone stays signed in until it goes this long without using the app, or signs out.
 IDLE_DAYS = 90
 
@@ -51,14 +56,19 @@ WRONG_CODE = "The code is wrong or has expired. Ask for a new one."
 SIGN_IN_REQUIRED = "Sign in required."
 
 
+def ascii_digits(text: str) -> str:
+    """Arabic-Indic and other digits as 0-9, so '٠٧٧٠…' is the same number as '0770…'."""
+    return "".join(str(unicodedata.decimal(c)) if c.isdecimal() else c for c in text)
+
+
 def iraqi_mobile(text: str) -> str:
     """'0770 123 4567', '770-123-4567', '+964 770…' or '00964770…' -> '+9647701234567'."""
-    digits = re.sub(r"[\s\-()]", "", text)
+    digits = re.sub(r"[\s\-()]", "", ascii_digits(text))
     for prefix in ("+964", "00964", "964", "0"):
         if digits.startswith(prefix):
             digits = digits[len(prefix) :]
             break
-    if not re.fullmatch(r"7\d{9}", digits):
+    if not re.fullmatch(r"7[0-9]{9}", digits):
         raise ValueError("Enter an Iraqi mobile number, such as 0770 123 4567.")
     return f"+964{digits}"
 
@@ -79,12 +89,14 @@ def test_phones() -> set[str]:
 
 
 def test_code(phone: str) -> str | None:
-    """CUSTOMER_TEST_CODE for this phone, or None. On production only for the test phones:
-    for every phone it would let anyone sign in as anyone."""
+    """CUSTOMER_TEST_CODE for this phone, or None. For every phone only on the Railway
+    environment named exactly "test"; anywhere else (production, a renamed or unnamed
+    environment) only for the CUSTOMER_TEST_PHONES, since for every phone it would let
+    anyone sign in as anyone."""
     code = os.getenv("CUSTOMER_TEST_CODE")
     if not code:
         return None
-    if os.getenv("RAILWAY_ENVIRONMENT_NAME") != "production" or phone in test_phones():
+    if os.getenv("RAILWAY_ENVIRONMENT_NAME") == "test" or phone in test_phones():
         return code
     return None
 
@@ -136,16 +148,39 @@ class CodeRequest(PhoneModel):
 
 
 class VerifyRequest(PhoneModel):
-    code: Annotated[str, StringConstraints(strip_whitespace=True, pattern=r"^\d{6}$")]
+    code: Annotated[str, StringConstraints(strip_whitespace=True, pattern=r"^[0-9]{6}$")]
+
+    @field_validator("code", mode="before")
+    @classmethod
+    def ascii_code(cls, value):
+        return ascii_digits(value) if isinstance(value, str) else value
 
 
-CustomerName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=60)]
+# No control characters: they break the stores' Excel exports, and no name has them.
+CustomerName = Annotated[
+    str,
+    StringConstraints(
+        strip_whitespace=True, min_length=2, max_length=60, pattern=r"^[^\x00-\x1f\x7f]+$"
+    ),
+]
 
 
 class NameRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     name: CustomerName
+
+
+def code_ip_key(ip: str) -> str:
+    """The address the per-address code limit counts: an IPv6 address's /64 network,
+    since one home or phone gets a whole /64 and could change addresses within it."""
+    try:
+        address = ipaddress.ip_address(ip)
+    except ValueError:
+        return ip
+    if address.version == 6:
+        return str(ipaddress.ip_network(f"{address}/64", strict=False))
+    return str(address)
 
 
 def customer_json(customer_id: str, phone: str, name: str | None) -> dict:
@@ -156,7 +191,7 @@ def customer_json(customer_id: str, phone: str, name: str | None) -> dict:
 def request_code(request: CodeRequest, http_request: Request):
     """Send a sign-in code. Answers how many seconds to wait before asking again."""
     phone = request.phone
-    ip = client_ip(http_request)
+    ip = code_ip_key(client_ip(http_request))
     code = new_code(phone, request.channel)
     if code is None:
         raise HTTPException(status_code=503, detail="Sign-in by phone isn't available yet.")
@@ -195,6 +230,17 @@ def request_code(request: CodeRequest, http_request: Request):
                     status_code=429,
                     detail="Too many codes asked for. Try again later.",
                     headers={"Retry-After": "3600"},
+                )
+            cursor.execute(
+                "SELECT count(*) FROM wasl_customer_code_requests"
+                " WHERE at > now() - interval '1 hour'"
+            )
+            if cursor.fetchone()[0] >= ALL_CODES_PER_HOUR:
+                log_event("sign_in_codes_paused", "Hourly limit of sign-in codes reached")
+                raise HTTPException(
+                    status_code=429,
+                    detail="Too many sign-in codes right now. Try again in a few minutes.",
+                    headers={"Retry-After": "600"},
                 )
 
             send_code(phone, request.channel, code)

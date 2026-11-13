@@ -8,6 +8,7 @@ from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, Query, Response
 from openpyxl import Workbook
+from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
 from openpyxl.styles import Font, PatternFill
 
 from backend.auth import require_permission
@@ -66,6 +67,9 @@ def download_header(filename: str) -> str:
 def put_cell(sheet, row: int, column: int, value):
     """Write a cell. Text is always kept as text: openpyxl would turn text starting with
     "=" (a customer's or product's name) into a formula that runs when Excel opens it."""
+    if isinstance(value, str):
+        # Control characters (e.g. in a customer's name) aren't allowed in a workbook.
+        value = ILLEGAL_CHARACTERS_RE.sub("", value)
     cell = sheet.cell(row, column, value)
     if isinstance(value, str) and cell.data_type == "f":
         cell.data_type = "s"

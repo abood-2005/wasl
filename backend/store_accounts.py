@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 
 from backend.auth import require_permission
 from backend.database import open_database
-from backend.login_limits import clear_failures
+from backend.login_limits import clear_store_failures
 from backend.permissions import Permission
 from backend.security import hash_password
 from backend.store_helpers import record_store_activity, reset_two_factor
@@ -172,7 +172,7 @@ def unblock_store_account(
                 (identity["store_id"], saved_email),
             )
             # A fresh start: the next wrong passwords count from zero.
-            clear_failures(cursor, "store", saved_email)
+            clear_store_failures(cursor, saved_email)
             record_store_activity(
                 cursor,
                 identity,

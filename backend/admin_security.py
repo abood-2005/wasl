@@ -23,9 +23,10 @@ ROWS = 50
 # Addresses that reached the wrong-password limit and must wait now, on the admin or the
 # seller site (backend/login_limits.py counts them apart). Fixed SQL, never user input.
 WAITING_SQL = """
-    SELECT ip, kind FROM wasl_login_failures
+    SELECT ip, CASE WHEN kind = 'admin' THEN 'admin' ELSE 'store' END AS site
+    FROM wasl_login_failures
     WHERE at > now() - make_interval(mins => %(window)s)
-    GROUP BY ip, kind
+    GROUP BY 1, 2
     HAVING count(*) >= %(limit)s
 """
 

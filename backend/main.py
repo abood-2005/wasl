@@ -21,6 +21,7 @@ from backend.ai import router as ai_router
 from backend.ai_chat import router as ai_chat_router
 from backend.ai_photo import router as ai_photo_router
 from backend.auth import router as auth_router
+from backend.body_limit import BodyLimitMiddleware
 from backend.customer_auth import router as customer_auth_router
 from backend.customer_coupons import router as customer_coupons_router
 from backend.customer_orders import router as customer_orders_router
@@ -114,6 +115,8 @@ EXTRA_ORIGINS = [
     origin.strip() for origin in os.getenv("EXTRA_CORS_ORIGINS", "").split(",") if origin.strip()
 ]
 
+# Innermost: a request body over the limit is refused before a route reads it all.
+app.add_middleware(BodyLimitMiddleware)
 # Added first so CORS wraps it: error responses it creates still get CORS
 # headers, and the browser shows the message instead of a network error.
 app.add_middleware(RequestContextMiddleware)

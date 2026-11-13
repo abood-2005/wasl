@@ -251,10 +251,16 @@ def store_login(request: StoreLoginRequest, http_request: Request) -> StoreLogin
             newly_blocked = False
             if (not matches or not code_ok) and not blocked:
                 # Saved when the block ends normally; the error is raised after.
-                record_failure(cursor, "store", email, ip)
+                record_failure(cursor, "store" if not matches else "store_code", email, ip)
                 blocked = newly_blocked = block_if_too_many(cursor, email)
-            elif matches and not code_needed:
+            elif len(matches) == 1 and not code_needed:
+                # Only a finished sign-in to one account clears the count, not the list
+                # of stores (no second factor checked yet). Wrong codes are counted apart
+                # and only a right code clears them, so a sign-in elsewhere can't reset
+                # code guessing.
                 clear_failures(cursor, "store", email)
+                if matches[0][3] is not None:
+                    clear_failures(cursor, "store_code", email)
 
             if len(matches) == 1 and code_ok and not code_needed:
                 store_id, _, saved_email, _, _ = matches[0]
