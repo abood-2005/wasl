@@ -133,6 +133,10 @@ textarea:focus-visible,
   font-size: 14px;
   font-weight: 500;
   white-space: nowrap;
+  text-decoration: none;
+}
+.sign-out-button[hidden] {
+  display: none;
 }
 .sign-out-icon {
   width: 16px;

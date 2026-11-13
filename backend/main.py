@@ -22,6 +22,7 @@ from backend.ai_chat import router as ai_chat_router
 from backend.ai_photo import router as ai_photo_router
 from backend.auth import router as auth_router
 from backend.body_limit import BodyLimitMiddleware
+from backend.contact import router as contact_router
 from backend.customer_auth import router as customer_auth_router
 from backend.customer_coupons import router as customer_coupons_router
 from backend.customer_orders import router as customer_orders_router
@@ -159,6 +160,7 @@ app.add_middleware(SecurityHeadersMiddleware)
 app.add_middleware(OriginGuardMiddleware)
 
 app.include_router(auth_router)
+app.include_router(contact_router)
 app.include_router(admin_two_factor_router)
 app.include_router(admin_stores_router)
 app.include_router(admin_activity_router)

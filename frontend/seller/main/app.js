@@ -1,6 +1,7 @@
 // Seller portal start-up: builds the portal from the page files and wires them up.
 // auth-guard.js has already checked the sign-in and put the profile in window.waslCloudProfile.
 import { SellerReceiptView } from "./seller-receipt-view.js";
+import { showWhatsAppContact } from "./contact.js";
 import { SellerNavigation } from "./navigation.js";
 import { SellerPortal } from "./portal.js";
 import { overviewMethods, bindOverview } from "./overview.js";
@@ -116,3 +117,5 @@ for (const page of ["orders", "overview"]) {
     .querySelector(`.nav-button[data-page="${page}"]`)
     ?.addEventListener("click", () => portal.checkNewOrders());
 }
+
+showWhatsAppContact(window.waslCloudProfile?.storeName);

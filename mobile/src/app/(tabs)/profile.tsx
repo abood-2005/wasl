@@ -1,13 +1,14 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
-import { useState, type ComponentProps } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet,  Switch, Text, TextInput, View } from 'react-native';
+import { useEffect, useState, type ComponentProps } from 'react';
+import { Alert, Linking, Pressable, ScrollView, StyleSheet,  Switch, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/auth/auth-context';
 import { useAddresses } from '@/checkout/addresses-context';
 import ChoiceRow from '@/components/choice-row';
+import { apiGet } from '@/data/api-client';
 import { useTabBarSpace } from '@/components/floating-tab-bar';
 import { isSampleFailing, setSampleFailure } from '@/data/sample-network';
 import type { Language } from '@/i18n/strings';
@@ -41,6 +42,13 @@ export default function ProfileScreen() {
   // The name being typed while editing it, or null when not editing.
   const [nameDraft, setNameDraft] = useState<string | null>(null);
   const [sampleFailing, setSampleFailing] = useState(isSampleFailing);
+  // Mooda's WhatsApp number (the Railway setting SUPPORT_WHATSAPP); no row without it.
+  const [supportWhatsApp, setSupportWhatsApp] = useState<string | null>(null);
+  useEffect(() => {
+    apiGet<{ whatsapp: string | null }>('/api/contact')
+      .then((contact) => setSupportWhatsApp(contact?.whatsapp ?? null))
+      .catch(() => {});
+  }, []);
   const { orders } = useOrders();
   const { addresses } = useAddresses();
   const insets = useSafeAreaInsets();
@@ -171,6 +179,20 @@ export default function ProfileScreen() {
       </View>
 
       <View style={cardStyle}>
+        {supportWhatsApp && (
+          <>
+            <LinkRow
+              icon="logo-whatsapp"
+              label={t('contactWhatsApp')}
+              onPress={() =>
+                Linking.openURL(
+                  `https://wa.me/${supportWhatsApp}?text=${encodeURIComponent(t('contactWhatsAppMessage'))}`,
+                ).catch(() => {})
+              }
+            />
+            <View style={[styles.divider, { backgroundColor: colors.border }]} />
+          </>
+        )}
         <LinkRow icon="help-circle-outline" label={t('helpFaq')} onPress={() => router.push('/faq')} />
         <View style={[styles.divider, { backgroundColor: colors.border }]} />
         <LinkRow
