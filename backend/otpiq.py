@@ -65,6 +65,9 @@ def send_code(phone: str, code: str, channel: str) -> None:
             "Authorization": f"Bearer {os.environ['OTPIQ_API_KEY'].strip()}",
             "Content-Type": "application/json",
             "Accept": "application/json",
+            # OTPIQ's firewall (Cloudflare) answers 403 to Python's default
+            # "Python-urllib" User-Agent, so the API names itself.
+            "User-Agent": "Mooda-API/1.0",
         },
     )
     try:

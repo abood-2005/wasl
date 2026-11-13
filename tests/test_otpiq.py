@@ -56,6 +56,7 @@ class OtpiqTests(unittest.TestCase):
         (request,) = service.requests
         self.assertEqual(request.full_url, "https://api.otpiq.com/api/sms")
         self.assertEqual(request.get_header("Authorization"), f"Bearer {KEY}")
+        self.assertEqual(request.get_header("User-agent"), "Mooda-API/1.0")
         self.assertEqual(
             json.loads(request.data),
             {
