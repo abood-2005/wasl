@@ -165,21 +165,20 @@ def clear_store_failures(cursor, email: str) -> None:
     )
 
 
-def is_blocked_after_failures(cursor, email: str) -> bool:
-    """Whether this email has store accounts blocked by wrong passwords."""
+def blocked_password_hashes(cursor, email: str) -> list[str]:
+    """The password hashes of this email's store accounts blocked by wrong passwords."""
     cursor.execute(
         """
-        SELECT 1
+        SELECT a.password_hash
         FROM wasl_store_accounts AS a
         JOIN wasl_stores AS s ON s.id = a.store_id
         WHERE lower(a.email) = %s
           AND a.blocked AND a.blocked_reason = 'failed_sign_ins'
           AND a.deleted_at IS NULL AND s.deleted_at IS NULL
-        LIMIT 1
         """,
         (email,),
     )
-    return cursor.fetchone() is not None
+    return [row[0] for row in cursor.fetchall()]
 
 
 def block_if_too_many(cursor, email: str) -> bool:

@@ -10,10 +10,10 @@ from backend.database import limit_to_store, open_database
 from backend.login_limits import (
     BLOCKED_MESSAGE,
     block_if_too_many,
+    blocked_password_hashes,
     clear_failures,
     client_country,
     client_ip,
-    is_blocked_after_failures,
     record_failure,
     refuse_if_limited,
 )
@@ -210,8 +210,15 @@ def store_login(request: StoreLoginRequest, http_request: Request) -> StoreLogin
                 (email, request.store_id, request.store_id),
             )
             candidates = cursor.fetchall()
+            # Blocked after wrong passwords: told only to someone who gives the account's
+            # right password. To anyone else it answers like a wrong password, so the
+            # answer never shows which emails have an account.
+            blocked = False
             if not candidates:
-                verify_password(request.password, _unused_password_hash)
+                blocked_hashes = blocked_password_hashes(cursor, email)
+                blocked = any(verify_password(request.password, saved) for saved in blocked_hashes)
+                if not blocked_hashes:
+                    verify_password(request.password, _unused_password_hash)
 
             # Each store account has its own password, so only the stores where
             # this password is right count.
@@ -222,7 +229,6 @@ def store_login(request: StoreLoginRequest, http_request: Request) -> StoreLogin
                 )
                 if verify_password(request.password, password_hash)
             ]
-            blocked = not candidates and is_blocked_after_failures(cursor, email)
 
             code_needed = False
             code_ok = True
@@ -285,7 +291,8 @@ def store_login(request: StoreLoginRequest, http_request: Request) -> StoreLogin
                 alerts += note_account_blocked(cursor, email, ip, country)
 
     send_alerts(alerts)
-    if blocked:
+    # Blocked by this wrong password: answered like any wrong password (see above).
+    if blocked and (matches or not newly_blocked):
         log_event("sign_in_failed", "Seller sign-in refused", actor="seller", why="blocked")
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=BLOCKED_MESSAGE)
     if not matches:
