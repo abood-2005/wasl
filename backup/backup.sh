@@ -24,6 +24,7 @@ for name in DATABASE_URL BACKUP_PREFIX R2_BUCKET R2_ENDPOINT R2_ACCESS_KEY_ID R2
     exit 1
   fi
 done
+hide_password
 
 # rclone reads the R2 connection from these, so no key is ever written to a file.
 export RCLONE_CONFIG_R2_TYPE=s3

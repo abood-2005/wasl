@@ -20,6 +20,7 @@ import json
 import logging
 import os
 import threading
+import time
 import urllib.error
 import urllib.request
 from typing import Annotated
@@ -141,16 +142,40 @@ def fingerprints(images: list[tuple[bytes, str]]) -> tuple[list[list[float]], in
 
 # Photos Voyage refused, by (store, product): skipped until their photo changes.
 _refused: dict[tuple[str, str], str] = {}
+# Photos Voyage failed on for another reason (busy, an error, no answer), by (store, product):
+# (photo version, failures in a row, when to try again). The photo waits longer after each
+# failure, so one photo Voyage keeps failing on can't hold up every product behind it.
+_failed: dict[tuple[str, str], tuple[str, int, float]] = {}
+RETRY_FIRST_SECONDS = 120
+RETRY_MOST_SECONDS = 3600
+
+
+def _waiting(key: tuple[str, str], version: str, now: float) -> bool:
+    """Whether this photo is skipped for now: refused, or failed and not due again yet."""
+    if _refused.get(key) == version:
+        return True
+    failed = _failed.get(key)
+    return failed is not None and failed[0] == version and failed[2] > now
+
+
+def _note_failure(key: tuple[str, str], version: str, now: float) -> None:
+    """Waits 2 minutes after a first failure, then twice as long each time, at most an hour."""
+    failed = _failed.get(key)
+    failures = failed[1] + 1 if failed is not None and failed[0] == version else 1
+    wait = min(RETRY_FIRST_SECONDS * 2 ** (failures - 1), RETRY_MOST_SECONDS)
+    _failed[key] = (version, failures, now + wait)
 
 
 def fingerprint_some(limit: int = PER_RUN) -> int:
     """Fingerprints up to `limit` product photos that have none yet or whose photo changed,
     newest products first. Returns how many were saved."""
+    now = time.monotonic()
     with open_database() as connection:
         with connection.cursor() as cursor:
+            # Only which photos are waiting; each photo's bytes are read when its turn comes.
             cursor.execute(
                 """
-                SELECT p.store_id, p.id, p.photo_version, p.photo_bytes, p.photo_content_type
+                SELECT p.store_id, p.id, p.photo_version, p.photo_content_type
                 FROM wasl_products AS p
                 LEFT JOIN wasl_product_looks AS l
                   ON l.store_id = p.store_id AND l.product_id = p.id
@@ -160,23 +185,40 @@ def fingerprint_some(limit: int = PER_RUN) -> int:
                 ORDER BY p.created_at DESC NULLS LAST, p.id
                 LIMIT %s
                 """,
-                (list(KINDS), limit + len(_refused)),
+                (list(KINDS), limit + len(_refused) + len(_failed)),
             )
-            rows = [row for row in cursor.fetchall() if _refused.get((row[0], row[1])) != row[2]][
-                :limit
-            ]
+            rows = [
+                row for row in cursor.fetchall() if not _waiting((row[0], row[1]), row[2], now)
+            ][:limit]
     saved = 0
-    for store_id, product_id, version, data, kind in rows:
+    for store_id, product_id, version, kind in rows:
+        key = (store_id, product_id)
+        with open_database() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    """
+                    SELECT photo_bytes FROM wasl_products
+                    WHERE store_id = %s AND id = %s AND photo_version = %s
+                      AND deleted_at IS NULL AND photo_bytes IS NOT NULL
+                    """,
+                    (store_id, product_id, version),
+                )
+                found = cursor.fetchone()
+        if found is None:
+            continue  # Deleted or changed since; the next run sees the new photo.
         try:
-            (vector,), pixels = fingerprints([(bytes(data), kind)])
+            (vector,), pixels = fingerprints([(bytes(found[0]), kind)])
         except LooksError as error:
             logger.warning("Product look failed: %s", error)
             if error.refused:
                 # Not asked again until the photo changes.
-                _refused[(store_id, product_id)] = version
+                _refused[key] = version
                 continue
-            # Voyage busy, away, or the key refused: the rest wait for the next run.
+            # Voyage busy, away, or the key refused: the rest wait for the next run, and this
+            # photo waits longer, so the next run starts with the photos after it.
+            _note_failure(key, version, now)
             break
+        _failed.pop(key, None)
         with open_database() as connection:
             with connection.cursor() as cursor:
                 cursor.execute(

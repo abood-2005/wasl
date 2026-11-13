@@ -60,7 +60,15 @@ def run_migrations_online() -> None:
             # mooda_api's password from API_DB_PASSWORD, on every deploy (backend/api_role.py).
             set_password = password_sql()
             if set_password:
-                connection.execute(text(set_password))
+                try:
+                    connection.execute(text(set_password))
+                except Exception as error:
+                    # The statement holds the password, and the database error repeats
+                    # the statement: only the kind of error goes to the deploy log.
+                    connection.rollback()
+                    raise RuntimeError(
+                        f"Setting mooda_api's password failed ({type(error).__name__})"
+                    ) from None
                 connection.commit()
         finally:
             connection.execute(text("SELECT pg_advisory_unlock(:key)"), {"key": MIGRATION_LOCK_KEY})

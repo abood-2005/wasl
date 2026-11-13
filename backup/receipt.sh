@@ -27,6 +27,26 @@ check_fingerprint() {
   [ -n "$expected" ] && [ "$expected" = "$actual" ]
 }
 
+# hide_password: moves the password out of DATABASE_URL into PGPASSWORD, which psql,
+# pg_dump and pg_restore read from the environment. Every command line then has a URL
+# without the password, so it can't show in a process list or in an error that repeats
+# the URL. A password with %-escapes (Railway's never have them) stays in the URL.
+hide_password() {
+  hide_userinfo=$(printf '%s' "$DATABASE_URL" | sed -nE 's#^[a-z]+://([^@/]*)@.*$#\1#p')
+  case "$hide_userinfo" in
+    *:*) ;;
+    *) return 0 ;;
+  esac
+  hide_secret=${hide_userinfo#*:}
+  case "$hide_secret" in
+    ''|*%*) return 0 ;;
+  esac
+  PGPASSWORD=$hide_secret
+  export PGPASSWORD
+  DATABASE_URL=$(printf '%s' "$DATABASE_URL" | sed -E 's#^([a-z]+://[^:@/]*):[^@/]*@#\1@#')
+  export DATABASE_URL
+}
+
 # check_rows DATABASE_URL RECEIPT: every table in the receipt has exactly its row count.
 # Prints one line per table and a total; fails if any table is missing or different.
 check_rows() {
