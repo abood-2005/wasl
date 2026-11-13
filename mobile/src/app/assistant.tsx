@@ -79,7 +79,9 @@ export default function AssistantScreen() {
   const insets = useSafeAreaInsets();
   const listRef = useRef<FlatList<Message>>(null);
   const [messages, setMessages] = useState<Message[]>([]);
-  const [loaded, setLoaded] = useState(false);
+  // Whose saved conversation is shown: saved again only under that phone, so the next person
+  // signing in on this phone never gets the last one's.
+  const [loadedFor, setLoadedFor] = useState<string | null>(null);
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [notice, setNotice] = useState<StringKey | null>(null);
@@ -90,6 +92,8 @@ export default function AssistantScreen() {
 
   // The customer's saved conversation, and how many messages and photos they have left today.
   useEffect(() => {
+    setMessages([]);
+    setLoadedFor(null);
     if (!phone || !token) return;
     let current = true;
     AsyncStorage.getItem(storageKey(phone))
@@ -98,7 +102,7 @@ export default function AssistantScreen() {
       })
       .catch(() => {})
       .finally(() => {
-        if (current) setLoaded(true);
+        if (current) setLoadedFor(phone);
       });
     fetchLeftToday(token)
       .then((counts) => {
@@ -114,9 +118,9 @@ export default function AssistantScreen() {
 
   // Saved after every change, once the saved one was read.
   useEffect(() => {
-    if (!phone || !loaded) return;
+    if (!phone || loadedFor !== phone) return;
     AsyncStorage.setItem(storageKey(phone), JSON.stringify(messages.slice(-KEPT_MESSAGES))).catch(() => {});
-  }, [phone, loaded, messages]);
+  }, [phone, loadedFor, messages]);
 
   // The newest message in view after each question, answer or notice (once laid out).
   useEffect(() => {

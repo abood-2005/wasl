@@ -147,6 +147,22 @@ def rank(candidates: list[Candidate], profile: Profile, seed: int, now: datetime
             start += 1
         return start
 
+    # Each category's places in by_score, and its first unused one: the best pick of a category
+    # is found at once, instead of reading through the whole list for every pick (which was
+    # slow when one category fills the list).
+    places: dict[str | None, list[int]] = {}
+    for place, c in enumerate(by_score):
+        places.setdefault(c.category_id, []).append(place)
+    first: dict[str | None, int] = dict.fromkeys(places, 0)
+
+    def best_of(category: str | None) -> int | None:
+        own = places[category]
+        at = first[category]
+        while at < len(own) and by_score[own[at]].id in used:
+            at += 1
+        first[category] = at
+        return own[at] if at < len(own) else None
+
     while len(chosen) < len(candidates):
         if not profile.empty and len(chosen) % DISCOVERY_EVERY == DISCOVERY_EVERY - 1:
             luck = first_unused(by_luck, luck)
@@ -156,13 +172,14 @@ def rank(candidates: list[Candidate], profile: Profile, seed: int, now: datetime
             recent = [c.category_id for c in chosen[-(CATEGORY_WINDOW - 1) :]]
             pick = by_score[best]
             # Too many of this category lately: take the best of another, if there is one.
-            for place in range(best, len(by_score)):
-                c = by_score[place]
-                if c.id in used:
-                    continue
-                if c.category_id is None or recent.count(c.category_id) < CATEGORY_LIMIT:
-                    pick = c
-                    break
+            allowed = [
+                place
+                for category in places
+                if category is None or recent.count(category) < CATEGORY_LIMIT
+                if (place := best_of(category)) is not None
+            ]
+            if allowed:
+                pick = by_score[min(allowed)]
         chosen.append(pick)
         used.add(pick.id)
     return [c.id for c in chosen]

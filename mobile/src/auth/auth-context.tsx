@@ -37,10 +37,24 @@ function readSession(saved: unknown): Session | null {
     : null;
 }
 
+// The assistant's conversations on this phone (app/assistant.tsx keeps them as
+// mooda.assistant.<phone>).
+const ASSISTANT_PREFIX = 'mooda.assistant.';
+
+function forgetAssistantChats() {
+  AsyncStorage.getAllKeys()
+    .then((keys) => AsyncStorage.multiRemove(keys.filter((key) => key.startsWith(ASSISTANT_PREFIX))))
+    .catch(() => {});
+}
+
 // Saves the sign-in on the phone, or removes it (null). Signing out also forgets the pages kept
-// for showing at once (data/cache.ts), so the next person on this phone doesn't see their Home.
+// for showing at once (data/cache.ts) and the assistant conversations, so the next person on
+// this phone doesn't see their Home or what they asked.
 function saveSession(session: Session | null) {
-  if (!session) forgetCache();
+  if (!session) {
+    forgetCache();
+    forgetAssistantChats();
+  }
   const saving = session
     ? SecureStore.setItemAsync(SESSION_KEY, JSON.stringify(session))
     : SecureStore.deleteItemAsync(SESSION_KEY);
@@ -64,7 +78,11 @@ export function AuthProvider({ children }: PropsWithChildren) {
     SecureStore.getItemAsync(SESSION_KEY)
       .then((text) => {
         const saved = text ? readSession(JSON.parse(text)) : null;
-        if (!saved) return;
+        if (!saved) {
+          // Nobody signed in: conversations left from before (an older app) go too.
+          forgetAssistantChats();
+          return;
+        }
         setCustomer(saved);
         fetchMe(saved.token)
           .then((me) => {

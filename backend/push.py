@@ -110,46 +110,104 @@ def send(messages: list[dict]) -> None:
         headers["Authorization"] = f"Bearer {os.environ['EXPO_ACCESS_TOKEN']}"
 
     for start in range(0, len(messages), BATCH_SIZE):
-        batch = messages[start : start + BATCH_SIZE]
-        request = urllib.request.Request(
-            EXPO_PUSH_URL,
-            data=json.dumps(batch).encode("utf-8"),
-            method="POST",
-            headers=headers,
-        )
-        try:
-            with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:
-                tickets = json.loads(response.read()).get("data") or []
-        except (urllib.error.URLError, TimeoutError, ValueError) as error:
-            logger.warning(
-                "Push notifications could not be sent",
-                extra={
-                    "fields": {
-                        "event": "push_failed",
-                        "count": len(batch),
-                        "error": type(error).__name__,
-                    }
-                },
-            )
-            continue
+        _send_batch(messages[start : start + BATCH_SIZE], headers)
 
-        gone, failed = [], 0
-        for sent, ticket in zip(batch, tickets, strict=False):
-            if not isinstance(ticket, dict) or ticket.get("status") != "error":
-                continue
-            if (ticket.get("details") or {}).get("error") == "DeviceNotRegistered":
-                gone.append(sent["to"])
-            else:
-                failed += 1
-        if gone:
-            forget_devices(gone)
-        log_event(
-            "push_sent",
-            "Push notifications sent",
-            count=len(batch) - len(gone) - failed,
-            removedPhones=len(gone),
-            failed=failed,
-        )
+
+# Halving a refused request at most this many times reaches single messages (100 -> 1).
+MOST_SPLITS = 7
+
+
+def _send_batch(batch: list[dict], headers: dict, splits: int = 0) -> None:
+    """One request to Expo. When Expo refuses the whole request because of some of its
+    messages, the rest are sent apart, so one bad or stranger's token can't stop the others."""
+    request = urllib.request.Request(
+        EXPO_PUSH_URL,
+        data=json.dumps(batch).encode("utf-8"),
+        method="POST",
+        headers=headers,
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:
+            tickets = json.loads(response.read()).get("data") or []
+    except urllib.error.HTTPError as error:
+        groups = _project_groups(batch, _error_body(error))
+        if groups and splits == 0:
+            # Tokens of more than one Expo project in one request (a phone registered from
+            # another app): Expo refuses it all. Each project's phones go in a request of
+            # their own.
+            log_event("push_split_by_project", "Push sent apart by project", projects=len(groups))
+            for group in groups:
+                _send_batch(group, headers, MOST_SPLITS)
+            return
+        refused = 400 <= error.code < 500 and error.code not in (401, 403, 408, 429)
+        if refused and len(batch) > 1 and splits < MOST_SPLITS:
+            # Something in the request was refused: each half goes on its own, so only the
+            # part with the bad message is lost.
+            middle = len(batch) // 2
+            _send_batch(batch[:middle], headers, splits + 1)
+            _send_batch(batch[middle:], headers, splits + 1)
+            return
+        _log_failed(batch, f"HTTP {error.code}")
+        return
+    except (urllib.error.URLError, TimeoutError, ValueError) as error:
+        _log_failed(batch, type(error).__name__)
+        return
+
+    gone, failed = [], 0
+    for sent, ticket in zip(batch, tickets, strict=False):
+        if not isinstance(ticket, dict) or ticket.get("status") != "error":
+            continue
+        if (ticket.get("details") or {}).get("error") == "DeviceNotRegistered":
+            gone.append(sent["to"])
+        else:
+            failed += 1
+    if gone:
+        forget_devices(gone)
+    log_event(
+        "push_sent",
+        "Push notifications sent",
+        count=len(batch) - len(gone) - failed,
+        removedPhones=len(gone),
+        failed=failed,
+    )
+
+
+def _error_body(error: urllib.error.HTTPError) -> dict:
+    """Expo's answer to a refused request, or {} (never logged: it can list push tokens)."""
+    try:
+        answer = json.loads(error.read(256 * 1024))
+    except (OSError, ValueError):
+        answer = None
+    finally:
+        error.close()
+    return answer if isinstance(answer, dict) else {}
+
+
+def _project_groups(batch: list[dict], answer: dict) -> list[list[dict]] | None:
+    """The messages grouped by Expo project, when Expo refused them for mixing projects
+    (error PUSH_TOO_MANY_EXPERIENCE_IDS, whose details list each project's tokens)."""
+    for problem in answer.get("errors") or []:
+        if not isinstance(problem, dict) or problem.get("code") != "PUSH_TOO_MANY_EXPERIENCE_IDS":
+            continue
+        details = problem.get("details")
+        if not isinstance(details, dict):
+            return None
+        project_of = {}
+        for project, tokens in details.items():
+            for token in tokens if isinstance(tokens, list) else []:
+                project_of[token] = project
+        groups: dict[str | None, list[dict]] = {}
+        for message in batch:
+            groups.setdefault(project_of.get(message["to"]), []).append(message)
+        return list(groups.values()) if len(groups) > 1 else None
+    return None
+
+
+def _log_failed(batch: list[dict], error: str) -> None:
+    logger.warning(
+        "Push notifications could not be sent",
+        extra={"fields": {"event": "push_failed", "count": len(batch), "error": error}},
+    )
 
 
 def notify_order_status(customer_id: str, store_id: str, reference: str, status: str) -> None:
