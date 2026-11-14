@@ -21,7 +21,7 @@ annotated-types==0.8.0
 anyio==4.15.1
 cffi==2.1.1
 click==8.5.0
-dnspython==2.9.0
+dnspython==2.9.2
 docstring-parser==0.18.0
 et-xmlfile==2.0.0
 h11==0.16.0
