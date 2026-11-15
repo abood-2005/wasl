@@ -1,13 +1,15 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { addressText, addressTitle } from '@/components/address-form';
 import AddressSheet from '@/components/address-sheet';
+import HoldToConfirm from '@/components/hold-to-confirm';
 import StatusBadge, { formatDate, formatOrderDate, STATUS_LABELS } from '@/components/order-status';
 import StarPicker from '@/components/star-picker';
+import UndoNotice from '@/components/undo-notice';
 import { fetchCheckoutInfo, type Governorate } from '@/data/checkout-api';
 import { COLOR_LABELS } from '@/data/colors';
 import type { Size } from '@/data/types';
@@ -53,6 +55,20 @@ export default function OrderScreen() {
   const insets = useSafeAreaInsets();
   const [governorates, setGovernorates] = useState<Governorate[]>([]);
   const [changing, setChanging] = useState(false);
+  // The order held to cancel: "Your order will be cancelled · Undo" shows for a few seconds
+  // and the order is only cancelled when that runs out (or when the page is left).
+  const [cancelling, setCancelling] = useState<string | null>(null);
+  const pending = useRef({ key: cancelling, cancel: cancelOrder, t });
+  useEffect(() => {
+    pending.current = { key: cancelling, cancel: cancelOrder, t };
+  }, [cancelling, cancelOrder, t]);
+  useEffect(
+    () => () => {
+      const { key, cancel, t: say } = pending.current;
+      if (key) cancel(key).catch((error) => Alert.alert(say('errorTitle'), orderProblem(error, say)));
+    },
+    [],
+  );
 
   // Needed for the address's governorate and region names, and for changing the address.
   useEffect(() => {
@@ -89,17 +105,9 @@ export default function OrderScreen() {
   const place = addressTitle(order.address, governorates, language, t('pinnedLocation'));
   const changeable = canChangeAddress(order);
 
-  function confirmCancel() {
-    Alert.alert(t('cancelQuestion'), t('cancelHint'), [
-      { text: t('keepOrder'), style: 'cancel' },
-      {
-        text: t('cancelOrder'),
-        style: 'destructive',
-        onPress: () => {
-          cancelOrder(key).catch((error) => Alert.alert(t('errorTitle'), orderProblem(error, t)));
-        },
-      },
-    ]);
+  function cancelNow() {
+    setCancelling(null);
+    cancelOrder(key).catch((error) => Alert.alert(t('errorTitle'), orderProblem(error, t)));
   }
 
   return (
@@ -160,12 +168,24 @@ export default function OrderScreen() {
           })
         )}
 
-        {canCancel(order) && (
-          <Pressable onPress={confirmCancel} style={[styles.outlineButton, { borderColor: colors.danger }]}>
-            <Ionicons name="close-circle-outline" size={18} color={colors.danger} />
-            <Text style={[styles.outlineText, { color: colors.danger }]}>{t('cancelOrder')}</Text>
-          </Pressable>
-        )}
+        {canCancel(order) &&
+          (cancelling === key ? (
+            <UndoNotice
+              message={t('orderCancelling')}
+              onUndo={() => setCancelling(null)}
+              onExpire={cancelNow}
+            />
+          ) : (
+            <View style={styles.cancelArea}>
+              <Text style={[styles.cancelHint, { color: colors.muted }]}>{t('cancelHint')}</Text>
+              <HoldToConfirm
+                label={t('holdToCancelOrder')}
+                icon="close-circle-outline"
+                onConfirm={() => setCancelling(key)}
+                style={styles.holdCancel}
+              />
+            </View>
+          ))}
 
 
       </Section>
@@ -565,6 +585,17 @@ const styles = StyleSheet.create({
   outlineText: {
     fontSize: 15,
     fontWeight: '700',
+  },
+  cancelArea: {
+    gap: 8,
+  },
+  cancelHint: {
+    fontSize: 13,
+    textAlign: 'center',
+  },
+  holdCancel: {
+    minHeight: 46,
+    borderRadius: 23,
   },
   divider: {
     height: StyleSheet.hairlineWidth,
