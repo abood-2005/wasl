@@ -19,6 +19,8 @@ import {
 import CouponBox from '@/components/coupon-box';
 import ErrorState from '@/components/error-state';
 import MarkLoader from '@/components/mark-loader';
+import { formatOrderDate } from '@/components/order-status';
+import ReceiptPrinter, { ReceiptRow, ReceiptRule, ReceiptText } from '@/components/receipt-printer';
 import { ApiError } from '@/data/api-client';
 import { fetchCheckoutInfo, type CheckoutInfo } from '@/data/checkout-api';
 import { couponDiscount, type Coupon } from '@/data/coupons-api';
@@ -79,8 +81,8 @@ export default function CheckoutScreen() {
   // Sent with the order; the same one again when the customer tries again after a failure,
   // so an order that did reach the store (only its answer was lost) isn't placed twice.
   const [requestId] = useState(randomId);
-  // While the order is being sent the M traces; once the API answers it fills in,
-  // then "Order placed" shows.
+  // While the order is being sent the receipt printer says so; once the API answers it
+  // prints the receipt (answer), then the next steps show (placed).
   const [sending, setSending] = useState(false);
   const [answer, setAnswer] = useState<Order | null>(null);
   const [placed, setPlaced] = useState<Order | null>(null);
@@ -111,17 +113,8 @@ export default function CheckoutScreen() {
     };
   }, [attempt]);
 
-  if (placed) {
-    return <OrderPlaced order={placed} />;
-  }
-
   if (sending) {
-    return (
-      <View style={[styles.center, { backgroundColor: colors.background }]}>
-        <MarkLoader size={84} done={answer !== null} onFinished={() => setPlaced(answer)} />
-        <Text style={[styles.message, { color: colors.muted }]}>{t('placingOrder')}</Text>
-      </View>
-    );
+    return <OrderReceipt order={answer} printed={placed !== null} onPrinted={() => setPlaced(answer)} />;
   }
 
   if (failed) {
@@ -332,31 +325,82 @@ export default function CheckoutScreen() {
   );
 }
 
-// Shown in place of the form once the order is placed.
-function OrderPlaced({ order }: { order: Order }) {
-  const { colors, t } = useSettings();
+// While the order is sent, and after: a little receipt printer (components/receipt-printer.tsx)
+// says it is placing the order, then prints the order's receipt, then shows what to do next.
+function OrderReceipt({ order, printed, onPrinted }: { order: Order | null; printed: boolean; onPrinted: () => void }) {
+  const { colors, language, t } = useSettings();
+  const insets = useSafeAreaInsets();
+  const stage = !order ? 'processing' : printed ? 'complete' : 'printing';
+  const price = (amount: number) => formatPrice(amount, t('currency'));
 
   return (
-    <View style={[styles.center, { backgroundColor: colors.background }]}>
-      <View style={[styles.doneIcon, { backgroundColor: colors.tint }]}>
-        <Ionicons name="checkmark" size={44} color="#FFFFFF" />
-      </View>
-      <Text style={[styles.doneTitle, { color: colors.text }]}>{t('orderPlaced')}</Text>
-      <Text style={[styles.doneReference, { color: colors.text }]}>{order.reference}</Text>
-      <Text style={[styles.message, { color: colors.muted }]}>
-        {order.storeName} · {formatPrice(order.total, t('currency'))}
-      </Text>
-      <Text style={[styles.message, { color: colors.muted }]}>{t('orderPlacedHint')}</Text>
+    <ScrollView
+      style={{ backgroundColor: colors.background }}
+      contentContainerStyle={[styles.receiptContent, { paddingTop: insets.top + 24, paddingBottom: insets.bottom + 32 }]}>
+      <ReceiptPrinter
+        stage={stage}
+        onPrinted={onPrinted}
+        screen={
+          order ? (
+            <View style={styles.receiptScreen}>
+              <Text numberOfLines={1} style={styles.receiptScreenText}>
+                {order.storeName}
+              </Text>
+              <Text style={[styles.receiptScreenText, styles.receiptScreenTotal]}>{price(order.total)}</Text>
+            </View>
+          ) : null
+        }
+        paper={
+          order ? (
+            <>
+              <ReceiptText center bold>
+                MOODA · مودة
+              </ReceiptText>
+              <ReceiptText center>{order.storeName}</ReceiptText>
+              <ReceiptText center muted>
+                {order.reference} · {formatOrderDate(order, language)}
+              </ReceiptText>
+              <ReceiptRule />
+              {order.lines.map((line, index) => (
+                <ReceiptRow
+                  key={`${line.productId}-${index}`}
+                  label={`${line.name} ×${line.quantity}`}
+                  value={price(line.price * line.quantity)}
+                />
+              ))}
+              <ReceiptRule />
+              <ReceiptRow label={t('subtotal')} value={price(order.subtotal)} />
+              {order.discount ? (
+                <ReceiptRow
+                  label={order.couponCode ? `${t('discount')} (${order.couponCode})` : t('discount')}
+                  value={`-${price(order.discount)}`}
+                />
+              ) : null}
+              <ReceiptRow label={t('deliveryFee')} value={price(order.deliveryFee)} />
+              <ReceiptRow label={t('total')} value={price(order.total)} bold />
+              <ReceiptRule />
+              <ReceiptText center muted>
+                {t('receiptThanks')}
+              </ReceiptText>
+            </>
+          ) : null
+        }
+      />
 
-      <Pressable
-        onPress={() => router.replace('/orders')}
-        style={[styles.button, styles.doneButton, { backgroundColor: colors.tint }]}>
-        <Text style={styles.buttonText}>{t('viewMyOrders')}</Text>
-      </Pressable>
-      <Pressable onPress={() => router.dismissAll()} hitSlop={8}>
-        <Text style={[styles.link, { color: colors.tint }]}>{t('keepShopping')}</Text>
-      </Pressable>
-    </View>
+      {printed && order ? (
+        <View style={styles.receiptActions}>
+          <Text style={[styles.message, { color: colors.muted }]}>{t('orderPlacedHint')}</Text>
+          <Pressable
+            onPress={() => router.replace('/orders')}
+            style={[styles.button, styles.doneButton, { backgroundColor: colors.tint }]}>
+            <Text style={styles.buttonText}>{t('viewMyOrders')}</Text>
+          </Pressable>
+          <Pressable onPress={() => router.dismissAll()} hitSlop={8}>
+            <Text style={[styles.link, { color: colors.tint }]}>{t('keepShopping')}</Text>
+          </Pressable>
+        </View>
+      ) : null}
+    </ScrollView>
   );
 }
 
@@ -517,5 +561,28 @@ const styles = StyleSheet.create({
   doneButton: {
     alignSelf: 'stretch',
     marginTop: 16,
+  },
+  receiptContent: {
+    gap: 20,
+    paddingHorizontal: 16,
+  },
+  receiptScreen: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  receiptScreenText: {
+    flexShrink: 1,
+    color: '#F4F3EE',
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  receiptScreenTotal: {
+    flexShrink: 0,
+    fontWeight: '800',
+  },
+  receiptActions: {
+    alignItems: 'center',
+    gap: 12,
   },
 });
