@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
-import { useEffect, useEffectEvent, useState } from 'react';
+import { createContext, useContext, useEffect, useEffectEvent, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '@/auth/auth-context';
@@ -9,6 +9,7 @@ import { useCart, type CartItem } from '@/cart/cart-context';
 import StoreRating from '@/components/store-rating';
 import ErrorState from '@/components/error-state';
 import MarkLoader from '@/components/mark-loader';
+import UndoNotice from '@/components/undo-notice';
 import { COLOR_LABELS } from '@/data/colors';
 import { fetchCartProducts } from '@/data/products-api';
 import { piecesLeft } from '@/data/stock';
@@ -55,6 +56,9 @@ function groupByStore(items: CartItem[], products: Record<string, ProductDetails
 }
 
 // The cart opens as a sheet over the screen, so moving to another page closes it first.
+// Told when the customer removes a line with the trash button, so the cart can offer Undo.
+const RemovedContext = createContext<(item: CartItem) => void>(() => {});
+
 function leaveCartFor(go: () => void) {
   router.back();
   go();
@@ -62,7 +66,9 @@ function leaveCartFor(go: () => void) {
 
 export default function CartScreen() {
   const { colors, isRTL, t } = useSettings();
-  const { items, count, removeItem } = useCart();
+  const { items, count, removeItem, addItem } = useCart();
+  // The line just removed with the trash button, for "Removed from the cart · Undo".
+  const [removed, setRemoved] = useState<{ item: CartItem; key: number } | null>(null);
   const insets = useSafeAreaInsets();
   const [products, setProducts] = useState<Record<string, ProductDetails>>({});
   const [loading, setLoading] = useState(true);
@@ -105,6 +111,7 @@ export default function CartScreen() {
   const groups = groupByStore(items, products);
 
   return (
+    <RemovedContext.Provider value={(item) => setRemoved({ item, key: Date.now() })}>
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
       <View style={styles.header}>
         <Text style={[styles.title, { color: colors.text, textAlign }]}>
@@ -139,7 +146,21 @@ export default function CartScreen() {
           ))}
         </ScrollView>
       )}
+
+      {removed && (
+        <UndoNotice
+          key={removed.key}
+          message={t('itemRemoved')}
+          style={[styles.undo, { bottom: insets.bottom + 16 }]}
+          onUndo={() => {
+            addItem(removed.item, removed.item.quantity);
+            setRemoved(null);
+          }}
+          onExpire={() => setRemoved(null)}
+        />
+      )}
     </View>
+    </RemovedContext.Provider>
   );
 }
 
@@ -199,6 +220,7 @@ function StoreCart({ group }: { group: StoreGroup }) {
 function CartLine({ line }: { line: Line }) {
   const { colors, isRTL, t } = useSettings();
   const { setQuantity, removeItem } = useCart();
+  const noteRemoved = useContext(RemovedContext);
   const { item, product, available } = line;
   const textAlign = 'left';
   const tooMany = item.quantity > available;
@@ -248,7 +270,14 @@ function CartLine({ line }: { line: Line }) {
 
         <View style={[styles.stepper, { borderColor: colors.border }]}>
           <Pressable
-            onPress={() => (item.quantity === 1 ? removeItem(item) : setQuantity(item, item.quantity - 1))}
+            onPress={() => {
+              if (item.quantity === 1) {
+                removeItem(item);
+                noteRemoved(item);
+              } else {
+                setQuantity(item, item.quantity - 1);
+              }
+            }}
             hitSlop={6}
             accessibilityLabel={item.quantity === 1 ? t('removeItem') : '−'}
             style={styles.stepButton}>
@@ -270,6 +299,11 @@ function CartLine({ line }: { line: Line }) {
 }
 
 const styles = StyleSheet.create({
+  undo: {
+    position: 'absolute',
+    left: 16,
+    right: 16,
+  },
   screen: {
     flex: 1,
   },

@@ -1,12 +1,14 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useEffect, useState } from 'react';
-import { Alert, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAddresses, type Address } from '@/checkout/addresses-context';
 import AddressEditSheet from '@/components/address-edit-sheet';
 import { addressTitle, draftFrom, EMPTY_DRAFT } from '@/components/address-form';
 import EmptyState from '@/components/empty-state';
+import HoldToConfirm from '@/components/hold-to-confirm';
+import UndoNotice from '@/components/undo-notice';
 import { fetchCheckoutInfo, type Governorate } from '@/data/checkout-api';
 import { useSettings } from '@/settings/settings-context';
 
@@ -18,6 +20,19 @@ export default function AddressesScreen() {
   const [governorates, setGovernorates] = useState<Governorate[]>([]);
   // The address being edited, 'new' while adding one, or null when the sheet is closed.
   const [editing, setEditing] = useState<Address | 'new' | null>(null);
+  // The address held to delete: it shows "Address deleted · Undo" for a few seconds and is
+  // only removed when that runs out (or when the page is left).
+  const [deleting, setDeleting] = useState<string | null>(null);
+  const pending = useRef({ id: deleting, remove: removeAddress });
+  useEffect(() => {
+    pending.current = { id: deleting, remove: removeAddress };
+  }, [deleting, removeAddress]);
+  useEffect(
+    () => () => {
+      if (pending.current.id) pending.current.remove(pending.current.id);
+    },
+    [],
+  );
 
   useEffect(() => {
     let current = true;
@@ -32,11 +47,10 @@ export default function AddressesScreen() {
     };
   }, []);
 
-  function confirmDelete(address: Address) {
-    Alert.alert(t('deleteAddressQuestion'), addressTitle(address, governorates, language, t('pinnedLocation')), [
-      { text: t('cancel'), style: 'cancel' },
-      { text: t('deleteAddress'), style: 'destructive', onPress: () => removeAddress(address.id) },
-    ]);
+  // Deleting another address while one is waiting removes the waiting one first.
+  function startDelete(address: Address) {
+    if (deleting) removeAddress(deleting);
+    setDeleting(address.id);
   }
 
   return (
@@ -45,7 +59,17 @@ export default function AddressesScreen() {
         data={addresses}
         keyExtractor={(address) => address.id}
         contentContainerStyle={styles.list}
-        renderItem={({ item }) => (
+        renderItem={({ item }) =>
+          deleting === item.id ? (
+            <UndoNotice
+              message={t('addressDeleted')}
+              onUndo={() => setDeleting(null)}
+              onExpire={() => {
+                removeAddress(item.id);
+                setDeleting(null);
+              }}
+            />
+          ) : (
           <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
             <View style={styles.cardTop}>
               <Ionicons name="location-outline" size={22} color={colors.tint} />
@@ -69,13 +93,15 @@ export default function AddressesScreen() {
                 <Ionicons name="create-outline" size={18} color={colors.text} />
                 <Text style={[styles.actionText, { color: colors.text }]}>{t('edit')}</Text>
               </Pressable>
-              <Pressable onPress={() => confirmDelete(item)} style={[styles.action, { borderColor: colors.danger }]}>
-                <Ionicons name="trash-outline" size={18} color={colors.danger} />
-                <Text style={[styles.actionText, { color: colors.danger }]}>{t('deleteAddress')}</Text>
-              </Pressable>
+              <HoldToConfirm
+                label={t('holdToDelete')}
+                onConfirm={() => startDelete(item)}
+                style={styles.holdAction}
+              />
             </View>
           </View>
-        )}
+          )
+        }
         ListEmptyComponent={<EmptyState icon="location-outline" title={t('noAddresses')} hint={t('noAddressesHint')} />}
       />
 
@@ -156,6 +182,10 @@ const styles = StyleSheet.create({
   actionText: {
     fontSize: 15,
     fontWeight: '600',
+  },
+  holdAction: {
+    flex: 1,
+    borderRadius: 21,
   },
   footer: {
     borderTopWidth: StyleSheet.hairlineWidth,

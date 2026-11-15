@@ -8,6 +8,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '@/auth/auth-context';
 import { useAddresses } from '@/checkout/addresses-context';
 import ChoiceRow from '@/components/choice-row';
+import HoldToConfirm from '@/components/hold-to-confirm';
+import UndoNotice from '@/components/undo-notice';
 import { apiGet } from '@/data/api-client';
 import { useTabBarSpace } from '@/components/floating-tab-bar';
 import { isSampleFailing, setSampleFailure } from '@/data/sample-network';
@@ -42,6 +44,8 @@ export default function ProfileScreen() {
   // The name being typed while editing it, or null when not editing.
   const [nameDraft, setNameDraft] = useState<string | null>(null);
   const [sampleFailing, setSampleFailing] = useState(isSampleFailing);
+  // Held to delete the account: a few seconds to undo before it is really deleted.
+  const [deletingAccount, setDeletingAccount] = useState(false);
   // Mooda's WhatsApp number (the Railway setting SUPPORT_WHATSAPP); no row without it.
   const [supportWhatsApp, setSupportWhatsApp] = useState<string | null>(null);
   useEffect(() => {
@@ -73,18 +77,11 @@ export default function ProfileScreen() {
     ]);
   }
 
-  // The app stores require a way to delete the account from inside the app.
-  function confirmDeleteAccount() {
-    Alert.alert(t('deleteAccountQuestion'), t('deleteAccountHint'), [
-      { text: t('cancel'), style: 'cancel' },
-      {
-        text: t('deleteAccount'),
-        style: 'destructive',
-        onPress: () => {
-          deleteMyAccount().catch(() => Alert.alert(t('errorTitle'), t('deleteAccountFailed')));
-        },
-      },
-    ]);
+  // The app stores require a way to delete the account from inside the app. It is held to
+  // confirm, then only deleted when the Undo time runs out.
+  function deleteAccountNow() {
+    setDeletingAccount(false);
+    deleteMyAccount().catch(() => Alert.alert(t('errorTitle'), t('deleteAccountFailed')));
   }
 
   return (
@@ -230,11 +227,19 @@ export default function ProfileScreen() {
           <Text style={[styles.signOutText, { color: colors.danger }]}>{t('signOut')}</Text>
         </Pressable>
       )}
-      {customer && (
-        <Pressable onPress={confirmDeleteAccount} hitSlop={6} style={styles.deleteAccount}>
-          <Text style={[styles.deleteAccountText, { color: colors.muted }]}>{t('deleteAccount')}</Text>
-        </Pressable>
-      )}
+      {customer &&
+        (deletingAccount ? (
+          <UndoNotice
+            message={t('accountDeleting')}
+            onUndo={() => setDeletingAccount(false)}
+            onExpire={deleteAccountNow}
+          />
+        ) : (
+          <View style={styles.deleteAccount}>
+            <Text style={[styles.deleteAccountText, { color: colors.muted }]}>{t('deleteAccountHint')}</Text>
+            <HoldToConfirm label={t('holdToDeleteAccount')} onConfirm={() => setDeletingAccount(true)} />
+          </View>
+        ))}
     </ScrollView>
   );
 }
@@ -373,12 +378,11 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   deleteAccount: {
-    alignSelf: 'center',
-    paddingVertical: 6,
+    gap: 10,
+    marginTop: 8,
   },
   deleteAccountText: {
-    fontSize: 15,
-    fontWeight: '600',
-    textDecorationLine: 'underline',
+    fontSize: 13,
+    textAlign: 'center',
   },
 });
