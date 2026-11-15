@@ -48,6 +48,19 @@ if [ "$has_receipt" = yes ]; then
 else
   echo "This backup has no receipt (made before receipts existed): only the basic check."
 fi
+problem=$(backup_problem "$file" "$receipt" "$newest" "$has_receipt")
+if [ -n "$problem" ]; then
+  if [ "${RESTORE_ALLOW_UNSIGNED:-}" = yes ]; then
+    echo "Warning: $problem. Going on anyway (--allow-unsigned)."
+  else
+    rm -f "$file" "$receipt"
+    echo "Restore check failed: this backup can't be proven to be one Mooda's backup job made ($problem)." >&2
+    echo "Only if you are sure it is yours, run again with --allow-unsigned." >&2
+    exit 1
+  fi
+else
+  echo "Its signature is valid: Mooda's backup job made it."
+fi
 if ! decrypt_backup "$file"; then
   rm -f "$file" "$receipt"
   echo "Restore check failed: the backup could not be opened." >&2

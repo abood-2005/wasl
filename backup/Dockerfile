@@ -3,7 +3,7 @@
 # upload to Cloudflare R2, and age to encrypt the backups.
 FROM postgres:18-alpine
 
-RUN apk add --no-cache rclone age
+RUN apk add --no-cache rclone age openssl
 
 COPY receipt.sh /receipt.sh
 COPY backup.sh /backup.sh

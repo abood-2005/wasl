@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends
 
 from backend.auth import require_admin
 from backend.database import open_database
-from backend.login_limits import IP_LIMIT, WINDOW_MINUTES
+from backend.login_limits import IP_LIMIT, WINDOW_MINUTES, end_expired_blocks
 from backend.security_watch import email_configured
 
 router = APIRouter(
@@ -115,6 +115,7 @@ def read_security():
                 for kind, email, ip, failures, last_at, waiting in cursor.fetchall()
             ]
 
+            end_expired_blocks(cursor)
             cursor.execute(
                 """
                 SELECT a.store_id, s.name, a.email, a.name, a.role

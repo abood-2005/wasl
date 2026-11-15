@@ -10,7 +10,7 @@ from psycopg.types.json import Jsonb
 from backend.admin_activity import record_admin_activity
 from backend.auth import require_admin
 from backend.database import open_database
-from backend.login_limits import clear_store_failures
+from backend.login_limits import clear_store_failures, end_expired_blocks
 from backend.security import hash_password
 from backend.store_helpers import lock_active_store, reset_two_factor
 from backend.store_models import (
@@ -47,6 +47,7 @@ def list_stores():
             )
             store_rows = cursor.fetchall()
 
+            end_expired_blocks(cursor)
             cursor.execute(
                 """
                 SELECT store_id, email, name, role, blocked, blocked_reason,

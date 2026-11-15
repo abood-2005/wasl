@@ -14,6 +14,7 @@ from backend.login_limits import (
     clear_failures,
     client_country,
     client_ip,
+    end_expired_blocks,
     record_failure,
     refuse_if_limited,
 )
@@ -191,6 +192,7 @@ def store_login(request: StoreLoginRequest, http_request: Request) -> StoreLogin
     with open_database() as connection:
         with connection.cursor() as cursor:
             refuse_if_limited(cursor, "store", email, ip)
+            end_expired_blocks(cursor, email)
             cursor.execute(
                 """
                 SELECT a.store_id, s.name, a.email, a.password_hash, a.totp_secret, a.totp_last_step

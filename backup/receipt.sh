@@ -20,6 +20,51 @@ write_receipt() {
   } > "$2"
 }
 
+# The receipt's signature (see backup/README.md, "Signing"): an HMAC-SHA256 of the whole
+# receipt (the file's fingerprint, its name and every row count) with BACKUP_SIGNING_KEY,
+# 64 hex characters known only to db-backup and db-tools. Anyone can upload a file to the
+# bucket with its R2 key; only Mooda's backup job can sign one.
+signing_key_ok() {
+  printf '%s' "${BACKUP_SIGNING_KEY:-}" | grep -Eqx '[0-9a-fA-F]{64}'
+}
+
+# receipt_hmac RECEIPT: the HMAC of the receipt without its signature line.
+receipt_hmac() {
+  grep -v '^signature ' "$1" \
+    | openssl dgst -sha256 -mac HMAC -macopt "hexkey:$BACKUP_SIGNING_KEY" \
+    | sed 's/^.*= //'
+}
+
+# sign_receipt RECEIPT NAME: adds the backup's file name and the signature.
+sign_receipt() {
+  echo "name $2" >> "$1"
+  echo "signature $(receipt_hmac "$1")" >> "$1"
+}
+
+# check_signature RECEIPT NAME: signed with this BACKUP_SIGNING_KEY, for this file name.
+check_signature() {
+  signing_key_ok || return 1
+  expected=$(awk '$1 == "signature" { print $2 }' "$1")
+  [ -n "$expected" ] || return 1
+  [ "$(awk '$1 == "name" { print $2 }' "$1")" = "$2" ] || return 1
+  [ "$expected" = "$(receipt_hmac "$1")" ]
+}
+
+# backup_problem DUMP RECEIPT NAME HAS_RECEIPT: prints why the backup can't be proven to
+# be one Mooda's backup job made (nothing when it can): no receipt, a missing or wrong
+# signature, or not encrypted. Restores and checks refuse it unless --allow-unsigned.
+backup_problem() {
+  if [ "$4" != yes ]; then
+    echo "it has no receipt"
+  elif ! signing_key_ok; then
+    echo "BACKUP_SIGNING_KEY is not set here (64 hex characters), so it can't be checked"
+  elif ! check_signature "$2" "$3"; then
+    echo "its receipt is not signed with this environment's BACKUP_SIGNING_KEY"
+  elif ! is_encrypted "$1"; then
+    echo "it is not encrypted"
+  fi
+}
+
 # check_fingerprint DUMP RECEIPT: the downloaded dump is exactly the file that was uploaded.
 check_fingerprint() {
   expected=$(awk '$1 == "sha256" { print $2 }' "$2")

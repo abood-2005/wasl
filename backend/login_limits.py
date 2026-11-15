@@ -27,9 +27,11 @@ ADMIN_EMAIL_LIMIT = 6
 IP_LIMIT = 20
 WINDOW_MINUTES = 15
 
+# An account blocked for wrong passwords signs in again by itself after this long.
+BLOCK_MINUTES = 60
 BLOCKED_MESSAGE = (
-    "This account is blocked after 6 wrong passwords. "
-    "Ask your store's Owner or Admin to unblock it (an Owner: ask Mooda)."
+    "This account is blocked for 1 hour after 6 wrong passwords. Try again later, "
+    "or ask your store's Owner or Admin to unblock it now (an Owner: ask Mooda)."
 )
 
 
@@ -165,6 +167,36 @@ def clear_store_failures(cursor, email: str) -> None:
     )
 
 
+def end_expired_blocks(cursor, email: str | None = None) -> None:
+    """Lifts blocks for wrong passwords that started over BLOCK_MINUTES ago, for one email or
+    all: the wrong passwords count from zero again, and each store's activity log notes it.
+    Run before sign-in and before the pages that list blocked accounts."""
+    # Imported here: admin_activity imports auth, which imports this module.
+    from backend.admin_activity import record_activity
+
+    cursor.execute(
+        """
+        UPDATE wasl_store_accounts
+        SET blocked = false, blocked_reason = NULL, blocked_at = NULL
+        WHERE blocked AND blocked_reason = 'failed_sign_ins'
+          AND blocked_at < now() - make_interval(mins => %s)
+          AND (%s::text IS NULL OR lower(email) = lower(%s))
+        RETURNING store_id, email
+        """,
+        (BLOCK_MINUTES, email, email),
+    )
+    for store_id, saved_email in cursor.fetchall():
+        clear_store_failures(cursor, saved_email)
+        record_activity(
+            cursor,
+            store_id,
+            saved_email,
+            "Account unblocked",
+            f"{saved_email}: the 1-hour block for wrong passwords ended.",
+            actor_type="system",
+        )
+
+
 def blocked_password_hashes(cursor, email: str) -> list[str]:
     """The password hashes of this email's store accounts blocked by wrong passwords."""
     cursor.execute(
@@ -204,7 +236,7 @@ def block_if_too_many(cursor, email: str) -> bool:
     cursor.execute(
         """
         UPDATE wasl_store_accounts AS a
-        SET blocked = true, blocked_reason = 'failed_sign_ins'
+        SET blocked = true, blocked_reason = 'failed_sign_ins', blocked_at = now()
         FROM wasl_stores AS s
         WHERE s.id = a.store_id
           AND lower(a.email) = %s

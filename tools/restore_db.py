@@ -74,6 +74,11 @@ def main() -> int:
     parser.add_argument("--file", help="the backup to restore, e.g. 2026-12-03T00-00Z.dump")
     parser.add_argument("--identity", help="SSH key for railway ssh, if yours needs one")
     parser.add_argument("--dry-run", action="store_true", help="only print the command")
+    parser.add_argument(
+        "--allow-unsigned",
+        action="store_true",
+        help="restore or check a backup that is not signed (older ones): only if it is yours",
+    )
     args = parser.parse_args()
 
     env = args.environment
@@ -90,7 +95,8 @@ def main() -> int:
     if args.backup:
         return remote("/bin/sh /backup.sh").returncode
     if args.check:
-        return remote("/bin/sh /restore_check.sh").returncode
+        allow = "env RESTORE_ALLOW_UNSIGNED=yes " if args.allow_unsigned else ""
+        return remote(f"{allow}/bin/sh /restore_check.sh").returncode
 
     # A restore: show which backup it will be, then ask before replacing anything.
     listing = remote("/bin/sh /restore.sh --list", capture=True)
@@ -120,6 +126,8 @@ def main() -> int:
             return 1
 
     command = f"env RESTORE_CONFIRM=restore-{env}"
+    if args.allow_unsigned:
+        command += " RESTORE_ALLOW_UNSIGNED=yes"
     if args.file:
         command += f" RESTORE_FILE={args.file}"
     return remote(f"{command} /bin/sh /restore.sh").returncode

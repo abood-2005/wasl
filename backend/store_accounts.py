@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 
 from backend.auth import require_permission
 from backend.database import open_database
-from backend.login_limits import clear_store_failures
+from backend.login_limits import clear_store_failures, end_expired_blocks
 from backend.permissions import Permission
 from backend.security import hash_password
 from backend.store_helpers import record_store_activity, reset_two_factor
@@ -21,6 +21,7 @@ def list_store_accounts(
 
     with open_database() as connection:
         with connection.cursor() as cursor:
+            end_expired_blocks(cursor)
             cursor.execute(
                 """
                 SELECT email, name, role, blocked, blocked_reason,

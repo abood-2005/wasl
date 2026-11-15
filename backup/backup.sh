@@ -68,6 +68,18 @@ fi
 
 # The receipt: every table's row count in this dump, and the uploaded file's fingerprint.
 write_receipt "$file" "$receipt" "$upload"
+# Signed, so a restore can tell this backup from one someone else put in the bucket.
+if [ -n "${BACKUP_SIGNING_KEY:-}" ]; then
+  if ! signing_key_ok; then
+    echo "Backup not uploaded: BACKUP_SIGNING_KEY must be 64 hex characters." >&2
+    exit 1
+  fi
+  sign_receipt "$receipt" "$stamp.dump"
+  signed="signed"
+else
+  echo "Warning: BACKUP_SIGNING_KEY is not set, so this backup is NOT signed." >&2
+  signed="NOT signed"
+fi
 if ! grep -q '^rows public.wasl_stores ' "$receipt"; then
   echo "Backup not uploaded: its receipt has no stores table." >&2
   exit 1
@@ -80,4 +92,4 @@ size=$(wc -c < "$upload")
 tables=$(grep -c '^rows ' "$receipt")
 rows=$(awk '$1 == "rows" { n += $3 } END { print n + 0 }' "$receipt")
 rm -f "$file" "$upload" "$receipt"
-echo "Backup uploaded: $target ($size bytes, $tables tables, $rows rows, $encrypted)"
+echo "Backup uploaded: $target ($size bytes, $tables tables, $rows rows, $encrypted, $signed)"

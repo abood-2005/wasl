@@ -48,7 +48,18 @@ A restore (and `--check`) then proves two things before anything is swapped in:
 - every table in the restored copy has exactly the receipt's row count, printed table by
   table (`public.wasl_orders 152340 = 152340 ok`). One table off and nothing is swapped.
 
-Backups made before receipts existed still restore, with only the basic check.
+## Signing
+
+Every receipt is also signed (HMAC-SHA256) with `BACKUP_SIGNING_KEY`, a secret of 64 hex
+characters set on db-backup **and** db-tools (one per environment). A restore or `--check`
+refuses a backup unless its receipt is signed with that key, names that exact file, and the
+file is encrypted. So a file someone put in the bucket with a leaked R2 key is never
+restored. Make the key once per environment, for example with
+`python -c "import secrets; print(secrets.token_hex(32))"`, and keep it in your password
+manager.
+
+Backups made before signing (or before receipts) are refused too. To restore one you are
+sure is yours, add `--allow-unsigned`.
 
 ## The db-tools service (for restores, run by hand)
 
