@@ -25,6 +25,7 @@ from backend.body_limit import BodyLimitMiddleware
 from backend.contact import router as contact_router
 from backend.customer_auth import router as customer_auth_router
 from backend.customer_coupons import router as customer_coupons_router
+from backend.customer_favorites import router as customer_favorites_router
 from backend.customer_orders import router as customer_orders_router
 from backend.customer_products import router as customer_products_router
 from backend.customer_push import router as customer_push_router
@@ -186,6 +187,7 @@ app.include_router(customer_push_router)
 app.include_router(customer_auth_router)
 app.include_router(customer_orders_router)
 app.include_router(customer_coupons_router)
+app.include_router(customer_favorites_router)
 app.include_router(ai_router)
 app.include_router(ai_chat_router)
 app.include_router(ai_photo_router)

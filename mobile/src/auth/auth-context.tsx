@@ -15,6 +15,8 @@ type Session = Customer & {
 type Auth = {
   // null while nobody is signed in on this phone.
   customer: Session | null;
+  // False until the sign-in saved on the phone has been read when the app opens.
+  ready: boolean;
   signIn: (session: Session) => void;
   signOut: () => void;
   // Changes the name stores see on orders. Rejects when the API couldn't save it.
@@ -65,6 +67,7 @@ function saveSession(session: Session | null) {
 // The signed-in customer stays saved on the phone, so they stay signed in until they sign out.
 export function AuthProvider({ children }: PropsWithChildren) {
   const [customer, setCustomer] = useState<Session | null>(null);
+  const [ready, setReady] = useState(false);
 
   function keep(session: Session | null) {
     setCustomer(session);
@@ -96,11 +99,15 @@ export function AuthProvider({ children }: PropsWithChildren) {
           .catch(() => {});
       })
       .catch(() => {})
-      .finally(release);
+      .finally(() => {
+        setReady(true);
+        release();
+      });
   }, []);
 
   const value: Auth = {
     customer,
+    ready,
     signIn: keep,
     signOut: () => {
       const token = customer?.token;

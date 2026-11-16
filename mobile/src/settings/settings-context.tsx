@@ -30,7 +30,8 @@ function deviceLanguage(): Language {
 
 export function SettingsProvider({ children }: PropsWithChildren) {
   const systemScheme = useColorScheme();
-  const [theme, setThemeState] = useState<ThemeChoice>('system');
+  // Light until the customer chooses otherwise in Profile (not the phone's own setting).
+  const [theme, setThemeState] = useState<ThemeChoice>('light');
   const [language, setLanguageState] = useState<Language>(deviceLanguage);
   const [loaded, setLoaded] = useState(false);
 

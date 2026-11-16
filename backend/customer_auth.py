@@ -444,7 +444,7 @@ def sign_out(
 @router.delete("/me", status_code=status.HTTP_204_NO_CONTENT)
 def delete_me(customer: dict = Depends(require_customer)):
     """Delete the account for good (the app stores require this): the customer, their
-    sessions and codes are removed. Their past orders stay with the stores (who sold what,
+    sessions, codes and Favorites are removed. Their past orders stay with the stores (who sold what,
     to which name and address) but no longer belong to an account."""
     with open_database() as connection:
         with connection.cursor() as cursor:
