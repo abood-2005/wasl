@@ -451,22 +451,27 @@
             <h2>Delivery fees</h2>
             <p class="muted">
               The default fee is for every governorate without its own fee. Choose a governorate
-              to give it its own fee, for example Baghdad 5,000 IQD while the default is 7,000 IQD.
+              from the list to give it its own fee, for example Baghdad 5,000 IQD while the
+              default is 7,000 IQD.
               New orders pay the fee of their address's governorate; orders already placed keep
               their fee.
             </p>
-            <div class="table-scroll">
-              <table class="fee-table">
-                <thead>
-                  <tr>
-                    <th scope="col">Governorate</th>
-                    <th scope="col">Delivery fee</th>
-                    <th scope="col"><span class="visually-hidden">Actions</span></th>
-                  </tr>
-                </thead>
-                <tbody id="delivery-fees-body"></tbody>
-              </table>
+            <div class="settlement-report-controls fee-editor">
+              <label
+                >Governorate<select id="fee-governorate">
+                  <option value="default">Default fee</option>
+                </select></label
+              >
+              <label
+                >Delivery fee (IQD)<input id="fee-amount" type="number" min="0" step="1"
+              /></label>
+              <button id="save-fee" class="action-button" type="button">Save</button>
+              <button id="use-default-fee" class="table-action" type="button" hidden>
+                Use the default fee
+              </button>
             </div>
+            <p id="fee-current" class="muted"></p>
+            <p id="fee-own-list" class="muted"></p>
             <p id="delivery-fees-read-only" class="muted" hidden>
               Only Owners and Admins can change the delivery fees.
             </p>

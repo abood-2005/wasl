@@ -944,44 +944,15 @@ input[type="file"] {
   margin: 36px 0;
 }
 /* Settlements: a fee box for each governorate. */
-.fee-table tbody tr.is-choosable {
-  cursor: pointer;
+.fee-editor {
+  margin-bottom: 10px;
 }
-.fee-table tbody tr.is-choosable:hover,
-.fee-table tbody tr.is-editing {
-  background: #f1eee8;
+.fee-editor select,
+.fee-editor input {
+  min-height: 40px;
 }
-.fee-table .fee-default-row th,
-.fee-table .fee-default-row td {
-  font-weight: 700;
-}
-.fee-table .fee-note {
-  display: block;
-  color: var(--muted);
-  font-size: 13px;
-  font-weight: 400;
-}
-.fee-table td:last-child {
-  text-align: end;
-  white-space: nowrap;
-}
-.fee-table input {
-  width: 140px;
-  max-width: 100%;
-}
-.fee-actions {
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  justify-content: flex-end;
-}
-.visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
+.fee-editor select {
+  min-width: 260px;
 }
 .coupon-section h3 {
   margin: 28px 0 12px;
