@@ -117,10 +117,12 @@ export const couponMethods = {
     const moodaBody = document.querySelector("#mooda-coupons-body");
     body.replaceChildren();
     moodaBody.replaceChildren();
+    // "Mooda coupons in your store" shows only when Mooda has at least one coupon.
+    document.querySelector("#mooda-coupons").hidden =
+      this.couponsState !== "ready" || !this.moodaCoupons.length;
     if (this.couponsState !== "ready") {
       const text = this.couponsState === "error" ? "Could not load coupons." : "Loading coupons...";
       emptyRow(body, 6, text);
-      emptyRow(moodaBody, 6, text);
       return;
     }
 
@@ -163,7 +165,6 @@ export const couponMethods = {
         : usesText(coupon);
       row.insertCell().textContent = statusText(coupon);
     });
-    if (!this.moodaCoupons.length) emptyRow(moodaBody, 6, "No Mooda coupons right now.");
   },
 
   // A new coupon, or `coupon` to change it (its code stays).
