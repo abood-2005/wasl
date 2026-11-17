@@ -238,13 +238,23 @@ textarea:focus-visible,
   flex-direction: column;
   min-width: 0;
   margin: 0;
+  padding: 18px 20px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background-color: white;
 }
-.overview-chart figcaption span {
-  margin-bottom: 2px;
+.overview-chart h3,
+.overview-chart figcaption p {
+  margin: 0;
+}
+.overview-chart figcaption p {
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 14px;
 }
 .overview-chart-canvas {
   position: relative;
-  height: 220px;
+  height: 260px;
   margin-top: 12px;
 }
 .overview-chart-canvas[hidden] {

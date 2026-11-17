@@ -24,12 +24,14 @@ class PretendDatabase:
 
             def fetchone(self):
                 if "FROM wasl_products" in self.sql:
-                    return (12, 3)
+                    return (12, 2, 3)
                 if "status = 'New'" in self.sql and "FILTER" in self.sql:
                     return (4, 2)
                 return (7,)
 
             def fetchall(self):
+                if "GROUP BY status" in self.sql:
+                    return [("New", 3), ("Delivered", 1), ("Cancelled", 1)]
                 return []
 
         @contextmanager
@@ -52,7 +54,10 @@ class OverviewChartTests(unittest.TestCase):
 
     def test_the_chart_numbers(self):
         answer, _ = self.overview()
+        self.assertEqual(answer["ordersToday"], 5)
+        self.assertEqual(answer["ordersTodayByStatus"], {"New": 3, "Delivered": 1, "Cancelled": 1})
         self.assertEqual(answer["activeProducts"], 12)
+        self.assertEqual(answer["outOfStockProducts"], 2)
         self.assertEqual(answer["inactiveProducts"], 3)
         self.assertEqual(answer["newOrders"], 4)
         self.assertEqual(answer["deliveredToday"], 2)

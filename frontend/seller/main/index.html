@@ -165,20 +165,26 @@
           <p class="page-description">Today uses Baghdad time.</p>
           <p id="overview-status" class="form-message" role="status" hidden></p>
           <div id="overview-metrics" class="metric-grid">
-            <div class="metric-card">
-              <span>Orders today</span><strong id="orders-today">0</strong
-              ><small>Resets at midnight</small>
-            </div>
-            <figure id="overview-orders-chart" class="metric-card overview-chart">
+            <figure id="overview-today-chart" class="overview-chart">
               <figcaption>
-                <span>Orders</span><small>New (any day) and delivered today</small>
+                <h3>Orders today</h3>
+                <p>By status now · resets at midnight</p>
               </figcaption>
               <div class="overview-chart-canvas" hidden><canvas role="img"></canvas></div>
               <p class="overview-chart-empty">Loading...</p>
             </figure>
-            <figure id="overview-products-chart" class="metric-card overview-chart">
+            <figure id="overview-orders-chart" class="overview-chart">
               <figcaption>
-                <span>Products</span><small>Active and deleted (not deleted forever)</small>
+                <h3>New and delivered</h3>
+                <p>New from any day · delivered today</p>
+              </figcaption>
+              <div class="overview-chart-canvas" hidden><canvas role="img"></canvas></div>
+              <p class="overview-chart-empty">Loading...</p>
+            </figure>
+            <figure id="overview-products-chart" class="overview-chart">
+              <figcaption>
+                <h3>Products</h3>
+                <p>In stock, out of stock and deleted (not deleted forever)</p>
               </figcaption>
               <div class="overview-chart-canvas" hidden><canvas role="img"></canvas></div>
               <p class="overview-chart-empty">Loading...</p>

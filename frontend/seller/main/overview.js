@@ -8,6 +8,14 @@ const charts = new Map();
 // What each chart shows now, so the page's minute-by-minute redraw changes nothing.
 const shownData = new Map();
 const INK = "#33261f";
+// Today's orders by status, in the order and colours the chart shows them.
+const TODAY_STATUSES = [
+  { key: "New", label: "New", color: "#c77c0a" },
+  { key: "Confirmed", label: "Confirmed", color: "#0c1736" },
+  { key: "With courier", label: "With courier", color: "#5b3f8c" },
+  { key: "Delivered", label: "Delivered", color: "#2f6f4e" },
+  { key: "Cancelled", label: "Cancelled", color: "#b3261e" }
+];
 const MUTED = "#6b615a";
 
 const centerTotal = {
@@ -129,7 +137,10 @@ export const overviewMethods = {
       const overview = await sellerApi.request("/api/store/overview", { background });
       if (
         !Number.isInteger(overview?.ordersToday) ||
+        !overview?.ordersTodayByStatus ||
+        typeof overview.ordersTodayByStatus !== "object" ||
         !Number.isInteger(overview?.activeProducts) ||
+        !Number.isInteger(overview?.outOfStockProducts) ||
         !Number.isInteger(overview?.inactiveProducts) ||
         !Number.isInteger(overview?.newOrders) ||
         !Number.isInteger(overview?.deliveredToday) ||
@@ -165,8 +176,19 @@ export const overviewMethods = {
     status.classList.toggle("error", this.overviewState === "error");
 
     const overview = this.overview;
-    document.querySelector("#orders-today").textContent = overview?.ordersToday ?? "—";
-    const waiting = overview ? "" : this.overviewState === "loading" ? "Loading..." : "Unavailable.";
+    const waiting = overview
+      ? ""
+      : this.overviewState === "loading"
+        ? "Loading..."
+        : "Unavailable.";
+    drawDoughnut("today", {
+      parts: TODAY_STATUSES.map((status) => ({
+        ...status,
+        value: overview?.ordersTodayByStatus?.[status.key] ?? 0
+      })),
+      centerLabel: "orders today",
+      empty: waiting || "No orders yet today."
+    });
     drawDoughnut("orders", {
       parts: [
         { label: "New", value: overview?.newOrders ?? 0, color: "#c77c0a" },
@@ -177,7 +199,12 @@ export const overviewMethods = {
     });
     drawDoughnut("products", {
       parts: [
-        { label: "Active", value: overview?.activeProducts ?? 0, color: "#0c1736" },
+        {
+          label: "In stock",
+          value: (overview?.activeProducts ?? 0) - (overview?.outOfStockProducts ?? 0),
+          color: "#0c1736"
+        },
+        { label: "Out of stock", value: overview?.outOfStockProducts ?? 0, color: "#c77c0a" },
         { label: "Deleted", value: overview?.inactiveProducts ?? 0, color: "#b08d57" }
       ],
       centerLabel: "products",

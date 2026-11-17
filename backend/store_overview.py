@@ -25,31 +25,36 @@ def get_store_overview(
 
     with open_database() as connection:
         with connection.cursor() as cursor:
+            # Orders placed today, by their status now (the "Orders today" chart).
             cursor.execute(
                 """
-                SELECT count(*)
+                SELECT status, count(*)
                 FROM wasl_orders
                 WHERE store_id = %s
                   AND deleted_at IS NULL
                   AND created_at >= %s
                   AND created_at < %s
+                GROUP BY status
                 """,
                 (store_id, start, end),
             )
-            orders_today = cursor.fetchone()[0]
+            orders_today_by_status = {status or "New": count for status, count in cursor.fetchall()}
+            orders_today = sum(orders_today_by_status.values())
 
-            # Products chart: active, and deleted but not yet deleted forever (deleting
-            # forever removes the row, so those are not counted).
+            # Products chart: active (and how many of those are out of stock), and deleted
+            # but not yet deleted forever (deleting forever removes the row, so those are
+            # not counted).
             cursor.execute(
                 """
                 SELECT count(*) FILTER (WHERE deleted_at IS NULL),
+                       count(*) FILTER (WHERE deleted_at IS NULL AND coalesce(stock, 0) <= 0),
                        count(*) FILTER (WHERE deleted_at IS NOT NULL)
                 FROM wasl_products
                 WHERE store_id = %s
                 """,
                 (store_id,),
             )
-            active_products, inactive_products = cursor.fetchone()
+            active_products, out_of_stock_products, inactive_products = cursor.fetchone()
 
             # Orders chart: every order still waiting as New (from any day), and the orders
             # marked Delivered today.
@@ -116,7 +121,9 @@ def get_store_overview(
 
     return {
         "ordersToday": orders_today,
+        "ordersTodayByStatus": orders_today_by_status,
         "activeProducts": active_products,
+        "outOfStockProducts": out_of_stock_products,
         "inactiveProducts": inactive_products,
         "newOrders": new_orders,
         "deliveredToday": delivered_today,
