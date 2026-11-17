@@ -447,30 +447,31 @@
             added to the report of the day it is marked Delivered, and leaves it if its status
             changes from Delivered.
           </p>
-          <form id="delivery-fees-form" class="content-card settlement-card editor-form">
+          <div id="delivery-fees-card" class="content-card settlement-card">
             <h2>Delivery fees</h2>
             <p class="muted">
-              The default fee is for every governorate without its own fee. Give a governorate its
-              own fee only if delivering there costs differently: for example Baghdad 5,000 IQD and
-              every other governorate 7,000 IQD. New orders pay the fee of their address's
-              governorate; orders already placed keep their fee.
+              The default fee is for every governorate without its own fee. Choose a governorate
+              to give it its own fee, for example Baghdad 5,000 IQD while the default is 7,000 IQD.
+              New orders pay the fee of their address's governorate; orders already placed keep
+              their fee.
             </p>
-            <label class="default-fee"
-              >Default delivery fee (IQD)<input
-                name="defaultFeeIqd"
-                type="number"
-                min="0"
-                step="1"
-                required
-            /></label>
-            <h3>Governorates with their own fee</h3>
-            <div id="governorate-fees" class="governorate-fees"></div>
+            <div class="table-scroll">
+              <table class="fee-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Governorate</th>
+                    <th scope="col">Delivery fee</th>
+                    <th scope="col"><span class="visually-hidden">Actions</span></th>
+                  </tr>
+                </thead>
+                <tbody id="delivery-fees-body"></tbody>
+              </table>
+            </div>
             <p id="delivery-fees-read-only" class="muted" hidden>
               Only Owners and Admins can change the delivery fees.
             </p>
-            <button class="action-button" type="submit">Save delivery fees</button>
             <p id="delivery-fees-message" class="form-message" role="status"></p>
-          </form>
+          </div>
           <section id="coupon-section" class="coupon-section" aria-labelledby="coupons-heading">
             <div class="section-heading">
               <div>

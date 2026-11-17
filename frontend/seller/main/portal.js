@@ -33,6 +33,8 @@ export class SellerPortal {
 
     // The delivery fees and governorates (settlements.js); null until loaded.
     this.deliveryFees = null;
+    // The delivery fee row open to edit: "default", a governorate id, or null.
+    this.editingFee = null;
 
     this.overview = null;
     this.overviewState = "loading";

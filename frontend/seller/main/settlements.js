@@ -1,5 +1,8 @@
 import { sellerApi } from "../api.js";
-import { localDate, showMessage } from "./helpers.js";
+import { emptyRow, formatIqd, localDate, showMessage } from "./helpers.js";
+
+// The list's first row: the fee of every governorate without its own.
+const DEFAULT_ROW = "default";
 
 // Settlements: the store's delivery fees, its coupons (coupons.js) and the Excel settlement
 // reports. A report lists the orders marked Delivered in the chosen day, week or month; an
@@ -42,74 +45,167 @@ export const settlementMethods = {
     return fees.byGovernorate[governorateId] ?? fees.defaultFeeIqd;
   },
 
+  // The fees as a list: the default fee first, then each governorate with its fee (its own,
+  // or the default). Choosing a row opens its fee to edit in that row.
   renderDeliveryFees() {
-    const form = document.querySelector("#delivery-fees-form");
     const fees = this.deliveryFees;
     const canEdit = this.can("editStore");
-    form.elements.namedItem("defaultFeeIqd").value = fees?.defaultFeeIqd ?? "";
-
-    const list = document.querySelector("#governorate-fees");
-    list.replaceChildren();
-    for (const governorate of fees?.governorates ?? []) {
-      const label = document.createElement("label");
-      label.textContent = governorate.name.en;
-      const input = document.createElement("input");
-      input.type = "number";
-      input.min = "0";
-      input.step = "1";
-      input.dataset.governorate = governorate.id;
-      input.placeholder = "Default fee";
-      input.value = fees.byGovernorate[governorate.id] ?? "";
-      label.append(input);
-      list.append(label);
+    const defaultFee = fees?.defaultFeeIqd ?? null;
+    const body = document.querySelector("#delivery-fees-body");
+    body.replaceChildren();
+    document.querySelector("#delivery-fees-read-only").hidden = canEdit;
+    if (!fees) {
+      emptyRow(body, 3, "Loading delivery fees...");
+      return;
     }
 
-    // Owners and Admins change the fees; Accountants see them.
-    for (const field of form.elements) field.disabled = !canEdit;
-    form.querySelector('button[type="submit"]').hidden = !canEdit;
-    document.querySelector("#delivery-fees-read-only").hidden = canEdit;
+    const rows = [
+      {
+        id: DEFAULT_ROW,
+        name: "Default fee",
+        note: "Every governorate without its own fee",
+        fee: defaultFee
+      },
+      ...fees.governorates.map((governorate) => ({
+        id: governorate.id,
+        name: governorate.name.en,
+        fee: fees.byGovernorate[governorate.id] ?? null
+      }))
+    ];
+    for (const item of rows) {
+      const row = body.insertRow();
+      const editing = this.editingFee === item.id;
+      row.classList.toggle("fee-default-row", item.id === DEFAULT_ROW);
+      row.classList.toggle("is-editing", editing);
+      row.classList.toggle("is-choosable", canEdit && !editing);
+
+      const name = document.createElement("th");
+      name.scope = "row";
+      name.textContent = item.name;
+      if (item.note) {
+        const note = document.createElement("span");
+        note.className = "fee-note";
+        note.textContent = item.note;
+        name.append(note);
+      }
+      row.append(name);
+
+      const feeCell = row.insertCell();
+      const actions = row.insertCell();
+      if (editing) {
+        this.fillFeeEditor(item, feeCell, actions);
+        continue;
+      }
+      if (item.id === DEFAULT_ROW) {
+        feeCell.textContent = defaultFee == null ? "Not set" : formatIqd(defaultFee);
+      } else if (item.fee != null) {
+        feeCell.textContent = formatIqd(item.fee);
+      } else {
+        feeCell.textContent = defaultFee == null ? "Default (not set)" : formatIqd(defaultFee);
+        const note = document.createElement("span");
+        note.className = "fee-note";
+        note.textContent = "Default fee";
+        feeCell.append(note);
+      }
+      if (canEdit) {
+        const edit = document.createElement("button");
+        edit.type = "button";
+        edit.className = "table-action";
+        edit.textContent = "Edit";
+        edit.setAttribute("aria-label", `Edit the delivery fee for ${item.name}`);
+        actions.append(edit);
+        row.addEventListener("click", () => this.chooseFee(item.id));
+      }
+    }
   },
 
-  async saveDeliveryFees(form) {
+  // Opens a row's fee to edit (or closes it with null).
+  chooseFee(id) {
     if (!this.can("editStore")) return;
+    if (id !== null && id !== DEFAULT_ROW && !Number.isInteger(this.deliveryFees?.defaultFeeIqd)) {
+      showMessage("#delivery-fees-message", "Set the default fee first.", true);
+      id = DEFAULT_ROW;
+    } else {
+      showMessage("#delivery-fees-message", "");
+    }
+    this.editingFee = id;
+    this.renderDeliveryFees();
+    document.querySelector("#delivery-fees-body input")?.focus();
+  },
 
-    const invalid = "Delivery fees are whole amounts of 0 IQD or more.";
-    const defaultField = form.elements.namedItem("defaultFeeIqd");
-    const defaultFeeIqd = Number(defaultField.value);
-    if (defaultField.value === "") {
-      return showMessage("#delivery-fees-message", "Enter the default delivery fee.", true);
+  // The open row: an amount box, Save, Cancel and (a governorate with its own fee) Use default.
+  fillFeeEditor(item, feeCell, actions) {
+    const input = document.createElement("input");
+    input.type = "number";
+    input.min = "0";
+    input.step = "1";
+    input.required = true;
+    input.value = item.fee ?? "";
+    input.placeholder = "IQD";
+    input.setAttribute("aria-label", `Delivery fee for ${item.name} (IQD)`);
+    input.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") this.saveFee(item.id, input.value);
+      if (event.key === "Escape") this.chooseFee(null);
+    });
+    feeCell.append(input);
+
+    const buttons = document.createElement("div");
+    buttons.className = "fee-actions";
+    const button = (text, onClick, primary = false) => {
+      const element = document.createElement("button");
+      element.type = "button";
+      element.className = primary ? "action-button" : "table-action";
+      element.textContent = text;
+      element.addEventListener("click", (event) => {
+        event.stopPropagation();
+        onClick();
+      });
+      buttons.append(element);
+    };
+    button("Save", () => this.saveFee(item.id, input.value), true);
+    if (item.id !== DEFAULT_ROW && item.fee != null) {
+      button("Use default", () => this.saveFee(item.id, null));
     }
-    if (!Number.isInteger(defaultFeeIqd) || defaultFeeIqd < 0) {
-      return showMessage("#delivery-fees-message", invalid, true);
-    }
-    const byGovernorate = {};
-    for (const input of form.querySelectorAll("[data-governorate]")) {
-      if (input.value === "") continue;
-      const fee = Number(input.value);
-      if (!Number.isInteger(fee) || fee < 0) {
-        return showMessage("#delivery-fees-message", invalid, true);
+    button("Cancel", () => this.chooseFee(null));
+    actions.append(buttons);
+  },
+
+  // Saves one row: the default fee, a governorate's own fee, or (null) back to the default.
+  async saveFee(id, value) {
+    if (!this.can("editStore") || this.savingFee) return;
+    const fees = this.deliveryFees;
+    let fee = null;
+    if (value !== null) {
+      fee = Number(value);
+      if (value === "" || !Number.isInteger(fee) || fee < 0) {
+        showMessage("#delivery-fees-message", "Enter a whole amount of 0 IQD or more.", true);
+        return;
       }
-      byGovernorate[input.dataset.governorate] = fee;
     }
+    const byGovernorate = { ...fees.byGovernorate };
+    let defaultFeeIqd = fees.defaultFeeIqd;
+    if (id === DEFAULT_ROW) defaultFeeIqd = fee;
+    else if (fee === null) delete byGovernorate[id];
+    else byGovernorate[id] = fee;
 
-    const button = form.querySelector('button[type="submit"]');
-    button.disabled = true;
-    showMessage("#delivery-fees-message", "Saving delivery fees...");
+    this.savingFee = true;
+    showMessage("#delivery-fees-message", "Saving the delivery fee...");
     try {
-      const fees = await sellerApi.request("/api/store/delivery-fees", {
+      const saved = await sellerApi.request("/api/store/delivery-fees", {
         method: "PUT",
         body: { defaultFeeIqd, byGovernorate }
       });
-      this.applyDeliveryFees(fees);
-      showMessage("#delivery-fees-message", "Delivery fees saved. New orders use them.");
+      this.editingFee = null;
+      this.applyDeliveryFees(saved);
+      showMessage("#delivery-fees-message", "Delivery fee saved. New orders use it.");
     } catch (error) {
       showMessage(
         "#delivery-fees-message",
-        error.message || "Could not save the delivery fees.",
+        error.message || "Could not save the delivery fee.",
         true
       );
     } finally {
-      button.disabled = false;
+      this.savingFee = false;
     }
   },
 
@@ -150,10 +246,6 @@ export const settlementMethods = {
 export function bindSettlements(portal) {
   document.querySelector('[data-page="settlements"]').addEventListener("click", () => {
     if (portal.can("viewSettlements")) portal.loadDeliveryFees();
-  });
-  document.querySelector("#delivery-fees-form").addEventListener("submit", (event) => {
-    event.preventDefault();
-    portal.saveDeliveryFees(event.currentTarget);
   });
 
   document.querySelector("#settlement-report-date").value = localDate(new Date());
