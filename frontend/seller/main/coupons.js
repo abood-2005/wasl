@@ -342,7 +342,9 @@ export function bindCoupons(portal) {
     event.preventDefault();
     portal.saveCoupon(event.currentTarget);
   });
+  // Coupons are on the Settlements page; Accountants see that page, but not the coupons.
+  document.querySelector("#coupon-section").hidden = !portal.can("manageCoupons");
   document
-    .querySelector('[data-page="settings"]')
+    .querySelector('[data-page="settlements"]')
     .addEventListener("click", () => portal.loadCoupons());
 }

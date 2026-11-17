@@ -32,6 +32,7 @@ from backend.customer_auth import require_customer
 from backend.customer_coupons import CouponCode, coupon_discount, find_coupon
 from backend.customer_stores import photo_url
 from backend.database import open_database
+from backend.delivery_fees import fee_for
 from backend.observability import log_event
 from backend.store_helpers import (
     Color,
@@ -331,8 +332,9 @@ def place_order(request: PlaceOrderRequest, customer: dict = Depends(require_cus
                 cursor, request.storeId, lock="share", columns="seller_profile"
             )
             profile = store[0] if isinstance(store[0], dict) else {}
-            fee = profile.get("deliveryFeeIqd")
-            if isinstance(fee, bool) or not isinstance(fee, int) or fee < 0:
+            # The fee for the address's governorate, or the store's default one.
+            fee = fee_for(profile, request.address.details.governorateId)
+            if fee is None:
                 raise problem(409, "store_not_ready", "This store isn't taking orders yet.")
 
             lines = take_from_stock(cursor, request.storeId, wanted)

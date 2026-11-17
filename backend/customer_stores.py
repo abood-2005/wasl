@@ -10,6 +10,7 @@ from typing import Annotated
 from fastapi import APIRouter, Header, HTTPException, Query
 
 from backend.database import open_database
+from backend.delivery_fees import default_fee, fees_by_governorate
 from backend.short_cache import remembered
 from backend.store_helpers import Color, photo_response
 
@@ -79,11 +80,9 @@ def store_json(row) -> dict:
     store_id, name, profile, has_photo, version, rating, rating_count = row
     profile = profile if isinstance(profile, dict) else {}
     area = profile.get("area")
-    # The store's delivery fee from the seller site's Settings; null until it sets one,
-    # and until then the store can't take orders.
-    fee = profile.get("deliveryFeeIqd")
-    if isinstance(fee, bool) or not isinstance(fee, int) or fee < 0:
-        fee = None
+    # The store's default delivery fee (seller site, Settlements); null until it sets one,
+    # and until then the store can't take orders. Some governorates may cost differently.
+    fee = default_fee(profile)
     return {
         "id": store_id,
         "name": name,
@@ -93,6 +92,7 @@ def store_json(row) -> dict:
         # Karkh or Risafa, once the store sets it on the seller site; null until then.
         "area": area if area in ("karkh", "risafa") else None,
         "deliveryFee": fee,
+        "deliveryFees": fees_by_governorate(profile) if fee is not None else {},
     }
 
 

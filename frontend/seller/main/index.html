@@ -234,6 +234,11 @@
               <label>Customer name<input name="customer" maxlength="100" required /></label>
               <label>Customer phone<input name="phone" type="tel" maxlength="30" required /></label>
               <label>Delivery address<input name="address" maxlength="250" required /></label>
+              <label
+                >Governorate<select name="governorateId" id="order-governorate" required>
+                  <option value="">Choose a governorate</option>
+                </select></label
+              >
               <label>Product<select name="productId" id="order-product" required></select></label>
               <label id="order-color-field" hidden
                 >Colour<select name="color" id="order-color"></select
@@ -438,15 +443,145 @@
         <section data-view="settlements" hidden>
           <h1>Settlements</h1>
           <p class="page-description">
-            Download Excel reports of your delivered orders. An order is added to the report of the
-            day it is marked Delivered, and leaves it if its status changes from Delivered.
+            Your delivery fees and coupons, and Excel reports of your delivered orders. An order is
+            added to the report of the day it is marked Delivered, and leaves it if its status
+            changes from Delivered.
           </p>
-          <div class="settlement-grid">
-            <div class="metric-card">
-              <span>Current delivery fee for new orders</span
-              ><strong id="settlement-fee">0 IQD</strong>
+          <form id="delivery-fees-form" class="content-card settlement-card editor-form">
+            <h2>Delivery fees</h2>
+            <p class="muted">
+              The default fee is for every governorate without its own fee. Give a governorate its
+              own fee only if delivering there costs differently: for example Baghdad 5,000 IQD and
+              every other governorate 7,000 IQD. New orders pay the fee of their address's
+              governorate; orders already placed keep their fee.
+            </p>
+            <label class="default-fee"
+              >Default delivery fee (IQD)<input
+                name="defaultFeeIqd"
+                type="number"
+                min="0"
+                step="1"
+                required
+            /></label>
+            <h3>Governorates with their own fee</h3>
+            <div id="governorate-fees" class="governorate-fees"></div>
+            <p id="delivery-fees-read-only" class="muted" hidden>
+              Only Owners and Admins can change the delivery fees.
+            </p>
+            <button class="action-button" type="submit">Save delivery fees</button>
+            <p id="delivery-fees-message" class="form-message" role="status"></p>
+          </form>
+          <section id="coupon-section" class="coupon-section" aria-labelledby="coupons-heading">
+            <div class="section-heading">
+              <div>
+                <h2 id="coupons-heading">Coupons</h2>
+                <p class="page-description">
+                  Codes customers type at checkout in the Mooda app for money off your products
+                  (never the delivery fee). Your store pays the discount of its own coupons. One
+                  coupon per order; a cancelled order gives its use back.
+                </p>
+              </div>
+              <button id="show-coupon-form" class="action-button" type="button">New coupon</button>
             </div>
-          </div>
+            <form id="coupon-form" class="content-card editor-form" hidden>
+              <div class="form-heading">
+                <h2 id="coupon-form-title">New coupon</h2>
+                <button class="text-button" id="cancel-coupon-form" type="button">Cancel</button>
+              </div>
+              <div class="form-grid">
+                <label
+                  >Code<input
+                    name="code"
+                    maxlength="30"
+                    autocomplete="off"
+                    placeholder="SUMMER10"
+                    required
+                /></label>
+                <label
+                  >Discount<select name="kind">
+                    <option value="percent">Percent off</option>
+                    <option value="amount">Amount off (IQD)</option>
+                  </select></label
+                >
+                <label
+                  ><span id="coupon-value-label">Percent off (1 to 100)</span
+                  ><input name="value" type="number" min="1" step="1" required
+                /></label>
+                <label id="coupon-max-field"
+                  >At most (IQD, optional)<input
+                    name="maxDiscountIqd"
+                    type="number"
+                    min="1"
+                    step="1"
+                /></label>
+                <label
+                  >Products worth at least (IQD, optional)<input
+                    name="minOrderIqd"
+                    type="number"
+                    min="0"
+                    step="1"
+                /></label>
+                <label
+                  >Uses per customer (optional)<input
+                    name="maxUsesPerCustomer"
+                    type="number"
+                    min="1"
+                    step="1"
+                /></label>
+                <label
+                  >Uses in all (optional)<input name="maxUses" type="number" min="1" step="1"
+                /></label>
+                <label
+                  >Days (optional)<input name="startsOn" type="date" /><input
+                    name="endsOn"
+                    type="date"
+                /></label>
+              </div>
+              <p class="muted">
+                Empty means no limit. Days are Baghdad days: the coupon works until the end of its
+                last day. Orders already placed keep their discount when you change a coupon.
+              </p>
+              <button class="action-button" type="submit">Save coupon</button>
+              <p id="coupon-form-message" class="form-message" role="status"></p>
+            </form>
+            <p id="coupon-message" class="form-message" role="status"></p>
+            <div class="content-card table-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Code</th>
+                    <th scope="col">Discount</th>
+                    <th scope="col">Rules</th>
+                    <th scope="col">Used</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="coupons-body"></tbody>
+              </table>
+            </div>
+
+            <h3>Mooda coupons in your store</h3>
+            <p class="muted">
+              Made by Mooda for every store.
+            </p>
+            <div class="content-card table-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Code</th>
+                    <th scope="col">Discount</th>
+                    <th scope="col">Rules</th>
+                    <th scope="col">Who pays</th>
+                    <th scope="col">Used in your store</th>
+                    <th scope="col">Status</th>
+                  </tr>
+                </thead>
+                <tbody id="mooda-coupons-body"></tbody>
+              </table>
+            </div>
+          </section>
+
 
           <div class="content-card settlement-card">
             <h2>Excel settlement reports</h2>
@@ -830,19 +965,12 @@
         <section data-view="settings" hidden>
           <h1>Settings</h1>
           <p class="page-description">
-            Update your store name and the delivery fee used for new orders, and make coupons.
+            Update your store name, its area and two-step sign-in. Delivery fees and coupons
+            are on the Settlements page.
           </p>
           <form id="settings-form" class="content-card editor-form settings-form">
             <div class="form-grid">
               <label>Store name<input name="storeName" maxlength="100" required /></label>
-              <label
-                >Default delivery fee (IQD)<input
-                  name="deliveryFeeIqd"
-                  type="number"
-                  min="0"
-                  step="1"
-                  required
-              /></label>
               <label
                 >Area (shown in the Mooda app)<select name="area">
                   <option value="">Not set</option>
@@ -851,9 +979,6 @@
                 </select></label
               >
             </div>
-            <p class="muted">
-              Existing orders keep the delivery fee recorded when they were created.
-            </p>
             <label class="check-row"
               ><input name="requireTwoFactor" type="checkbox" /> Require two-step sign-in for
               everyone in this store</label
@@ -865,117 +990,6 @@
             <button class="action-button" type="submit">Save settings</button>
             <p id="settings-message" class="form-message" role="status"></p>
           </form>
-
-          <section class="coupon-section" aria-labelledby="coupons-heading">
-            <div class="section-heading">
-              <div>
-                <h2 id="coupons-heading">Coupons</h2>
-                <p class="page-description">
-                  Codes customers type at checkout in the Mooda app for money off your products
-                  (never the delivery fee). Your store pays the discount of its own coupons. One
-                  coupon per order; a cancelled order gives its use back.
-                </p>
-              </div>
-              <button id="show-coupon-form" class="action-button" type="button">New coupon</button>
-            </div>
-            <form id="coupon-form" class="content-card editor-form" hidden>
-              <div class="form-heading">
-                <h2 id="coupon-form-title">New coupon</h2>
-                <button class="text-button" id="cancel-coupon-form" type="button">Cancel</button>
-              </div>
-              <div class="form-grid">
-                <label
-                  >Code<input
-                    name="code"
-                    maxlength="30"
-                    autocomplete="off"
-                    placeholder="SUMMER10"
-                    required
-                /></label>
-                <label
-                  >Discount<select name="kind">
-                    <option value="percent">Percent off</option>
-                    <option value="amount">Amount off (IQD)</option>
-                  </select></label
-                >
-                <label
-                  ><span id="coupon-value-label">Percent off (1 to 100)</span
-                  ><input name="value" type="number" min="1" step="1" required
-                /></label>
-                <label id="coupon-max-field"
-                  >At most (IQD, optional)<input
-                    name="maxDiscountIqd"
-                    type="number"
-                    min="1"
-                    step="1"
-                /></label>
-                <label
-                  >Products worth at least (IQD, optional)<input
-                    name="minOrderIqd"
-                    type="number"
-                    min="0"
-                    step="1"
-                /></label>
-                <label
-                  >Uses per customer (optional)<input
-                    name="maxUsesPerCustomer"
-                    type="number"
-                    min="1"
-                    step="1"
-                /></label>
-                <label
-                  >Uses in all (optional)<input name="maxUses" type="number" min="1" step="1"
-                /></label>
-                <label
-                  >Days (optional)<input name="startsOn" type="date" /><input
-                    name="endsOn"
-                    type="date"
-                /></label>
-              </div>
-              <p class="muted">
-                Empty means no limit. Days are Baghdad days: the coupon works until the end of its
-                last day. Orders already placed keep their discount when you change a coupon.
-              </p>
-              <button class="action-button" type="submit">Save coupon</button>
-              <p id="coupon-form-message" class="form-message" role="status"></p>
-            </form>
-            <p id="coupon-message" class="form-message" role="status"></p>
-            <div class="content-card table-scroll">
-              <table>
-                <thead>
-                  <tr>
-                    <th scope="col">Code</th>
-                    <th scope="col">Discount</th>
-                    <th scope="col">Rules</th>
-                    <th scope="col">Used</th>
-                    <th scope="col">Status</th>
-                    <th scope="col">Actions</th>
-                  </tr>
-                </thead>
-                <tbody id="coupons-body"></tbody>
-              </table>
-            </div>
-
-            <h3>Mooda coupons in your store</h3>
-            <p class="muted">
-              Made by Mooda for every store.
-            </p>
-            <div class="content-card table-scroll">
-              <table>
-                <thead>
-                  <tr>
-                    <th scope="col">Code</th>
-                    <th scope="col">Discount</th>
-                    <th scope="col">Rules</th>
-                    <th scope="col">Who pays</th>
-                    <th scope="col">Used in your store</th>
-                    <th scope="col">Status</th>
-                  </tr>
-                </thead>
-                <tbody id="mooda-coupons-body"></tbody>
-              </table>
-            </div>
-          </section>
         </section>
 
         <dialog

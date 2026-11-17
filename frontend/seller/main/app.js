@@ -76,6 +76,7 @@ navigation.start(portal.permissions.pages);
 portal.render();
 portal.loadStorePhoto();
 portal.loadSettings();
+portal.loadDeliveryFees();
 portal.loadProducts();
 portal.loadCategories();
 portal.loadOrders();

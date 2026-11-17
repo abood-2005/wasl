@@ -204,12 +204,28 @@ export const orderMethods = {
     select.value = sizeStock[previousSize] > 0 ? previousSize : "";
   },
 
+  // The governorates in the New order form (from the delivery fees, settlements.js).
+  renderOrderGovernorates() {
+    const select = document.querySelector("#order-governorate");
+    const previous = select.value;
+    select.replaceChildren(new Option("Choose a governorate", ""));
+    for (const governorate of this.deliveryFees?.governorates ?? []) {
+      select.add(new Option(governorate.name.en, governorate.id));
+    }
+    select.value = previous;
+  },
+
   renderOrderPricePreview() {
     const preview = document.querySelector("#order-price-preview");
-    const fee = this.store.deliveryFeeIqd;
+    const governorateId = document.querySelector("#order-governorate").value;
+    const fee = this.deliveryFeeFor(governorateId);
     if (!Number.isInteger(fee) || fee < 0) {
       preview.textContent =
-        "Delivery fee unavailable. Ask an Owner or Admin to check Store Settings.";
+        "Delivery fee unavailable. Ask an Owner or Admin to set it on the Settlements page.";
+      return;
+    }
+    if (!governorateId) {
+      preview.textContent = "Choose the governorate to see its delivery fee.";
       return;
     }
 
@@ -248,11 +264,12 @@ export const orderMethods = {
     const customer = String(data.get("customer")).trim();
     const phone = String(data.get("phone")).trim();
     const address = String(data.get("address")).trim();
+    const governorateId = String(data.get("governorateId") ?? "");
     const product = this.product(String(data.get("productId")));
     const quantity = Number(data.get("quantity"));
     const size = product?.sizeStock ? String(data.get("size") ?? "") : null;
     const color = product?.colorStock ? String(data.get("color") ?? "") : null;
-    if (!customer || !phone || !address) {
+    if (!customer || !phone || !address || !governorateId) {
       return showMessage("#order-message", "Complete every order field.", true);
     }
     if (product?.colorStock && !color) {
@@ -287,6 +304,7 @@ export const orderMethods = {
           customer,
           phone,
           address,
+          governorateId,
           productId: product.id,
           quantity,
           ...(size ? { size } : {}),
@@ -328,6 +346,9 @@ export function bindOrders(portal) {
   document
     .querySelector("#order-quantity")
     .addEventListener("input", () => portal.renderOrderPricePreview());
+  document
+    .querySelector("#order-governorate")
+    .addEventListener("change", () => portal.renderOrderPricePreview());
 
   for (const selector of ["#orders-status-filter", "#orders-product-filter"]) {
     document.querySelector(selector).addEventListener("change", () => portal.loadOrders());

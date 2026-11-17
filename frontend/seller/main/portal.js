@@ -31,6 +31,9 @@ export class SellerPortal {
     this.ordersLoading = false;
     this.ordersLoadError = "";
 
+    // The delivery fees and governorates (settlements.js); null until loaded.
+    this.deliveryFees = null;
+
     this.overview = null;
     this.overviewState = "loading";
     this.overviewError = "";
@@ -132,7 +135,6 @@ export class SellerPortal {
     this.renderOrders();
     this.renderProducts();
     this.renderOrderChoices();
-    if (this.can("viewSettlements")) this.renderSettlements();
     this.renderBackOffice();
   }
 }

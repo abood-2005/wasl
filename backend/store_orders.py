@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from backend.auth import require_permission
 from backend.database import open_database
+from backend.delivery_fees import GOVERNORATE_NAMES, fee_for
 from backend.observability import log_event
 from backend.permissions import Permission
 from backend.push import notify_order_status
@@ -53,6 +54,9 @@ class CreateStoreOrderRequest(BaseModel):
     customer: CustomerName
     phone: CustomerPhone
     address: DeliveryAddress
+    # Sets the delivery fee (the store's fee for it, or its default fee). Left out: the
+    # default fee.
+    governorateId: Annotated[str, StringConstraints(max_length=40)] | None = None
     productId: ProductId
     quantity: int = Field(strict=True, ge=1)
     # Needed for a product with sizes (clothes), and only then.
@@ -145,15 +149,13 @@ def create_store_order(
             )
 
             profile = store[0] if isinstance(store[0], dict) else {}
-            delivery_fee = profile.get("deliveryFeeIqd")
-            if (
-                isinstance(delivery_fee, bool)
-                or not isinstance(delivery_fee, int)
-                or delivery_fee < 0
-            ):
+            if request.governorateId and request.governorateId not in GOVERNORATE_NAMES:
+                raise HTTPException(status_code=422, detail="Unknown governorate.")
+            delivery_fee = fee_for(profile, request.governorateId)
+            if delivery_fee is None:
                 raise HTTPException(
                     status_code=409,
-                    detail="Set the store delivery fee in Settings before creating orders.",
+                    detail="Set the store delivery fee in Settlements before creating orders.",
                 )
 
             cursor.execute(

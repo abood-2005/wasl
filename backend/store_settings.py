@@ -24,7 +24,9 @@ class UpdateStoreSettingsRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     storeName: StoreName
-    deliveryFeeIqd: int = Field(strict=True, ge=0)
+    # The default delivery fee; left out: unchanged. Set on the Settlements page now
+    # (PUT /api/store/delivery-fees), with a fee per governorate.
+    deliveryFeeIqd: int | None = Field(default=None, strict=True, ge=0)
     # Every account of the store must use two-step sign-in. Left out: unchanged.
     requireTwoFactor: bool | None = None
     # Where in Baghdad the store is, shown in the Mooda app. Left out: unchanged.
@@ -78,7 +80,10 @@ def update_store_settings(
             old_fee = (old_profile or {}).get("deliveryFeeIqd")
             old_area = (old_profile or {}).get("area")
             area = request.area if request.area is not None else old_area
-            profile_change = {"deliveryFeeIqd": request.deliveryFeeIqd}
+            fee = request.deliveryFeeIqd if request.deliveryFeeIqd is not None else old_fee
+            profile_change = {}
+            if request.deliveryFeeIqd is not None:
+                profile_change["deliveryFeeIqd"] = request.deliveryFeeIqd
             if request.area is not None:
                 profile_change["area"] = request.area
             required = (
@@ -142,7 +147,7 @@ def update_store_settings(
             what_changed = []
             if old_name != request.storeName:
                 what_changed.append(f"name {old_name} → {request.storeName}")
-            if old_fee != request.deliveryFeeIqd:
+            if request.deliveryFeeIqd is not None and old_fee != request.deliveryFeeIqd:
                 before = iqd(old_fee) if isinstance(old_fee, int) else "not set"
                 what_changed.append(f"delivery fee {before} → {iqd(request.deliveryFeeIqd)}")
             if area != old_area:
@@ -163,7 +168,7 @@ def update_store_settings(
 
     return {
         "storeName": request.storeName,
-        "deliveryFeeIqd": request.deliveryFeeIqd,
+        "deliveryFeeIqd": fee if isinstance(fee, int) and not isinstance(fee, bool) else None,
         "requireTwoFactor": required,
         "area": area if area in ("karkh", "risafa") else None,
     }

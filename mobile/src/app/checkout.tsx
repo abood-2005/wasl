@@ -153,8 +153,10 @@ export default function CheckoutScreen() {
   const savedAddress = addresses.find((address) => address.id === choice) ?? null;
   const address: NewAddress | null = choice === NEW_ADDRESS ? completeAddress(draft) : savedAddress;
 
-  // The store's own delivery fee; a store that hasn't set one can't take orders yet.
-  const deliveryFee = store.deliveryFee;
+  // The store's fee for the address's governorate, or its default fee; a store that hasn't
+  // set one can't take orders yet. The API works it out the same way when the order is placed.
+  const governorateFee = address?.governorateId ? store.deliveryFees?.[address.governorateId] : undefined;
+  const deliveryFee = store.deliveryFee === null ? null : (governorateFee ?? store.deliveryFee);
   const subtotal = lines.reduce((sum, line) => sum + line.product.price * line.item.quantity, 0);
   const discount = coupon ? couponDiscount(coupon, subtotal) : 0;
   const total = subtotal - discount + (deliveryFee ?? 0);
