@@ -15,8 +15,6 @@ export const backOfficeMethods = {
   },
 
   backOfficeShows(kind) {
-    // Receipts only for the roles that see settlements.
-    if (kind === "receipts" && !this.can("viewSettlements")) return false;
     const filter = document.querySelector("#back-office-search-filter").value;
     return this.backOfficeQuery()
       ? filter === "all" || filter === kind
@@ -60,46 +58,12 @@ export const backOfficeMethods = {
     this.renderBackOffice();
   },
 
-  // All receipts (older than 24 hours too), newest first, searched by the API, 40 at a time.
-  async loadBackOfficeReceipts({ append = false } = {}) {
-    if (!this.backOfficeShows("receipts")) return;
-
-    const offset = append ? this.nextBackOfficeReceiptsOffset : 0;
-    if (offset == null) return;
-    const params = new URLSearchParams({ offset: String(offset), search: this.backOfficeQuery() });
-
-    const requestId = (this.backOfficeReceiptsRequestId ?? 0) + 1;
-    this.backOfficeReceiptsRequestId = requestId;
-    this.backOfficeReceiptsState = "loading";
-    if (!append) {
-      this.backOfficeReceipts = [];
-      this.nextBackOfficeReceiptsOffset = null;
-    }
-    this.renderBackOffice();
-
-    try {
-      const page = await sellerApi.request(`/api/store/receipts?${params}`);
-      if (requestId !== this.backOfficeReceiptsRequestId) return;
-      if (!Array.isArray(page?.items)) throw new Error("Invalid receipts response.");
-      this.backOfficeReceipts = append
-        ? appendNew(this.backOfficeReceipts, page.items, "reference")
-        : page.items;
-      this.nextBackOfficeReceiptsOffset = page.nextOffset;
-      this.backOfficeReceiptsState = "ready";
-    } catch {
-      if (requestId !== this.backOfficeReceiptsRequestId) return;
-      this.backOfficeReceiptsState = "error";
-    }
-    this.renderBackOffice();
-  },
-
   renderBackOffice() {
     const query = this.backOfficeQuery().toLowerCase();
     const searching = query.length > 0;
     const showOrders = this.backOfficeShows("orders");
     const showProducts = this.backOfficeShows("products");
     const showCoupons = this.backOfficeShows("coupons");
-    const showReceipts = this.backOfficeShows("receipts");
     const matches = (...values) =>
       values.some((value) =>
         String(value ?? "")
@@ -204,72 +168,17 @@ export const backOfficeMethods = {
       );
     }
 
-    const receiptsBody = document.querySelector("#back-office-receipts-body");
-    receiptsBody.replaceChildren();
-    const receipts = showReceipts ? this.backOfficeReceipts : [];
-    receipts.forEach((receipt) => {
-      const row = receiptsBody.insertRow();
-      row.insertCell().textContent = receipt.reference;
-      row.insertCell().textContent = receipt.orderRef;
-      row.insertCell().textContent = receipt.order?.customer ?? "";
-      row.insertCell().textContent = formatIqd(receipt.amountIqd);
-      row.insertCell().textContent = new Date(receipt.confirmedAt).toLocaleString("en-GB");
-      row.insertCell().textContent = receipt.recordedByEmail ?? "";
-
-      const actions = row.insertCell();
-      const viewButton = document.createElement("button");
-      viewButton.type = "button";
-      viewButton.className = "table-action";
-      viewButton.textContent = "View receipt";
-      // Opens on this page; "Back to back office" returns to the list.
-      viewButton.addEventListener("click", () => {
-        this.receiptView.show(
-          receipt,
-          receipt.order,
-          document.querySelector('[data-view="back-office"]')
-        );
-        window.scrollTo(0, 0);
-      });
-      actions.append(viewButton);
-      if (this.can("receiptDelete")) {
-        const deleteButton = document.createElement("button");
-        deleteButton.type = "button";
-        deleteButton.className = "table-action";
-        deleteButton.textContent = "Delete";
-        deleteButton.setAttribute("aria-label", `Delete receipt ${receipt.reference}`);
-        deleteButton.addEventListener("click", () => this.deleteReceipt(receipt, deleteButton));
-        actions.append(" ", deleteButton);
-      }
-    });
-    if (showReceipts && !receipts.length) {
-      emptyRow(
-        receiptsBody,
-        7,
-        this.backOfficeReceiptsState === "loading"
-          ? "Loading receipts..."
-          : this.backOfficeReceiptsState === "error"
-            ? "Could not load receipts."
-            : "No receipts found."
-      );
-    }
-    document.querySelector("#load-more-back-office-receipts").hidden =
-      !showReceipts || this.nextBackOfficeReceiptsOffset == null;
-
     document.querySelector("#back-office-orders-card").hidden =
       !showOrders || (searching && !orders.length && this.backOfficeOrdersState !== "loading");
     document.querySelector("#back-office-products-card").hidden =
       !showProducts || (searching && !products.length);
     document.querySelector("#back-office-coupons-card").hidden =
       !showCoupons || (searching && !archivedCoupons.length);
-    document.querySelector("#back-office-receipts-card").hidden =
-      !showReceipts ||
-      (searching && !receipts.length && this.backOfficeReceiptsState !== "loading");
     document.querySelector("#back-office-intro").hidden = searching || Boolean(this.backOfficeView);
     document.querySelector("#back-office-no-results").hidden =
       !searching ||
-      Boolean(orders.length + products.length + archivedCoupons.length + receipts.length) ||
-      this.backOfficeOrdersState === "loading" ||
-      this.backOfficeReceiptsState === "loading";
+      Boolean(orders.length + products.length + archivedCoupons.length) ||
+      this.backOfficeOrdersState === "loading";
     document.querySelectorAll("[data-back-office-view]").forEach((button) => {
       const active = !searching && button.dataset.backOfficeView === this.backOfficeView;
       button.classList.toggle("is-active", active);
@@ -282,15 +191,7 @@ export function bindBackOffice(portal) {
   const search = document.querySelector("#back-office-search");
   const filter = document.querySelector("#back-office-search-filter");
 
-  // Receipts are only for the roles that see settlements.
-  if (!portal.can("viewSettlements")) {
-    filter.querySelector('option[value="receipts"]').remove();
-    document.querySelector('[data-back-office-view="receipts"]').remove();
-  }
-
   document.querySelector('[data-page="back-office"]').addEventListener("click", () => {
-    // A receipt left open on Back office closes when the page is opened again.
-    if (portal.receiptView.section.dataset.view === "back-office") portal.receiptView.hide();
     portal.backOfficeView = null;
     search.value = "";
     filter.value = "all";
@@ -302,15 +203,11 @@ export function bindBackOffice(portal) {
     if (search.value.trim()) portal.backOfficeView = null;
     portal.renderBackOffice();
     clearTimeout(searchTimer);
-    searchTimer = setTimeout(() => {
-      portal.loadBackOfficeOrders();
-      portal.loadBackOfficeReceipts();
-    }, 300);
+    searchTimer = setTimeout(() => portal.loadBackOfficeOrders(), 300);
   });
   filter.addEventListener("change", () => {
     portal.renderBackOffice();
     portal.loadBackOfficeOrders();
-    portal.loadBackOfficeReceipts();
   });
 
   document.querySelectorAll("[data-back-office-view]").forEach((button) => {
@@ -320,12 +217,7 @@ export function bindBackOffice(portal) {
       filter.value = "all";
       portal.renderBackOffice();
       portal.loadBackOfficeOrders();
-      portal.loadBackOfficeReceipts();
     });
-  });
-
-  document.querySelector("#load-more-back-office-receipts").addEventListener("click", () => {
-    portal.loadBackOfficeReceipts({ append: true });
   });
 
   document.querySelector("#load-more-back-office-orders").addEventListener("click", () => {

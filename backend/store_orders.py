@@ -322,22 +322,6 @@ def update_store_order_status(
             cancelling = old_status != "Cancelled" and request.status == "Cancelled"
             reopening = old_status == "Cancelled" and request.status != "Cancelled"
 
-            if cancelling:
-                cursor.execute(
-                    """
-                    SELECT 1 FROM wasl_receipts
-                    WHERE store_id = %s AND order_reference = %s
-                      AND deleted_at IS NULL
-                    LIMIT 1
-                    """,
-                    (identity["store_id"], reference),
-                )
-                if cursor.fetchone() is not None:
-                    raise HTTPException(
-                        status_code=409,
-                        detail="An order with a receipt cannot be cancelled.",
-                    )
-
             if reopening and coupon_id is not None:
                 # Cancelling gave the coupon's use back; taking it again must fit the
                 # coupon's limits like a new order would (counted over every store, by
@@ -376,7 +360,8 @@ def update_store_order_status(
                 """
                 UPDATE wasl_orders
                 SET data = data || %s,
-                    -- When it became Delivered: settlement uses it (see store_receipts).
+                    -- When it became Delivered: the settlement report uses it (see
+                    -- store_reports); changing the status away clears it.
                     delivered_at = CASE WHEN %s THEN now() END
                 WHERE store_id = %s AND reference = %s
                 """,

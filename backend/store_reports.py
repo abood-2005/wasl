@@ -1,4 +1,10 @@
-"""Excel settlement reports: every receipt confirmed in a day, week or month."""
+"""Excel settlement reports: every order delivered in a day, week or month.
+
+An order is in the report of the day it was marked Delivered (wasl_orders.delivered_at).
+Changing its status away from Delivered clears delivered_at (backend/store_orders.py), so
+it leaves the report by itself; marking it Delivered again puts it in that day's report.
+The total is the products' value after any coupon: the delivery fee is shown, not added.
+"""
 
 import re
 from datetime import date, timedelta
@@ -19,17 +25,15 @@ router = APIRouter(prefix="/api/store", tags=["store"])
 
 XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 HEADER = [
-    "Settlement ref",
     "Order ref",
     "Customer",
     "Product SKU",
     "Product",
     "Product value (IQD)",
     "Delivery fee (IQD)",
-    "Amount received (IQD)",
-    "Confirmed at",
+    "Delivered at",
 ]
-WIDTHS = [21, 21, 22, 18, 26, 23, 23, 23, 22]
+WIDTHS = [21, 22, 18, 26, 23, 23, 22]
 MONEY = "#,##0"
 
 
@@ -85,7 +89,7 @@ def build_workbook(*, kind, start, end, store_name, rows) -> bytes:
         if kind == "monthly"
         else f"{start.isoformat()} to {last_day.isoformat()}"
     )
-    total = sum(row[7] or 0 for row in rows)
+    total = sum(row[4] or 0 for row in rows)
 
     book = Workbook()
     sheet = book.active
@@ -98,8 +102,8 @@ def build_workbook(*, kind, start, end, store_name, rows) -> bytes:
             ("Report", f"{kind.capitalize()}: {label}"),
             ("From", start.isoformat()),
             ("Through", last_day.isoformat()),
-            ("Settlements", len(rows)),
-            ("Total received (IQD)", total),
+            ("Delivered orders", len(rows)),
+            ("Total product value (IQD)", total),
         ],
         start=2,
     ):
@@ -118,17 +122,17 @@ def build_workbook(*, kind, start, end, store_name, rows) -> bytes:
     for row_number, row in enumerate(rows, start=10):
         for column, value in enumerate(row, start=1):
             put_cell(sheet, row_number, column, value)
-        for column in (6, 7, 8):
+        for column in (5, 6):
             sheet.cell(row_number, column).number_format = MONEY
-        sheet.cell(row_number, 9).number_format = "yyyy-mm-dd hh:mm"
+        sheet.cell(row_number, 7).number_format = "yyyy-mm-dd hh:mm"
     if rows:
-        sheet.auto_filter.ref = f"A9:I{9 + len(rows)}"
+        sheet.auto_filter.ref = f"A9:G{9 + len(rows)}"
     else:
-        sheet["A10"] = "No settlements for this period."
+        sheet["A10"] = "No delivered orders in this period."
 
     total_row = 10 + max(len(rows), 1)
-    sheet.cell(total_row, 7, "Total received").font = Font(bold=True, size=14)
-    sheet.cell(total_row, 8, total).number_format = MONEY
+    sheet.cell(total_row, 4, "Total product value").font = Font(bold=True, size=14)
+    sheet.cell(total_row, 5, total).number_format = MONEY
 
     output = BytesIO()
     book.save(output)
@@ -153,7 +157,7 @@ def settlement_report(
             # One query for the whole period, newest first; times as Baghdad wall clock.
             cursor.execute(
                 """
-                SELECT r.reference, r.order_reference,
+                SELECT o.reference,
                        o.data ->> 'customer',
                        (SELECT string_agg(l.sku, ', ' ORDER BY l.line)
                         FROM wasl_order_lines AS l
@@ -170,16 +174,15 @@ def settlement_report(
                                    ', ' ORDER BY l.line)
                         FROM wasl_order_lines AS l
                         WHERE l.store_id = o.store_id AND l.order_reference = o.reference),
-                       o.product_value_iqd, o.delivery_fee_iqd, r.amount_iqd,
-                       (r.confirmed_at AT TIME ZONE 'Asia/Baghdad')::timestamp(0)
-                FROM wasl_receipts AS r
-                LEFT JOIN wasl_orders AS o
-                  ON o.store_id = r.store_id AND o.reference = r.order_reference
-                WHERE r.store_id = %s
-                  AND r.deleted_at IS NULL
-                  AND r.confirmed_at >= (%s::timestamp AT TIME ZONE 'Asia/Baghdad')
-                  AND r.confirmed_at < (%s::timestamp AT TIME ZONE 'Asia/Baghdad')
-                ORDER BY r.confirmed_at DESC, r.reference DESC
+                       o.product_value_iqd, o.delivery_fee_iqd,
+                       (o.delivered_at AT TIME ZONE 'Asia/Baghdad')::timestamp(0)
+                FROM wasl_orders AS o
+                WHERE o.store_id = %s
+                  AND o.deleted_at IS NULL
+                  AND o.status = 'Delivered'
+                  AND o.delivered_at >= (%s::timestamp AT TIME ZONE 'Asia/Baghdad')
+                  AND o.delivered_at < (%s::timestamp AT TIME ZONE 'Asia/Baghdad')
+                ORDER BY o.delivered_at DESC, o.reference DESC
                 """,
                 (identity["store_id"], start, end),
             )

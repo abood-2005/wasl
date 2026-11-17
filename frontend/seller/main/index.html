@@ -17,7 +17,6 @@
     <link rel="modulepreload" href="../shared/api-client.js" />
     <link rel="modulepreload" href="../shared/config.js" />
     <link rel="modulepreload" href="./app.js" />
-    <link rel="modulepreload" href="./seller-receipt-view.js" />
     <link rel="modulepreload" href="./navigation.js" />
     <link rel="modulepreload" href="./portal.js" />
     <link rel="modulepreload" href="./overview.js" />
@@ -33,7 +32,6 @@
     <link rel="modulepreload" href="./order-details.js" />
     <link rel="modulepreload" href="./analytics.js" />
     <link rel="modulepreload" href="../shared/date-picker.js" />
-    <link rel="modulepreload" href="./seller-receipt-exporter.js" />
     <link rel="modulepreload" href="./helpers.js" />
     <link rel="modulepreload" href="./contact.js" />
     <script src="../shared/chart.umd.min.js" defer></script>
@@ -174,9 +172,9 @@
             <div class="metric-card">
               <span>Active products</span><strong id="products-count">0</strong>
             </div>
-            <div id="overview-receipts-card" class="metric-card" hidden>
-              <span>Confirmed receipts today</span><strong id="receipts-today">0 IQD</strong
-              ><small>Money confirmed received today</small>
+            <div id="overview-delivered-card" class="metric-card" hidden>
+              <span>Delivered today</span><strong id="delivered-today">0 IQD</strong
+              ><small>Value of orders marked Delivered today</small>
             </div>
           </div>
           <div class="overview-panels">
@@ -428,17 +426,13 @@
         <section data-view="settlements" hidden>
           <h1>Settlements</h1>
           <p class="page-description">
-            Record money you have confirmed receiving. Recent receipts appear here for 24 hours; use
-            Excel reports to review older receipts.
+            Download Excel reports of your delivered orders. An order is added to the report of the
+            day it is marked Delivered, and leaves it if its status changes from Delivered.
           </p>
           <div class="settlement-grid">
             <div class="metric-card">
               <span>Current delivery fee for new orders</span
               ><strong id="settlement-fee">0 IQD</strong>
-            </div>
-            <div class="metric-card">
-              <span>Confirmed receipts, last 24 hours</span
-              ><strong id="receipt-total">0 IQD</strong>
             </div>
           </div>
 
@@ -446,7 +440,8 @@
             <h2>Excel settlement reports</h2>
             <p class="muted">
               Choose a date, then download that day, its Saturday–Friday week, or its calendar
-              month. Reports include every receipt in the chosen period.
+              month. Reports include every order delivered in the chosen period, with the total
+              value of its products (after coupons; delivery fees are shown separately).
             </p>
             <div class="settlement-report-controls">
               <label>Report date <input id="settlement-report-date" type="date" required /></label>
@@ -462,121 +457,14 @@
             </div>
             <p id="settlement-report-message" class="form-message" role="status"></p>
           </div>
-          <div class="content-card settlement-card">
-            <h2>Orders ready for settlement</h2>
-            <p class="muted">
-              Delivered orders without a receipt, for 24 hours after they were marked Delivered.
-              To make a receipt for an older order, or one that has a receipt already, search for
-              it by its reference.
-            </p>
-            <div id="cloud-settlement-order-search" class="settlement-report-controls">
-              <label for="settlement-order-search">
-                Find order
-                <input
-                  id="settlement-order-search"
-                  type="search"
-                  placeholder="Search by order reference"
-                />
-              </label>
-              <button id="search-settlement-orders" class="table-action" type="button">
-                Search orders
-              </button>
-              <button id="load-more-settlement-orders" class="table-action" type="button" hidden>
-                Load next 40 orders
-              </button>
-              <p id="settlement-order-message" class="form-message" role="status"></p>
-            </div>
-
-            <div class="table-scroll">
-              <table>
-                <thead>
-                  <tr>
-                    <th scope="col">Order</th>
-                    <th scope="col">Customer</th>
-                    <th scope="col">Product</th>
-                    <th scope="col">Status</th>
-                    <th scope="col">Product value</th>
-                    <th scope="col">Delivery fee</th>
-                    <th scope="col">Select</th>
-                  </tr>
-                </thead>
-                <tbody id="settlement-orders-body"></tbody>
-              </table>
-            </div>
-          </div>
-          <div class="content-card settlement-card">
-            <h2>Confirmed receipts, last 24 hours</h2>
-
-            <form id="receipt-form" class="inline-form">
-              <label>
-                Selected order
-                <input
-                  name="orderRef"
-                  type="text"
-                  placeholder="Search above, then select an order"
-                  readonly
-                />
-              </label>
-              <label>
-                Amount received (IQD)
-                <input name="amountIqd" type="number" min="1" step="1" required />
-              </label>
-              <button class="action-button" type="submit">Confirm receipt</button>
-            </form>
-            <p id="receipt-message" class="form-message" role="status"></p>
-            <div class="table-scroll">
-              <table>
-                <thead>
-                  <tr>
-                    <th scope="col">Settlement ref</th>
-                    <th scope="col">Order</th>
-                    <th scope="col">Store</th>
-                    <th scope="col">Product value</th>
-                    <th scope="col">Delivery fee</th>
-                    <th scope="col">Amount received</th>
-                    <th scope="col">Confirmed</th>
-                    <th scope="col">Actions</th>
-                  </tr>
-                </thead>
-                <tbody id="receipts-body"></tbody>
-              </table>
-            </div>
-          </div>
-          <div id="seller-receipt-panel" class="content-card seller-receipt-panel" hidden>
-            <div class="seller-receipt-actions">
-              <button id="close-seller-receipt" class="table-action" type="button">
-                Back to settlements
-              </button>
-              <button id="download-seller-receipt-png" class="table-action" type="button">
-                Download PNG
-              </button>
-              <button id="save-seller-receipt-pdf" class="table-action" type="button">
-                Save PDF
-              </button>
-            </div>
-            <div class="seller-receipt-brand">
-              <span class="seller-receipt-logo" aria-hidden="true">M</span>
-              <h3>Mooda</h3>
-            </div>
-            <h4>Confirmed receipt</h4>
-            <p>Settlement reference: <strong id="seller-receipt-reference"></strong></p>
-            <p>Store: <strong id="seller-receipt-store"></strong></p>
-            <p>Order: <strong id="seller-receipt-order"></strong></p>
-            <p>Customer: <strong id="seller-receipt-customer"></strong></p>
-            <p>Product value: <strong id="seller-receipt-product-value"></strong></p>
-            <p>Delivery fee: <strong id="seller-receipt-delivery-fee"></strong></p>
-            <p>Amount received: <strong id="seller-receipt-amount"></strong></p>
-            <p>Confirmed: <strong id="seller-receipt-confirmed"></strong></p>
-            <p class="muted">Delivery fee is shown separately from the amount received.</p>
-          </div>
         </section>
 
         <section data-view="back-office" hidden>
           <h1>Back office</h1>
           <p class="page-description">
             All orders, including those older than 24 hours, all products, including deleted ones,
-            coupons that were deleted or have ended, and all receipts. Search orders and receipts by
-            reference. Owners and Admins can restore deleted products.
+            and coupons that were deleted or have ended. Search orders by reference. Owners and
+            Admins can restore deleted products.
           </p>
           <div class="content-card editor-form form-grid">
             <label for="back-office-search"
@@ -584,7 +472,7 @@
               <input
                 id="back-office-search"
                 type="search"
-                placeholder="Order or receipt reference, product name or SKU"
+                placeholder="Order reference, product name or SKU"
                 autocomplete="off"
               />
             </label>
@@ -595,7 +483,6 @@
                 <option value="orders">Orders</option>
                 <option value="products">Products</option>
                 <option value="coupons">Coupons</option>
-                <option value="receipts">Receipts</option>
               </select>
             </label>
           </div>
@@ -623,14 +510,6 @@
               aria-pressed="false"
             >
               Deleted &amp; ended coupons
-            </button>
-            <button
-              class="table-action"
-              type="button"
-              data-back-office-view="receipts"
-              aria-pressed="false"
-            >
-              All receipts
             </button>
           </div>
           <p id="back-office-intro" class="muted">
@@ -700,28 +579,6 @@
                 <tbody id="back-office-coupons-body"></tbody>
               </table>
             </div>
-          </div>
-          <div id="back-office-receipts-card" class="content-card settlement-card" hidden>
-            <h2>All receipts</h2>
-            <div class="table-scroll">
-              <table>
-                <thead>
-                  <tr>
-                    <th scope="col">Settlement ref</th>
-                    <th scope="col">Order</th>
-                    <th scope="col">Customer</th>
-                    <th scope="col">Amount received</th>
-                    <th scope="col">Confirmed</th>
-                    <th scope="col">Recorded by</th>
-                    <th scope="col">Actions</th>
-                  </tr>
-                </thead>
-                <tbody id="back-office-receipts-body"></tbody>
-              </table>
-            </div>
-            <button id="load-more-back-office-receipts" class="table-action" type="button" hidden>
-              Load more receipts
-            </button>
           </div>
         </section>
 
@@ -815,8 +672,8 @@
         <section data-view="activity" hidden>
           <h1>Activity</h1>
           <p class="page-description">
-            What happened in your store, newest first: products, orders, receipts, settings and
-            accounts. Changes made by Mooda are shown too.
+            What happened in your store, newest first: products, orders, settings and accounts.
+            Changes made by Mooda are shown too.
           </p>
           <div class="content-card editor-form form-grid">
             <label class="full-width" for="activity-search"

@@ -86,7 +86,6 @@ export function appendNew(shown, more, key) {
 }
 
 export const statusOptions = ["New", "Confirmed", "With courier", "Delivered", "Cancelled"];
-export const settlementStatuses = new Set(["Delivered"]);
 export const dayInMilliseconds = 24 * 60 * 60 * 1000;
 
 // This computer's clock may be a little behind the server's, so something
@@ -100,19 +99,6 @@ export function inLast24Hours(value) {
 
 export function formatIqd(value) {
   return `${money.format(value)} IQD`;
-}
-
-export function paymentMismatchText(order, receivedIqd, receiptCount) {
-  const difference = order.productValueIqd - receivedIqd;
-  const where = receiptCount > 1 ? ` in ${receiptCount} receipts` : "";
-  const gap =
-    difference > 0
-      ? `${formatIqd(difference)} still due`
-      : `${formatIqd(-difference)} more than the order value`;
-  return (
-    `${order.reference}: received ${formatIqd(receivedIqd)}${where}, ` +
-    `but the order value is ${formatIqd(order.productValueIqd)} (${gap}).`
-  );
 }
 
 export function localDate(value) {

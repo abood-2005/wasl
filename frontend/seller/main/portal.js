@@ -6,9 +6,8 @@ const canSell = ["Owner", "Admin", "Seller"];
 const canSettle = ["Owner", "Admin", "Accountant"];
 
 export class SellerPortal {
-  constructor({ profile, navigation, receiptView }) {
+  constructor({ profile, navigation }) {
     this.navigation = navigation;
-    this.receiptView = receiptView;
 
     this.store = {
       name: profile.storeName,
@@ -32,12 +31,6 @@ export class SellerPortal {
     this.ordersLoading = false;
     this.ordersLoadError = "";
 
-    this.receipts = [];
-    this.receiptsState = "loading";
-    this.settlementOrders = [];
-    this.nextSettlementOrdersOffset = null;
-    this.settlementOrdersState = "loading";
-
     this.overview = null;
     this.overviewState = "loading";
     this.overviewError = "";
@@ -57,9 +50,6 @@ export class SellerPortal {
     this.backOfficeOrders = [];
     this.nextBackOfficeOrdersOffset = null;
     this.backOfficeOrdersState = null;
-    this.backOfficeReceipts = [];
-    this.nextBackOfficeReceiptsOffset = null;
-    this.backOfficeReceiptsState = null;
     this.editingProductId = null;
     this.editingProductStock = null;
     this.editingProductSizes = null;
@@ -86,8 +76,6 @@ export class SellerPortal {
       productWrite: canSell.includes(role),
       productDelete: ownerAndAdmin.includes(role),
       editStore: ownerAndAdmin.includes(role),
-      settlementWrite: canSettle.includes(role),
-      receiptDelete: canSettle.includes(role),
       viewSettlements: canSettle.includes(role),
       viewSalesAnalytics: canSettle.includes(role),
       passwordReset: ownerAndAdmin.includes(role),

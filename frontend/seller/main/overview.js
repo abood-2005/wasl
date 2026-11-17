@@ -1,5 +1,5 @@
 import { sellerApi } from "../api.js";
-import { addImage, formatIqd, paymentMismatchText } from "./helpers.js";
+import { addImage, formatIqd } from "./helpers.js";
 import { showProductPhoto, startPhotoGroup } from "./products.js";
 
 export const overviewMethods = {
@@ -23,8 +23,7 @@ export const overviewMethods = {
         !Number.isInteger(overview?.activeProducts) ||
         !Array.isArray(overview?.topProducts) ||
         !Array.isArray(overview?.needsReview) ||
-        !Array.isArray(overview?.receiptMismatches) ||
-        (this.can("viewSettlements") && !Number.isInteger(overview?.receiptsTodayIqd))
+        (this.can("viewSettlements") && !Number.isInteger(overview?.deliveredTodayIqd))
       ) {
         throw new Error("Invalid overview response.");
       }
@@ -54,16 +53,19 @@ export const overviewMethods = {
         : this.overviewError || "Could not load overview.";
     status.classList.toggle("error", this.overviewState === "error");
 
-    const showReceipts = this.can("viewSettlements");
-    document.querySelector("#overview-receipts-card").hidden = !showReceipts;
-    document.querySelector("#overview-metrics").classList.toggle("without-receipts", !showReceipts);
+    // "Delivered today" is money, so only for the roles that see settlements.
+    const showDelivered = this.can("viewSettlements");
+    document.querySelector("#overview-delivered-card").hidden = !showDelivered;
+    document
+      .querySelector("#overview-metrics")
+      .classList.toggle("without-receipts", !showDelivered);
 
     const overview = this.overview;
     document.querySelector("#orders-today").textContent = overview?.ordersToday ?? "—";
     document.querySelector("#products-count").textContent = overview?.activeProducts ?? "—";
-    if (showReceipts) {
-      document.querySelector("#receipts-today").textContent = overview
-        ? formatIqd(overview.receiptsTodayIqd)
+    if (showDelivered) {
+      document.querySelector("#delivered-today").textContent = overview
+        ? formatIqd(overview.deliveredTodayIqd)
         : "—";
     }
 
@@ -104,7 +106,7 @@ export const overviewMethods = {
 
     const reviewList = document.querySelector("#review-list");
     reviewList.replaceChildren();
-    if (!overview || (!overview.needsReview.length && !overview.receiptMismatches.length)) {
+    if (!overview?.needsReview.length) {
       const item = document.createElement("li");
       item.textContent = overview ? "Nothing needs review right now." : "Overview unavailable.";
       reviewList.append(item);
@@ -123,25 +125,6 @@ export const overviewMethods = {
         document.querySelector("#orders-product-filter").value = "";
         this.navigation.showPage("orders");
         this.loadOrders();
-      });
-
-      item.append(label, button);
-      reviewList.append(item);
-    });
-
-    // Partial payments are allowed, so the API compares each order's total received.
-    overview?.receiptMismatches.forEach(({ receipt, order, receivedIqd, receiptCount }) => {
-      const count = receiptCount ?? 1;
-      const item = document.createElement("li");
-      const label = document.createElement("span");
-      label.textContent = paymentMismatchText(order, receivedIqd ?? receipt.amountIqd, count);
-
-      const button = document.createElement("button");
-      button.type = "button";
-      button.textContent = count > 1 ? "View latest receipt" : "View receipt";
-      button.addEventListener("click", () => {
-        this.navigation.showPage("settlements");
-        this.receiptView.show(receipt, order);
       });
 
       item.append(label, button);
