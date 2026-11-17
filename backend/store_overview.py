@@ -56,23 +56,21 @@ def get_store_overview(
             )
             active_products, out_of_stock_products, inactive_products = cursor.fetchone()
 
-            # Orders chart: every order still waiting as New (from any day), and the orders
-            # marked Delivered today.
+            # Open orders chart: orders not finished yet (New, Confirmed, With courier) that
+            # were placed before today; today's are in the "Orders today" chart already.
             cursor.execute(
                 """
-                SELECT count(*) FILTER (WHERE status = 'New'),
-                       count(*) FILTER (
-                           WHERE status = 'Delivered'
-                             AND delivered_at >= %s
-                             AND delivered_at < %s
-                       )
+                SELECT status, count(*)
                 FROM wasl_orders
                 WHERE store_id = %s
                   AND deleted_at IS NULL
+                  AND status IN ('New', 'Confirmed', 'With courier')
+                  AND created_at < %s
+                GROUP BY status
                 """,
-                (start, end, store_id),
+                (store_id, start),
             )
-            new_orders, delivered_today = cursor.fetchone()
+            open_orders_by_status = dict(cursor.fetchall())
 
             cursor.execute(
                 """
@@ -125,8 +123,7 @@ def get_store_overview(
         "activeProducts": active_products,
         "outOfStockProducts": out_of_stock_products,
         "inactiveProducts": inactive_products,
-        "newOrders": new_orders,
-        "deliveredToday": delivered_today,
+        "openOrdersByStatus": open_orders_by_status,
         "topProducts": top_products,
         "needsReview": needs_review,
     }

@@ -142,8 +142,8 @@ export const overviewMethods = {
         !Number.isInteger(overview?.activeProducts) ||
         !Number.isInteger(overview?.outOfStockProducts) ||
         !Number.isInteger(overview?.inactiveProducts) ||
-        !Number.isInteger(overview?.newOrders) ||
-        !Number.isInteger(overview?.deliveredToday) ||
+        !overview?.openOrdersByStatus ||
+        typeof overview.openOrdersByStatus !== "object" ||
         !Array.isArray(overview?.topProducts) ||
         !Array.isArray(overview?.needsReview)
       ) {
@@ -189,13 +189,14 @@ export const overviewMethods = {
       centerLabel: "orders today",
       empty: waiting || "No orders yet today."
     });
+    // Orders from before today that are not finished yet: New, Confirmed, With courier.
     drawDoughnut("orders", {
-      parts: [
-        { label: "New", value: overview?.newOrders ?? 0, color: "#c77c0a" },
-        { label: "Delivered today", value: overview?.deliveredToday ?? 0, color: "#2f6f4e" }
-      ],
-      centerLabel: "orders",
-      empty: waiting || "No new orders, and none delivered today."
+      parts: TODAY_STATUSES.slice(0, 3).map((status) => ({
+        ...status,
+        value: overview?.openOrdersByStatus?.[status.key] ?? 0
+      })),
+      centerLabel: "open orders",
+      empty: waiting || "No open orders from before today."
     });
     drawDoughnut("products", {
       parts: [

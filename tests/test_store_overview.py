@@ -25,13 +25,13 @@ class PretendDatabase:
             def fetchone(self):
                 if "FROM wasl_products" in self.sql:
                     return (12, 2, 3)
-                if "status = 'New'" in self.sql and "FILTER" in self.sql:
-                    return (4, 2)
                 return (7,)
 
             def fetchall(self):
-                if "GROUP BY status" in self.sql:
+                if "GROUP BY status" in self.sql and "created_at >= %s" in self.sql:
                     return [("New", 3), ("Delivered", 1), ("Cancelled", 1)]
+                if "GROUP BY status" in self.sql:
+                    return [("New", 4), ("With courier", 2)]
                 return []
 
         @contextmanager
@@ -59,18 +59,16 @@ class OverviewChartTests(unittest.TestCase):
         self.assertEqual(answer["activeProducts"], 12)
         self.assertEqual(answer["outOfStockProducts"], 2)
         self.assertEqual(answer["inactiveProducts"], 3)
-        self.assertEqual(answer["newOrders"], 4)
-        self.assertEqual(answer["deliveredToday"], 2)
+        self.assertEqual(answer["openOrdersByStatus"], {"New": 4, "With courier": 2})
         self.assertNotIn("deliveredTodayIqd", answer)
 
-    def test_new_is_any_day_and_delivered_is_today(self):
+    def test_open_orders_are_unfinished_and_from_before_today(self):
         _, statements = self.overview()
-        sql, values = next(
-            (s, v) for s, v in statements if "count(*) FILTER (WHERE status = 'New')" in s
-        )
-        self.assertIn("delivered_at >= %s", sql)
-        self.assertNotIn("created_at", sql)
-        self.assertEqual(values[2], "store-1")
+        sql, values = next((s, v) for s, v in statements if "'With courier'" in s)
+        self.assertIn("status IN ('New', 'Confirmed', 'With courier')", sql)
+        self.assertIn("created_at < %s", sql)
+        self.assertNotIn("created_at >= %s", sql)
+        self.assertEqual(values[0], "store-1")
 
     def test_products_deleted_forever_are_not_counted(self):
         # Deleting forever removes the row, so counting rows with deleted_at set is enough.
