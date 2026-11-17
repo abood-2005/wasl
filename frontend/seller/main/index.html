@@ -169,13 +169,20 @@
               <span>Orders today</span><strong id="orders-today">0</strong
               ><small>Resets at midnight</small>
             </div>
-            <div class="metric-card">
-              <span>Active products</span><strong id="products-count">0</strong>
-            </div>
-            <div id="overview-delivered-card" class="metric-card" hidden>
-              <span>Delivered today</span><strong id="delivered-today">0 IQD</strong
-              ><small>Value of orders marked Delivered today</small>
-            </div>
+            <figure id="overview-orders-chart" class="metric-card overview-chart">
+              <figcaption>
+                <span>Orders</span><small>New (any day) and delivered today</small>
+              </figcaption>
+              <div class="overview-chart-canvas" hidden><canvas role="img"></canvas></div>
+              <p class="overview-chart-empty">Loading...</p>
+            </figure>
+            <figure id="overview-products-chart" class="metric-card overview-chart">
+              <figcaption>
+                <span>Products</span><small>Active and deleted (not deleted forever)</small>
+              </figcaption>
+              <div class="overview-chart-canvas" hidden><canvas role="img"></canvas></div>
+              <p class="overview-chart-empty">Loading...</p>
+            </figure>
           </div>
           <div class="overview-panels">
             <div class="content-card trend-card">
@@ -191,8 +198,7 @@
                 >Needs review
               </h2>
               <p class="muted">
-                New orders awaiting confirmation, and orders whose total received differs from the
-                order value.
+                New orders from the last 24 hours awaiting confirmation.
               </p>
               <ul id="review-list" class="review-list"></ul>
             </div>

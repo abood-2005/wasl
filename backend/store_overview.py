@@ -5,7 +5,6 @@ from fastapi import APIRouter, Depends, Response
 
 from backend.auth import require_ready_store
 from backend.database import open_database
-from backend.permissions import Permission, policy
 
 router = APIRouter(prefix="/api/store", tags=["store"])
 
@@ -23,7 +22,6 @@ def get_store_overview(
     review_end = datetime.now(timezone.utc)
     review_start = review_end - timedelta(hours=24)
     store_id = identity["store_id"]
-    can_view_settlements = policy.allows(identity["role"], Permission.VIEW_SETTLEMENTS)
 
     with open_database() as connection:
         with connection.cursor() as cursor:
@@ -40,34 +38,37 @@ def get_store_overview(
             )
             orders_today = cursor.fetchone()[0]
 
+            # Products chart: active, and deleted but not yet deleted forever (deleting
+            # forever removes the row, so those are not counted).
             cursor.execute(
                 """
-                SELECT count(*)
+                SELECT count(*) FILTER (WHERE deleted_at IS NULL),
+                       count(*) FILTER (WHERE deleted_at IS NOT NULL)
                 FROM wasl_products
                 WHERE store_id = %s
-                  AND deleted_at IS NULL
                 """,
                 (store_id,),
             )
-            active_products = cursor.fetchone()[0]
+            active_products, inactive_products = cursor.fetchone()
 
-            # The value of the orders marked Delivered today (products after any coupon,
-            # without the delivery fee): what today's settlement report adds up.
-            delivered_today = None
-            if can_view_settlements:
-                cursor.execute(
-                    """
-                    SELECT coalesce(sum(product_value_iqd), 0)
-                    FROM wasl_orders
-                    WHERE store_id = %s
-                      AND deleted_at IS NULL
-                      AND status = 'Delivered'
-                      AND delivered_at >= %s
-                      AND delivered_at < %s
-                    """,
-                    (store_id, start, end),
-                )
-                delivered_today = cursor.fetchone()[0]
+            # Orders chart: every order still waiting as New (from any day), and the orders
+            # marked Delivered today.
+            cursor.execute(
+                """
+                SELECT count(*) FILTER (WHERE status = 'New'),
+                       count(*) FILTER (
+                           WHERE status = 'Delivered'
+                             AND delivered_at >= %s
+                             AND delivered_at < %s
+                       )
+                FROM wasl_orders
+                WHERE store_id = %s
+                  AND deleted_at IS NULL
+                """,
+                (start, end, store_id),
+            )
+            new_orders, delivered_today = cursor.fetchone()
+
             cursor.execute(
                 """
                 SELECT l.product_id,
@@ -116,7 +117,9 @@ def get_store_overview(
     return {
         "ordersToday": orders_today,
         "activeProducts": active_products,
-        "deliveredTodayIqd": delivered_today,
+        "inactiveProducts": inactive_products,
+        "newOrders": new_orders,
+        "deliveredToday": delivered_today,
         "topProducts": top_products,
         "needsReview": needs_review,
     }

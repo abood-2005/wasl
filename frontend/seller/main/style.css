@@ -232,8 +232,37 @@ textarea:focus-visible,
   gap: 16px;
   margin-bottom: 24px;
 }
-.metric-grid.without-receipts {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+/* Overview's circle charts (the same doughnuts as the admin site's Security page). */
+.overview-chart {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  margin: 0;
+}
+.overview-chart figcaption span {
+  margin-bottom: 2px;
+}
+.overview-chart-canvas {
+  position: relative;
+  height: 220px;
+  margin-top: 12px;
+}
+.overview-chart-canvas[hidden] {
+  display: none;
+}
+.overview-chart-empty {
+  display: grid;
+  flex: 1;
+  place-items: center;
+  min-height: 120px;
+  margin: 12px 0 0;
+  border: 1px dashed var(--line);
+  border-radius: 8px;
+  color: var(--muted);
+  text-align: center;
+}
+.overview-chart-empty[hidden] {
+  display: none;
 }
 .settlement-grid {
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -862,9 +891,6 @@ input[type="file"] {
   .settlement-grid,
   .form-grid,
   .inline-form {
-    grid-template-columns: 1fr;
-  }
-  .metric-grid.without-receipts {
     grid-template-columns: 1fr;
   }
   .section-heading {

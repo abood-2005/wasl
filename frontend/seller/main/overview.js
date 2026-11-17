@@ -1,6 +1,115 @@
 import { sellerApi } from "../api.js";
-import { addImage, formatIqd } from "./helpers.js";
+import { addImage } from "./helpers.js";
 import { showProductPhoto, startPhotoGroup } from "./products.js";
+
+// The Overview's two circle charts (Chart.js, loaded by index.html as window.Chart), drawn
+// like the admin site's Security page: a doughnut with its total in the middle.
+const charts = new Map();
+// What each chart shows now, so the page's minute-by-minute redraw changes nothing.
+const shownData = new Map();
+const INK = "#33261f";
+const MUTED = "#6b615a";
+
+const centerTotal = {
+  id: "centerTotal",
+  afterDraw(chart) {
+    const total = chart.data.datasets[0].data.reduce((sum, value) => sum + value, 0);
+    const { left, right, top, bottom } = chart.chartArea;
+    const x = (left + right) / 2;
+    const y = (top + bottom) / 2;
+    const { ctx } = chart;
+    const font = getComputedStyle(chart.canvas).fontFamily;
+    ctx.save();
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = INK;
+    ctx.font = `700 28px ${font}`;
+    ctx.fillText(String(total), x, y - 8);
+    ctx.fillStyle = MUTED;
+    ctx.font = `13px ${font}`;
+    ctx.fillText(chart.data.datasets[0].label, x, y + 16);
+    ctx.restore();
+  }
+};
+
+// Draws (or updates) the chart in #overview-<id>-chart; parts with nothing are left out,
+// and with nothing at all the card says `empty` instead.
+function drawDoughnut(id, { parts, centerLabel, empty }) {
+  const card = document.querySelector(`#overview-${id}-chart`);
+  const canvas = card.querySelector("canvas");
+  const note = card.querySelector(".overview-chart-empty");
+  const shown = parts.filter((part) => part.value > 0);
+  const chartsLoaded = typeof window.Chart === "function";
+  const hasData = shown.length > 0 && chartsLoaded;
+
+  const key = JSON.stringify({ shown, empty, chartsLoaded });
+  if (shownData.get(id) === key) return;
+  shownData.set(id, key);
+
+  canvas.parentElement.hidden = !hasData;
+  note.hidden = hasData;
+  note.textContent = chartsLoaded || shown.length === 0 ? empty : "The chart could not load.";
+  canvas.setAttribute(
+    "aria-label",
+    shown.map((part) => `${part.label}: ${part.value}`).join(", ") || empty
+  );
+  if (!hasData) {
+    charts.get(id)?.destroy();
+    charts.delete(id);
+    return;
+  }
+
+  const data = {
+    labels: shown.map((part) => part.label),
+    datasets: [
+      {
+        label: centerLabel,
+        data: shown.map((part) => part.value),
+        backgroundColor: shown.map((part) => part.color),
+        borderColor: "#ffffff",
+        borderWidth: 2,
+        hoverOffset: 6
+      }
+    ]
+  };
+  const existing = charts.get(id);
+  if (existing) {
+    existing.data = data;
+    existing.update();
+    return;
+  }
+  const font = getComputedStyle(canvas).fontFamily;
+  charts.set(
+    id,
+    new window.Chart(canvas, {
+      type: "doughnut",
+      data,
+      plugins: [centerTotal],
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        cutout: "68%",
+        plugins: {
+          legend: {
+            position: "bottom",
+            labels: {
+              boxWidth: 12,
+              boxHeight: 12,
+              padding: 14,
+              color: INK,
+              font: { family: font, size: 13 }
+            }
+          },
+          title: { display: false },
+          tooltip: {
+            bodyFont: { family: font },
+            callbacks: { label: (item) => ` ${item.label}: ${item.raw}` }
+          }
+        }
+      }
+    })
+  );
+}
 
 export const overviewMethods = {
   // background: true for the page's own refresh (it doesn't count as activity).
@@ -21,9 +130,11 @@ export const overviewMethods = {
       if (
         !Number.isInteger(overview?.ordersToday) ||
         !Number.isInteger(overview?.activeProducts) ||
+        !Number.isInteger(overview?.inactiveProducts) ||
+        !Number.isInteger(overview?.newOrders) ||
+        !Number.isInteger(overview?.deliveredToday) ||
         !Array.isArray(overview?.topProducts) ||
-        !Array.isArray(overview?.needsReview) ||
-        (this.can("viewSettlements") && !Number.isInteger(overview?.deliveredTodayIqd))
+        !Array.isArray(overview?.needsReview)
       ) {
         throw new Error("Invalid overview response.");
       }
@@ -53,21 +164,25 @@ export const overviewMethods = {
         : this.overviewError || "Could not load overview.";
     status.classList.toggle("error", this.overviewState === "error");
 
-    // "Delivered today" is money, so only for the roles that see settlements.
-    const showDelivered = this.can("viewSettlements");
-    document.querySelector("#overview-delivered-card").hidden = !showDelivered;
-    document
-      .querySelector("#overview-metrics")
-      .classList.toggle("without-receipts", !showDelivered);
-
     const overview = this.overview;
     document.querySelector("#orders-today").textContent = overview?.ordersToday ?? "—";
-    document.querySelector("#products-count").textContent = overview?.activeProducts ?? "—";
-    if (showDelivered) {
-      document.querySelector("#delivered-today").textContent = overview
-        ? formatIqd(overview.deliveredTodayIqd)
-        : "—";
-    }
+    const waiting = overview ? "" : this.overviewState === "loading" ? "Loading..." : "Unavailable.";
+    drawDoughnut("orders", {
+      parts: [
+        { label: "New", value: overview?.newOrders ?? 0, color: "#c77c0a" },
+        { label: "Delivered today", value: overview?.deliveredToday ?? 0, color: "#2f6f4e" }
+      ],
+      centerLabel: "orders",
+      empty: waiting || "No new orders, and none delivered today."
+    });
+    drawDoughnut("products", {
+      parts: [
+        { label: "Active", value: overview?.activeProducts ?? 0, color: "#0c1736" },
+        { label: "Deleted", value: overview?.inactiveProducts ?? 0, color: "#b08d57" }
+      ],
+      centerLabel: "products",
+      empty: waiting || "No products yet."
+    });
 
     const trendList = document.querySelector("#top-products-list");
     trendList.replaceChildren();
