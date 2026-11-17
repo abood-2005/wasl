@@ -8,6 +8,7 @@ import { AddressesProvider } from '@/checkout/addresses-context';
 import CartButton from '@/components/cart-button';
 import OfflineBanner from '@/components/offline-banner';
 import OpeningScreen from '@/components/opening-screen';
+import FirstTour from '@/components/first-tour';
 import { PeekOverlay, PeekProvider } from '@/components/photo-peek';
 import { FavoritesProvider } from '@/favorites/favorites-context';
 import PushNotifications from '@/notifications/push-notifications';
@@ -100,6 +101,8 @@ function AppNavigator() {
           {/* Holding a product card shows its photo here, over every screen. */}
           <PeekOverlay />
           <OfflineBanner />
+          {/* The first time the app opens: a short tour of its main parts. */}
+          <FirstTour />
           {/* Last, so it covers everything while the app opens. */}
           <OpeningScreen />
         </View>

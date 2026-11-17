@@ -2,6 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import { Pressable, StyleSheet } from 'react-native';
 
+import { tourTarget } from '@/components/first-tour';
 import { useAboveTabBar } from '@/components/floating-tab-bar';
 import { useAssistantOn } from '@/data/assistant-api';
 import { useSettings } from '@/settings/settings-context';
@@ -18,6 +19,7 @@ export default function AssistantButton() {
 
   return (
     <Pressable
+      ref={tourTarget('assistant')}
       onPress={() => {
         tapFeedback();
         router.push('/assistant');

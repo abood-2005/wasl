@@ -15,6 +15,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import FilterSheet from '@/components/filter-sheet';
+import { tourTarget } from '@/components/first-tour';
 import ErrorState, { LoadMoreError } from '@/components/error-state';
 import AssistantButton from '@/components/assistant-button';
 import { useTabBarSpace } from '@/components/floating-tab-bar';
@@ -272,12 +273,17 @@ export default function HomeScreen() {
   }
 
 
-  function renderRow({ item: row }: { item: Row }) {
+  function renderRow({ item: row, index }: { item: Row; index: number }) {
     if (row.kind === 'products') {
       return (
         <View style={styles.row}>
-          {row.items.map((product) => (
-            <ProductCard key={product.id} product={product} width={cardWidth} />
+          {row.items.map((product, column) => (
+            <ProductCard
+              key={product.id}
+              product={product}
+              width={cardWidth}
+              tour={index === 0 && column === 0}
+            />
           ))}
         </View>
       );
@@ -319,6 +325,7 @@ export default function HomeScreen() {
       <View style={styles.header}>
         <Text style={[styles.title, { color: colors.text }]}>{t('appName')}</Text>
         <Pressable
+          ref={tourTarget('filters')}
           onPress={() => setShowFilters(true)}
           style={[
             styles.filterButton,

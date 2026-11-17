@@ -2,6 +2,7 @@ import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { tourTarget } from '@/components/first-tour';
 import HeartButton from '@/components/heart-button';
 import { usePeek } from '@/components/photo-peek';
 import RatingStars from '@/components/rating-stars';
@@ -16,9 +17,11 @@ type Props = {
   showStore?: boolean;
   // White text, for the dark Recently viewed box.
   onDark?: boolean;
+  // The card the first-open tour points at (Home's first one).
+  tour?: boolean;
 };
 
-export default function ProductCard({ product, width, showStore = true, onDark = false }: Props) {
+export default function ProductCard({ product, width, showStore = true, onDark = false, tour = false }: Props) {
   const { colors, t } = useSettings();
   const textColor = onDark ? '#FFFFFF' : colors.text;
   const mutedColor = onDark ? 'rgba(255, 255, 255, 0.65)' : colors.muted;
@@ -31,6 +34,7 @@ export default function ProductCard({ product, width, showStore = true, onDark =
   return (
     // Holding the card shows its photo big until the finger lets go.
     <Pressable
+      ref={tour ? tourTarget('product') : undefined}
       onPress={openProduct}
       onLongPress={() => peek.show(product)}
       onPressOut={peek.hide}
@@ -38,7 +42,9 @@ export default function ProductCard({ product, width, showStore = true, onDark =
       style={{ width }}>
       <View style={[styles.photoBox, { backgroundColor: colors.surface }]}>
         <Image source={product.photo} style={styles.photo} contentFit="cover" transition={200} />
-        <HeartButton productId={product.id} style={styles.heart} />
+        <View ref={tour ? tourTarget('heart') : undefined} collapsable={false} style={styles.heart}>
+          <HeartButton productId={product.id} />
+        </View>
       </View>
 
       <View style={styles.info}>

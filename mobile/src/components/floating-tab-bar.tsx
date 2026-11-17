@@ -6,6 +6,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useCart } from '@/cart/cart-context';
+import { tourTarget, type TourStop } from '@/components/first-tour';
 import { useSettings } from '@/settings/settings-context';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
@@ -15,6 +16,13 @@ const ICONS: Record<string, { on: IconName; off: IconName }> = {
   search: { on: 'search', off: 'search-outline' },
   favorites: { on: 'heart', off: 'heart-outline' },
   profile: { on: 'person', off: 'person-outline' },
+};
+
+// The tabs the first-open tour points at.
+const TOUR_STOPS: Record<string, TourStop> = {
+  search: 'search',
+  favorites: 'favorites',
+  profile: 'profile',
 };
 
 const BAR_HEIGHT = 56;
@@ -58,6 +66,7 @@ export default function FloatingTabBar({ state, descriptors, emitter, navigateTo
           return (
             <Pressable
               key={route.key}
+              ref={TOUR_STOPS[route.name] ? tourTarget(TOUR_STOPS[route.name]) : undefined}
               onPress={onPress}
               accessibilityRole="tab"
               accessibilityState={{ selected: focused }}
@@ -70,6 +79,7 @@ export default function FloatingTabBar({ state, descriptors, emitter, navigateTo
       </View>
 
       <Pressable
+        ref={tourTarget('cart')}
         onPress={() => router.push('/cart')}
         accessibilityLabel={count > 0 ? `${t('cart')} (${count})` : t('cart')}
         style={[styles.round, { backgroundColor: colors.card, borderColor: colors.border }]}>

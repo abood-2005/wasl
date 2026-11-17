@@ -5,6 +5,8 @@
 // Home's first page counts as one from the start, because Home asks for it a moment after the app opens.
 let pending = 1;
 let homeReady = false;
+// The opening screen has faded away and the app can be seen.
+let openingShown = false;
 const listeners = new Set<() => void>();
 
 function changed() {
@@ -29,6 +31,16 @@ export function markHomeReady() {
   homeReady = true;
   pending -= 1;
   changed();
+}
+
+// Called by the opening screen once it has faded away.
+export function markOpeningShown() {
+  openingShown = true;
+  changed();
+}
+
+export function isOpeningShown() {
+  return openingShown;
 }
 
 export function isOpeningReady() {

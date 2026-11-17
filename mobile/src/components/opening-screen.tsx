@@ -3,7 +3,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, StyleSheet } from 'react-native';
 
-import { isOpeningReady, onOpeningChange } from '@/utils/opening-gate';
+import { isOpeningReady, markOpeningShown, onOpeningChange } from '@/utils/opening-gate';
 
 // The same color as the phone's own loading screen (the splash in app.json),
 // so in a real build the two look like one screen.
@@ -36,7 +36,10 @@ export default function OpeningScreen() {
       Animated.parallel([
         Animated.timing(fade, { toValue: 0, duration: FADE, easing: Easing.in(Easing.quad), useNativeDriver: true }),
         Animated.timing(grow, { toValue: 1.12, duration: FADE, easing: Easing.out(Easing.quad), useNativeDriver: true }),
-      ]).start(() => setDone(true));
+      ]).start(() => {
+        setDone(true);
+        markOpeningShown();
+      });
     }
 
     function openIfReady() {
