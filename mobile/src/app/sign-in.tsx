@@ -16,7 +16,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/auth/auth-context';
 import { ApiError } from '@/data/api-client';
-import { requestCode, saveName, TEST_CODE, verifyCode, type Channel } from '@/data/auth-api';
+import { requestCode, saveName, verifyCode, type Channel } from '@/data/auth-api';
 import type { StringKey } from '@/i18n/strings';
 import { useSettings } from '@/settings/settings-context';
 import { toWesternDigits } from '@/utils/format';
@@ -211,13 +211,6 @@ export default function SignInScreen() {
             {error !== '' && <Text style={[styles.error, { color: colors.danger, textAlign }]}>{error}</Text>}
             {busy && <ActivityIndicator color={colors.muted} />}
 
-            {/* Development only: the test server's code. The real code arrives by WhatsApp or SMS. */}
-            {__DEV__ && (
-              <Text style={[styles.sample, { color: colors.muted, textAlign }]}>
-                {t('sampleCode').replace('{code}', TEST_CODE)}
-              </Text>
-            )}
-
             {secondsLeft > 0 ? (
               <Text style={[styles.hint, { color: colors.muted, textAlign }]}>
                 {t('resendIn').replace('{seconds}', String(secondsLeft))}
@@ -338,10 +331,6 @@ const styles = StyleSheet.create({
   error: {
     fontSize: 14,
     fontWeight: '600',
-  },
-  sample: {
-    fontSize: 13,
-    fontStyle: 'italic',
   },
   links: {
     gap: 12,

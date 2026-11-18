@@ -14,9 +14,6 @@ export type VerifyResult =
   // `customer` is null for a new phone number: the app then asks for the name.
   | { ok: true; token: string; customer: Customer | null };
 
-// The test server's code (CUSTOMER_TEST_CODE on its API), shown on the sign-in screen in development only.
-export const TEST_CODE = '123456';
-
 type ApiCustomer = { id: string; phone: string; name: string | null };
 
 // Asks for a code by WhatsApp or SMS. Answers how many seconds before another one can be asked for.
