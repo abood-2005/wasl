@@ -1,0 +1,7 @@
+{
+  "ios": {
+    "NSLocationWhenInUseUsageDescription": "يُستخدم موقعك لتحديد عنوان التوصيل على الخريطة.",
+    "NSCameraUsageDescription": "تُستخدم الكاميرا لتصوير منتج والعثور على منتجات تشبهه.",
+    "NSPhotoLibraryUsageDescription": "تُستخدم صورك للعثور على منتجات تشبه المنتج الذي في الصورة."
+  }
+}

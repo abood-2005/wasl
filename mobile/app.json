@@ -7,11 +7,15 @@
     "icon": "./assets/images/icon.png",
     "scheme": "mooda",
     "userInterfaceStyle": "automatic",
+    "locales": {
+      "ar": "./locales/ar.json"
+    },
     "ios": {
       "icon": "./assets/expo.icon",
       "bundleIdentifier": "com.mooda.app",
       "infoPlist": {
-        "ITSAppUsesNonExemptEncryption": false
+        "ITSAppUsesNonExemptEncryption": false,
+        "CFBundleAllowMixedLocalizations": true
       }
     },
     "android": {
