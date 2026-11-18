@@ -15,6 +15,7 @@ import PushNotifications from '@/notifications/push-notifications';
 import { RecentlyViewedProvider } from '@/history/recently-viewed-context';
 import { OrdersProvider } from '@/orders/orders-context';
 import { SettingsProvider, useSettings } from '@/settings/settings-context';
+import { glassHeader } from '@/utils/glass-header';
 
 export default function RootLayout() {
   return (
@@ -73,7 +74,8 @@ function AppNavigator() {
             }}>
             <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
             <Stack.Screen name="sign-in" options={{ title: '', ...noCart }} />
-            <Stack.Screen name="product/[id]" options={{ title: '' }} />
+            {/* The product page moves its own content below the glass bar (utils/glass-header.ts). */}
+            <Stack.Screen name="product/[id]" options={{ title: '', headerTransparent: glassHeader }} />
             {/* The store page draws its own buttons, the cart included, on top of the store's photo. */}
             <Stack.Screen name="store/[id]" options={{ headerShown: false }} />
             {/* The cart slides up as a sheet: most of the screen first, full height when pulled up.

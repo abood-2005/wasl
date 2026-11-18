@@ -1,6 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
+import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useEffect, useState } from 'react';
 import {
   Pressable,
@@ -33,6 +34,7 @@ import { useRecentlyViewed } from '@/history/recently-viewed-context';
 import type { StringKey } from '@/i18n/strings';
 import { useSettings } from '@/settings/settings-context';
 import { formatPrice } from '@/utils/format';
+import { glassHeader } from '@/utils/glass-header';
 import { successFeedback } from '@/utils/haptics';
 const GUTTER = 16;
 
@@ -60,6 +62,9 @@ export default function ProductScreen() {
   const { addItem } = useCart();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
+  // On iOS 26 the top bar is glass over the page: the content starts below it (utils/glass-header.ts).
+  const headerHeight = useHeaderHeight();
+  const top = glassHeader ? { paddingTop: headerHeight + GUTTER } : null;
 
   // A product opened again in the last few minutes shows at once, then refreshes quietly.
   const [kept] = useState(() => peekProduct(id));
@@ -154,7 +159,7 @@ export default function ProductScreen() {
     // The page's shape in grey while the product loads.
     const photoSize = width - GUTTER * 2;
     return (
-      <View style={[styles.screen, styles.content, { backgroundColor: colors.background }]}>
+      <View style={[styles.screen, styles.content, top, { backgroundColor: colors.background }]}>
         <View style={styles.storeRow}>
           <SkeletonBlock width={56} height={56} radius={28} />
           <View style={styles.storeText}>
@@ -263,7 +268,9 @@ export default function ProductScreen() {
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView
+        contentContainerStyle={[styles.content, top]}
+        scrollIndicatorInsets={glassHeader ? { top: headerHeight } : undefined}>
         <Pressable
           onPress={() => router.push({ pathname: '/store/[id]', params: { id: store.id } })}
           accessibilityLabel={store.name}
