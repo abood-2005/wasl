@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { createContext, useContext, useEffect, useState, type PropsWithChildren } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type PropsWithChildren } from 'react';
 
+import { useAuth } from '@/auth/auth-context';
 import { isColor, type Color } from '@/data/colors';
 import { SIZES, type Size } from '@/data/types';
 import { syncCartReminders } from '@/notifications/cart-reminders';
@@ -54,11 +55,15 @@ function sameLine(item: CartItem, other: Pick<CartItem, 'productId' | 'size' | '
   return item.productId === other.productId && item.size === other.size && item.color === other.color;
 }
 
-// Saved on the phone; at checkout the backend checks prices and stock again.
+// Saved on the phone; at checkout the backend checks prices and stock again. A guest's cart stays
+// when they sign in; signing out or deleting the account empties it (and so cancels its reminders),
+// so the next person on this phone doesn't see it.
 export function CartProvider({ children }: PropsWithChildren) {
   const { t } = useSettings();
   const [items, setItems] = useState<CartItem[]>([]);
   const [loaded, setLoaded] = useState(false);
+  const { customer } = useAuth();
+  const signedIn = customer !== null;
 
   useEffect(() => {
     AsyncStorage.getItem(STORAGE_KEY)
@@ -75,6 +80,12 @@ export function CartProvider({ children }: PropsWithChildren) {
       })
       .finally(() => setLoaded(true));
   }, []);
+
+  const wasSignedIn = useRef(signedIn);
+  useEffect(() => {
+    if (wasSignedIn.current && !signedIn) setItems([]);
+    wasSignedIn.current = signedIn;
+  }, [signedIn]);
 
   // Save after every change, but not before the saved cart was read.
   useEffect(() => {
