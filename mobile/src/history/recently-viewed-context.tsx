@@ -1,5 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { createContext, useCallback, useContext, useEffect, useState, type PropsWithChildren } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type PropsWithChildren } from 'react';
+
+import { useAuth } from '@/auth/auth-context';
 
 type RecentlyViewed = {
   // Newest first.
@@ -14,10 +16,13 @@ const MAX_ITEMS = 20;
 
 const RecentlyViewedContext = createContext<RecentlyViewed | null>(null);
 
-// The products this phone opened lately, kept on the phone.
+// The products opened lately, kept on the phone. A guest's list stays when they sign in; signing
+// out or deleting the account empties it, so the next person on this phone doesn't see it.
 export function RecentlyViewedProvider({ children }: PropsWithChildren) {
   const [viewedIds, setViewedIds] = useState<string[]>([]);
   const [loaded, setLoaded] = useState(false);
+  const { customer } = useAuth();
+  const signedIn = customer !== null;
 
   useEffect(() => {
     AsyncStorage.getItem(STORAGE_KEY)
@@ -34,6 +39,12 @@ export function RecentlyViewedProvider({ children }: PropsWithChildren) {
       })
       .finally(() => setLoaded(true));
   }, []);
+
+  const wasSignedIn = useRef(signedIn);
+  useEffect(() => {
+    if (wasSignedIn.current && !signedIn) setViewedIds([]);
+    wasSignedIn.current = signedIn;
+  }, [signedIn]);
 
   // Save after every change, but not before the saved list was read.
   useEffect(() => {
