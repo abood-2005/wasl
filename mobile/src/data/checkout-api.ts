@@ -8,14 +8,11 @@ export type Place = {
 
 export type Governorate = Place & { regions: Place[] };
 
+// The delivery fee isn't here: each store has its own, per governorate (store.deliveryFee and
+// store.deliveryFees, from the server).
 export type CheckoutInfo = {
-  deliveryFee: number;
   governorates: Governorate[];
 };
-
-// One delivery fee for all of Iraq (decided on 2026-10-30). The backend will keep the amount,
-// and the admin site will change it; 5,000 IQD is only a sample.
-const DELIVERY_FEE = 5000;
 
 function place(id: string, en: string, ar: string): Place {
   return { id, name: { en, ar } };
@@ -23,7 +20,8 @@ function place(id: string, en: string, ar: string): Place {
 
 const CENTER = place('center', 'City center', 'مركز المدينة');
 
-// Sample lists. The real governorates and regions will come from the backend, so the admin can edit them.
+// The governorates (the same ids as the server's, backend/delivery_fees.py) and their regions.
+// Still kept in the app; later they can come from the server.
 const GOVERNORATES: Governorate[] = [
   {
     ...place('baghdad', 'Baghdad', 'بغداد'),
@@ -88,10 +86,10 @@ const GOVERNORATES: Governorate[] = [
   { ...place('qadisiyyah', 'Qadisiyyah', 'القادسية'), regions: [place('diwaniyah', 'Diwaniyah', 'الديوانية')] },
 ];
 
-// Stands in for the Wasl API until the backend part is built.
+// Async like a server call, so the pages already wait for it when the list moves to the server.
 export async function fetchCheckoutInfo(): Promise<CheckoutInfo> {
   await sampleDelay(200);
-  return { deliveryFee: DELIVERY_FEE, governorates: GOVERNORATES };
+  return { governorates: GOVERNORATES };
 }
 
 

@@ -66,7 +66,6 @@ class SettlementReportTests(unittest.TestCase):
         self.assertIn("o.status = 'Delivered'", sql)
         self.assertIn("o.delivered_at >=", sql)
         self.assertIn("o.deleted_at IS NULL", sql)
-        self.assertNotIn("wasl_receipts", sql)
         self.assertEqual(values, ("store-1", date(2026, 11, 17), date(2026, 11, 18)))
 
     def test_the_total_is_the_products_value_without_delivery(self):

@@ -301,7 +301,7 @@ export class DatabasePreviewView {
           this.actionButton("Delete forever", async () => {
             const confirmed = window.confirm(
               `Delete ${account.email} in ${store.name} forever? It can't be restored. ` +
-                "The store's activity log and receipts keep the email."
+                "The store's activity log keeps the email."
             );
             if (confirmed) await this.onDeleteAccountForever(store, account);
           })

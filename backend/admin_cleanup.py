@@ -30,7 +30,7 @@ class ConfirmRequest(BaseModel):
 
 
 class WipeTestDataRequest(ConfirmRequest):
-    # Its orders, settlements (receipts) and order numbers, so the next order is ORD-1001.
+    # Its orders and order numbers, so the next order is ORD-1001.
     orders: bool = False
     # All its products and their photos, deleted ones too.
     products: bool = False
@@ -61,12 +61,11 @@ def lock_store(cursor, store_id: str, confirm_name: str, *, deleted: bool) -> st
 
 
 def delete_orders(cursor, store_id: str) -> int:
-    """Remove all the store's orders, their lines and settlements, and the ratings they
-    gave; numbering starts again."""
+    """Remove all the store's orders, their lines, and the ratings they gave; numbering
+    starts again."""
     cursor.execute("DELETE FROM wasl_product_ratings WHERE store_id = %s", (store_id,))
     cursor.execute("DELETE FROM wasl_store_ratings WHERE store_id = %s", (store_id,))
     cursor.execute("DELETE FROM wasl_order_lines WHERE store_id = %s", (store_id,))
-    cursor.execute("DELETE FROM wasl_receipts WHERE store_id = %s", (store_id,))
     cursor.execute("DELETE FROM wasl_orders WHERE store_id = %s", (store_id,))
     count = cursor.rowcount
     cursor.execute("DELETE FROM wasl_reference_counters WHERE store_id = %s", (store_id,))
@@ -113,7 +112,7 @@ def delete_account_forever(
     actor_email: str = Depends(require_admin),
 ):
     """Remove a deleted store account for good, and end its sessions. The store's records
-    of what it did (activity log, receipts) keep its email."""
+    of what it did (its activity log) keep its email."""
     with open_database() as connection:
         with connection.cursor() as cursor:
             lock_active_store(cursor, store_id, lock="update")

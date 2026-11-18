@@ -18,7 +18,7 @@ import { useOrders } from '@/orders/orders-context';
 import { useSettings, type ThemeChoice } from '@/settings/settings-context';
 import { displayPhone } from '@/utils/phone';
 
-// The Privacy policy and Terms of use, on the seller site's address until Mooda has its own domain.
+// The Privacy policy and Terms of use, kept with the seller site's pages.
 const LEGAL_SITE = 'https://seller.mooda.company/legal';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];

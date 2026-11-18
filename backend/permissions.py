@@ -16,9 +16,6 @@ class Permission(StrEnum):
     MANAGE_PRODUCTS = "manage_products"
     DELETE_PRODUCTS = "delete_products"
     VIEW_SETTLEMENTS = "view_settlements"
-    RECORD_RECEIPTS = "record_receipts"
-    DELETE_RECEIPTS = "delete_receipts"
-    RECORD_COURIER_STATEMENTS = "record_courier_statements"
     MANAGE_SETTINGS = "manage_settings"
     MANAGE_COUPONS = "manage_coupons"
     RESET_ACCOUNT_PASSWORDS = "reset_account_passwords"
@@ -44,9 +41,6 @@ class StorePermissionPolicy:
                     Permission.VIEW_ORDERS,
                     Permission.VIEW_PRODUCTS,
                     Permission.VIEW_SETTLEMENTS,
-                    Permission.RECORD_RECEIPTS,
-                    Permission.DELETE_RECEIPTS,
-                    Permission.RECORD_COURIER_STATEMENTS,
                 }
             ),
         }

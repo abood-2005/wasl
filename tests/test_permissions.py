@@ -35,10 +35,6 @@ class StorePermissionPolicyTests(unittest.TestCase):
             Permission.DELETE_PRODUCTS,
             Permission.RESET_ACCOUNT_PASSWORDS,
             Permission.VIEW_SETTLEMENTS,
-            Permission.RECORD_RECEIPTS,
-            Permission.DELETE_RECEIPTS,
-            Permission.DELETE_RECEIPTS,
-            Permission.RECORD_COURIER_STATEMENTS,
             Permission.MANAGE_SETTINGS,
             Permission.MANAGE_COUPONS,
         ):
@@ -59,15 +55,8 @@ class StorePermissionPolicyTests(unittest.TestCase):
             with self.subTest(permission=permission):
                 self.assertFalse(self.policy.allows(StoreRole.ACCOUNTANT, permission))
 
-    def test_accountant_can_manage_settlements(self):
-        for permission in (
-            Permission.VIEW_SETTLEMENTS,
-            Permission.RECORD_RECEIPTS,
-            Permission.DELETE_RECEIPTS,
-            Permission.RECORD_COURIER_STATEMENTS,
-        ):
-            with self.subTest(permission=permission):
-                self.assertTrue(self.policy.allows(StoreRole.ACCOUNTANT, permission))
+    def test_accountant_can_see_settlements(self):
+        self.assertTrue(self.policy.allows(StoreRole.ACCOUNTANT, Permission.VIEW_SETTLEMENTS))
 
     def test_unknown_role_is_denied_instead_of_crashing(self):
         for permission in Permission:

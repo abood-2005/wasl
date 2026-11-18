@@ -291,7 +291,7 @@ def lock_active_store(
     """Lock the store's row until the transaction ends and return `columns`.
 
     "share": the store cannot be deleted while this request writes (orders,
-    receipts); other requests of the same store still run side by side.
+    coupons); other requests of the same store still run side by side.
     "update": requests that also take "update" on this store wait for each
     other, e.g. product saves, so two cannot pass the same SKU check at once.
 
