@@ -11,12 +11,14 @@ import HoldToConfirm from '@/components/hold-to-confirm';
 import UndoNotice from '@/components/undo-notice';
 import { fetchCheckoutInfo, type Governorate } from '@/data/checkout-api';
 import { useSettings } from '@/settings/settings-context';
+import { useGlassTop } from '@/utils/glass-header';
 
 // Profile → Saved addresses: see, add, edit and delete the addresses used at checkout.
 export default function AddressesScreen() {
   const { colors, language, t } = useSettings();
   const { addresses, addAddress, updateAddress, removeAddress } = useAddresses();
   const insets = useSafeAreaInsets();
+  const top = useGlassTop();
   const [governorates, setGovernorates] = useState<Governorate[]>([]);
   // The address being edited, 'new' while adding one, or null when the sheet is closed.
   const [editing, setEditing] = useState<Address | 'new' | null>(null);
@@ -58,7 +60,8 @@ export default function AddressesScreen() {
       <FlatList
         data={addresses}
         keyExtractor={(address) => address.id}
-        contentContainerStyle={styles.list}
+        contentContainerStyle={[styles.list, { paddingTop: 16 + top }]}
+        scrollIndicatorInsets={{ top }}
         renderItem={({ item }) =>
           deleting === item.id ? (
             <UndoNotice

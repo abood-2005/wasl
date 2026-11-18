@@ -26,6 +26,7 @@ import {
 } from '@/orders/orders-context';
 import { useSettings } from '@/settings/settings-context';
 import { formatPrice } from '@/utils/format';
+import { useGlassTop } from '@/utils/glass-header';
 
 const SIZE_LABELS: Record<Size, StringKey> = {
   Small: 'sizeSmall',
@@ -53,6 +54,7 @@ export default function OrderScreen() {
   const { colors, isRTL, language, t } = useSettings();
   const { orders, loading, changeAddress, cancelOrder } = useOrders();
   const insets = useSafeAreaInsets();
+  const top = useGlassTop();
   const [governorates, setGovernorates] = useState<Governorate[]>([]);
   const [changing, setChanging] = useState(false);
   // The order held to cancel: "Your order will be cancelled · Undo" shows for a few seconds
@@ -113,7 +115,8 @@ export default function OrderScreen() {
   return (
     <ScrollView
       style={{ backgroundColor: colors.background }}
-      contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 32 }]}
+      contentContainerStyle={[styles.content, { paddingTop: 16 + top, paddingBottom: insets.bottom + 32 }]}
+      scrollIndicatorInsets={{ top }}
       keyboardShouldPersistTaps="handled">
       <View style={styles.heading}>
         <View style={styles.headingText}>

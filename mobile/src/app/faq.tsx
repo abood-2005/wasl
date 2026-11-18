@@ -5,12 +5,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { FAQ, SUPPORT_EMAIL } from '@/i18n/faq-content';
 import { useSettings } from '@/settings/settings-context';
+import { useGlassTop } from '@/utils/glass-header';
 
 // Help & FAQ (from Profile): the questions in groups; tapping one opens its answer. Ends with a
 // button to email support.
 export default function FaqScreen() {
   const { colors, language, t } = useSettings();
   const insets = useSafeAreaInsets();
+  const top = useGlassTop();
   // The open questions, as "group-question" numbers.
   const [open, setOpen] = useState<Set<string>>(new Set());
 
@@ -27,7 +29,8 @@ export default function FaqScreen() {
   return (
     <ScrollView
       style={{ backgroundColor: colors.background }}
-      contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 24 }]}>
+      contentContainerStyle={[styles.content, { paddingTop: 16 + top, paddingBottom: insets.bottom + 24 }]}
+      scrollIndicatorInsets={{ top }}>
       {FAQ[language].map((group, groupIndex) => (
         <View key={group.title} style={styles.group}>
           <Text style={[styles.groupTitle, { color: colors.muted, textAlign: 'left' }]}>{group.title}</Text>

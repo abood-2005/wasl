@@ -33,6 +33,7 @@ import { orderProblem } from '@/orders/order-problems';
 import { useOrders, type Order } from '@/orders/orders-context';
 import { useSettings } from '@/settings/settings-context';
 import { formatPrice } from '@/utils/format';
+import { useGlassTop } from '@/utils/glass-header';
 import { randomId } from '@/utils/random-id';
 
 const SIZE_LABELS: Record<Size, StringKey> = {
@@ -68,6 +69,7 @@ export default function CheckoutScreen() {
   const { addresses, addAddress } = useAddresses();
   const { placeOrder } = useOrders();
   const insets = useSafeAreaInsets();
+  const top = useGlassTop();
 
   const [info, setInfo] = useState<CheckoutInfo | null>(null);
   const [products, setProducts] = useState<Record<string, ProductDetails>>({});
@@ -212,7 +214,10 @@ export default function CheckoutScreen() {
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <ScrollView
+        contentContainerStyle={[styles.content, { paddingTop: 16 + top }]}
+        scrollIndicatorInsets={{ top }}
+        keyboardShouldPersistTaps="handled">
         <Section title={t('yourOrder')}>
           <View style={styles.storeRow}>
             <Image source={store.photo} style={styles.storePhoto} contentFit="cover" />
@@ -332,13 +337,18 @@ export default function CheckoutScreen() {
 function OrderReceipt({ order, printed, onPrinted }: { order: Order | null; printed: boolean; onPrinted: () => void }) {
   const { colors, language, t } = useSettings();
   const insets = useSafeAreaInsets();
+  const top = useGlassTop();
   const stage = !order ? 'processing' : printed ? 'complete' : 'printing';
   const price = (amount: number) => formatPrice(amount, t('currency'));
 
   return (
     <ScrollView
       style={{ backgroundColor: colors.background }}
-      contentContainerStyle={[styles.receiptContent, { paddingTop: insets.top + 24, paddingBottom: insets.bottom + 32 }]}>
+      contentContainerStyle={[
+        styles.receiptContent,
+        // Below the glass bar on iOS 26; elsewhere as before.
+        { paddingTop: (top || insets.top) + 24, paddingBottom: insets.bottom + 32 },
+      ]}>
       <ReceiptPrinter
         stage={stage}
         onPrinted={onPrinted}

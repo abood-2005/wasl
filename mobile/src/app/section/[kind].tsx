@@ -12,6 +12,7 @@ import type { ProductCardItem } from '@/data/types';
 import { useFavorites } from '@/favorites/favorites-context';
 import type { StringKey } from '@/i18n/strings';
 import { useSettings } from '@/settings/settings-context';
+import { useGlassTop } from '@/utils/glass-header';
 
 const GUTTER = 16;
 const GAP = 14;
@@ -33,6 +34,7 @@ export default function SectionScreen() {
   const { colors, t } = useSettings();
   const { storeIds } = useFavorites();
   const insets = useSafeAreaInsets();
+  const top = useGlassTop();
   const { width } = useWindowDimensions();
   const cardWidth = (width - GUTTER * 2 - GAP) / 2;
   const [products, setProducts] = useState<ProductCardItem[]>([]);
@@ -80,7 +82,8 @@ export default function SectionScreen() {
         numColumns={2}
         style={{ backgroundColor: colors.background }}
         columnWrapperStyle={styles.row}
-        contentContainerStyle={[styles.grid, { paddingBottom: insets.bottom + 24 }]}
+        contentContainerStyle={[styles.grid, { paddingTop: GUTTER + top, paddingBottom: insets.bottom + 24 }]}
+        scrollIndicatorInsets={{ top }}
         renderItem={({ item }) => <ProductCard product={item} width={cardWidth} />}
         ListEmptyComponent={
           loading ? (

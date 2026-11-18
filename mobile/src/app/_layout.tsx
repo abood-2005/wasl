@@ -71,11 +71,12 @@ function AppNavigator() {
               headerShadowVisible: false,
               headerBackButtonDisplayMode: 'minimal',
               headerRight: () => <CartButton />,
+              // iOS 26: glass over the page; each page starts below it (utils/glass-header.ts).
+              headerTransparent: glassHeader,
             }}>
             <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
             <Stack.Screen name="sign-in" options={{ title: '', ...noCart }} />
-            {/* The product page moves its own content below the glass bar (utils/glass-header.ts). */}
-            <Stack.Screen name="product/[id]" options={{ title: '', headerTransparent: glassHeader }} />
+            <Stack.Screen name="product/[id]" options={{ title: '' }} />
             {/* The store page draws its own buttons, the cart included, on top of the store's photo. */}
             <Stack.Screen name="store/[id]" options={{ headerShown: false }} />
             {/* The cart slides up as a sheet: most of the screen first, full height when pulled up.

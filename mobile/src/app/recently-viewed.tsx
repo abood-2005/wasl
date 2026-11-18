@@ -8,6 +8,7 @@ import { fetchProductsByIds } from '@/data/products-api';
 import type { ProductCardItem } from '@/data/types';
 import { useRecentlyViewed } from '@/history/recently-viewed-context';
 import { useSettings } from '@/settings/settings-context';
+import { useGlassTop } from '@/utils/glass-header';
 
 const GUTTER = 16;
 const GAP = 14;
@@ -17,6 +18,7 @@ export default function RecentlyViewedScreen() {
   const { colors, t } = useSettings();
   const { viewedIds } = useRecentlyViewed();
   const insets = useSafeAreaInsets();
+  const top = useGlassTop();
   const { width } = useWindowDimensions();
   const cardWidth = (width - GUTTER * 2 - GAP) / 2;
   const [products, setProducts] = useState<ProductCardItem[]>([]);
@@ -40,7 +42,8 @@ export default function RecentlyViewedScreen() {
       numColumns={2}
       style={{ backgroundColor: colors.background }}
       columnWrapperStyle={styles.row}
-      contentContainerStyle={[styles.grid, { paddingBottom: insets.bottom + 24 }]}
+      contentContainerStyle={[styles.grid, { paddingTop: GUTTER + top, paddingBottom: insets.bottom + 24 }]}
+      scrollIndicatorInsets={{ top }}
       renderItem={({ item }) => <ProductCard product={item} width={cardWidth} />}
       ListEmptyComponent={<EmptyState icon="time-outline" title={t('noRecentlyViewed')} hint={t('noRecentlyViewedHint')} />}
     />

@@ -20,6 +20,7 @@ import { requestCode, saveName, verifyCode, type Channel } from '@/data/auth-api
 import type { StringKey } from '@/i18n/strings';
 import { useSettings } from '@/settings/settings-context';
 import { toWesternDigits } from '@/utils/format';
+import { useGlassTop } from '@/utils/glass-header';
 import { displayPhone, fullPhone, groupLocal, isValidLocal, localDigits } from '@/utils/phone';
 
 type Step = 'phone' | 'code' | 'name';
@@ -39,6 +40,7 @@ export default function SignInScreen() {
   const { colors, isRTL, t } = useSettings();
   const { signIn } = useAuth();
   const insets = useSafeAreaInsets();
+  const top = useGlassTop();
   const textAlign = 'left';
 
   const [step, setStep] = useState<Step>('phone');
@@ -149,7 +151,8 @@ export default function SignInScreen() {
       style={[styles.screen, { backgroundColor: colors.background }]}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView
-        contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 24 }]}
+        contentContainerStyle={[styles.content, { paddingTop: 24 + top, paddingBottom: insets.bottom + 24 }]}
+        scrollIndicatorInsets={{ top }}
         keyboardShouldPersistTaps="handled">
         <View style={[styles.icon, { backgroundColor: colors.tint }]}>
           <Ionicons

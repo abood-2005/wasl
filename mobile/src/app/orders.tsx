@@ -11,6 +11,7 @@ import StatusBadge, { formatOrderDate } from '@/components/order-status';
 import { orderKey, useOrders, type Order } from '@/orders/orders-context';
 import { useSettings } from '@/settings/settings-context';
 import { formatPrice } from '@/utils/format';
+import { useGlassTop } from '@/utils/glass-header';
 
 const MAX_THUMBNAILS = 4;
 
@@ -18,6 +19,7 @@ export default function OrdersScreen() {
   const { colors, t } = useSettings();
   const { orders, loading, failed, reload } = useOrders();
   const insets = useSafeAreaInsets();
+  const top = useGlassTop();
 
   // Loaded again each time the page opens, so a status the store changed shows.
   useFocusEffect(
@@ -59,7 +61,8 @@ export default function OrdersScreen() {
         <RefreshControl refreshing={loading} onRefresh={reload} tintColor={colors.tint} colors={[colors.tint]} />
       }
       style={{ backgroundColor: colors.background }}
-      contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + 24 }]}
+      contentContainerStyle={[styles.list, { paddingTop: 16 + top, paddingBottom: insets.bottom + 24 }]}
+      scrollIndicatorInsets={{ top }}
       renderItem={({ item }) => <OrderCard order={item} />}
     />
   );
