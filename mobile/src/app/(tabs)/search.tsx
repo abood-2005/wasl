@@ -15,6 +15,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { track } from '@/analytics/analytics';
 import { useAuth } from '@/auth/auth-context';
 import AssistantButton from '@/components/assistant-button';
 import EmptyState from '@/components/empty-state';
@@ -128,6 +129,7 @@ export default function SearchScreen() {
       const answer = await searchByPhoto(token, picked.base64, language);
       found = { products: answer.products, notice: null };
       setPhotosLeft(answer.photosLeft);
+      track('photo_search_completed', { product_count: answer.products.length });
     } catch (error) {
       if (error instanceof ApiError && error.code === 'ai_daily_limit') {
         found = { products: [], notice: 'assistantPhotoLimit' };

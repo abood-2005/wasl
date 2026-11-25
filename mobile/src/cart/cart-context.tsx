@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, useContext, useEffect, useRef, useState, type PropsWithChildren } from 'react';
 
+import { track } from '@/analytics/analytics';
 import { useAuth } from '@/auth/auth-context';
 import { isColor, type Color } from '@/data/colors';
 import { SIZES, type Size } from '@/data/types';
@@ -104,6 +105,12 @@ export function CartProvider({ children }: PropsWithChildren) {
     }
   }, [items, loaded, t]);
   function addItem(item: CartItem, max: number) {
+    track('cart_item_added', {
+      product_id: item.productId,
+      quantity: Math.min(item.quantity, max),
+      has_size: item.size !== null,
+      has_color: item.color !== null,
+    });
     setItems((current) => {
       const existing = current.find((other) => sameLine(other, item));
       if (!existing) {

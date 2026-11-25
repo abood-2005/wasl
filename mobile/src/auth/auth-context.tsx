@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
 import { createContext, useContext, useEffect, useState, type PropsWithChildren } from 'react';
 
+import { forgetCustomer, identifyCustomer } from '@/analytics/analytics';
 import { deleteAccount, endSession, fetchMe, saveName, type Customer } from '@/data/auth-api';
 import { forgetCache } from '@/data/cache';
 import { thisPhonesPushToken } from '@/notifications/push-token';
@@ -36,7 +37,8 @@ function readSession(saved: unknown): Session | null {
   if (typeof saved !== 'object' || saved === null) return null;
   const s = saved as Record<string, unknown>;
   return typeof s.phone === 'string' && typeof s.name === 'string' && typeof s.token === 'string'
-    ? { phone: s.phone, name: s.name, token: s.token }
+    ? // Sign-ins saved before the id was kept get it from the API when the app opens.
+      { id: typeof s.id === 'string' ? s.id : '', phone: s.phone, name: s.name, token: s.token }
     : null;
 }
 
@@ -88,12 +90,21 @@ export function AuthProvider({ children }: PropsWithChildren) {
           return;
         }
         setCustomer(saved);
+        identifyCustomer(saved.id);
         fetchMe(saved.token)
           .then((me) => {
-            const now = me === null ? null : me.name && me.name !== saved.name ? { ...saved, name: me.name } : saved;
-            if (now === saved) return;
+            if (me === null) {
+              forgetCustomer();
+              setCustomer(null);
+              saveSession(null);
+              return;
+            }
+            const name = me.name || saved.name;
+            if (name === saved.name && me.id === saved.id) return;
+            const now = { ...saved, id: me.id, name };
             setCustomer(now);
             saveSession(now);
+            if (!saved.id) identifyCustomer(me.id);
           })
           // No answer (offline, for example): stay signed in.
           .catch(() => {});
@@ -108,9 +119,13 @@ export function AuthProvider({ children }: PropsWithChildren) {
   const value: Auth = {
     customer,
     ready,
-    signIn: keep,
+    signIn: (session) => {
+      identifyCustomer(session.id);
+      keep(session);
+    },
     signOut: () => {
       const token = customer?.token;
+      forgetCustomer();
       keep(null);
       // Ends the sign-in on the server too; signed out here even when that fails.
       if (token) endSession(token, thisPhonesPushToken()).catch(() => {});
@@ -123,6 +138,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
     deleteMyAccount: async () => {
       if (!customer) return;
       await deleteAccount(customer.token);
+      forgetCustomer();
       keep(null);
     },
   };

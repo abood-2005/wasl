@@ -15,8 +15,9 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/auth/auth-context';
+import { track } from '@/analytics/analytics';
 import { ApiError } from '@/data/api-client';
-import { requestCode, saveName, verifyCode, type Channel } from '@/data/auth-api';
+import { requestCode, saveName, verifyCode, type Channel, type Customer } from '@/data/auth-api';
 import type { StringKey } from '@/i18n/strings';
 import { useSettings } from '@/settings/settings-context';
 import { toWesternDigits } from '@/utils/format';
@@ -62,8 +63,9 @@ export default function SignInScreen() {
 
   const phone = fullPhone(digits);
 
-  function finish(session: { phone: string; name: string; token: string }) {
+  function finish(session: Customer & { token: string }, isNewCustomer: boolean) {
     signIn(session);
+    track('sign_in_completed', { is_new_customer: isNewCustomer, return_to_checkout: Boolean(storeId) });
     if (storeId) {
       router.replace({ pathname: '/checkout', params: { storeId } });
     } else {
@@ -106,7 +108,7 @@ export default function SignInScreen() {
       return;
     }
     if (result.customer) {
-      finish({ ...result.customer, token: result.token });
+      finish({ ...result.customer, token: result.token }, false);
     } else {
       setToken(result.token);
       setStep('name');
@@ -126,7 +128,7 @@ export default function SignInScreen() {
     setError('');
     try {
       const customer = await saveName(token, name.trim());
-      finish({ phone, name: customer.name, token });
+      finish({ id: customer.id, phone, name: customer.name, token }, true);
     } catch {
       setError(t('nameSaveFailed'));
     }

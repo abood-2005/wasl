@@ -5,6 +5,8 @@ import { ApiError, apiGet, apiSend } from '@/data/api-client';
 export type Channel = 'whatsapp' | 'sms';
 
 export type Customer = {
+  // The customer's id on the server (analytics knows a customer by it, never by the phone).
+  id: string;
   phone: string;
   name: string;
 };
@@ -33,7 +35,7 @@ export async function verifyCode(phone: string, code: string): Promise<VerifyRes
     });
     if (!answer) return { ok: false };
     const { token, customer } = answer;
-    return { ok: true, token, customer: customer.name ? { phone: customer.phone, name: customer.name } : null };
+    return { ok: true, token, customer: customer.name ? { id: customer.id, phone: customer.phone, name: customer.name } : null };
   } catch (error) {
     // A wrong, old or used-up code.
     if (error instanceof ApiError && error.status === 400) return { ok: false };
@@ -43,7 +45,7 @@ export async function verifyCode(phone: string, code: string): Promise<VerifyRes
 
 export async function saveName(token: string, name: string): Promise<Customer> {
   const customer = await apiSend<ApiCustomer>('/api/customer/me', { method: 'PUT', body: { name }, token });
-  return { phone: customer?.phone ?? '', name: customer?.name ?? name };
+  return { id: customer?.id ?? '', phone: customer?.phone ?? '', name: customer?.name ?? name };
 }
 
 // The customer as the API knows them now, or null when the sign-in no longer works
@@ -51,7 +53,7 @@ export async function saveName(token: string, name: string): Promise<Customer> {
 export async function fetchMe(token: string): Promise<Customer | null> {
   try {
     const customer = await apiGet<ApiCustomer>('/api/customer/me', {}, token);
-    return { phone: customer.phone, name: customer.name ?? '' };
+    return { id: customer.id, phone: customer.phone, name: customer.name ?? '' };
   } catch (error) {
     if (error instanceof ApiError && error.status === 401) return null;
     throw error;

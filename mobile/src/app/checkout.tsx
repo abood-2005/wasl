@@ -5,6 +5,7 @@ import { useEffect, useEffectEvent, useState, type ReactNode } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { track } from '@/analytics/analytics';
 import { useCart, type CartItem } from '@/cart/cart-context';
 import { useAddresses, type NewAddress } from '@/checkout/addresses-context';
 import {
@@ -70,6 +71,10 @@ export default function CheckoutScreen() {
   const { placeOrder } = useOrders();
   const insets = useSafeAreaInsets();
   const top = useGlassTop();
+
+  useEffect(() => {
+    if (storeId) track('checkout_started', { store_id: storeId });
+  }, [storeId]);
 
   const [info, setInfo] = useState<CheckoutInfo | null>(null);
   const [products, setProducts] = useState<Record<string, ProductDetails>>({});
@@ -168,6 +173,10 @@ export default function CheckoutScreen() {
   // Sends the order to the API, which checks the stock and prices again and gives it to the store.
   function orderFailed(error: unknown) {
     setSending(false);
+    track('order_failed', {
+      store_id: store.id,
+      reason: error instanceof ApiError ? (error.code ?? `http_${error.status}`) : 'no_connection',
+    });
     const nameOf = (id: string) => products[id]?.name ?? '';
     // The coupon stopped working since it was added (used up, expired, …): it comes off, so
     // the customer can place the order without it, or try another code.
@@ -206,6 +215,13 @@ export default function CheckoutScreen() {
       return;
     }
     if (choice === NEW_ADDRESS && saveAddress) addAddress(address);
+    track('order_placed', {
+      store_id: store.id,
+      line_count: lines.length,
+      item_quantity: lines.reduce((count, line) => count + line.item.quantity, 0),
+      total,
+      has_coupon: coupon !== null,
+    });
     for (const line of lines) {
       removeItem(line.item);
     }

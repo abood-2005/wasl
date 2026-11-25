@@ -1,7 +1,9 @@
-import { DarkTheme, DefaultTheme, LocaleProvider, Stack, ThemeProvider } from 'expo-router';
+import { DarkTheme, DefaultTheme, LocaleProvider, Stack, ThemeProvider, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { trackScreen } from '@/analytics/analytics';
 import { AuthProvider } from '@/auth/auth-context';
 import { CartProvider } from '@/cart/cart-context';
 import { AddressesProvider } from '@/checkout/addresses-context';
@@ -41,6 +43,11 @@ export default function RootLayout() {
 
 function AppNavigator() {
   const { isDark, isRTL, colors, t } = useSettings();
+  // Each page opened, for the analytics (src/analytics/analytics.ts).
+  const pathname = usePathname();
+  useEffect(() => {
+    trackScreen(pathname);
+  }, [pathname]);
   const base = isDark ? DarkTheme : DefaultTheme;
   const navigationTheme = {
     ...base,

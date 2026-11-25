@@ -14,6 +14,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { track } from '@/analytics/analytics';
 import { useCart } from '@/cart/cart-context';
 import Chip from '@/components/chip';
 import ColorPicker from '@/components/color-picker';
@@ -85,6 +86,7 @@ export default function ProductScreen() {
   useEffect(() => {
     if (id) {
       addViewed(id);
+      track('product_viewed', { product_id: id });
     }
   }, [id, addViewed]);
 

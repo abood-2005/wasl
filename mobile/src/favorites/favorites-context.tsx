@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, useContext, useEffect, useRef, useState, type PropsWithChildren } from 'react';
 
+import { track } from '@/analytics/analytics';
 import { useAuth } from '@/auth/auth-context';
 import { fetchFavorites, mergeFavorites, setFavorite, type FavoriteKind } from '@/data/favorites-api';
 import { tapFeedback } from '@/utils/haptics';
@@ -115,6 +116,11 @@ export function FavoritesProvider({ children }: PropsWithChildren) {
     tapFeedback();
     const field = kind === 'products' ? 'productIds' : 'storeIds';
     const on = !keptNow.current[field].includes(id);
+    track('favorite_updated', {
+      favorite_type: kind === 'products' ? 'product' : 'store',
+      action: on ? 'saved' : 'removed',
+      favorite_id: id,
+    });
     setKept((current) => ({ ...current, [field]: toggle(current[field], id) }));
     if (!token || !keptNow.current.account) return;
     setFavorite(token, kind, id, on).catch(() => {

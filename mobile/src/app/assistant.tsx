@@ -17,6 +17,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { track } from '@/analytics/analytics';
 import { useAuth } from '@/auth/auth-context';
 import MarkLoader from '@/components/mark-loader';
 import StatusBadge, { formatOrderDate } from '@/components/order-status';
@@ -159,6 +160,11 @@ export default function AssistantScreen() {
         },
       ]);
       setLeft(answer.messagesLeft);
+      track('assistant_answered', {
+        request_type: 'text',
+        product_count: answer.products.length,
+        order_count: answer.orders.length,
+      });
     } catch (error) {
       // The question goes back into the box, so the customer can send it again.
       setMessages((shown) => shown.filter((message) => message.id !== asked.id));
@@ -203,6 +209,7 @@ export default function AssistantScreen() {
         },
       ]);
       setPhotosLeft(answer.photosLeft);
+      track('assistant_answered', { request_type: 'photo', product_count: answer.products.length, order_count: 0 });
     } catch (error) {
       setMessages((shown) => shown.filter((message) => message.id !== asked.id));
       if (error instanceof ApiError && error.code === 'ai_daily_limit') {

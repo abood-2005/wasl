@@ -4,6 +4,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { track } from '@/analytics/analytics';
 import { addressText, addressTitle } from '@/components/address-form';
 import AddressSheet from '@/components/address-sheet';
 import HoldToConfirm from '@/components/hold-to-confirm';
@@ -109,7 +110,9 @@ export default function OrderScreen() {
 
   function cancelNow() {
     setCancelling(null);
-    cancelOrder(key).catch((error) => Alert.alert(t('errorTitle'), orderProblem(error, t)));
+    cancelOrder(key)
+      .then(() => track('order_cancelled', { item_quantity: order?.lines.reduce((count, line) => count + line.quantity, 0) ?? 0 }))
+      .catch((error) => Alert.alert(t('errorTitle'), orderProblem(error, t)));
   }
 
   return (
@@ -346,9 +349,14 @@ function RateOrder({ order }: { order: Order }) {
   );
 
   function send() {
-    rateOrder(orderKey(order), { store: storeStars, products: productStars, comment: comment.trim() }).catch(
-      (error) => Alert.alert(t('errorTitle'), orderProblem(error, t)),
-    );
+    rateOrder(orderKey(order), { store: storeStars, products: productStars, comment: comment.trim() })
+      .then(() =>
+        track('order_rated', {
+          store_rating: storeStars,
+          rated_product_count: Object.values(productStars).filter((stars) => stars > 0).length,
+        }),
+      )
+      .catch((error) => Alert.alert(t('errorTitle'), orderProblem(error, t)));
   }
 
   return (
