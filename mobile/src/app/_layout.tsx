@@ -1,5 +1,7 @@
-import { DarkTheme, DefaultTheme, LocaleProvider, Stack, ThemeProvider } from 'expo-router';
+import { DarkTheme, DefaultTheme, LocaleProvider, Stack, ThemeProvider, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { useEffect } from 'react';
+import { PostHogProvider } from 'posthog-react-native';
 import { StyleSheet, View } from 'react-native';
 
 import { AuthProvider } from '@/auth/auth-context';
@@ -15,9 +17,10 @@ import PushNotifications from '@/notifications/push-notifications';
 import { RecentlyViewedProvider } from '@/history/recently-viewed-context';
 import { OrdersProvider } from '@/orders/orders-context';
 import { SettingsProvider, useSettings } from '@/settings/settings-context';
+import { posthog } from '@/config/posthog';
 
 export default function RootLayout() {
-  return (
+  const app = (
     <SettingsProvider>
       <AuthProvider>
         <FavoritesProvider>
@@ -36,10 +39,17 @@ export default function RootLayout() {
       </AuthProvider>
     </SettingsProvider>
   );
+
+  return posthog ? <PostHogProvider client={posthog}>{app}</PostHogProvider> : app;
 }
 
 function AppNavigator() {
   const { isDark, isRTL, colors, t } = useSettings();
+  const pathname = usePathname();
+
+  useEffect(() => {
+    posthog?.screen(pathname);
+  }, [pathname]);
   const base = isDark ? DarkTheme : DefaultTheme;
   const navigationTheme = {
     ...base,

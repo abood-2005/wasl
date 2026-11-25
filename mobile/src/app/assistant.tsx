@@ -19,6 +19,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/auth/auth-context';
 import MarkLoader from '@/components/mark-loader';
+import { posthog } from '@/config/posthog';
 import StatusBadge, { formatOrderDate } from '@/components/order-status';
 import ProductCard from '@/components/product-card';
 import { ApiError } from '@/data/api-client';
@@ -159,6 +160,11 @@ export default function AssistantScreen() {
         },
       ]);
       setLeft(answer.messagesLeft);
+      posthog?.capture('assistant_response_received', {
+        request_type: 'text',
+        product_result_count: answer.products.length,
+        order_result_count: answer.orders.length,
+      });
     } catch (error) {
       // The question goes back into the box, so the customer can send it again.
       setMessages((shown) => shown.filter((message) => message.id !== asked.id));
@@ -203,6 +209,11 @@ export default function AssistantScreen() {
         },
       ]);
       setPhotosLeft(answer.photosLeft);
+      posthog?.capture('assistant_response_received', {
+        request_type: 'photo',
+        product_result_count: answer.products.length,
+        order_result_count: 0,
+      });
     } catch (error) {
       setMessages((shown) => shown.filter((message) => message.id !== asked.id));
       if (error instanceof ApiError && error.code === 'ai_daily_limit') {
