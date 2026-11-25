@@ -8,6 +8,7 @@ import { addressText, addressTitle } from '@/components/address-form';
 import AddressSheet from '@/components/address-sheet';
 import HoldToConfirm from '@/components/hold-to-confirm';
 import StatusBadge, { formatDate, formatOrderDate, STATUS_LABELS } from '@/components/order-status';
+import { posthog } from '@/config/posthog';
 import StarPicker from '@/components/star-picker';
 import UndoNotice from '@/components/undo-notice';
 import { fetchCheckoutInfo, type Governorate } from '@/data/checkout-api';
@@ -107,7 +108,14 @@ export default function OrderScreen() {
 
   function cancelNow() {
     setCancelling(null);
-    cancelOrder(key).catch((error) => Alert.alert(t('errorTitle'), orderProblem(error, t)));
+    cancelOrder(key)
+      .then(() => {
+        posthog?.capture('order_cancelled', {
+          item_quantity: order.lines.reduce((count, line) => count + line.quantity, 0),
+          order_status: order.status,
+        });
+      })
+      .catch((error) => Alert.alert(t('errorTitle'), orderProblem(error, t)));
   }
 
   return (
@@ -343,9 +351,14 @@ function RateOrder({ order }: { order: Order }) {
   );
 
   function send() {
-    rateOrder(orderKey(order), { store: storeStars, products: productStars, comment: comment.trim() }).catch(
-      (error) => Alert.alert(t('errorTitle'), orderProblem(error, t)),
-    );
+    rateOrder(orderKey(order), { store: storeStars, products: productStars, comment: comment.trim() })
+      .then(() => {
+        posthog?.capture('order_rating_submitted', {
+          store_rating: storeStars,
+          rated_product_count: Object.values(productStars).filter((rating) => rating > 0).length,
+        });
+      })
+      .catch((error) => Alert.alert(t('errorTitle'), orderProblem(error, t)));
   }
 
   return (

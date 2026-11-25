@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useCart, type CartItem } from '@/cart/cart-context';
 import { useAddresses, type NewAddress } from '@/checkout/addresses-context';
+import { posthog, posthogLogger } from '@/config/posthog';
 import {
   AddressChoices,
   AddressFields,
@@ -203,6 +204,22 @@ export default function CheckoutScreen() {
       orderFailed(error);
       return;
     }
+    const itemQuantity = lines.reduce((count, line) => count + line.item.quantity, 0);
+    posthog?.capture('checkout_completed', {
+      store_id: store.id,
+      line_item_count: lines.length,
+      item_quantity: itemQuantity,
+      subtotal,
+      total,
+      has_coupon: coupon !== null,
+    });
+    posthogLogger.info('checkout completed', {
+      line_item_count: lines.length,
+      item_quantity: itemQuantity,
+      subtotal,
+      total,
+      has_coupon: coupon !== null,
+    });
     if (choice === NEW_ADDRESS && saveAddress) addAddress(address);
     for (const line of lines) {
       removeItem(line.item);

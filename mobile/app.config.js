@@ -9,6 +9,11 @@ module.exports = ({ config }) => ({
     ...config.android,
     googleServicesFile: process.env.GOOGLE_SERVICES_JSON ?? './google-services.json',
   },
+  extra: {
+    ...config.extra,
+    posthogProjectToken: process.env.POSTHOG_PROJECT_TOKEN,
+    posthogHost: process.env.POSTHOG_HOST,
+  },
   plugins: [
     ...config.plugins,
     [

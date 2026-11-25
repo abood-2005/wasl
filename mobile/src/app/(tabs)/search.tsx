@@ -17,6 +17,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/auth/auth-context';
 import AssistantButton from '@/components/assistant-button';
+import { posthog } from '@/config/posthog';
 import EmptyState from '@/components/empty-state';
 import ErrorState from '@/components/error-state';
 import { useTabBarSpace } from '@/components/floating-tab-bar';
@@ -128,6 +129,10 @@ export default function SearchScreen() {
       const answer = await searchByPhoto(token, picked.base64, language);
       found = { products: answer.products, notice: null };
       setPhotosLeft(answer.photosLeft);
+      posthog?.capture('photo_search_completed', {
+        source,
+        product_result_count: answer.products.length,
+      });
     } catch (error) {
       if (error instanceof ApiError && error.code === 'ai_daily_limit') {
         found = { products: [], notice: 'assistantPhotoLimit' };
