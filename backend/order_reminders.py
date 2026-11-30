@@ -1,0 +1,180 @@
+"""Email a store when an order is still New REMIND_AFTER_HOURS after it was placed.
+
+Once per order: wasl_orders.new_reminder_at (migration 0038) is set when the reminder goes
+out. One email per store, listing its waiting orders, to every active Owner, Admin and Seller
+account (not Accountants). Sent at any time of day. Orders placed more than SKIP_AFTER_HOURS
+ago are left alone, so starting this doesn't email about old orders.
+
+Uses the Resend settings of the security alerts (backend/security_watch.py): RESEND_API_KEY
+and ALERT_EMAIL_FROM. Without them nothing is sent or marked. SELLER_SITE_URL is the
+seller site in the email (https://seller.mooda.company unless set).
+"""
+
+import json
+import logging
+import os
+import threading
+import urllib.error
+import urllib.request
+from datetime import timedelta, timezone
+
+from backend.database import open_database
+
+logger = logging.getLogger("wasl")
+
+REMIND_AFTER_HOURS = 5
+SKIP_AFTER_HOURS = 48
+RUN_SECONDS = 300
+ROLES = ["Owner", "Admin", "Seller"]
+BAGHDAD = timezone(timedelta(hours=3))
+
+
+def configured() -> bool:
+    return bool(os.getenv("RESEND_API_KEY") and os.getenv("ALERT_EMAIL_FROM"))
+
+
+def seller_site() -> str:
+    return os.getenv("SELLER_SITE_URL", "").strip() or "https://seller.mooda.company"
+
+
+def claim_waiting_orders(cursor) -> list[tuple]:
+    """Mark the orders that need a reminder now and return (store_id, reference, created_at).
+    Marking first means two copies of the API can't both email about the same order."""
+    cursor.execute(
+        """
+        UPDATE wasl_orders AS o
+        SET new_reminder_at = now()
+        FROM wasl_stores AS s
+        WHERE s.id = o.store_id
+          AND s.deleted_at IS NULL
+          AND o.status = 'New'
+          AND o.new_reminder_at IS NULL
+          AND o.created_at <= now() - make_interval(hours => %s)
+          AND o.created_at > now() - make_interval(hours => %s)
+        RETURNING o.store_id, o.reference, o.created_at
+        """,
+        (REMIND_AFTER_HOURS, SKIP_AFTER_HOURS),
+    )
+    return cursor.fetchall()
+
+
+def email_text(store_name: str, orders: list[tuple]) -> tuple[str, str]:
+    """The subject and text of a store's reminder; orders are (reference, created_at)."""
+    count = len(orders)
+    subject = (
+        f"Mooda: order {orders[0][0]} is still waiting for confirmation"
+        if count == 1
+        else f"Mooda: {count} orders are still waiting for confirmation"
+    )
+    lines = [
+        f"{reference}, placed {created_at.astimezone(BAGHDAD):%d/%m/%Y %H:%M} (Baghdad time)"
+        for reference, created_at in sorted(orders, key=lambda order: order[1])
+    ]
+    text = (
+        f"Hello {store_name},\n\n"
+        f"{'This order has' if count == 1 else 'These orders have'} been New for more than "
+        f"{REMIND_AFTER_HOURS} hours:\n\n"
+        + "\n".join(f"- {line}" for line in lines)
+        + "\n\nThe customer is waiting. Please confirm or cancel "
+        f"{'it' if count == 1 else 'them'} on the seller site: {seller_site()}\n\n"
+        "Mooda"
+    )
+    return subject, text
+
+
+def send_email(recipients: list[str], subject: str, text: str) -> None:
+    body = json.dumps(
+        {
+            "from": os.environ["ALERT_EMAIL_FROM"],
+            "to": recipients,
+            "subject": subject,
+            "text": text,
+        }
+    ).encode("utf-8")
+    request = urllib.request.Request(
+        "https://api.resend.com/emails",
+        data=body,
+        method="POST",
+        headers={
+            "Authorization": f"Bearer {os.environ['RESEND_API_KEY']}",
+            "Content-Type": "application/json",
+            # Resend refuses Python's default User-Agent.
+            "User-Agent": "mooda-api",
+        },
+    )
+    with urllib.request.urlopen(request, timeout=10) as response:
+        response.read()
+
+
+def send_reminders() -> int:
+    """Email every store with orders waiting too long; answers how many stores were emailed.
+    A store whose email fails has its orders unmarked, to try again next time."""
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            claimed = claim_waiting_orders(cursor)
+            if not claimed:
+                return 0
+            store_ids = sorted({store_id for store_id, _, _ in claimed})
+            cursor.execute(
+                """
+                SELECT s.id, s.name, array_agg(a.email ORDER BY a.email)
+                FROM wasl_stores AS s
+                JOIN wasl_store_accounts AS a ON a.store_id = s.id
+                WHERE s.id = ANY(%s) AND a.deleted_at IS NULL AND a.role = ANY(%s)
+                GROUP BY s.id, s.name
+                """,
+                (store_ids, ROLES),
+            )
+            stores = {store_id: (name, emails) for store_id, name, emails in cursor.fetchall()}
+
+    emailed = 0
+    failed = []
+    for store_id in store_ids:
+        orders = [(ref, at) for sid, ref, at in claimed if sid == store_id]
+        if store_id not in stores:
+            continue  # nobody to email; the orders stay marked
+        name, emails = stores[store_id]
+        subject, text = email_text(name, orders)
+        try:
+            send_email(emails, subject, text)
+            emailed += 1
+        except (urllib.error.URLError, OSError, ValueError) as error:
+            logger.warning(
+                "Order reminder email not sent (status %s)", getattr(error, "code", None)
+            )
+            failed += [(store_id, reference) for reference, _ in orders]
+
+    if failed:
+        with open_database() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    """
+                    UPDATE wasl_orders AS o SET new_reminder_at = NULL
+                    FROM unnest(%s::text[], %s::text[]) AS f (store_id, reference)
+                    WHERE o.store_id = f.store_id AND o.reference = f.reference
+                    """,
+                    ([s for s, _ in failed], [r for _, r in failed]),
+                )
+    if emailed:
+        logger.info(
+            "Order reminders emailed to %s stores", emailed, extra={"fields": {"stores": emailed}}
+        )
+    return emailed
+
+
+def start_order_reminders() -> threading.Event:
+    """Check for orders waiting too long every RUN_SECONDS, until the returned event is set.
+    Does nothing while the email settings are missing."""
+    stop = threading.Event()
+
+    def run() -> None:
+        while not stop.wait(RUN_SECONDS):
+            if not configured():
+                continue
+            try:
+                send_reminders()
+            except Exception:
+                logger.exception("Order reminders failed")
+
+    threading.Thread(target=run, name="order-reminders", daemon=True).start()
+    return stop

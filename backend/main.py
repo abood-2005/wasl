@@ -40,6 +40,7 @@ from backend.observability import (
     log_context,
     logger,
 )
+from backend.order_reminders import start_order_reminders
 from backend.origin_guard import OriginGuardMiddleware
 from backend.push import start_low_stock_alerts
 from backend.security_headers import SecurityHeadersMiddleware
@@ -89,7 +90,9 @@ async def lifespan(app: FastAPI):
     logger.info("Startup complete: database pool open")
     stop_low_stock_alerts = start_low_stock_alerts()
     stop_looks_job = start_looks_job()
+    stop_order_reminders = start_order_reminders()
     yield
+    stop_order_reminders.set()
     stop_looks_job.set()
     stop_low_stock_alerts.set()
     close_pool()
