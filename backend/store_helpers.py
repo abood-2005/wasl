@@ -324,6 +324,10 @@ def record_store_activity(cursor, identity: dict, action: str, details: str) -> 
     )
 
 
+# How long a temporary password from a password reset works; after that it must be reset again.
+TEMPORARY_PASSWORD_MINUTES = 30
+
+
 def reset_two_factor(cursor, store_id: str, email: str) -> None:
     """Turn off an account's two-step sign-in (lost phone) and end its sessions."""
     cursor.execute(

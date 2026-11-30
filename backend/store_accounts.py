@@ -7,7 +7,11 @@ from backend.database import open_database
 from backend.login_limits import clear_store_failures, end_expired_blocks
 from backend.permissions import Permission
 from backend.security import hash_password
-from backend.store_helpers import record_store_activity, reset_two_factor
+from backend.store_helpers import (
+    TEMPORARY_PASSWORD_MINUTES,
+    record_store_activity,
+    reset_two_factor,
+)
 
 router = APIRouter(prefix="/api/store", tags=["store"])
 
@@ -108,10 +112,15 @@ def issue_account_temporary_password(
                 UPDATE wasl_store_accounts
                 SET password_hash = %s,
                     password_reset_required = true,
-                    temporary_password_expires_at = now() + interval '24 hours'
+                    temporary_password_expires_at = now() + make_interval(mins => %s)
                 WHERE store_id = %s AND email = %s
                 """,
-                (hash_password(temporary_password), identity["store_id"], saved_email),
+                (
+                    hash_password(temporary_password),
+                    TEMPORARY_PASSWORD_MINUTES,
+                    identity["store_id"],
+                    saved_email,
+                ),
             )
             cursor.execute(
                 """
@@ -128,7 +137,7 @@ def issue_account_temporary_password(
                 f"{saved_email}: password must be changed at first sign-in.",
             )
 
-    return {"temporaryPassword": temporary_password, "expiresInHours": 24}
+    return {"temporaryPassword": temporary_password, "expiresInMinutes": TEMPORARY_PASSWORD_MINUTES}
 
 
 @router.post("/accounts/{email}/unblock")

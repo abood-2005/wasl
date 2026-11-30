@@ -192,7 +192,7 @@ export const accountMethods = {
       showMessage(
         "#account-message",
         `Temporary password for ${account.email}: ${result.temporaryPassword} — ` +
-          `give it to them privately. It works for ${result.expiresInHours} hours, ` +
+          `give it to them privately. It works for ${result.expiresInMinutes} minutes, ` +
           "and they must choose a new password when they sign in."
       );
     } catch (error) {

@@ -5,7 +5,8 @@
    number becomes a customer here, with no name yet; the app then asks for it.
 3. The app sends the token as "Authorization: Bearer ..." on the customer's requests.
 
-Codes are kept only as hashes, last CODE_MINUTES, and allow MAX_ATTEMPTS tries. A phone
+Codes are kept only as hashes, last CODE_MINUTES, and allow MAX_ATTEMPTS tries; expired
+ones are deleted (with the phone number on them) whenever a code is asked for. A phone
 can ask for a code once every RESEND_SECONDS and PHONE_LIMIT times a day; an internet
 address IP_LIMIT times an hour.
 
@@ -45,7 +46,7 @@ from backend.whatsapp import send_code as send_whatsapp_code
 router = APIRouter(prefix="/api/customer", tags=["customer"])
 bearer = HTTPBearer(auto_error=False)
 
-CODE_MINUTES = 10
+CODE_MINUTES = 30
 MAX_ATTEMPTS = 5
 RESEND_SECONDS = 60
 PHONE_LIMIT = 10
@@ -201,6 +202,14 @@ def code_ip_key(ip: str) -> str:
     return str(address)
 
 
+def forget_old_codes(cursor) -> None:
+    """Delete what sign-in no longer needs: the code requests counted for the limits after a
+    day, and codes that have expired, so the phone number of someone who never signed in
+    isn't kept."""
+    cursor.execute("DELETE FROM wasl_customer_code_requests WHERE at < now() - interval '1 day'")
+    cursor.execute("DELETE FROM wasl_customer_codes WHERE expires_at < now()")
+
+
 def customer_json(customer_id: str, phone: str, name: str | None) -> dict:
     return {"id": customer_id, "phone": phone, "name": name}
 
@@ -220,9 +229,7 @@ def request_code(request: CodeRequest, http_request: Request):
             cursor.execute(
                 "SELECT pg_advisory_xact_lock(hashtext(%s))", (f"customer-code:{phone}",)
             )
-            cursor.execute(
-                "DELETE FROM wasl_customer_code_requests WHERE at < now() - interval '1 day'"
-            )
+            forget_old_codes(cursor)
             cursor.execute(
                 """
                 SELECT
