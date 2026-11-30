@@ -23,6 +23,7 @@ from backend.ai_photo import router as ai_photo_router
 from backend.auth import router as auth_router
 from backend.body_limit import BodyLimitMiddleware
 from backend.contact import router as contact_router
+from backend.courier_orders_email import start_courier_emails
 from backend.customer_auth import router as customer_auth_router
 from backend.customer_coupons import router as customer_coupons_router
 from backend.customer_favorites import router as customer_favorites_router
@@ -91,7 +92,9 @@ async def lifespan(app: FastAPI):
     stop_low_stock_alerts = start_low_stock_alerts()
     stop_looks_job = start_looks_job()
     stop_order_reminders = start_order_reminders()
+    stop_courier_emails = start_courier_emails()
     yield
+    stop_courier_emails.set()
     stop_order_reminders.set()
     stop_looks_job.set()
     stop_low_stock_alerts.set()

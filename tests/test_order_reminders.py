@@ -20,6 +20,7 @@ class ReminderRulesTests(unittest.TestCase):
         sql, params = cursor.execute.call_args.args
         self.assertIn("o.status = 'New'", sql)
         self.assertIn("o.new_reminder_at IS NULL", sql)
+        self.assertIn("o.deleted_at IS NULL", sql)
         self.assertIn("SET new_reminder_at = now()", sql)
         self.assertEqual(params, (5, order_reminders.SKIP_AFTER_HOURS))
 

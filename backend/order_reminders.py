@@ -47,6 +47,7 @@ def claim_waiting_orders(cursor) -> list[tuple]:
         FROM wasl_stores AS s
         WHERE s.id = o.store_id
           AND s.deleted_at IS NULL
+          AND o.deleted_at IS NULL
           AND o.status = 'New'
           AND o.new_reminder_at IS NULL
           AND o.created_at <= now() - make_interval(hours => %s)
@@ -106,6 +107,22 @@ def send_email(recipients: list[str], subject: str, text: str) -> None:
         response.read()
 
 
+def store_recipients(cursor, store_ids: list[str]) -> dict[str, tuple[str, list[str]]]:
+    """Each store's name and the emails of its active Owner, Admin and Seller accounts.
+    A store with none of them is left out."""
+    cursor.execute(
+        """
+        SELECT s.id, s.name, array_agg(a.email ORDER BY a.email)
+        FROM wasl_stores AS s
+        JOIN wasl_store_accounts AS a ON a.store_id = s.id
+        WHERE s.id = ANY(%s) AND a.deleted_at IS NULL AND a.role = ANY(%s)
+        GROUP BY s.id, s.name
+        """,
+        (store_ids, ROLES),
+    )
+    return {store_id: (name, emails) for store_id, name, emails in cursor.fetchall()}
+
+
 def send_reminders() -> int:
     """Email every store with orders waiting too long; answers how many stores were emailed.
     A store whose email fails has its orders unmarked, to try again next time."""
@@ -115,17 +132,7 @@ def send_reminders() -> int:
             if not claimed:
                 return 0
             store_ids = sorted({store_id for store_id, _, _ in claimed})
-            cursor.execute(
-                """
-                SELECT s.id, s.name, array_agg(a.email ORDER BY a.email)
-                FROM wasl_stores AS s
-                JOIN wasl_store_accounts AS a ON a.store_id = s.id
-                WHERE s.id = ANY(%s) AND a.deleted_at IS NULL AND a.role = ANY(%s)
-                GROUP BY s.id, s.name
-                """,
-                (store_ids, ROLES),
-            )
-            stores = {store_id: (name, emails) for store_id, name, emails in cursor.fetchall()}
+            stores = store_recipients(cursor, store_ids)
 
     emailed = 0
     failed = []
