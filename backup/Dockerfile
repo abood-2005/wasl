@@ -1,7 +1,7 @@
 # The daily database backup job (backup.sh). The official Postgres 18 image, so pg_dump is the
 # same version as the database (an older pg_dump refuses a newer database), plus rclone to
 # upload to Cloudflare R2, and age to encrypt the backups.
-FROM postgres:18-alpine
+FROM postgres:19-alpine
 
 RUN apk add --no-cache rclone age openssl
 
