@@ -7,6 +7,7 @@ import {
   formatIqd,
   showMessage,
   sizes,
+  shownName,
   sizeStockText
 } from "./helpers.js";
 
@@ -358,14 +359,14 @@ export const productMethods = {
     const chosen = select.value;
     select.replaceChildren(new Option("Choose a category", ""));
     for (const category of this.categories) {
-      select.append(new Option(category.name.en, category.id));
+      select.append(new Option(shownName(category.name), category.id));
     }
     select.value = chosen;
     this.renderProducts();
   },
 
   categoryName(categoryId) {
-    return this.categories.find((category) => category.id === categoryId)?.name.en ?? "";
+    return shownName(this.categories.find((category) => category.id === categoryId)?.name);
   },
 
   async loadProducts() {

@@ -67,9 +67,28 @@ input {
 }
 
 .form-panel {
+  position: relative;
   display: grid;
   place-items: center;
   padding: 32px;
+}
+
+/* The English / العربية switch (shared/language.js). */
+.form-panel > .language-switch {
+  position: absolute;
+  top: 20px;
+  inset-inline-end: 24px;
+  padding: 6px 12px;
+  color: #33261f;
+  background: white;
+  border: 1px solid #e4e0d6;
+  border-radius: 8px;
+  font-weight: 600;
+  cursor: pointer;
+}
+[dir="rtl"] input[type="email"],
+[dir="rtl"] input[type="password"] {
+  direction: ltr;
 }
 
 .sign-in-card {
@@ -122,13 +141,13 @@ button:focus-visible {
 }
 
 .password-field input {
-  padding-right: 70px;
+  padding-inline-end: 70px;
 }
 
 .show-password {
   position: absolute;
   top: 50%;
-  right: 8px;
+  inset-inline-end: 8px;
   transform: translateY(-50%);
   padding: 8px;
   color: #0c1736;
@@ -179,7 +198,7 @@ button:focus-visible {
   border-radius: 8px;
   font: inherit;
   font-weight: bold;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
 }
 

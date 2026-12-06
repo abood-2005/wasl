@@ -19,7 +19,7 @@
   background: #fff;
   font: inherit;
   font-weight: normal;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
 }
 .dp-trigger:hover:not(:disabled) {

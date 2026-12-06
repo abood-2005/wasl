@@ -11,25 +11,50 @@
 // The same file is in frontend/seller/shared and frontend/admin/shared: each
 // site is published on its own, so they can't share a single copy.
 
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const MONTH_NAMES = [
-  "January",
-  "February",
-  "March",
-  "April",
-  "May",
-  "June",
-  "July",
-  "August",
-  "September",
-  "October",
-  "November",
-  "December"
+// In Arabic (the seller site's language.js sets window.moodaLanguage): the month names
+// used in Iraq, and the arrows swapped for right to left.
+const ARABIC = window.moodaLanguage === "ar";
+const ARABIC_MONTHS = [
+  "كانون الثاني",
+  "شباط",
+  "آذار",
+  "نيسان",
+  "أيار",
+  "حزيران",
+  "تموز",
+  "آب",
+  "أيلول",
+  "تشرين الأول",
+  "تشرين الثاني",
+  "كانون الأول"
 ];
-const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const MONTHS = ARABIC
+  ? ARABIC_MONTHS
+  : ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const MONTH_NAMES = ARABIC
+  ? ARABIC_MONTHS
+  : [
+      "January",
+      "February",
+      "March",
+      "April",
+      "May",
+      "June",
+      "July",
+      "August",
+      "September",
+      "October",
+      "November",
+      "December"
+    ];
+const DAY_NAMES = ARABIC
+  ? ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"]
+  : ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 // Weeks start on Saturday, like the settlement reports' Saturday–Friday week.
 const WEEK_START = 6;
-const WEEKDAY_HEADS = ["Sa", "Su", "Mo", "Tu", "We", "Th", "Fr"];
+const WEEKDAY_HEADS = ARABIC
+  ? ["س", "ح", "ن", "ث", "ر", "خ", "ج"]
+  : ["Sa", "Su", "Mo", "Tu", "We", "Th", "Fr"];
 const NS = "http://www.w3.org/2000/svg";
 
 const pad = (number) => String(number).padStart(2, "0");
@@ -297,8 +322,12 @@ function createPicker(kind, start, end, placeholder) {
 
     const header = document.createElement("div");
     header.className = "dp-header";
-    const previous = button("dp-nav", "‹", months ? "Previous year" : "Previous month");
-    const next = button("dp-nav", "›", months ? "Next year" : "Next month");
+    const previous = button(
+      "dp-nav",
+      ARABIC ? "›" : "‹",
+      months ? "Previous year" : "Previous month"
+    );
+    const next = button("dp-nav", ARABIC ? "‹" : "›", months ? "Next year" : "Next month");
     const title = document.createElement("span");
     title.className = "dp-title";
     title.setAttribute("aria-live", "polite");

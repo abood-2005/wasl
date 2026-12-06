@@ -1,9 +1,28 @@
 import { sellerApi } from "../api.js";
 import { formatIqd, localDate, showMessage } from "./helpers.js";
 
-// Spelled out: the browser's "en-GB" short name for September is "Sept".
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+// Spelled out: the browser's "en-GB" short name for September is "Sept". In Arabic
+// (language.js), the month names used in Iraq.
+const ARABIC = window.moodaLanguage === "ar";
+const MONTHS = ARABIC
+  ? [
+      "كانون الثاني",
+      "شباط",
+      "آذار",
+      "نيسان",
+      "أيار",
+      "حزيران",
+      "تموز",
+      "آب",
+      "أيلول",
+      "تشرين الأول",
+      "تشرين الثاني",
+      "كانون الأول"
+    ]
+  : ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const WEEKDAYS = ARABIC
+  ? ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"]
+  : ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const NS = "http://www.w3.org/2000/svg";
 const FONT = "Georgia, 'Times New Roman', serif";
 const COLORS = { line: "#0c1736", fill: "rgba(12, 23, 54, 0.14)", before: "#b08d57", grid: "#ece8df" };

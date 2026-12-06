@@ -138,6 +138,20 @@ textarea:focus-visible,
 .sign-out-button[hidden] {
   display: none;
 }
+/* The English / العربية switch (shared/language.js). */
+.language-switch {
+  cursor: pointer;
+}
+/* In Arabic: emails, passwords and phone numbers still read left to right, and the sign-out
+   arrow points the other way. */
+[dir="rtl"] input[type="email"],
+[dir="rtl"] input[type="password"],
+[dir="rtl"] input[type="tel"] {
+  direction: ltr;
+}
+[dir="rtl"] #seller-sign-out .sign-out-icon {
+  transform: scaleX(-1);
+}
 .sign-out-icon {
   width: 16px;
   height: 16px;
@@ -187,7 +201,7 @@ textarea:focus-visible,
   border-radius: 8px;
   color: #090d17;
   background: transparent;
-  text-align: left;
+  text-align: start;
 }
 .nav-button:hover,
 .nav-button.is-active {
@@ -435,7 +449,7 @@ th,
 td {
   padding: 12px;
   border-bottom: 1px solid var(--line);
-  text-align: left;
+  text-align: start;
   vertical-align: middle;
 }
 th {
@@ -684,10 +698,10 @@ input[type="file"] {
 .sheet-steps {
   display: grid;
   gap: 12px;
-  padding-left: 22px;
+  padding-inline-start: 22px;
 }
 .sheet-steps li > * + * {
-  margin-left: 10px;
+  margin-inline-start: 10px;
 }
 .sheet-summary {
   font-weight: bold;
@@ -698,7 +712,7 @@ input[type="file"] {
 .sheet-problems {
   max-height: 320px;
   overflow-y: auto;
-  padding-left: 22px;
+  padding-inline-start: 22px;
   line-height: 1.6;
 }
 .pause-status {
@@ -823,7 +837,7 @@ input[type="file"] {
   font-size: 14px;
 }
 #store-photo-filename {
-  margin-left: 12px;
+  margin-inline-start: 12px;
 }
 .settings-form {
   max-width: 720px;
@@ -918,7 +932,7 @@ input[type="file"] {
   color: var(--ink);
   background-color: var(--surface);
   font: inherit;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
   transition:
     border-color 0.15s ease-out,
@@ -1250,7 +1264,7 @@ input[type="file"] {
   margin-bottom: 8px;
 }
 .order-details-heading h2 {
-  margin-right: auto;
+  margin-inline-end: auto;
 }
 .order-details-heading .table-action {
   white-space: nowrap;
@@ -1283,7 +1297,7 @@ input[type="file"] {
 }
 .order-detail-products {
   margin: 0;
-  padding-left: 18px;
+  padding-inline-start: 18px;
 }
 @media (max-width: 500px) {
   .order-detail-row {
@@ -1427,7 +1441,7 @@ input[type="file"] {
 .measure-table th {
   padding: 6px 8px;
   font-size: 14px;
-  text-align: left;
+  text-align: start;
   white-space: nowrap;
 }
 .measure-table td {
@@ -1511,7 +1525,7 @@ input[type="file"] {
 }
 .slip-reference {
   display: grid;
-  text-align: right;
+  text-align: end;
 }
 .slip-reference strong {
   font-size: 14pt;

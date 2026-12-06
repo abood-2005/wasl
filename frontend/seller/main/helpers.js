@@ -49,7 +49,8 @@ export function colorStockText(colorStock) {
 
 // "Black, Large" for a line with a colour and a size; "" for neither.
 export function lineChoiceText(line) {
-  return [line.color, line.size].filter(Boolean).join(", ");
+  const say = window.moodaTranslate ?? ((text) => text);
+  return [line.color, line.size].filter(Boolean).map(say).join(", ");
 }
 
 // An order's products: `lines` for an order from the Mooda app (several products, their
@@ -98,7 +99,12 @@ export function inLast24Hours(value) {
 }
 
 export function formatIqd(value) {
-  return `${money.format(value)} IQD`;
+  return `${money.format(value)} ${window.moodaLanguage === "ar" ? "د.ع" : "IQD"}`;
+}
+
+// A category's or governorate's name ({en, ar} from the API) in the site's language.
+export function shownName(name) {
+  return (window.moodaLanguage === "ar" && name?.ar) || name?.en || "";
 }
 
 export function localDate(value) {

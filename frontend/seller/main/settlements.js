@@ -1,5 +1,5 @@
 import { sellerApi } from "../api.js";
-import { formatIqd, localDate, showMessage } from "./helpers.js";
+import { formatIqd, localDate, showMessage, shownName } from "./helpers.js";
 
 // The id saveFee uses for the default fee.
 const DEFAULT_ROW = "default";
@@ -64,7 +64,7 @@ export const settlementMethods = {
     const chosen = select.value;
     select.replaceChildren(new Option("Choose a governorate", ""));
     for (const governorate of fees?.governorates ?? []) {
-      select.add(new Option(governorate.name.en, governorate.id));
+      select.add(new Option(shownName(governorate.name), governorate.id));
     }
     select.value = chosen;
     this.showChosenFee();
@@ -78,7 +78,7 @@ export const settlementMethods = {
     for (const governorate of different) {
       const item = document.createElement("li");
       const name = document.createElement("span");
-      name.textContent = governorate.name.en;
+      name.textContent = shownName(governorate.name);
       const amount = document.createElement("strong");
       amount.textContent = formatIqd(fees.byGovernorate[governorate.id]);
       item.append(name, amount);
@@ -87,7 +87,7 @@ export const settlementMethods = {
         button.type = "button";
         button.className = "table-action";
         button.textContent = "Use default fee";
-        button.setAttribute("aria-label", `Use the default fee for ${governorate.name.en}`);
+        button.setAttribute("aria-label", `Use the default fee for ${shownName(governorate.name)}`);
         button.addEventListener("click", () => this.saveFee(governorate.id, null));
         item.append(button);
       }

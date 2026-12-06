@@ -8,6 +8,7 @@ import {
   orderStatusSelect,
   showMessage,
   sizes,
+  shownName,
   statusOptions
 } from "./helpers.js";
 import { makeRowOpenDetails } from "./order-details.js";
@@ -316,7 +317,7 @@ export const orderMethods = {
     const previous = select.value;
     select.replaceChildren(new Option("Choose a governorate", ""));
     for (const governorate of this.deliveryFees?.governorates ?? []) {
-      select.add(new Option(governorate.name.en, governorate.id));
+      select.add(new Option(shownName(governorate.name), governorate.id));
     }
     select.value = previous;
   },
