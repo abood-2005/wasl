@@ -14,10 +14,11 @@ import { makeRowOpenDetails } from "./order-details.js";
 import { printSlips } from "./order-slips.js";
 
 export const orderMethods = {
-  // Orders from the last 24 hours, 40 at a time, filtered by the API.
+  // Orders from the last 24 hours (or of every date), 40 at a time, filtered by the API.
   // The orders list's address with the chosen filters, from `offset`.
   ordersQuery(offset) {
-    const params = new URLSearchParams({ offset: String(offset), period: "recent" });
+    const period = document.querySelector("#orders-period-filter").value || "recent";
+    const params = new URLSearchParams({ offset: String(offset), period });
     const status = document.querySelector("#orders-status-filter").value;
     const productId = document.querySelector("#orders-product-filter").value;
     if (status) params.set("status", status);
@@ -178,6 +179,11 @@ export const orderMethods = {
     const button = document.querySelector("#print-selected-orders");
     button.disabled = count === 0;
     button.textContent = count ? `Print slips (${count})` : "Print slips";
+    // Changing the status of the ticked orders together (Owner, Admin and Seller).
+    document.querySelector("#bulk-status-group").hidden = !this.can("orderWrite");
+    const apply = document.querySelector("#apply-bulk-status");
+    apply.disabled = count === 0 || this.bulkStatusRunning === true;
+    apply.textContent = count ? `Change status (${count})` : "Change status";
     const all = document.querySelector("#select-all-orders");
     all.checked = count > 0 && count === this.orders.length;
     all.indeterminate = count > 0 && count < this.orders.length;
@@ -194,6 +200,61 @@ export const orderMethods = {
         : "",
       skipped > 0 && printed === 0
     );
+  },
+
+  // Sets every ticked order to the chosen status, one after another, then reloads the list
+  // once. Cancelled orders stay cancelled (reopening one takes stock again: do that one by
+  // one). The customers get the same notification as for a single change.
+  async applyBulkStatus() {
+    const nextStatus = document.querySelector("#bulk-status").value;
+    if (!this.can("orderWrite") || !statusOptions.includes(nextStatus)) {
+      return showMessage("#orders-list-message", "Choose the new status first.", true);
+    }
+    const chosen = this.orders.filter((order) => this.selectedOrders?.has(order.reference));
+    const toChange = chosen.filter(
+      (order) => order.status !== nextStatus && order.status !== "Cancelled"
+    );
+    const leftOut = chosen.length - toChange.length;
+    if (!toChange.length) {
+      return showMessage(
+        "#orders-list-message",
+        `The ticked orders are already ${nextStatus} or cancelled: nothing to change.`,
+        true
+      );
+    }
+    const question =
+      toChange.length === 1
+        ? `Change order ${toChange[0].reference} to "${nextStatus}"?`
+        : `Change ${toChange.length} orders to "${nextStatus}"?`;
+    if (!window.confirm(`${question} Their customers are notified.`)) return;
+
+    this.bulkStatusRunning = true;
+    this.renderPrintSelection();
+    const failed = [];
+    for (const [index, order] of toChange.entries()) {
+      showMessage("#orders-list-message", `Changing ${index + 1} of ${toChange.length}...`);
+      try {
+        await sellerApi.request(
+          `/api/store/orders/${encodeURIComponent(order.reference)}/status`,
+          { method: "PATCH", body: { status: nextStatus } }
+        );
+        this.selectedOrders.delete(order.reference);
+      } catch (error) {
+        failed.push(`${order.reference} (${error.message || "not changed"})`);
+      }
+    }
+    this.bulkStatusRunning = false;
+
+    await this.loadOrders();
+    this.loadBackOfficeOrders();
+    this.loadOverview({ background: true });
+    const changed = toChange.length - failed.length;
+    const parts = [
+      changed === 1 ? `1 order is now ${nextStatus}.` : `${changed} orders are now ${nextStatus}.`
+    ];
+    if (leftOut) parts.push(`${leftOut} already ${nextStatus} or cancelled, left as they were.`);
+    if (failed.length) parts.push(`Not changed: ${failed.join(", ")}.`);
+    showMessage("#orders-list-message", parts.join(" "), failed.length > 0);
   },
 
   renderOrderChoices() {
@@ -395,7 +456,15 @@ export function bindOrders(portal) {
     .querySelector("#order-governorate")
     .addEventListener("change", () => portal.renderOrderPricePreview());
 
-  for (const selector of ["#orders-status-filter", "#orders-product-filter"]) {
+  document
+    .querySelector("#apply-bulk-status")
+    .addEventListener("click", () => portal.applyBulkStatus());
+
+  for (const selector of [
+    "#orders-period-filter",
+    "#orders-status-filter",
+    "#orders-product-filter"
+  ]) {
     document.querySelector(selector).addEventListener("change", () => portal.loadOrders());
   }
 

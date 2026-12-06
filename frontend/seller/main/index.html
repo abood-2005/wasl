@@ -232,8 +232,8 @@
             <div>
               <h1>Orders</h1>
               <p class="page-description">
-                Orders from the last 24 hours. Older orders are in Back office. Matching orders load
-                40 at a time.
+                Orders from the last 24 hours, or of every date with "All dates". Matching orders
+                load 40 at a time.
               </p>
             </div>
             <button id="show-order-form" class="action-button" type="button">Create order</button>
@@ -279,6 +279,14 @@
           </form>
           <div class="content-card editor-form form-grid" role="group" aria-label="Filter orders">
             <label
+              >Placed
+              <select id="orders-period-filter">
+                <option value="recent">Last 24 hours</option>
+                <option value="all">All dates</option>
+              </select>
+            </label>
+
+            <label
               >Status
               <select id="orders-status-filter">
                 <option value="">All statuses</option>
@@ -301,8 +309,19 @@
             <button id="print-selected-orders" class="table-action" type="button" disabled>
               Print slips
             </button>
+            <span id="bulk-status-group" class="bulk-status-group">
+              <select id="bulk-status" aria-label="New status for the ticked orders">
+                <option value="">New status...</option>
+                <option value="Confirmed">Confirmed</option>
+                <option value="With courier">With courier</option>
+                <option value="Delivered">Delivered</option>
+              </select>
+              <button id="apply-bulk-status" class="table-action" type="button" disabled>
+                Change status
+              </button>
+            </span>
             <span class="muted"
-              >Tick orders to print a cash-on-delivery slip for each, to stick on the parcel.</span
+              >Tick orders to print their courier slips or change their status together.</span
             >
           </div>
           <div class="content-card table-scroll">

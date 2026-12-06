@@ -1292,6 +1292,15 @@ input[type="file"] {
   opacity: 0.5;
   cursor: default;
 }
+.bulk-status-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.bulk-status-group select {
+  width: auto;
+}
 .select-cell {
   width: 36px;
 }
