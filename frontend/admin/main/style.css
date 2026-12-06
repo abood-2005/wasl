@@ -1278,6 +1278,66 @@ textarea {
   font-size: 14px;
   vertical-align: top;
 }
+
+/* Store health, Products, Comments (store-health-view.js, products-view.js,
+   comments-view.js). */
+.health-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.health-table td,
+.product-browse td {
+  font-size: 14px;
+  vertical-align: top;
+}
+.health-problems {
+  margin: 0;
+  padding-left: 18px;
+  color: #b3261e;
+}
+.health-ok {
+  color: #2e6b3a;
+}
+.health-bad {
+  color: #b3261e;
+  font-weight: bold;
+}
+.browse-filter {
+  flex: 0 0 200px;
+}
+.product-browse-photo {
+  width: 64px;
+  color: #6b615a;
+  font-size: 12px;
+}
+.product-browse-photo img {
+  display: block;
+  width: 56px;
+  height: 56px;
+  border-radius: 6px;
+  object-fit: cover;
+}
+.product-browse-row.is-hidden td {
+  background-color: #fbeceb;
+}
+.product-browse small {
+  color: #6b615a;
+}
+.product-browse-hidden {
+  margin: 0 0 6px;
+  color: #b3261e;
+  font-size: 13px;
+}
+.comment-text {
+  max-width: 420px;
+  white-space: pre-wrap;
+}
+#product-browse-more,
+#comment-browse-more {
+  margin-top: 12px;
+}
 .customer-order {
   cursor: pointer;
 }

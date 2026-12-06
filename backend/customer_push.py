@@ -106,7 +106,7 @@ def save_push_device(
             store_ids = sorted(cursor.fetchone()[0])
             cursor.execute(
                 "SELECT coalesce(array_agg(DISTINCT id), '{}') FROM wasl_products"
-                " WHERE id = ANY(%s) AND deleted_at IS NULL",
+                " WHERE id = ANY(%s) AND deleted_at IS NULL AND hidden_at IS NULL",
                 (sorted(set(request.productIds)),),
             )
             product_ids = sorted(cursor.fetchone()[0])

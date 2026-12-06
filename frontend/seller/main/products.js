@@ -461,6 +461,15 @@ export const productMethods = {
       facts.append(stock, price);
 
       copy.append(title, sku, description);
+      if (product.hiddenByMooda) {
+        // Hidden from the app by Mooda; only Mooda can show it again.
+        const hidden = document.createElement("p");
+        hidden.className = "product-hidden-notice";
+        hidden.textContent =
+          `Hidden by Mooda: ${product.hiddenByMooda.reason}. Customers can't see or order ` +
+          "it. Fix it, then write to support@mooda.company.";
+        copy.append(hidden);
+      }
       if (product.colorStock) {
         const colorLine = document.createElement("div");
         colorLine.className = "product-colors";

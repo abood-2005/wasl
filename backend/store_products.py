@@ -76,7 +76,8 @@ def list_products(identity: dict = Depends(require_permission(Permission.VIEW_PR
                        -- Each colour's photo version: {"Black": "3fa2..."}.
                        (SELECT jsonb_object_agg(c.color, c.photo_version)
                         FROM wasl_product_color_photos AS c
-                        WHERE c.store_id = p.store_id AND c.product_id = p.id)
+                        WHERE c.store_id = p.store_id AND c.product_id = p.id),
+                       p.hidden_at, p.hidden_reason
                 FROM wasl_products AS p
                 WHERE p.store_id = %s
                 ORDER BY p.id
@@ -93,8 +94,21 @@ def list_products(identity: dict = Depends(require_permission(Permission.VIEW_PR
             "hasPhoto": has_photo,
             "photoVersion": version,
             "colorPhotos": color_photos or {},
+            # Hidden from the app by Mooda (admin_products.py); only Mooda can show it again.
+            "hiddenByMooda": (
+                {"at": hidden_at.isoformat(), "reason": hidden_reason or ""} if hidden_at else None
+            ),
         }
-        for product_id, data, deleted_at, has_photo, version, color_photos in rows
+        for (
+            product_id,
+            data,
+            deleted_at,
+            has_photo,
+            version,
+            color_photos,
+            hidden_at,
+            hidden_reason,
+        ) in rows
     ]
 
 

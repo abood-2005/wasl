@@ -65,6 +65,7 @@ def delete_orders(cursor, store_id: str) -> int:
     starts again."""
     cursor.execute("DELETE FROM wasl_product_ratings WHERE store_id = %s", (store_id,))
     cursor.execute("DELETE FROM wasl_store_ratings WHERE store_id = %s", (store_id,))
+    cursor.execute("DELETE FROM wasl_hidden_rating_comments WHERE store_id = %s", (store_id,))
     cursor.execute("DELETE FROM wasl_order_lines WHERE store_id = %s", (store_id,))
     cursor.execute("DELETE FROM wasl_orders WHERE store_id = %s", (store_id,))
     count = cursor.rowcount

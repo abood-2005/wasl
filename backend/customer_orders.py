@@ -201,7 +201,7 @@ def take_from_stock(cursor, store_id: str, wanted: dict) -> list[dict]:
         cursor.execute(
             """
             SELECT data, photo_bytes IS NOT NULL, photo_version FROM wasl_products
-            WHERE store_id = %s AND id = %s AND deleted_at IS NULL
+            WHERE store_id = %s AND id = %s AND deleted_at IS NULL AND hidden_at IS NULL
             FOR UPDATE
             """,
             (store_id, product_id),

@@ -11,7 +11,7 @@ export const clearAdminToken = adminApi.clearToken;
 
 export function apiRequest(
   path,
-  { method = "GET", body, authenticated = true, background = false } = {}
+  { method = "GET", body, authenticated = true, background = false, responseType } = {}
 ) {
-  return adminApi.request(path, { method, body, authenticated, background });
+  return adminApi.request(path, { method, body, authenticated, background, responseType });
 }

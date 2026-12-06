@@ -16,6 +16,9 @@ import { CouponsView } from "./coupons-view.js";
 import { AnalyticsView } from "./analytics-view.js";
 import { SecurityView } from "./security-view.js";
 import { CustomersView } from "./customers-view.js";
+import { StoreHealthView } from "./store-health-view.js";
+import { ProductsView } from "./products-view.js";
+import { CommentsView } from "./comments-view.js";
 import { dateRangePicker } from "../shared/date-picker.js";
 class AdminNavigation {
   constructor(buttons, pages) {
@@ -499,3 +502,17 @@ document
 
 // App customers: search, their orders, block, delete (customers-view.js).
 new CustomersView(document.querySelector('[data-view="customers"]'));
+
+// Store health, Products and Comments: loaded when their page is opened.
+const storeHealthView = new StoreHealthView(document.querySelector('[data-view="store-health"]'));
+document
+  .querySelector('[data-page="store-health"]')
+  .addEventListener("click", () => storeHealthView.load());
+const productsView = new ProductsView(document.querySelector('[data-view="products"]'));
+document
+  .querySelector('[data-page="products"]')
+  .addEventListener("click", () => productsView.open());
+const commentsView = new CommentsView(document.querySelector('[data-view="comments"]'));
+document
+  .querySelector('[data-page="comments"]')
+  .addEventListener("click", () => commentsView.open());

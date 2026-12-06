@@ -311,7 +311,7 @@ def send_low_stock_alerts() -> None:
                 JOIN wasl_products AS p ON p.store_id = q.store_id AND p.id = q.product_id
                 JOIN wasl_stores AS s ON s.id = p.store_id
                 JOIN wasl_push_devices AS d ON d.product_ids @> ARRAY[p.id]
-                WHERE p.deleted_at IS NULL AND s.deleted_at IS NULL
+                WHERE p.deleted_at IS NULL AND s.deleted_at IS NULL AND p.hidden_at IS NULL
                   AND p.stock BETWEEN 1 AND 6
                 """,
                 ([store_id for store_id, _ in queued], [product_id for _, product_id in queued]),

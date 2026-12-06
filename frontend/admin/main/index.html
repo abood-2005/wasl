@@ -118,6 +118,25 @@
             </svg>
             <span>Customers</span>
           </button>
+          <button type="button" class="nav-button" data-page="store-health">
+            <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M3 12h4l2-5 4 10 2-5h6"></path>
+            </svg>
+            <span>Store health</span>
+          </button>
+          <button type="button" class="nav-button" data-page="products">
+            <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 8l8-4 8 4v8l-8 4-8-4z"></path>
+              <path d="M4 8l8 4 8-4M12 12v8"></path>
+            </svg>
+            <span>Products</span>
+          </button>
+          <button type="button" class="nav-button" data-page="comments">
+            <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 5h16v11H9l-5 4z"></path>
+            </svg>
+            <span>Comments</span>
+          </button>
 
           <button type="button" class="nav-button" data-page="activity">
             <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
@@ -731,6 +750,125 @@
               </table>
             </div>
           </div>
+        </section>
+
+        <section data-view="store-health" class="store-health-page" hidden>
+          <div class="health-heading">
+            <h2>Store health</h2>
+            <button id="store-health-refresh" class="table-action" type="button">Refresh</button>
+          </div>
+          <p>
+            One row per store, the stores with problems first. Orders are this month's (Baghdad
+            time); a sign-in is anyone of the store on the seller site (kept 90 days).
+          </p>
+          <p id="store-health-message" role="status" aria-live="polite"></p>
+          <div class="table-scroll">
+            <table class="data-table health-table">
+              <thead>
+                <tr>
+                  <th scope="col">Store</th>
+                  <th scope="col">Needs a look</th>
+                  <th scope="col">Orders this month</th>
+                  <th scope="col">Delivered</th>
+                  <th scope="col">Cancelled</th>
+                  <th scope="col">Stars</th>
+                  <th scope="col">Products</th>
+                  <th scope="col">Last sign-in</th>
+                  <th scope="col">Subscription due</th>
+                </tr>
+              </thead>
+              <tbody id="store-health-body"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section data-view="products" class="products-page" hidden>
+          <h2>Products</h2>
+          <p>
+            The products of every store, newest first. Hide a wrong or inappropriate product: the
+            app stops showing it and it can't be ordered; the store sees it marked "Hidden by
+            Mooda" with your reason.
+          </p>
+          <form id="product-browse" class="customer-search" role="search">
+            <label class="admin-search-field"
+              >Name or SKU
+              <input name="q" type="search" autocomplete="off" maxlength="60"
+            /></label>
+            <label class="admin-search-field browse-filter"
+              >Show
+              <select name="filter" class="role-select">
+                <option value="all">All products</option>
+                <option value="noPhoto">No photo</option>
+                <option value="noCategory">No category</option>
+                <option value="priceZero">Price 0</option>
+                <option value="outOfStock">Out of stock</option>
+                <option value="hidden">Hidden by Mooda</option>
+              </select></label
+            >
+            <button class="table-action" type="submit">Search</button>
+          </form>
+          <p id="product-browse-message" role="status" aria-live="polite"></p>
+          <div class="table-scroll">
+            <table class="data-table product-browse">
+              <thead>
+                <tr>
+                  <th scope="col">Photo</th>
+                  <th scope="col">Product</th>
+                  <th scope="col">Store</th>
+                  <th scope="col">Price</th>
+                  <th scope="col">Stock</th>
+                  <th scope="col">Category</th>
+                  <th scope="col">Mooda</th>
+                </tr>
+              </thead>
+              <tbody id="product-browse-body"></tbody>
+            </table>
+          </div>
+          <button id="product-browse-more" class="table-action" type="button" hidden>
+            Show more
+          </button>
+        </section>
+
+        <section data-view="comments" class="comments-page" hidden>
+          <h2>Rating comments</h2>
+          <p>
+            What customers wrote when they rated an order, in every store. Hide an abusive comment:
+            it leaves the store's Ratings page, the order and the app; the stars stay.
+          </p>
+          <form id="comment-browse" class="customer-search" role="search">
+            <label class="admin-search-field"
+              >Words or store
+              <input name="q" type="search" autocomplete="off" maxlength="60"
+            /></label>
+            <label class="admin-search-field browse-filter"
+              >Show
+              <select name="show" class="role-select">
+                <option value="visible">Shown comments</option>
+                <option value="hidden">Hidden comments</option>
+              </select></label
+            >
+            <button class="table-action" type="submit">Search</button>
+          </form>
+          <p id="comment-browse-message" role="status" aria-live="polite"></p>
+          <div class="table-scroll">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th scope="col">Rated</th>
+                  <th scope="col">Store</th>
+                  <th scope="col">Order</th>
+                  <th scope="col">Customer</th>
+                  <th scope="col">Stars</th>
+                  <th scope="col">Comment</th>
+                  <th scope="col">Mooda</th>
+                </tr>
+              </thead>
+              <tbody id="comment-browse-body"></tbody>
+            </table>
+          </div>
+          <button id="comment-browse-more" class="table-action" type="button" hidden>
+            Show more
+          </button>
         </section>
 
         <section data-view="analytics" class="analytics-page" hidden>

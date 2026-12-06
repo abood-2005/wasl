@@ -46,8 +46,10 @@ PRODUCT_COLUMNS = """
     ), 0) AS sold
 """
 PRODUCT_COLUMN_COUNT = 15
-# A product the customer may see and buy.
-SHOWN_PRODUCT = "p.deleted_at IS NULL AND s.deleted_at IS NULL AND p.stock > 0"
+# A product the customer may see and buy (not hidden by Mooda: admin_products.py).
+SHOWN_PRODUCT = (
+    "p.deleted_at IS NULL AND s.deleted_at IS NULL AND p.stock > 0 AND p.hidden_at IS NULL"
+)
 
 
 def like_pattern(text: str) -> str:
@@ -274,7 +276,7 @@ def list_store_categories(store_id: str):
                 WHERE EXISTS (
                     SELECT 1 FROM wasl_products AS p
                     WHERE p.store_id = %s AND p.category_id = c.id
-                      AND p.deleted_at IS NULL AND p.stock > 0
+                      AND p.deleted_at IS NULL AND p.stock > 0 AND p.hidden_at IS NULL
                 )
                 ORDER BY c.position
                 """,
@@ -392,7 +394,7 @@ def get_product_photo(
                 SELECT p.photo_bytes, p.photo_content_type, p.photo_version
                 FROM wasl_products AS p JOIN wasl_stores AS s ON s.id = p.store_id
                 WHERE p.store_id = %s AND p.id = %s
-                  AND p.deleted_at IS NULL AND s.deleted_at IS NULL
+                  AND p.deleted_at IS NULL AND s.deleted_at IS NULL AND p.hidden_at IS NULL
                 """,
                 (store_id, product_id),
             )
@@ -423,7 +425,7 @@ def get_product_color_photo(
                 JOIN wasl_products AS p ON p.store_id = c.store_id AND p.id = c.product_id
                 JOIN wasl_stores AS s ON s.id = p.store_id
                 WHERE c.store_id = %s AND c.product_id = %s AND c.color = %s
-                  AND p.deleted_at IS NULL AND s.deleted_at IS NULL
+                  AND p.deleted_at IS NULL AND s.deleted_at IS NULL AND p.hidden_at IS NULL
                 """,
                 (store_id, product_id, color),
             )

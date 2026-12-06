@@ -584,6 +584,13 @@ input[type="file"] {
 .product-copy small {
   color: var(--muted);
 }
+.product-copy .product-hidden-notice {
+  padding: 8px 10px;
+  border-radius: 8px;
+  color: #b3261e;
+  background-color: #fbeceb;
+  font-weight: bold;
+}
 .product-copy p {
   min-height: 44px;
   margin: 12px 0;

@@ -33,7 +33,7 @@ KINDS = {
     "products": (
         "product",
         "SELECT coalesce(array_agg(DISTINCT id), '{}') FROM wasl_products"
-        " WHERE id = ANY(%s) AND deleted_at IS NULL",
+        " WHERE id = ANY(%s) AND deleted_at IS NULL AND hidden_at IS NULL",
     ),
     "stores": (
         "store",
@@ -48,7 +48,8 @@ LIST_SQL = """
     WHERE f.customer_id = %s
       AND CASE f.kind
             WHEN 'product' THEN EXISTS (
-              SELECT 1 FROM wasl_products AS p WHERE p.id = f.item_id AND p.deleted_at IS NULL)
+              SELECT 1 FROM wasl_products AS p
+              WHERE p.id = f.item_id AND p.deleted_at IS NULL AND p.hidden_at IS NULL)
             ELSE EXISTS (
               SELECT 1 FROM wasl_stores AS s WHERE s.id = f.item_id AND s.deleted_at IS NULL)
           END
