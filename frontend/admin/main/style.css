@@ -1278,3 +1278,48 @@ textarea {
   font-size: 14px;
   vertical-align: top;
 }
+.customer-order {
+  cursor: pointer;
+}
+.customer-order:hover td,
+.customer-order[aria-expanded="true"] td {
+  background-color: #ebe7dd;
+}
+.customer-store-email {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  word-break: break-all;
+}
+.customer-waiting-badge {
+  display: block;
+  width: fit-content;
+  margin-top: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  color: #b3261e;
+  background-color: #fbeceb;
+  font-size: 12px;
+  font-weight: bold;
+}
+.customer-timeline-row > td {
+  padding: 4px 14px 18px 28px;
+  background-color: white;
+}
+.customer-timeline-to {
+  margin: 6px 0 10px;
+  font-weight: bold;
+}
+.customer-timeline {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding-left: 20px;
+}
+.customer-timeline li {
+  display: grid;
+  gap: 2px;
+}
+.customer-timeline small {
+  color: #6b615a;
+}

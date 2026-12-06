@@ -2,7 +2,11 @@
 unblock them, and delete their account when they ask.
 
 GET  /api/admin/customers?q=          Search by phone (any part, any form) or name.
-GET  /api/admin/customers/{id}        Their account and their orders in every store.
+GET  /api/admin/customers/{id}        Their account, their orders in every store, and each
+                                      of those stores' Owner emails, to contact the store.
+GET  /api/admin/customers/orders/timeline?storeId=&reference=
+                                      One order's story from the activity log: placed, each
+                                      status change (who and when), address changes, rating.
 POST /api/admin/customers/{id}/block  Can't sign in or get a code; their phones are signed out.
 POST /api/admin/customers/{id}/unblock
 POST /api/admin/customers/{id}/delete The same as "Delete account" in the app.
@@ -166,6 +170,18 @@ def get_customer(customer_id: str, _admin: str = Depends(require_admin)):
                 {"id": customer_id, "digits": phone_digits(phone), "limit": MAX_ORDERS},
             )
             orders = [order_json(row) for row in cursor.fetchall()]
+            # Who to contact at each store: its Owners' emails.
+            cursor.execute(
+                """
+                SELECT store_id, email FROM wasl_store_accounts
+                WHERE store_id = ANY(%s) AND role = 'Owner' AND deleted_at IS NULL
+                ORDER BY store_id, email
+                """,
+                (sorted({order["storeId"] for order in orders}),),
+            )
+            owners: dict[str, list[str]] = {}
+            for store_id, email in cursor.fetchall():
+                owners.setdefault(store_id, []).append(email)
 
     return {
         "id": customer_id,
@@ -180,6 +196,59 @@ def get_customer(customer_id: str, _admin: str = Depends(require_admin)):
             else None
         ),
         "orders": orders,
+        "storeOwners": owners,
+    }
+
+
+def actor_text(actor_type: str, role: str | None, email: str) -> str:
+    """Who did it, for the timeline. A customer's entry holds their phone: shown as Customer."""
+    if actor_type == "store":
+        return f"{email} ({role})" if role else email
+    return {"admin": "Mooda admin", "customer": "Customer", "system": "Mooda"}.get(
+        actor_type, actor_type
+    )
+
+
+@router.get("/orders/timeline")
+def order_timeline(
+    store_id: Annotated[str, Query(alias="storeId", min_length=1, max_length=128)],
+    reference: Annotated[str, Query(min_length=1, max_length=60)],
+    _admin: str = Depends(require_admin),
+):
+    """The order's entries in its store's activity log, oldest first. Every entry about an
+    order starts with its reference and ":" or " " ("ORD-12: New → Confirmed.")."""
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT created_at FROM wasl_orders WHERE store_id = %s AND reference = %s",
+                (store_id, reference),
+            )
+            order = cursor.fetchone()
+            if order is None:
+                raise HTTPException(status_code=404, detail="Order not found.")
+            cursor.execute(
+                """
+                SELECT at, action, details, actor_type, actor_role, actor_email
+                FROM wasl_admin_activity
+                WHERE store_id = %(store)s
+                  AND at >= coalesce(%(placed)s, '-infinity'::timestamptz) - interval '1 minute'
+                  AND left(details, length(%(ref)s) + 1) IN (%(ref)s || ':', %(ref)s || ' ')
+                ORDER BY at, id
+                LIMIT 100
+                """,
+                {"store": store_id, "placed": order[0], "ref": reference},
+            )
+            rows = cursor.fetchall()
+    return {
+        "items": [
+            {
+                "at": when(at),
+                "action": action,
+                "details": details,
+                "by": actor_text(actor_type, role, email),
+            }
+            for at, action, details, actor_type, role, email in rows
+        ]
     }
 
 

@@ -132,6 +132,31 @@ class BlockTests(unittest.TestCase):
         self.assertTrue(database.ran("DELETE FROM wasl_customers WHERE id = %s"))
 
 
+class TimelineTests(unittest.TestCase):
+    def timeline(self, database, reference="ORD-1"):
+        with mock.patch.object(admin_customers, "open_database", database.open):
+            return admin_customers.order_timeline(store_id="s1", reference=reference)
+
+    def test_each_step_with_who_and_when(self):
+        rows = [
+            (JOINED, "Order placed", "ORD-1 from the Mooda app: Dress.", "customer", None, "+964"),
+            (JOINED, "Order status changed", "ORD-1: New → Confirmed.", "store", "Seller", "s@x.c"),
+        ]
+        database = PretendDatabase(one=(JOINED,), rows=rows)
+        items = self.timeline(database)["items"]
+        self.assertEqual([item["by"] for item in items], ["Customer", "s@x.c (Seller)"])
+        self.assertEqual(items[1]["details"], "ORD-1: New → Confirmed.")
+        # Only this order: "ORD-1:" or "ORD-1 ", never ORD-10.
+        sql, values = database.statements[1]
+        self.assertIn("IN (%(ref)s || ':', %(ref)s || ' ')", sql)
+        self.assertEqual((values["store"], values["ref"]), ("s1", "ORD-1"))
+
+    def test_unknown_order(self):
+        with self.assertRaises(HTTPException) as caught:
+            self.timeline(PretendDatabase(one=None))
+        self.assertEqual(caught.exception.status_code, 404)
+
+
 class SignInTests(unittest.TestCase):
     def test_a_blocked_number_gets_no_code(self):
         database = PretendDatabase(one=(1,))

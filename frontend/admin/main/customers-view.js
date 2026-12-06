@@ -13,6 +13,17 @@ const day = (iso) =>
     : "—";
 const iqd = (value) => `${Number(value ?? 0).toLocaleString("en-US")} IQD`;
 
+// An order still New, Confirmed or With courier this many days after it was placed is waiting.
+const WAIT_DAYS = 2;
+const OPEN = new Set(["New", "Confirmed", "With courier"]);
+const DAY_MS = 24 * 60 * 60 * 1000;
+// Whole days since the order was placed, when it is open and older than WAIT_DAYS; else null.
+function waitingDays(order) {
+  if (!OPEN.has(order.status) || !order.placedAt) return null;
+  const waited = Date.now() - new Date(order.placedAt).getTime();
+  return waited > WAIT_DAYS * DAY_MS ? Math.floor(waited / DAY_MS) : null;
+}
+
 function cell(row, text) {
   const element = row.insertCell();
   element.textContent = text;
@@ -150,17 +161,53 @@ export class CustomersView {
       "#customer-orders-title",
       `Orders (${orders.length}${orders.length === 200 ? ", the newest 200" : ""})`
     );
+    const waiting = orders.filter((order) => waitingDays(order) !== null).length;
+    const warning = this.panel.querySelector("#customer-waiting");
+    warning.hidden = !waiting;
+    warning.textContent = `${waiting} order${waiting === 1 ? " is" : "s are"} still open after more than ${WAIT_DAYS} days.`;
+    this.openOrder = null;
+    this.renderOrders();
+  }
+
+  renderOrders() {
+    const customer = this.customer;
     const body = this.panel.querySelector("#customer-orders-body");
     body.replaceChildren();
-    if (!orders.length) emptyRow(body, 7, "No orders yet.");
-    for (const order of orders) {
+    if (!customer.orders.length) emptyRow(body, 7, "No orders yet.");
+    for (const order of customer.orders) {
+      const key = `${order.storeId}/${order.reference}`;
       const row = body.insertRow();
+      row.className = "customer-order";
+      row.tabIndex = 0;
+      row.setAttribute("role", "button");
+      row.setAttribute("aria-expanded", String(this.openOrder === key));
       cell(row, when(order.placedAt));
-      cell(row, order.storeName).dir = "auto";
+
+      // The store, and its Owners' emails to contact it.
+      const store = row.insertCell();
+      const storeName = document.createElement("span");
+      storeName.dir = "auto";
+      storeName.textContent = order.storeName;
+      store.append(storeName);
+      for (const email of customer.storeOwners?.[order.storeId] ?? []) {
+        const link = document.createElement("a");
+        link.className = "customer-store-email";
+        link.href = `mailto:${email}?subject=${encodeURIComponent(`Order ${order.reference}`)}`;
+        link.textContent = email;
+        store.append(link);
+      }
+
       cell(row, order.reference);
       const status = cell(row, order.status ?? "—");
       if (order.deliveredAt) status.title = `Delivered ${when(order.deliveredAt)}`;
       if (order.cancelledAt) status.title = `Cancelled ${when(order.cancelledAt)}`;
+      const days = waitingDays(order);
+      if (days !== null) {
+        const badge = document.createElement("span");
+        badge.className = "customer-waiting-badge";
+        badge.textContent = `Waiting ${days} days`;
+        status.append(badge);
+      }
       cell(row, order.products || "—").dir = "auto";
       cell(
         row,
@@ -168,9 +215,81 @@ export class CustomersView {
           `(${iqd(order.deliveryFeeIqd)} delivery)`
       );
       cell(row, order.source === "app" ? "Mooda app" : "Seller site");
-      const address = [order.area, order.address].filter(Boolean).join(" · ");
-      if (address) row.title = `${order.customer} · ${order.phone} · ${address}`;
+
+      const toggle = () => this.toggleTimeline(order, key);
+      row.addEventListener("click", (event) => {
+        if (event.target.closest("a")) return;
+        toggle();
+      });
+      row.addEventListener("keydown", (event) => {
+        if (event.target !== row || (event.key !== "Enter" && event.key !== " ")) return;
+        event.preventDefault();
+        toggle();
+      });
+      if (this.openOrder === key) this.renderTimeline(row, order);
     }
+  }
+
+  async toggleTimeline(order, key) {
+    if (this.openOrder === key) {
+      this.openOrder = null;
+      this.renderOrders();
+      return;
+    }
+    this.openOrder = key;
+    order.timeline = null;
+    this.renderOrders();
+    try {
+      const params = new URLSearchParams({ storeId: order.storeId, reference: order.reference });
+      const result = await apiRequest(`/api/admin/customers/orders/timeline?${params}`);
+      if (!Array.isArray(result?.items)) throw new Error("Invalid timeline response.");
+      order.timeline = result.items;
+    } catch (error) {
+      order.timeline = error.message || "Could not load the timeline.";
+    }
+    if (this.openOrder === key) this.renderOrders();
+  }
+
+  // Under the order: where it goes, then each step from the store's activity log.
+  renderTimeline(orderRow, order) {
+    const holder = document.createElement("tr");
+    holder.className = "customer-timeline-row";
+    orderRow.after(holder);
+    const space = holder.insertCell();
+    space.colSpan = 7;
+
+    const to = document.createElement("p");
+    to.className = "customer-timeline-to";
+    to.dir = "auto";
+    to.textContent =
+      `Deliver to: ${order.customer || "—"} · ${order.phone || "—"} · ` +
+      [order.area, order.address].filter(Boolean).join(" · ");
+    space.append(to);
+
+    const steps = order.timeline;
+    if (steps == null || typeof steps === "string") {
+      space.append(steps ?? "Loading the timeline...");
+      return;
+    }
+    if (!steps.length) {
+      space.append("No steps in the activity log (it may have been cleared).");
+      return;
+    }
+    const list = document.createElement("ol");
+    list.className = "customer-timeline";
+    for (const step of steps) {
+      const item = document.createElement("li");
+      const time = document.createElement("strong");
+      time.textContent = when(step.at);
+      const what = document.createElement("span");
+      what.dir = "auto";
+      what.textContent = `${step.action}: ${step.details}`;
+      const who = document.createElement("small");
+      who.textContent = `by ${step.by}`;
+      item.append(time, what, who);
+      list.append(item);
+    }
+    space.append(list);
   }
 
   async act(path, body, doneText) {
