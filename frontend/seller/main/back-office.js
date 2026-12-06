@@ -117,7 +117,17 @@ export const backOfficeMethods = {
       row.insertCell().textContent = product.sku;
       row.insertCell().textContent = product.name;
       row.insertCell().textContent = product.stock;
-      row.insertCell().textContent = product.deletedAt ? "Deleted" : "Active";
+      // Deleted first; then hidden from the app by Mooda (admin site), with the reason.
+      const status = row.insertCell();
+      status.textContent = product.deletedAt
+        ? "Deleted"
+        : product.hiddenByMooda
+          ? "Hidden by Mooda"
+          : "Active";
+      if (!product.deletedAt && product.hiddenByMooda) {
+        status.title = product.hiddenByMooda.reason;
+        status.className = "stock-low";
+      }
       const actionCell = row.insertCell();
       if (product.deletedAt && this.can("productDelete")) {
         const restoreButton = document.createElement("button");
