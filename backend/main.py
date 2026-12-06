@@ -41,6 +41,7 @@ from backend.observability import (
     log_context,
     logger,
 )
+from backend.order_areas import start_order_areas
 from backend.order_reminders import start_order_reminders
 from backend.origin_guard import OriginGuardMiddleware
 from backend.push import start_low_stock_alerts
@@ -93,7 +94,9 @@ async def lifespan(app: FastAPI):
     stop_looks_job = start_looks_job()
     stop_order_reminders = start_order_reminders()
     stop_courier_emails = start_courier_emails()
+    stop_order_areas = start_order_areas()
     yield
+    stop_order_areas.set()
     stop_courier_emails.set()
     stop_order_reminders.set()
     stop_looks_job.set()

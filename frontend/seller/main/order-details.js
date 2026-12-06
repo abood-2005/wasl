@@ -87,6 +87,10 @@ export function renderOrderDetails(order) {
   addRow(body, "Customer", order.customer || "—");
   if (order.phone) addRow(body, "Phone", (value) => fillPhone(value, order));
   addRow(body, "Address", (value) => fillAddress(value, order));
+  // The map pin's area in Arabic (backend/order_areas.py).
+  if (order.area) {
+    addRow(body, "Area", order.area).dir = "auto";
+  }
   addRow(body, "Products", (value) => fillProducts(value, order));
 
   const subtotal = order.subtotalIqd ?? order.productValueIqd;

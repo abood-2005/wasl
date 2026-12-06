@@ -627,6 +627,12 @@ def change_my_order_address(
                 storeId=store_id,
                 reference=reference,
             )
+            # The new pin's area is looked up again (backend/order_areas.py).
+            cursor.execute(
+                "UPDATE wasl_orders SET data = data - 'area' - 'areaLookedUpAt' "
+                "WHERE store_id = %s AND reference = %s",
+                (store_id, reference),
+            )
             return save_order(
                 cursor,
                 store_id,

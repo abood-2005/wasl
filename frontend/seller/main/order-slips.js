@@ -5,8 +5,9 @@
 // While printing, the page shows only the slips (style.css, body.printing-slips).
 import { formatIqd, lineChoiceText, orderLines } from "./helpers.js";
 
-// The app may end the address with a Google Maps link to a pinned location; the slip shows
-// its coordinates, which the courier can type into any maps app.
+// The app may end the address with a Google Maps link to a pinned location. The slip shows
+// the pin's area in Arabic, such as "بغداد، المنصور، حي الاندلس" (the API looks it up a
+// minute or so after the order, backend/order_areas.py), or its coordinates until then.
 const MAP_LINK = /\s*https:\/\/maps\.google\.com\/\?q=(-?[\d.]+),(-?[\d.]+)\s*$/;
 
 function part(tag, className, text) {
@@ -59,7 +60,8 @@ function slip(order, storeName) {
     field("Phone", order.phone),
     field("Address", pin ? address.slice(0, pin.index) : address)
   );
-  if (pin) customer.append(field("Map pin", `${pin[1]}, ${pin[2]}`));
+  if (order.area) customer.append(field("Area", order.area));
+  else if (pin) customer.append(field("Map pin", `${pin[1]}, ${pin[2]}`));
 
   const products = part("ul", "slip-products");
   for (const line of orderLines(order)) {
