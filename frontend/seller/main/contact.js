@@ -1,6 +1,6 @@
 import { sellerApi } from "../api.js";
 
-// "Contact Mooda" in the header: a WhatsApp chat with Mooda's support number, which the API gives
+// "Contact Mooda" in Settings: a WhatsApp chat with Mooda's support number, which the API gives
 // (the Railway setting SUPPORT_WHATSAPP). It stays hidden when no number is set.
 export async function showWhatsAppContact(storeName) {
   const link = document.querySelector("#seller-contact-whatsapp");

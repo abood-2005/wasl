@@ -40,9 +40,9 @@
     button.textContent = arabic ? "English" : "العربية";
     button.title = arabic ? "Show the seller site in English" : "عرض موقع البائع بالعربية";
     button.addEventListener("click", () => setLanguage(arabic ? "en" : "ar"));
-    const header = document.querySelector(".header-actions");
+    const signOut = document.querySelector("#seller-sign-out");
     const signIn = document.querySelector(".form-panel");
-    if (header) header.prepend(button);
+    if (signOut) signOut.before(button);
     else if (signIn) signIn.prepend(button);
   }
 

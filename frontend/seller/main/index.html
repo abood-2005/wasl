@@ -102,32 +102,6 @@
             ><strong id="header-store-name"></strong><small id="header-workspace-role"></small
           ></span>
         </div>
-        <button
-          id="new-order-sound"
-          class="sign-out-button"
-          type="button"
-          aria-pressed="true"
-          title="Sound for new orders is on"
-        >
-          <svg class="sign-out-icon" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
-            <path d="M10.3 21a1.9 1.9 0 0 0 3.4 0" />
-            <path class="bell-off-line" d="M3 3l18 18" hidden />
-          </svg>
-          <span>Sound on</span>
-        </button>
-        <a
-          id="seller-contact-whatsapp"
-          class="sign-out-button"
-          target="_blank"
-          rel="noopener noreferrer"
-          hidden
-        >
-          <svg class="sign-out-icon" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M20 11.5a8.5 8.5 0 0 1-12.6 7.4L3 20l1.1-4.2A8.5 8.5 0 1 1 20 11.5Z" />
-          </svg>
-          <span>Contact Mooda</span>
-        </a>
         <button id="seller-sign-out" class="sign-out-button" type="button">
           <svg class="sign-out-icon" viewBox="0 0 24 24" aria-hidden="true">
             <path d="M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5" />
@@ -1206,9 +1180,45 @@
         <section data-view="settings" hidden>
           <h1>Settings</h1>
           <p class="page-description">
-            Update your store name, its area and two-step sign-in, or close the store to orders
-            for a while. Delivery fees and coupons are on the Settlements page.
+            The sound for new orders and contacting Mooda. Owners and Admins also update the
+            store name, its area and two-step sign-in, or close the store to orders for a while.
+            Delivery fees and coupons are on the Settlements page.
           </p>
+          <div class="content-card editor-form settings-form settings-help">
+            <h2>Sound and help</h2>
+            <p class="muted">
+              The sound plays on this computer when a new order arrives; each computer keeps its
+              own choice. Contact Mooda opens a WhatsApp chat with Mooda's support.
+            </p>
+            <div class="account-actions">
+              <button
+                id="new-order-sound"
+                class="table-action"
+                type="button"
+                aria-pressed="true"
+                title="Sound for new orders is on"
+              >
+                <svg class="sign-out-icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
+                  <path d="M10.3 21a1.9 1.9 0 0 0 3.4 0" />
+                  <path class="bell-off-line" d="M3 3l18 18" hidden />
+                </svg>
+                <span>Sound on</span>
+              </button>
+              <a
+                id="seller-contact-whatsapp"
+                class="table-action"
+                target="_blank"
+                rel="noopener noreferrer"
+                hidden
+              >
+                <svg class="sign-out-icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M20 11.5a8.5 8.5 0 0 1-12.6 7.4L3 20l1.1-4.2A8.5 8.5 0 1 1 20 11.5Z" />
+                </svg>
+                <span>Contact Mooda</span>
+              </a>
+            </div>
+          </div>
           <form id="settings-form" class="content-card editor-form settings-form">
             <div class="form-grid">
               <label>Store name<input name="storeName" maxlength="100" required /></label>

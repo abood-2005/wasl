@@ -584,6 +584,11 @@ window.moodaArabic = {
     "Could not reset the password.": "تعذر إعادة تعيين كلمة المرور.",
 
     // Settings.
+    "The sound for new orders and contacting Mooda. Owners and Admins also update the store name, its area and two-step sign-in, or close the store to orders for a while. Delivery fees and coupons are on the Settlements page.":
+      "صوت الطلبات الجديدة والتواصل مع مودة. ويستطيع المالك والمدير أيضاً تحديث اسم المتجر ومنطقته والتحقق بخطوتين، أو إغلاق المتجر أمام الطلبات لفترة. أجور التوصيل والكوبونات في صفحة التسويات.",
+    "Sound and help": "الصوت والمساعدة",
+    "The sound plays on this computer when a new order arrives; each computer keeps its own choice. Contact Mooda opens a WhatsApp chat with Mooda's support.":
+      "يعمل الصوت على هذا الحاسوب عند وصول طلب جديد؛ ولكل حاسوب اختياره. زر تواصل مع مودة يفتح محادثة واتساب مع دعم مودة.",
     "Update your store name, its area and two-step sign-in, or close the store to orders for a while. Delivery fees and coupons are on the Settlements page.":
       "حدّث اسم متجرك ومنطقته والتحقق بخطوتين، أو أغلق المتجر أمام الطلبات لفترة. أجور التوصيل والكوبونات في صفحة التسويات.",
     "Store name": "اسم المتجر",

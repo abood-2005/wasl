@@ -842,6 +842,15 @@ input[type="file"] {
 .settings-form {
   max-width: 720px;
 }
+/* Sound and Contact Mooda (Settings). */
+.settings-help .table-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
 
 .check-row {
   display: flex;

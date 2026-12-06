@@ -75,7 +75,8 @@ export class SellerPortal {
         "analytics",
         "ratings",
         "customers",
-        ...(ownerAndAdmin.includes(role) ? ["accounts", "activity", "settings"] : [])
+        "settings",
+        ...(ownerAndAdmin.includes(role) ? ["accounts", "activity"] : [])
       ],
       orderWrite: canSell.includes(role),
       productWrite: canSell.includes(role),
@@ -112,6 +113,9 @@ export class SellerPortal {
     document.querySelector("#profile-created").textContent = this.account.createdAt;
     document.querySelector("#profile-created").dateTime = this.account.createdAt;
     document.querySelector(".photo-card").hidden = !this.can("editStore");
+    for (const form of ["#settings-form", "#pause-form"]) {
+      document.querySelector(form).hidden = !this.can("editStore");
+    }
 
     const initials = this.store.name
       .split(/\s+/)
