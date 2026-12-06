@@ -1,26 +1,21 @@
 """The admin Announcements page: a push notification from Mooda to every phone with the app,
 such as "Eid offers this week".
 
-GET  /api/admin/announcements          The last 20 sent, how many phones would get one now
-                                       (by language), and whether one can be sent now.
-POST /api/admin/announcements/preview  What each phone will show, to how many phones, and
-                                       whether the rules allow sending now. Sends nothing.
+GET  /api/admin/announcements          The last 20 sent, and how many phones would get one
+                                       now (by language).
+POST /api/admin/announcements/preview  What each phone will show, and to how many phones.
+                                       Sends nothing.
 POST /api/admin/announcements/send     Sends it ({..., "confirm": true}).
 
 Each phone gets the text in its app language, so both the English and the Arabic text are
 needed. A tap opens the app's home page, or a store's page.
 
-Rules, so customers don't turn notifications off: one announcement a day (24 hours apart),
-at most 3 in 7 days, and only between FIRST_HOUR and LAST_HOUR Baghdad time (10:00 to
-02:00 at night). The rules are checked
-again when sending, with the table locked, so two admins can't send at the same moment.
+There is no limit on how often: the preview and the confirm step are the care.
 The phones get it from a background task after the answer; the log has how many, never a
 push token.
 """
 
-from datetime import datetime, time, timedelta
 from typing import Annotated, Literal
-from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, StringConstraints
@@ -31,15 +26,6 @@ from backend.database import open_database
 from backend.observability import log_event, logger
 
 router = APIRouter(prefix="/api/admin/announcements", tags=["admin"])
-
-BAGHDAD = ZoneInfo("Asia/Baghdad")
-DAY_GAP = timedelta(hours=24)
-WEEK = timedelta(days=7)
-PER_WEEK = 3
-# Sending hours, Baghdad time: from FIRST_HOUR until LAST_HOUR. An end before the start
-# means the next night (10 and 2: from 10:00 until 02:00).
-FIRST_HOUR = 10
-LAST_HOUR = 2
 
 Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=60)]
 Body = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=200)]
@@ -62,60 +48,6 @@ class SendRequest(Announcement):
 
 def when(value) -> str | None:
     return value.isoformat() if value else None
-
-
-def sending_hour(hour: int) -> bool:
-    """Whether announcements may go out in this Baghdad hour (0-23)."""
-    if FIRST_HOUR < LAST_HOUR:
-        return FIRST_HOUR <= hour < LAST_HOUR
-    return hour >= FIRST_HOUR or hour < LAST_HOUR
-
-
-def hours_text() -> str:
-    return f"Only between {FIRST_HOUR:02d}:00 and {LAST_HOUR:02d}:00 Baghdad time."
-
-
-def next_allowed(now: datetime, recent: list[datetime]) -> datetime:
-    """The first moment the rules allow the next announcement. `recent`: the sending times
-    of the last 7 days, newest first."""
-    at = now
-    if recent and recent[0] + DAY_GAP > at:
-        at = recent[0] + DAY_GAP
-    if len(recent) >= PER_WEEK and recent[PER_WEEK - 1] + WEEK > at:
-        at = recent[PER_WEEK - 1] + WEEK
-    local = at.astimezone(BAGHDAD)
-    if not sending_hour(local.hour):
-        # Closed: wait for FIRST_HOUR, today, or tomorrow when it has passed today.
-        day = local.date() + timedelta(days=1 if local.hour >= FIRST_HOUR else 0)
-        at = datetime.combine(day, time(FIRST_HOUR), BAGHDAD)
-    return at
-
-
-def rules(now: datetime, recent: list[datetime]) -> dict:
-    """Whether one can be sent now; if not, when, and why."""
-    at = next_allowed(now, recent)
-    reasons = []
-    if recent and recent[0] + DAY_GAP > now:
-        reasons.append("One announcement a day: the last went less than 24 hours ago.")
-    if len([sent for sent in recent if sent + WEEK > now]) >= PER_WEEK:
-        reasons.append(f"At most {PER_WEEK} in 7 days.")
-    if not sending_hour(now.astimezone(BAGHDAD).hour):
-        reasons.append(hours_text())
-    can_send = at <= now
-    return {"canSend": can_send, "nextAt": None if can_send else when(at), "reasons": reasons}
-
-
-def read_rules(cursor) -> dict:
-    cursor.execute(
-        """
-        SELECT now(), coalesce(array_agg(sent_at ORDER BY sent_at DESC)
-                               FILTER (WHERE sent_at IS NOT NULL), '{}')
-        FROM wasl_announcements
-        WHERE sent_at > now() - interval '7 days'
-        """
-    )
-    now, recent = cursor.fetchone()
-    return rules(now, list(recent))
 
 
 def phone_counts(cursor) -> dict:
@@ -151,7 +83,6 @@ def list_announcements(_admin: str = Depends(require_admin)):
                 """
             )
             rows = cursor.fetchall()
-            status = read_rules(cursor)
             phones = phone_counts(cursor)
     return {
         "items": [
@@ -177,7 +108,6 @@ def list_announcements(_admin: str = Depends(require_admin)):
                 count,
             ) in rows
         ],
-        "rules": status,
         "phones": phones,
     }
 
@@ -187,14 +117,12 @@ def preview_announcement(request: Announcement, _admin: str = Depends(require_ad
     with open_database() as connection:
         with connection.cursor() as cursor:
             _url, opens = target(cursor, request.storeId)
-            status = read_rules(cursor)
             phones = phone_counts(cursor)
     return {
         "en": {"title": request.titleEn, "body": request.bodyEn},
         "ar": {"title": request.titleAr, "body": request.bodyAr},
         "opens": opens,
         "phones": phones,
-        "rules": status,
     }
 
 
@@ -234,12 +162,7 @@ def send_now(
 ):
     with open_database() as connection:
         with connection.cursor() as cursor:
-            # One sender at a time: the rules are checked and the row added under the lock.
-            cursor.execute("LOCK TABLE wasl_announcements IN SHARE ROW EXCLUSIVE MODE")
             url, _opens = target(cursor, request.storeId)
-            status = read_rules(cursor)
-            if not status["canSend"]:
-                raise HTTPException(status_code=429, detail=" ".join(status["reasons"]))
             cursor.execute("SELECT token, language FROM wasl_push_devices ORDER BY token")
             devices = cursor.fetchall()
             if not devices:

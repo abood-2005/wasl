@@ -75,7 +75,7 @@ export class AnnouncementsView {
     try {
       const result = await apiRequest("/api/admin/announcements");
       if (!Array.isArray(result?.items)) throw new Error("Invalid announcements response.");
-      this.showStatus(result.rules, result.phones);
+      this.showStatus(result.phones);
       this.history.replaceChildren();
       if (!result.items.length) {
         const empty = this.history.insertRow().insertCell();
@@ -99,12 +99,10 @@ export class AnnouncementsView {
     }
   }
 
-  showStatus(rules, phones) {
-    const count = `${phones.total} phones have notifications on (${phones.en} English, ${phones.ar} Arabic).`;
-    this.status.textContent = rules.canSend
-      ? `${count} You can send one now.`
-      : `${count} Next one from ${when(rules.nextAt)}: ${rules.reasons.join(" ")}`;
-    this.status.className = rules.canSend ? "announce-status" : "announce-status is-waiting";
+  showStatus(phones) {
+    this.status.textContent =
+      `${phones.total} phones have notifications on ` +
+      `(${phones.en} English, ${phones.ar} Arabic).`;
   }
 
   body() {
@@ -135,15 +133,15 @@ export class AnnouncementsView {
       const cards = this.preview.querySelector("#announce-cards");
       cards.replaceChildren(notificationCard("en", result.en), notificationCard("ar", result.ar));
       this.preview.querySelector("#announce-opens").textContent = `A tap opens: ${result.opens}.`;
-      this.showStatus(result.rules, result.phones);
+      this.showStatus(result.phones);
       this.preview.hidden = false;
       this.previewed = { body, phones: result.phones.total };
       this.sendButton.hidden = false;
-      this.sendButton.disabled = !result.rules.canSend || !result.phones.total;
+      this.sendButton.disabled = !result.phones.total;
       this.sendButton.textContent = `Send to ${result.phones.total} phones`;
-      this.message.textContent = result.rules.canSend
+      this.message.textContent = result.phones.total
         ? "Check both texts, then send."
-        : "This is how it looks; it can't be sent yet.";
+        : "No phone has the app's notifications on yet.";
     } catch (error) {
       this.clearPreview();
       this.message.textContent = error.message || "Could not prepare the preview.";
@@ -155,8 +153,7 @@ export class AnnouncementsView {
     const { body, phones } = this.previewed;
     if (
       !window.confirm(
-        `Send "${body.titleEn}" to ${phones} phones now? It can't be taken back, and the ` +
-          "next announcement can go only after 24 hours."
+        `Send "${body.titleEn}" to ${phones} phones now? It can't be taken back.`
       )
     ) {
       return;
