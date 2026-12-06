@@ -1,8 +1,12 @@
 // A small pop-up with every detail of one order: reference, when it was placed, the
 // customer's name, phone and address, its products and prices, and its status. Opened by
 // clicking an order row in Orders or Back office. Nothing here changes the order; status
-// changes still happen from the table's own select.
+// changes still happen from the table's own select. Print slip prints its courier slip
+// (order-slips.js).
 import { formatIqd, lineChoiceText, orderLines } from "./helpers.js";
+import { printSlips } from "./order-slips.js";
+
+let shownOrder = null; // the order the pop-up shows, for its Print slip button
 
 const STATUS_LABELS = {
   New: "New",
@@ -73,6 +77,9 @@ export function renderOrderDetails(order) {
   const body = dialog.querySelector("#order-details-body");
   body.replaceChildren();
   dialog.querySelector("#order-details-title").textContent = `Order ${order.reference}`;
+  shownOrder = order;
+  // A cancelled order goes to no courier.
+  dialog.querySelector("#order-details-print").hidden = order.status === "Cancelled";
 
   addRow(body, "Status", STATUS_LABELS[order.status] ?? order.status);
   addRow(body, "Placed", order.createdAt ? new Date(order.createdAt).toLocaleString("en-GB") : "—");
@@ -111,6 +118,10 @@ export function renderOrderDetails(order) {
 export function bindOrderDetails() {
   const dialog = document.querySelector("#order-details-dialog");
   dialog.querySelector("#order-details-close").addEventListener("click", () => dialog.close());
+  dialog.querySelector("#order-details-print").addEventListener("click", () => {
+    dialog.close(); // the slip is printed alone, without the pop-up over it
+    if (shownOrder) printSlips([shownOrder]);
+  });
   // Click outside the panel (on the backdrop) closes it too.
   dialog.addEventListener("click", (event) => {
     if (event.target === dialog) dialog.close();
@@ -126,7 +137,7 @@ export function makeRowOpenDetails(row, order) {
   row.setAttribute("aria-label", `View details for order ${order.reference}`);
   const open = () => renderOrderDetails(order);
   row.addEventListener("click", (event) => {
-    if (event.target.closest("select, a, button")) return;
+    if (event.target.closest("select, a, button, input")) return;
     open();
   });
   row.addEventListener("keydown", (event) => {

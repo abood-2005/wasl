@@ -11,6 +11,7 @@ import {
   statusOptions
 } from "./helpers.js";
 import { makeRowOpenDetails } from "./order-details.js";
+import { printSlips } from "./order-slips.js";
 
 export const orderMethods = {
   // Orders from the last 24 hours, 40 at a time, filtered by the API.
@@ -38,7 +39,7 @@ export const orderMethods = {
       this.nextOrdersOffset = null;
       const body = document.querySelector("#orders-body");
       body.replaceChildren();
-      emptyRow(body, 6, "Loading orders...");
+      emptyRow(body, 7, "Loading orders...");
       document.querySelector("#load-more-orders").hidden = true;
     }
     showMessage("#orders-list-message", append ? "Loading next 40 orders..." : "Loading orders...");
@@ -67,7 +68,7 @@ export const orderMethods = {
       if (!append) {
         const body = document.querySelector("#orders-body");
         body.replaceChildren();
-        emptyRow(body, 6, this.ordersLoadError);
+        emptyRow(body, 7, this.ordersLoadError);
       }
     }
   },
@@ -126,8 +127,27 @@ export const orderMethods = {
     const body = document.querySelector("#orders-body");
     body.replaceChildren();
 
+    // Ticked orders, for printing their slips; only the orders shown can stay ticked.
+    this.selectedOrders = new Set(
+      this.orders
+        .map((order) => order.reference)
+        .filter((reference) => this.selectedOrders?.has(reference))
+    );
+
     this.orders.forEach((order) => {
       const row = body.insertRow();
+      const tick = document.createElement("input");
+      tick.type = "checkbox";
+      tick.checked = this.selectedOrders.has(order.reference);
+      tick.setAttribute("aria-label", `Select order ${order.reference} for printing`);
+      tick.addEventListener("change", () => {
+        if (tick.checked) this.selectedOrders.add(order.reference);
+        else this.selectedOrders.delete(order.reference);
+        this.renderPrintSelection();
+      });
+      const tickCell = row.insertCell();
+      tickCell.className = "select-cell";
+      tickCell.append(tick);
       row.insertCell().textContent = order.reference;
       row.insertCell().textContent = order.customer;
       row.insertCell().textContent = orderItemText(this, order);
@@ -140,7 +160,7 @@ export const orderMethods = {
     if (!this.orders.length) {
       emptyRow(
         body,
-        6,
+        7,
         this.ordersLoading
           ? "Loading orders..."
           : this.ordersLoadError || "No orders match these filters."
@@ -149,6 +169,31 @@ export const orderMethods = {
 
     document.querySelector("#load-more-orders").hidden =
       this.ordersLoading || this.nextOrdersOffset == null;
+    this.renderPrintSelection();
+  },
+
+  // "Print slips (3)" and the select-all box follow the ticked orders.
+  renderPrintSelection() {
+    const count = this.selectedOrders?.size ?? 0;
+    const button = document.querySelector("#print-selected-orders");
+    button.disabled = count === 0;
+    button.textContent = count ? `Print slips (${count})` : "Print slips";
+    const all = document.querySelector("#select-all-orders");
+    all.checked = count > 0 && count === this.orders.length;
+    all.indeterminate = count > 0 && count < this.orders.length;
+  },
+
+  printSelectedOrders() {
+    const chosen = this.orders.filter((order) => this.selectedOrders?.has(order.reference));
+    const printed = printSlips(chosen);
+    const skipped = chosen.length - printed;
+    showMessage(
+      "#orders-list-message",
+      skipped
+        ? `Cancelled orders have no slip: ${skipped === 1 ? "1 was" : `${skipped} were`} left out.`
+        : "",
+      skipped > 0 && printed === 0
+    );
   },
 
   renderOrderChoices() {
@@ -353,6 +398,16 @@ export function bindOrders(portal) {
   for (const selector of ["#orders-status-filter", "#orders-product-filter"]) {
     document.querySelector(selector).addEventListener("change", () => portal.loadOrders());
   }
+
+  document.querySelector("#select-all-orders").addEventListener("change", (event) => {
+    portal.selectedOrders = new Set(
+      event.currentTarget.checked ? portal.orders.map((order) => order.reference) : []
+    );
+    portal.renderOrders();
+  });
+  document
+    .querySelector("#print-selected-orders")
+    .addEventListener("click", () => portal.printSelectedOrders());
 
   const loadMoreButton = document.querySelector("#load-more-orders");
   loadMoreButton.addEventListener("click", async () => {

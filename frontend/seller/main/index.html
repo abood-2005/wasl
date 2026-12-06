@@ -35,6 +35,7 @@
     <link rel="modulepreload" href="./helpers.js" />
     <link rel="modulepreload" href="./contact.js" />
     <link rel="modulepreload" href="./new-order-alert.js" />
+    <link rel="modulepreload" href="./order-slips.js" />
     <script src="../shared/chart.umd.min.js" defer></script>
     <script src="./auth-guard.js"></script>
   </head>
@@ -296,10 +297,25 @@
               </select>
             </label>
           </div>
+          <div class="orders-print-bar">
+            <button id="print-selected-orders" class="table-action" type="button" disabled>
+              Print slips
+            </button>
+            <span class="muted"
+              >Tick orders to print a cash-on-delivery slip for each, to stick on the parcel.</span
+            >
+          </div>
           <div class="content-card table-scroll">
             <table>
               <thead>
                 <tr>
+                  <th scope="col" class="select-cell">
+                    <input
+                      id="select-all-orders"
+                      type="checkbox"
+                      aria-label="Select all orders shown for printing"
+                    />
+                  </th>
                   <th scope="col">Reference</th>
                   <th scope="col">Customer</th>
                   <th scope="col">Product</th>
@@ -1034,6 +1050,9 @@
           <div class="order-details-content">
             <div class="order-details-heading">
               <h2 id="order-details-title">Order</h2>
+              <button id="order-details-print" class="table-action" type="button">
+                Print slip
+              </button>
               <button
                 id="order-details-close"
                 class="order-details-close"
@@ -1048,5 +1067,6 @@
         </dialog>
       </main>
     </div>
+    <div id="print-slips"></div>
   </body>
 </html>

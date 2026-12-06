@@ -1091,6 +1091,12 @@ input[type="file"] {
   gap: 16px;
   margin-bottom: 8px;
 }
+.order-details-heading h2 {
+  margin-right: auto;
+}
+.order-details-heading .table-action {
+  white-space: nowrap;
+}
 .order-details-close {
   padding: 4px 8px;
   border: 0;
@@ -1272,4 +1278,117 @@ input[type="file"] {
 .measure-table input {
   min-width: 72px;
   min-height: 38px;
+}
+
+/* Ticking orders on the Orders page to print their courier slips. */
+.orders-print-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.orders-print-bar .table-action:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.select-cell {
+  width: 36px;
+}
+.select-cell input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  cursor: pointer;
+}
+
+/* Cash-on-delivery slips (order-slips.js): shown only while printing them. */
+#print-slips {
+  display: none;
+}
+@media print {
+  body.printing-slips {
+    display: block !important;
+    background: white;
+  }
+  body.printing-slips > :not(#print-slips) {
+    display: none !important;
+  }
+  body.printing-slips #print-slips {
+    display: block;
+  }
+}
+.slip {
+  margin-bottom: 10mm;
+  padding: 6mm;
+  border: 1.5px solid #000;
+  border-radius: 3mm;
+  color: #000;
+  background: white;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 11pt;
+  line-height: 1.35;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+.slip-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: start;
+  gap: 12px;
+  padding-bottom: 3mm;
+  border-bottom: 1px solid #000;
+}
+.slip-store {
+  font-size: 13pt;
+}
+.slip-reference {
+  display: grid;
+  text-align: right;
+}
+.slip-reference strong {
+  font-size: 14pt;
+}
+.slip-collect {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin: 3mm 0;
+  padding: 3mm 4mm;
+  border: 2px solid #000;
+  border-radius: 2mm;
+}
+.slip-collect strong {
+  font-size: 18pt;
+}
+.slip-field {
+  display: grid;
+  grid-template-columns: 26mm 1fr;
+  gap: 3mm;
+  padding: 1mm 0;
+}
+.slip-label {
+  font-weight: bold;
+}
+.slip-value {
+  word-break: break-word;
+}
+.slip-products {
+  margin: 2mm 0;
+  padding: 2mm 0 2mm 5mm;
+  border-top: 1px solid #000;
+  border-bottom: 1px solid #000;
+}
+.slip-amount {
+  display: flex;
+  justify-content: space-between;
+  padding: 0.5mm 0;
+}
+.slip-total {
+  margin-top: 1mm;
+  padding-top: 1.5mm;
+  border-top: 1px solid #000;
+  font-size: 12pt;
+  font-weight: bold;
 }
