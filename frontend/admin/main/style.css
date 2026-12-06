@@ -1383,3 +1383,61 @@ textarea {
 .customer-timeline small {
   color: #6b615a;
 }
+
+/* Announcements (announcements-view.js). */
+.announce-status {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background-color: #ebe7dd;
+}
+.announce-status.is-waiting {
+  color: #b3261e;
+  background-color: #fbeceb;
+}
+.announce-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 16px;
+  align-items: end;
+}
+.announce-form fieldset {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid #cfc7bb;
+  border-radius: 8px;
+}
+.announce-form label {
+  display: grid;
+  gap: 4px;
+}
+.announce-form input,
+.announce-form textarea {
+  padding: 8px 10px;
+  border: 1px solid #cfc7bb;
+  border-radius: 8px;
+  font: inherit;
+}
+.announce-cards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+.announce-card {
+  width: 320px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background-color: #ffffff;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12);
+}
+.announce-card small {
+  display: block;
+  color: #6b615a;
+}
+.announce-card p {
+  margin: 4px 0 0;
+}
+#announce-send {
+  margin: 12px 0 20px;
+}

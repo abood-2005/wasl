@@ -137,6 +137,13 @@
             </svg>
             <span>Comments</span>
           </button>
+          <button type="button" class="nav-button" data-page="announcements">
+            <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 10v4h3l6 4V6L7 10z"></path>
+              <path d="M16.5 9a4 4 0 0 1 0 6M19 6.5a7.5 7.5 0 0 1 0 11"></path>
+            </svg>
+            <span>Announcements</span>
+          </button>
 
           <button type="button" class="nav-button" data-page="activity">
             <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
@@ -869,6 +876,81 @@
           <button id="comment-browse-more" class="table-action" type="button" hidden>
             Show more
           </button>
+        </section>
+
+        <section data-view="announcements" class="announcements-page" hidden>
+          <h2>Announcements</h2>
+          <p>
+            A push notification to every phone with the Mooda app, for example "Eid offers this
+            week". Each phone gets the text in its app language, so write both. Rules: one a day,
+            at most 3 in 7 days, only between 10:00 and 22:00 Baghdad time.
+          </p>
+          <p id="announce-status" class="announce-status" role="status" aria-live="polite"></p>
+          <form id="announce-form" class="announce-form">
+            <fieldset>
+              <legend>English</legend>
+              <label
+                >Title
+                <input name="titleEn" type="text" maxlength="60" required placeholder="Eid offers"
+              /></label>
+              <label
+                >Text
+                <textarea
+                  name="bodyEn"
+                  maxlength="200"
+                  rows="3"
+                  required
+                  placeholder="Up to 30% off in many stores this week."
+                ></textarea>
+              </label>
+            </fieldset>
+            <fieldset dir="rtl" lang="ar">
+              <legend>العربية</legend>
+              <label
+                >العنوان
+                <input name="titleAr" type="text" maxlength="60" required placeholder="عروض العيد"
+              /></label>
+              <label
+                >النص
+                <textarea
+                  name="bodyAr"
+                  maxlength="200"
+                  rows="3"
+                  required
+                  placeholder="خصومات حتى ٣٠٪ في متاجر كثيرة هذا الأسبوع."
+                ></textarea>
+              </label>
+            </fieldset>
+            <label class="announce-opens-field"
+              >A tap opens
+              <select name="storeId" class="role-select">
+                <option value="">The app's home page</option>
+              </select>
+            </label>
+            <button class="table-action" type="submit">Preview</button>
+          </form>
+          <p id="announce-message" role="status" aria-live="polite"></p>
+          <div id="announce-preview" class="details-panel" hidden>
+            <h3>How phones will show it</h3>
+            <div id="announce-cards" class="announce-cards"></div>
+            <p id="announce-opens"></p>
+          </div>
+          <button id="announce-send" class="table-action danger" type="button" hidden>Send</button>
+          <h3>Sent</h3>
+          <div class="table-scroll">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th scope="col">Sent</th>
+                  <th scope="col">Text</th>
+                  <th scope="col">Opens</th>
+                  <th scope="col">Phones</th>
+                  <th scope="col">By</th>
+                </tr>
+              </thead>
+              <tbody id="announce-history-body"></tbody>
+            </table>
+          </div>
         </section>
 
         <section data-view="analytics" class="analytics-page" hidden>

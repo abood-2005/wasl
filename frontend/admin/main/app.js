@@ -19,6 +19,7 @@ import { CustomersView } from "./customers-view.js";
 import { StoreHealthView } from "./store-health-view.js";
 import { ProductsView } from "./products-view.js";
 import { CommentsView } from "./comments-view.js";
+import { AnnouncementsView } from "./announcements-view.js";
 import { dateRangePicker } from "../shared/date-picker.js";
 class AdminNavigation {
   constructor(buttons, pages) {
@@ -516,3 +517,11 @@ const commentsView = new CommentsView(document.querySelector('[data-view="commen
 document
   .querySelector('[data-page="comments"]')
   .addEventListener("click", () => commentsView.open());
+
+// Announcements: a push notification to every phone (announcements-view.js).
+const announcementsView = new AnnouncementsView(
+  document.querySelector('[data-view="announcements"]')
+);
+document
+  .querySelector('[data-page="announcements"]')
+  .addEventListener("click", () => announcementsView.open());
