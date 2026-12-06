@@ -617,6 +617,9 @@ input[type="file"] {
 #pause-form h2 {
   margin-top: 0;
 }
+#pause-form .account-actions {
+  margin-top: 16px;
+}
 .pause-status {
   font-weight: bold;
 }
