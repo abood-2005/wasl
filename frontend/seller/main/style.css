@@ -622,6 +622,9 @@ input[type="file"] {
 }
 
 /* Customers page (customers.js). */
+.customers-metrics {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
 .customers-filters {
   display: flex;
   flex-wrap: wrap;

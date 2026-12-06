@@ -65,16 +65,12 @@ export const customerMethods = {
     }
   },
 
-  renderCustomerSummary({ customers, repeatCustomers, spentIqd, repeatSpentIqd }) {
+  renderCustomerSummary({ customers, repeatCustomers }) {
     document.querySelector("#customers-count").textContent = customers.toLocaleString("en-US");
     document.querySelector("#customers-repeat-count").textContent =
       repeatCustomers.toLocaleString("en-US");
     document.querySelector("#customers-repeat-note").textContent =
       `${percent(repeatCustomers, customers)}% ordered 2 times or more`;
-    document.querySelector("#customers-repeat-share").textContent =
-      `${percent(repeatSpentIqd, spentIqd)}%`;
-    document.querySelector("#customers-repeat-share-note").textContent =
-      `${formatIqd(repeatSpentIqd)} of ${formatIqd(spentIqd)} delivered`;
   },
 
   renderCustomers() {
