@@ -18,6 +18,7 @@ import { couponMethods, bindCoupons } from "./coupons.js";
 import { bindOrderDetails } from "./order-details.js";
 import { analyticsMethods, bindAnalytics } from "./analytics.js";
 import { ratingsMethods, bindRatings } from "./ratings.js";
+import { customerMethods, bindCustomers } from "./customers.js";
 import {
   datePicker,
   dateRangePicker,
@@ -38,7 +39,8 @@ Object.assign(
   twoFactorMethods,
   couponMethods,
   analyticsMethods,
-  ratingsMethods
+  ratingsMethods,
+  customerMethods
 );
 
 const navigation = new SellerNavigation();
@@ -58,7 +60,8 @@ for (const bind of [
   bindCoupons,
   bindOrderDetails,
   bindAnalytics,
-  bindRatings
+  bindRatings,
+  bindCustomers
 ]) {
   bind(portal);
 }

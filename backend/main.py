@@ -50,6 +50,7 @@ from backend.store_accounts import router as store_accounts_router
 from backend.store_activity import router as store_activity_router
 from backend.store_analytics import router as store_analytics_router
 from backend.store_coupons import router as store_coupons_router
+from backend.store_customers import router as store_customers_router
 from backend.store_orders import router as store_orders_router
 from backend.store_overview import router as store_overview_router
 from backend.store_pause import router as store_pause_router
@@ -190,6 +191,7 @@ app.include_router(store_orders_router)
 app.include_router(store_overview_router)
 app.include_router(store_analytics_router)
 app.include_router(store_ratings_router)
+app.include_router(store_customers_router)
 app.include_router(store_pause_router)
 app.include_router(store_accounts_router)
 app.include_router(store_reports_router)

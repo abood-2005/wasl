@@ -74,6 +74,10 @@
       <symbol id="icon-ratings" viewBox="0 0 24 24">
         <path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9L12 3Z" />
       </symbol>
+      <symbol id="icon-customers" viewBox="0 0 24 24">
+        <circle cx="9" cy="8" r="3.5" />
+        <path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6M16 4.7a3.5 3.5 0 0 1 0 6.6M18 14.3c2.2.7 3.5 2.8 3.5 5.7" />
+      </symbol>
       <symbol id="icon-settings" viewBox="0 0 24 24">
         <circle cx="12" cy="12" r="3" />
         <path
@@ -163,6 +167,10 @@
           <button class="nav-button" type="button" data-page="ratings">
             <svg class="nav-icon" aria-hidden="true"><use href="#icon-ratings" /></svg
             ><span>Ratings</span>
+          </button>
+          <button class="nav-button" type="button" data-page="customers">
+            <svg class="nav-icon" aria-hidden="true"><use href="#icon-customers" /></svg
+            ><span>Customers</span>
           </button>
           <button id="accounts-nav" class="nav-button" type="button" data-page="accounts" hidden>
             <svg class="nav-icon" aria-hidden="true"><use href="#icon-profile" /></svg
@@ -954,6 +962,74 @@
             <ul id="ratings-comments" class="ratings-comments"></ul>
             <button id="ratings-more-comments" class="table-action" type="button" hidden>
               Show more comments
+            </button>
+          </div>
+        </section>
+
+        <section data-view="customers" hidden>
+          <h1>Customers</h1>
+          <p class="page-description">
+            Who ordered from your store, how many orders each placed, and how much they spent.
+            Spent counts delivered orders only (products after any coupon, without delivery);
+            cancelled orders don't count. Click a customer to see their orders.
+          </p>
+          <p id="customers-message" class="form-message" role="status"></p>
+          <div class="metric-grid">
+            <div class="metric-card">
+              <span>Customers</span>
+              <strong id="customers-count">—</strong>
+              <small class="muted">Ordered at least once</small>
+            </div>
+            <div class="metric-card">
+              <span>Repeat customers</span>
+              <strong id="customers-repeat-count">—</strong>
+              <small id="customers-repeat-note" class="muted">Ordered 2 times or more</small>
+            </div>
+            <div class="metric-card">
+              <span>Sales from repeat customers</span>
+              <strong id="customers-repeat-share">—</strong>
+              <small id="customers-repeat-share-note" class="muted">Of delivered sales</small>
+            </div>
+          </div>
+          <div class="content-card settlement-card">
+            <div class="customers-filters">
+              <label
+                >Period
+                <select id="customers-period">
+                  <option value="all">All time</option>
+                  <option value="90">Last 90 days</option>
+                  <option value="30">Last 30 days</option>
+                </select>
+              </label>
+              <label
+                >Sort
+                <select id="customers-sort">
+                  <option value="orders">Most orders first</option>
+                  <option value="spent">Highest spent first</option>
+                  <option value="recent">Most recent order first</option>
+                </select>
+              </label>
+              <label class="customers-repeat-only"
+                ><input id="customers-repeat" type="checkbox" /> Repeat customers only</label
+              >
+            </div>
+            <div class="table-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Name</th>
+                    <th scope="col">Phone</th>
+                    <th scope="col">Orders</th>
+                    <th scope="col">Spent</th>
+                    <th scope="col">First order</th>
+                    <th scope="col">Last order</th>
+                  </tr>
+                </thead>
+                <tbody id="customers-body"></tbody>
+              </table>
+            </div>
+            <button id="customers-more" class="table-action" type="button" hidden>
+              Show more customers
             </button>
           </div>
         </section>

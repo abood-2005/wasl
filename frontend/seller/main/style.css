@@ -621,6 +621,43 @@ input[type="file"] {
   margin-top: 16px;
 }
 
+/* Customers page (customers.js). */
+.customers-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+  margin-bottom: 14px;
+}
+.customers-filters label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.customers-filters select {
+  width: auto;
+}
+.customers-repeat-only input {
+  width: auto;
+}
+.customer-repeat {
+  color: var(--brand-text);
+  font-weight: bold;
+}
+.customer-row[aria-expanded="true"] td {
+  background: var(--line);
+}
+.customer-orders-row > td {
+  padding: 6px 0 14px 24px;
+}
+.customer-orders {
+  width: 100%;
+}
+.customer-orders th,
+.customer-orders td {
+  font-size: 14px;
+}
+
 /* Products: adding many from a sheet (product-sheet.js). */
 .heading-actions {
   display: flex;

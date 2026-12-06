@@ -74,6 +74,7 @@ export class SellerPortal {
         "back-office",
         "analytics",
         "ratings",
+        "customers",
         ...(ownerAndAdmin.includes(role) ? ["accounts", "activity", "settings"] : [])
       ],
       orderWrite: canSell.includes(role),
