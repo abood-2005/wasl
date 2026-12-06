@@ -89,6 +89,8 @@ class CustomersTests(unittest.TestCase):
         # Only this store's orders, never cancelled ones.
         self.assertEqual(values["store"], "s1")
         self.assertIn("IS DISTINCT FROM 'Cancelled'", page_sql)
+        # Customers are grouped by their phone, in one form.
+        self.assertIn("'p:' || regexp_replace", page_sql)
 
     def test_one_customers_orders(self):
         database = PretendDatabase([("ORD-1", {"status": "Delivered"})])

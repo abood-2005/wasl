@@ -4,7 +4,9 @@ GET /api/store/customers         Totals, and the customers 50 at a time.
 GET /api/store/customers/orders  One customer's orders, newest first.
 
 Built from the store's own orders only, so it shows nothing the Orders page doesn't. A customer
-is their Mooda app account; an order typed on the seller site (no account) counts by its phone.
+is a phone number, however it was typed: "07701234567", "+9647701234567" and "009647701234567"
+are one customer, so app orders and orders typed on the seller site with that number are counted
+together. The name never decides. An order with no phone counts by its Mooda app account.
 Cancelled orders don't count. "Spent" is the products' value after any coupon, of Delivered
 orders only (the money collected), without the delivery fee, as in the settlement report.
 """
@@ -29,16 +31,27 @@ SORTS = {
     "recent": "last_order DESC, orders DESC",
 }
 
-# Each order that counts, with its customer's key: "c:<account id>" or "p:<phone>".
-ORDERS = """
-    SELECT CASE WHEN customer_id IS NOT NULL THEN 'c:' || customer_id
-                ELSE 'p:' || btrim(data ->> 'phone') END AS key,
+# The order's phone in one form: its digits, without Iraq's 964 (or 00964) and the leading 0,
+# e.g. "7701234567" for "0770 123 4567" and "+964 770 123 4567".
+PHONE = """regexp_replace(
+        regexp_replace(
+            regexp_replace(coalesce(data ->> 'phone', ''), '[^0-9]', '', 'g'),
+            '^(00)?964', ''
+        ),
+        '^0', ''
+    )"""
+# The customer's key: "p:<phone>", or "c:<account id>" for an order with no phone.
+KEY = f"""CASE WHEN {PHONE} <> '' THEN 'p:' || {PHONE} ELSE 'c:' || customer_id END"""
+
+# Each order that counts, with its customer's key.
+ORDERS = f"""
+    SELECT {KEY} AS key,
            reference, data, status, product_value_iqd, created_at
     FROM wasl_orders
     WHERE store_id = %(store)s
       AND deleted_at IS NULL
       AND status IS DISTINCT FROM 'Cancelled'
-      AND (customer_id IS NOT NULL OR coalesce(btrim(data ->> 'phone'), '') <> '')
+      AND (customer_id IS NOT NULL OR {PHONE} <> '')
 """
 
 CUSTOMERS = f"""
@@ -131,13 +144,12 @@ def list_customer_orders(
     with open_database() as connection:
         with connection.cursor() as cursor:
             cursor.execute(
-                """
+                f"""
                 SELECT reference, data
                 FROM wasl_orders
                 WHERE store_id = %(store)s
                   AND deleted_at IS NULL
-                  AND CASE WHEN customer_id IS NOT NULL THEN 'c:' || customer_id
-                           ELSE 'p:' || btrim(data ->> 'phone') END = %(key)s
+                  AND {KEY} = %(key)s
                 ORDER BY created_at DESC NULLS LAST, reference DESC
                 LIMIT %(limit)s
                 """,
