@@ -110,6 +110,14 @@
             </svg>
             <span>Coupons</span>
           </button>
+          <button type="button" class="nav-button" data-page="customers">
+            <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="9" cy="8" r="3.5"></circle>
+              <path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"></path>
+              <path d="M16 4.7a3.5 3.5 0 0 1 0 6.6M18 14.3c2.2.7 3.5 2.8 3.5 5.7"></path>
+            </svg>
+            <span>Customers</span>
+          </button>
 
           <button type="button" class="nav-button" data-page="activity">
             <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
@@ -634,6 +642,96 @@
             </form>
           </dialog>
         </section>
+        <section data-view="customers" class="customers-page" hidden>
+          <h2>App customers</h2>
+          <p>
+            Find a Mooda app customer by phone number (any part, typed any way) or name. See their
+            orders in every store, block a number that places fake orders, or delete an account
+            when the customer asks.
+          </p>
+          <form id="customer-search" class="customer-search" role="search">
+            <label class="admin-search-field"
+              >Phone or name
+              <input
+                name="q"
+                type="search"
+                placeholder="0770 123 4567 or Sara"
+                autocomplete="off"
+                maxlength="60"
+            /></label>
+            <button class="table-action" type="submit">Search</button>
+          </form>
+          <p id="customer-search-message" role="status" aria-live="polite"></p>
+          <div class="table-scroll">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th scope="col">Name</th>
+                  <th scope="col">Phone</th>
+                  <th scope="col">Joined</th>
+                  <th scope="col">App orders</th>
+                  <th scope="col">Status</th>
+                </tr>
+              </thead>
+              <tbody id="customer-results-body"></tbody>
+            </table>
+          </div>
+
+          <div id="customer-detail" class="details-panel" hidden>
+            <div class="customer-detail-heading">
+              <h3 id="customer-name" dir="auto"></h3>
+              <button id="customer-close" class="table-action" type="button">Close</button>
+            </div>
+            <dl class="customer-facts">
+              <div><dt>Phone</dt><dd id="customer-phone" dir="ltr"></dd></div>
+              <div><dt>Joined</dt><dd id="customer-joined"></dd></div>
+              <div><dt>Last used the app</dt><dd id="customer-last-seen"></dd></div>
+              <div><dt>Signed in on</dt><dd><span id="customer-phones"></span> phone(s)</dd></div>
+            </dl>
+            <p id="customer-blocked" class="customer-blocked" hidden></p>
+            <div class="customer-actions">
+              <form id="customer-block-form" class="customer-block-form">
+                <input
+                  name="reason"
+                  type="text"
+                  maxlength="300"
+                  placeholder="Why block? e.g. 4 fake orders refused at the door"
+                  aria-label="Why block this customer"
+                />
+                <button class="table-action danger" type="submit">Block</button>
+              </form>
+              <button id="customer-unblock" class="table-action" type="button" hidden>
+                Unblock
+              </button>
+              <button id="customer-delete" class="table-action danger" type="button">
+                Delete account
+              </button>
+            </div>
+            <p id="customer-detail-message" role="status" aria-live="polite"></p>
+            <h4 id="customer-orders-title">Orders</h4>
+            <p class="customer-orders-note">
+              App orders of this account, and orders typed on a seller site with the same number.
+              Hover an order for its name, phone and address.
+            </p>
+            <div class="table-scroll">
+              <table class="data-table customer-orders">
+                <thead>
+                  <tr>
+                    <th scope="col">Placed</th>
+                    <th scope="col">Store</th>
+                    <th scope="col">Order</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Products</th>
+                    <th scope="col">Total</th>
+                    <th scope="col">From</th>
+                  </tr>
+                </thead>
+                <tbody id="customer-orders-body"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
         <section data-view="analytics" class="analytics-page" hidden>
           <h2>Analytics</h2>
           <p>

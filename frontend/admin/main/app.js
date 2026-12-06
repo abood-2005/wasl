@@ -15,6 +15,7 @@ import { CloudStoreService } from "./cloud-store-service.js";
 import { CouponsView } from "./coupons-view.js";
 import { AnalyticsView } from "./analytics-view.js";
 import { SecurityView } from "./security-view.js";
+import { CustomersView } from "./customers-view.js";
 import { dateRangePicker } from "../shared/date-picker.js";
 class AdminNavigation {
   constructor(buttons, pages) {
@@ -495,3 +496,6 @@ const securityView = new SecurityView(document.querySelector('[data-view="securi
 document
   .querySelector('[data-page="security"]')
   .addEventListener("click", () => securityView.load());
+
+// App customers: search, their orders, block, delete (customers-view.js).
+new CustomersView(document.querySelector('[data-view="customers"]'));

@@ -14,6 +14,7 @@ from backend.admin_activity import router as admin_activity_router
 from backend.admin_analytics import router as admin_analytics_router
 from backend.admin_cleanup import router as admin_cleanup_router
 from backend.admin_coupons import router as admin_coupons_router
+from backend.admin_customers import router as admin_customers_router
 from backend.admin_security import router as admin_security_router
 from backend.admin_stores import router as admin_stores_router
 from backend.admin_two_factor import router as admin_two_factor_router
@@ -181,6 +182,7 @@ app.include_router(admin_activity_router)
 app.include_router(admin_analytics_router)
 app.include_router(admin_cleanup_router)
 app.include_router(admin_coupons_router)
+app.include_router(admin_customers_router)
 app.include_router(admin_security_router)
 app.include_router(store_photo_router)
 app.include_router(store_products_router)

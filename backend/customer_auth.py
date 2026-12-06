@@ -59,6 +59,8 @@ IDLE_DAYS = 90
 
 WRONG_CODE = "The code is wrong or has expired. Ask for a new one."
 SIGN_IN_REQUIRED = "Sign in required."
+# Blocked on the admin site (backend/admin_customers.py), e.g. for fake orders.
+BLOCKED = "This number can't use Mooda. Contact support@mooda.company."
 
 
 def ascii_digits(text: str) -> str:
@@ -230,6 +232,14 @@ def request_code(request: CodeRequest, http_request: Request):
                 "SELECT pg_advisory_xact_lock(hashtext(%s))", (f"customer-code:{phone}",)
             )
             forget_old_codes(cursor)
+            # Checked before sending, so a blocked number costs no code.
+            cursor.execute(
+                "SELECT 1 FROM wasl_customers"
+                " WHERE phone = %s AND deleted_at IS NULL AND blocked_at IS NOT NULL",
+                (phone,),
+            )
+            if cursor.fetchone() is not None:
+                raise HTTPException(status_code=403, detail=BLOCKED)
             cursor.execute(
                 """
                 SELECT
@@ -338,10 +348,13 @@ def verify_code(request: VerifyRequest):
                     (str(uuid4()), phone),
                 )
                 cursor.execute(
-                    "SELECT id, name FROM wasl_customers WHERE phone = %s AND deleted_at IS NULL",
+                    "SELECT id, name, blocked_at IS NOT NULL FROM wasl_customers"
+                    " WHERE phone = %s AND deleted_at IS NULL",
                     (phone,),
                 )
-                customer_id, name = cursor.fetchone()
+                customer_id, name, blocked = cursor.fetchone()
+                if blocked:
+                    raise HTTPException(status_code=403, detail=BLOCKED)
 
                 cursor.execute(
                     "DELETE FROM wasl_customer_sessions"
@@ -385,6 +398,7 @@ def require_customer(
                 WHERE s.token_hash = %s
                   AND s.last_used_at > now() - make_interval(days => %s)
                   AND c.deleted_at IS NULL
+                  AND c.blocked_at IS NULL
                 """,
                 (token_hash, IDLE_DAYS),
             )
@@ -448,20 +462,22 @@ def sign_out(
                 )
 
 
+def delete_customer(cursor, customer_id: str, phone: str) -> None:
+    """Delete the account for good: the customer, their sessions, codes and Favorites are
+    removed. Their past orders stay with the stores (who sold what, to which name and address)
+    but no longer belong to an account. Also used by the admin site (admin_customers.py)."""
+    cursor.execute(
+        "UPDATE wasl_orders SET customer_id = NULL WHERE customer_id = %s", (customer_id,)
+    )
+    cursor.execute("DELETE FROM wasl_customer_sessions WHERE customer_id = %s", (customer_id,))
+    cursor.execute("DELETE FROM wasl_customer_codes WHERE phone = %s", (phone,))
+    cursor.execute("DELETE FROM wasl_customers WHERE id = %s", (customer_id,))
+
+
 @router.delete("/me", status_code=status.HTTP_204_NO_CONTENT)
 def delete_me(customer: dict = Depends(require_customer)):
-    """Delete the account for good (the app stores require this): the customer, their
-    sessions, codes and Favorites are removed. Their past orders stay with the stores (who sold what,
-    to which name and address) but no longer belong to an account."""
+    """Delete the account for good (the app stores require this); see delete_customer."""
     with open_database() as connection:
         with connection.cursor() as cursor:
-            cursor.execute(
-                "UPDATE wasl_orders SET customer_id = NULL WHERE customer_id = %s",
-                (customer["id"],),
-            )
-            cursor.execute(
-                "DELETE FROM wasl_customer_sessions WHERE customer_id = %s", (customer["id"],)
-            )
-            cursor.execute("DELETE FROM wasl_customer_codes WHERE phone = %s", (customer["phone"],))
-            cursor.execute("DELETE FROM wasl_customers WHERE id = %s", (customer["id"],))
+            delete_customer(cursor, customer["id"], customer["phone"])
     log_event("customer_account_deleted", "Customer deleted their account", actor="customer")

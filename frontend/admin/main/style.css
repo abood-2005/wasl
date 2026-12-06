@@ -1200,3 +1200,81 @@ textarea {
   color: #6b615a;
   background-color: #ebe7dd;
 }
+
+/* App customers (customers-view.js). */
+.customer-search {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+}
+.customer-search .admin-search-field {
+  flex: 1 1 320px;
+  margin-bottom: 0;
+}
+.customer-search .table-action {
+  min-height: 42px;
+}
+.customer-result {
+  cursor: pointer;
+}
+.customer-result:hover td,
+.customer-result:focus-visible td {
+  background-color: #ebe7dd;
+}
+.customer-blocked-text {
+  color: #b3261e;
+  font-weight: bold;
+}
+.customer-detail-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.customer-detail-heading h3 {
+  margin: 0;
+}
+.customer-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+  margin: 16px 0;
+}
+.customer-facts dt {
+  color: #6b615a;
+  font-size: 13px;
+}
+.customer-facts dd {
+  margin: 4px 0 0;
+  font-weight: bold;
+}
+.customer-blocked {
+  padding: 10px 12px;
+  border-radius: 8px;
+  color: #b3261e;
+  background-color: #fbeceb;
+  font-weight: bold;
+}
+.customer-actions,
+.customer-block-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.customer-block-form input {
+  min-width: 320px;
+  min-height: 38px;
+  padding: 8px 10px;
+  border: 1px solid #cfc7bb;
+  border-radius: 8px;
+}
+.customer-orders-note {
+  color: #6b615a;
+  font-size: 14px;
+}
+.customer-orders td {
+  font-size: 14px;
+  vertical-align: top;
+}

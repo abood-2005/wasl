@@ -32,6 +32,8 @@ const CODE_LENGTH = 6;
 function problem(error: unknown): StringKey {
   if (error instanceof ApiError && error.status === 429) return 'tooManyCodes';
   if (error instanceof ApiError && error.status === 503) return 'signInUnavailable';
+  // Blocked on the admin site.
+  if (error instanceof ApiError && error.status === 403) return 'numberBlocked';
   return 'signInFailed';
 }
 
