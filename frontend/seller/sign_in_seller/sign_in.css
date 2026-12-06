@@ -87,7 +87,8 @@ input {
   cursor: pointer;
 }
 [dir="rtl"] input[type="email"],
-[dir="rtl"] input[type="password"] {
+[dir="rtl"] input[type="password"],
+[dir="rtl"] .password-field {
   direction: ltr;
 }
 

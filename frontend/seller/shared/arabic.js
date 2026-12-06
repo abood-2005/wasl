@@ -278,7 +278,8 @@ window.moodaArabic = {
     "Could not load the orders.": "تعذر تحميل الطلبات.",
     "View on map": "عرض على الخريطة",
     "Where from": "المصدر",
-    "Products subtotal": "مجموع المنتجات",
+    "Products subtotal": "مجموع المنتجات قبل الخصم",
+    "Customer's rating": "تقييم الزبون",
     "Order total": "مجموع الطلب",
     "Address changed": "تغيّر العنوان",
     "Mooda store": "متجر مودة",
@@ -286,6 +287,12 @@ window.moodaArabic = {
     "Map pin": "الموقع على الخريطة",
     "Coupon discount": "خصم الكوبون",
     "Total to collect": "المبلغ المطلوب استلامه",
+    "Name is empty.": "الاسم فارغ.",
+    "Price is empty.": "السعر فارغ.",
+    "For must be Women, Men or Unisex.": "يجب أن يكون For إما Women أو Men أو Unisex.",
+    "Category must be one from the sheet's list.": "يجب أن تكون الفئة من قائمة الملف.",
+    "SKU is empty. Each row needs its product's SKU.":
+      "رمز المنتج فارغ. كل صف يحتاج رمز منتجه.",
 
     // Products.
     "Manage product details, pictures, and stock.": "إدارة تفاصيل المنتجات وصورها ومخزونها.",
@@ -789,6 +796,10 @@ window.moodaArabic = {
     ["{} orders are now {}.", "أصبحت {1} طلبات {2}."],
     ["{} already {} or cancelled, left as they were.", "{1} كانت {2} أو ملغاة مسبقاً، وبقيت كما هي."],
     ["Not changed: {}.", "لم يتغير: {1}."],
+    ["Order {}", "الطلب {1}"],
+    ["Coupon ({})", "الكوبون ({1})"],
+    ["Row {}:", "الصف {1}:"],
+    ["Add {}", "إضافة {1}", "strict"],
     ["{} ({})", "{1} ({2})"],
     ["Product value: {}", "قيمة المنتجات: {1}"],
     ["Delivery fee (separate): {}", "أجور التوصيل (منفصلة): {1}"],
