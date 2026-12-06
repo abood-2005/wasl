@@ -609,6 +609,61 @@ input[type="file"] {
 .settlement-card {
   margin-bottom: 20px;
 }
+
+/* Ratings page (ratings.js). */
+.ratings-summary {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+.ratings-average {
+  color: var(--brand-text);
+  font-size: 46px;
+  line-height: 1;
+}
+.ratings-average-stars {
+  font-size: 22px;
+}
+.ratings-summary p {
+  margin: 4px 0 0;
+}
+.rating-stars {
+  color: #c9a43b;
+  letter-spacing: 1px;
+  white-space: nowrap;
+}
+.ratings-sort {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ratings-sort select {
+  width: auto;
+}
+.ratings-comments {
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+.rating-comment {
+  display: grid;
+  gap: 4px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.rating-comment:last-child {
+  border-bottom: 0;
+}
+.rating-comment-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.rating-comment p {
+  margin: 0;
+  line-height: 1.5;
+}
 .settlement-report-controls {
   display: flex;
   flex-wrap: wrap;

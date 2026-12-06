@@ -36,6 +36,7 @@
     <link rel="modulepreload" href="./contact.js" />
     <link rel="modulepreload" href="./new-order-alert.js" />
     <link rel="modulepreload" href="./order-slips.js" />
+    <link rel="modulepreload" href="./ratings.js" />
     <script src="../shared/chart.umd.min.js" defer></script>
     <script src="./auth-guard.js"></script>
   </head>
@@ -69,6 +70,9 @@
       </symbol>
       <symbol id="icon-analytics" viewBox="0 0 24 24">
         <path d="M4 20V10M11 20V4M18 20v-7" />
+      </symbol>
+      <symbol id="icon-ratings" viewBox="0 0 24 24">
+        <path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9L12 3Z" />
       </symbol>
       <symbol id="icon-settings" viewBox="0 0 24 24">
         <circle cx="12" cy="12" r="3" />
@@ -155,6 +159,10 @@
           <button class="nav-button" type="button" data-page="analytics">
             <svg class="nav-icon" aria-hidden="true"><use href="#icon-analytics" /></svg
             ><span>Analytics</span>
+          </button>
+          <button class="nav-button" type="button" data-page="ratings">
+            <svg class="nav-icon" aria-hidden="true"><use href="#icon-ratings" /></svg
+            ><span>Ratings</span>
           </button>
           <button id="accounts-nav" class="nav-button" type="button" data-page="accounts" hidden>
             <svg class="nav-icon" aria-hidden="true"><use href="#icon-profile" /></svg
@@ -856,6 +864,56 @@
               The chart could not load. Refresh the page to try again.
             </p>
             <p id="analytics-chart-total" class="muted chart-total"></p>
+          </div>
+        </section>
+
+        <section data-view="ratings" hidden>
+          <h1>Ratings</h1>
+          <p class="page-description">
+            What customers say after their order is delivered: the store's stars, each product's
+            stars, and their comments.
+          </p>
+          <p id="ratings-message" class="form-message" role="status"></p>
+          <div class="content-card settlement-card ratings-summary">
+            <strong id="ratings-average" class="ratings-average">—</strong>
+            <div>
+              <span id="ratings-average-stars" class="rating-stars ratings-average-stars"
+                >☆☆☆☆☆</span
+              >
+              <p id="ratings-count" class="muted">from 0 ratings</p>
+            </div>
+          </div>
+          <div class="content-card settlement-card">
+            <div class="form-heading">
+              <h2>Rated products</h2>
+              <label class="ratings-sort"
+                >Sort
+                <select id="ratings-sort">
+                  <option value="highest">Highest rated first</option>
+                  <option value="lowest">Lowest rated first</option>
+                </select>
+              </label>
+            </div>
+            <div class="table-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Product</th>
+                    <th scope="col">SKU</th>
+                    <th scope="col">Average stars</th>
+                    <th scope="col">Ratings</th>
+                  </tr>
+                </thead>
+                <tbody id="ratings-products-body"></tbody>
+              </table>
+            </div>
+          </div>
+          <div class="content-card settlement-card">
+            <h2>Recent comments</h2>
+            <ul id="ratings-comments" class="ratings-comments"></ul>
+            <button id="ratings-more-comments" class="table-action" type="button" hidden>
+              Show more comments
+            </button>
           </div>
         </section>
 
