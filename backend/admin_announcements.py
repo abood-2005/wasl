@@ -36,7 +36,7 @@ DAY_GAP = timedelta(hours=24)
 WEEK = timedelta(days=7)
 PER_WEEK = 3
 FIRST_HOUR = 10  # 10:00 Baghdad
-LAST_HOUR = 22  # until 22:00
+LAST_HOUR = 2  # until 22:00
 
 Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=60)]
 Body = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=200)]
