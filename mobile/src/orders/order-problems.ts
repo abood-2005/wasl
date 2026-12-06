@@ -24,6 +24,8 @@ export function orderProblem(
       return t('productUnavailable');
     case 'store_not_ready':
       return t('storeNotReady');
+    case 'store_paused':
+      return t('storePaused');
     case 'name_required':
       return t('nameRequired');
     case 'cannot_cancel':

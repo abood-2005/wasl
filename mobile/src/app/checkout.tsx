@@ -22,6 +22,7 @@ import ErrorState from '@/components/error-state';
 import MarkLoader from '@/components/mark-loader';
 import { formatOrderDate } from '@/components/order-status';
 import ReceiptPrinter, { ReceiptRow, ReceiptRule, ReceiptText } from '@/components/receipt-printer';
+import StoreClosed from '@/components/store-closed';
 import { ApiError } from '@/data/api-client';
 import { fetchCheckoutInfo, type CheckoutInfo } from '@/data/checkout-api';
 import { couponDiscount, type Coupon } from '@/data/coupons-api';
@@ -168,7 +169,7 @@ export default function CheckoutScreen() {
   const discount = coupon ? couponDiscount(coupon, subtotal) : 0;
   const total = subtotal - discount + (deliveryFee ?? 0);
   const stockReady = lines.every((line) => line.item.quantity <= line.available);
-  const ready = address !== null && stockReady && deliveryFee !== null;
+  const ready = address !== null && stockReady && deliveryFee !== null && !store.paused;
 
   // Sends the order to the API, which checks the stock and prices again and gives it to the store.
   function orderFailed(error: unknown) {
@@ -319,8 +320,12 @@ export default function CheckoutScreen() {
               {deliveryFee === null ? '—' : formatPrice(deliveryFee, t('currency'))}
             </Text>
           </View>
-          {deliveryFee === null && (
-            <Text style={[styles.totalLabel, { color: colors.danger, textAlign: 'left' }]}>{t('storeNotReady')}</Text>
+          {store.paused ? (
+            <StoreClosed store={store} />
+          ) : (
+            deliveryFee === null && (
+              <Text style={[styles.totalLabel, { color: colors.danger, textAlign: 'left' }]}>{t('storeNotReady')}</Text>
+            )
           )}
           <View style={[styles.divider, { backgroundColor: colors.border }]} />
           <View style={styles.totalRow}>

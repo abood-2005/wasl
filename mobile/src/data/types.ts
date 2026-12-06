@@ -27,6 +27,9 @@ export type Store = {
   // Governorates (by id) the store delivers to for a different fee; the rest pay deliveryFee.
   // Missing from stores kept on the phone by an older app.
   deliveryFees?: Record<string, number>;
+  // Closed to orders until `until` (YYYY-MM-DD, the day it opens again), with the store's
+  // message; null or missing while it takes orders.
+  paused?: { until: string; message: string } | null;
 };
 
 // A kind of product, such as T-shirts or Sunglasses. Sellers will pick one for each product

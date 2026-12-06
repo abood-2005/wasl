@@ -1092,8 +1092,8 @@
         <section data-view="settings" hidden>
           <h1>Settings</h1>
           <p class="page-description">
-            Update your store name, its area and two-step sign-in. Delivery fees and coupons
-            are on the Settlements page.
+            Update your store name, its area and two-step sign-in, or close the store to orders
+            for a while. Delivery fees and coupons are on the Settlements page.
           </p>
           <form id="settings-form" class="content-card editor-form settings-form">
             <div class="form-grid">
@@ -1116,6 +1116,31 @@
             </p>
             <button class="action-button" type="submit">Save settings</button>
             <p id="settings-message" class="form-message" role="status"></p>
+          </form>
+          <form id="pause-form" class="content-card editor-form settings-form">
+            <h2>Close the store to orders</h2>
+            <p class="muted">
+              For holidays or when nobody can deliver. Your store and products stay in the Mooda
+              app with your message, but customers can't order until the day you choose. It
+              opens again by itself that day.
+            </p>
+            <p id="pause-status" class="pause-status" role="status"></p>
+            <div class="form-grid">
+              <label>Back on (first day taking orders)<input id="pause-until" name="until" type="date" /></label>
+              <label class="full-width"
+                >Message for customers (optional)<input
+                  name="message"
+                  maxlength="200"
+                  placeholder="We're on holiday. Back on 10 January!"
+              /></label>
+            </div>
+            <div class="account-actions">
+              <button class="action-button" type="submit">Close until that day</button>
+              <button id="open-store-now" class="table-action" type="button" hidden>
+                Open the store now
+              </button>
+            </div>
+            <p id="pause-message" class="form-message" role="status"></p>
           </form>
         </section>
 

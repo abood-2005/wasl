@@ -46,6 +46,7 @@ from backend.store_helpers import (
     piece_text,
     pieces_change,
 )
+from backend.store_pause import day_text, pause_of
 
 router = APIRouter(prefix="/api/customer", tags=["customer"])
 
@@ -332,6 +333,15 @@ def place_order(request: PlaceOrderRequest, customer: dict = Depends(require_cus
                 cursor, request.storeId, lock="share", columns="seller_profile"
             )
             profile = store[0] if isinstance(store[0], dict) else {}
+            paused = pause_of(profile)
+            if paused:
+                raise problem(
+                    409,
+                    "store_paused",
+                    f"This store is closed until {day_text(paused['until'])}.",
+                    until=paused["until"],
+                    message=paused["message"],
+                )
             # The fee for the address's governorate, or the store's default one.
             fee = fee_for(profile, request.address.details.governorateId)
             if fee is None:

@@ -13,6 +13,7 @@ from backend.database import open_database
 from backend.delivery_fees import default_fee, fees_by_governorate
 from backend.short_cache import remembered
 from backend.store_helpers import Color, photo_response
+from backend.store_pause import pause_of
 
 router = APIRouter(prefix="/api/customer", tags=["customer"])
 
@@ -83,6 +84,11 @@ def store_json(row) -> dict:
     # The store's default delivery fee (seller site, Settlements); null until it sets one,
     # and until then the store can't take orders. Some governorates may cost differently.
     fee = default_fee(profile)
+    # Closed to orders until a day (backend/store_pause.py): no delivery fee meanwhile, so
+    # app versions that don't know about pausing show it as not taking orders.
+    paused = pause_of(profile)
+    if paused:
+        fee = None
     return {
         "id": store_id,
         "name": name,
@@ -93,6 +99,8 @@ def store_json(row) -> dict:
         "area": area if area in ("karkh", "risafa") else None,
         "deliveryFee": fee,
         "deliveryFees": fees_by_governorate(profile) if fee is not None else {},
+        # {"until": "2027-01-10", "message": "..."} while closed to orders; else null.
+        "paused": paused,
     }
 
 

@@ -20,6 +20,64 @@ export const settingsMethods = {
     }
   },
 
+  // Closing the store to orders until a day (GET/PUT /api/store/pause).
+  async loadPause() {
+    if (!this.can("editStore")) return;
+    try {
+      const answer = await sellerApi.request("/api/store/pause");
+      this.renderPause(answer.pause);
+    } catch (error) {
+      showMessage("#pause-message", error.message || "Could not load.", true);
+    }
+  },
+
+  renderPause(pause) {
+    const form = document.querySelector("#pause-form");
+    const status = document.querySelector("#pause-status");
+    if (pause) {
+      const day = new Date(`${pause.until}T12:00:00`).toLocaleDateString("en-GB", {
+        day: "numeric",
+        month: "long",
+        year: "numeric"
+      });
+      status.textContent = `Closed to orders until ${day}. Customers see your store and your message, but can't order.`;
+      form.elements.namedItem("until").value = pause.until;
+      form.elements.namedItem("message").value = pause.message;
+    } else {
+      status.textContent = "Your store is taking orders.";
+      form.elements.namedItem("until").value = "";
+      form.elements.namedItem("message").value = "";
+    }
+    status.classList.toggle("is-closed", Boolean(pause));
+    document.querySelector("#open-store-now").hidden = !pause;
+  },
+
+  async savePause(until) {
+    if (!this.can("editStore")) return;
+    const form = document.querySelector("#pause-form");
+    if (until === "") {
+      return showMessage("#pause-message", "Choose the day you're back.", true);
+    }
+    const message = String(form.elements.namedItem("message").value).trim();
+    const buttons = document.querySelectorAll("#pause-form button");
+    buttons.forEach((button) => (button.disabled = true));
+    try {
+      const answer = await sellerApi.request("/api/store/pause", {
+        method: "PUT",
+        body: { until, message }
+      });
+      this.renderPause(answer.pause);
+      showMessage(
+        "#pause-message",
+        answer.pause ? "Saved: your store is closed to orders." : "Your store is taking orders again."
+      );
+    } catch (error) {
+      showMessage("#pause-message", error.message || "Could not save.", true);
+    } finally {
+      buttons.forEach((button) => (button.disabled = false));
+    }
+  },
+
   applySettings(settings) {
     this.store.name = settings.storeName;
     this.renderHeaderAndProfile();
@@ -108,6 +166,12 @@ export const settingsMethods = {
 };
 
 export function bindSettings(portal) {
+  document.querySelector("#pause-form").addEventListener("submit", (event) => {
+    event.preventDefault();
+    portal.savePause(event.currentTarget.elements.namedItem("until").value);
+  });
+  document.querySelector("#open-store-now").addEventListener("click", () => portal.savePause(null));
+  portal.loadPause();
   document.querySelector("#settings-form").addEventListener("submit", (event) => {
     event.preventDefault();
     portal.saveSettings(event.currentTarget);

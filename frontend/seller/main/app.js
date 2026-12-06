@@ -62,6 +62,7 @@ for (const bind of [
 
 const couponForm = document.querySelector("#coupon-form");
 datePicker(document.querySelector("#settlement-report-date"));
+datePicker(document.querySelector("#pause-until"), { placeholder: "Choose the day" });
 dateRangePicker(couponForm.elements.startsOn, couponForm.elements.endsOn, {
   placeholder: "Any time"
 });

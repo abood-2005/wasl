@@ -610,6 +610,20 @@ input[type="file"] {
   margin-bottom: 20px;
 }
 
+/* Settings: closing the store to orders until a day (settings.js). */
+#pause-form {
+  margin-top: 20px;
+}
+#pause-form h2 {
+  margin-top: 0;
+}
+.pause-status {
+  font-weight: bold;
+}
+.pause-status.is-closed {
+  color: #c62828;
+}
+
 /* Ratings page (ratings.js). */
 .ratings-summary {
   display: flex;

@@ -23,6 +23,7 @@ import ProductCard from '@/components/product-card';
 import ErrorState, { LoadMoreError } from '@/components/error-state';
 import MarkLoader from '@/components/mark-loader';
 import { SkeletonBlock, SkeletonGrid } from '@/components/skeleton';
+import StoreClosed from '@/components/store-closed';
 import StoreRating from '@/components/store-rating';
 import {
   addNewItems,
@@ -303,6 +304,8 @@ export default function StoreScreen() {
         </View>
       </View>
 
+      <StoreClosed store={store} style={styles.closed} />
+
       {searchOpen && (
         <View style={[styles.searchBox, { backgroundColor: colors.card, borderColor: colors.border }]}>
           <Ionicons name="search" size={18} color={colors.muted} />
@@ -518,6 +521,10 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 14,
     fontWeight: '600',
+  },
+  closed: {
+    marginHorizontal: GUTTER,
+    marginTop: 16,
   },
   searchBox: {
     flexDirection: 'row',

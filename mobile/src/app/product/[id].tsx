@@ -25,6 +25,7 @@ import QuantityStepper from '@/components/quantity-stepper';
 import RatingStars from '@/components/rating-stars';
 import SizeMeasurements from '@/components/size-measurements';
 import { SkeletonBlock } from '@/components/skeleton';
+import StoreClosed from '@/components/store-closed';
 import StoreRating from '@/components/store-rating';
 import { COLOR_LABELS, type Color } from '@/data/colors';
 import { fetchLooksLike, fetchMoreFromStore, fetchProduct, peekProduct } from '@/data/products-api';
@@ -202,7 +203,9 @@ export default function ProductScreen() {
   const needsSize = sizeStock !== null && size === null;
   // The most the customer can buy of the chosen size and colour.
   const maxQuantity = piecesLeft(product, sizeStock ? size : null, chosenColor?.color ?? null);
-  const canAdd = product.stock > 0 && !needsColor && !needsSize && maxQuantity > 0;
+  // A store closed to orders for now (store.paused) takes nothing into the cart.
+  const canAdd =
+    !store.paused && product.stock > 0 && !needsColor && !needsSize && maxQuantity > 0;
   // "Only 3 left" when 1 to LOW_STOCK pieces are left: of the chosen size once one is picked,
   // otherwise of the chosen colour, otherwise of the whole product.
   const shownStock = sizeStock && size ? sizeStock[size] : (chosenColor?.stock ?? product.stock);
@@ -258,7 +261,9 @@ export default function ProductScreen() {
   }
 
   let buttonLabel = `${t('addToCart')} · ${formatPrice(product.price * quantity, t('currency'))}`;
-  if (product.stock === 0 || colorOptions?.length === 0) {
+  if (store.paused) {
+    buttonLabel = t('storeClosed');
+  } else if (product.stock === 0 || colorOptions?.length === 0) {
     buttonLabel = t('soldOut');
   } else if (needsColor) {
     buttonLabel = t('chooseColor');
@@ -288,6 +293,7 @@ export default function ProductScreen() {
           </View>
           <Ionicons name={isRTL ? 'chevron-back' : 'chevron-forward'} size={22} color={colors.muted} />
         </Pressable>
+        <StoreClosed store={store} />
 
         {/* A new colour starts at its own first photo. */}
         <PhotoCarousel key={chosenColor?.color ?? 'all'} photos={photos} size={width - GUTTER * 2} />
