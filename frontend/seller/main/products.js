@@ -10,6 +10,29 @@ import {
   sizeStockText
 } from "./helpers.js";
 
+// A product is low on stock when it has fewer than LOW_STOCK items in all, or 1 to 6 in one of
+// its sizes or colours (a size or colour at 0 doesn't count). Its card gets a red label
+// listing exactly what is low, and the low numbers turn red.
+const LOW_STOCK = 7;
+
+// A size's or colour's count that is low: some left, but fewer than LOW_STOCK.
+const lowCount = (count) => Number.isInteger(count) && count > 0 && count < LOW_STOCK;
+
+// What is low on a product, one line each: ["Total: 4 left", "Large: 3 left",
+// "Black: 2 left"]; empty when nothing is.
+function lowStockParts(product) {
+  const low = [];
+  if (product.stock < LOW_STOCK) low.push(`Total: ${product.stock} left`);
+  for (const size of sizes) {
+    const count = product.sizeStock?.[size];
+    if (lowCount(count)) low.push(`${size}: ${count} left`);
+  }
+  for (const entry of product.colorStock ?? []) {
+    if (lowCount(entry.stock)) low.push(`${entry.color}: ${entry.stock} left`);
+  }
+  return low;
+}
+
 // The API shrinks photos after upload, so phone photos up to 8 MB are fine.
 const maxPhotoBytes = 8 * 1024 * 1024;
 
@@ -427,6 +450,24 @@ export const productMethods = {
       const picture = document.createElement("div");
       picture.className = "product-image";
       showProductPhoto(picture, product, product.name[0].toUpperCase(), "products");
+      const low = lowStockParts(product);
+      if (low.length) {
+        // "Low stock", then each low size or colour on its own line; "Out of stock" alone
+        // when nothing is left.
+        const badge = document.createElement("div");
+        badge.className = "low-stock-badge";
+        const heading = document.createElement("strong");
+        heading.textContent = product.stock === 0 ? "Out of stock" : "Low stock";
+        badge.append(heading);
+        if (product.stock > 0) {
+          for (const text of low) {
+            const item = document.createElement("span");
+            item.textContent = text;
+            badge.append(item);
+          }
+        }
+        picture.append(badge);
+      }
 
       const copy = document.createElement("div");
       copy.className = "product-copy";
@@ -448,6 +489,7 @@ export const productMethods = {
       facts.className = "product-facts";
       const stock = document.createElement("span");
       stock.textContent = `${product.stock} in stock`;
+      if (product.stock < LOW_STOCK) stock.className = "stock-low";
       const price = document.createElement("strong");
       price.textContent = formatIqd(product.priceIqd);
       facts.append(stock, price);
@@ -460,6 +502,7 @@ export const productMethods = {
         for (const entry of product.colorStock) {
           const item = document.createElement("span");
           item.append(colorSwatch(entry.color), `${entry.color} ${entry.stock}`);
+          if (lowCount(entry.stock)) item.classList.add("stock-low");
           colorLine.append(item);
         }
         copy.append(colorLine);
@@ -467,7 +510,17 @@ export const productMethods = {
       if (product.sizeStock) {
         const sizeLine = document.createElement("div");
         sizeLine.className = "product-sizes";
-        sizeLine.textContent = sizeStockText(product.sizeStock);
+        sizeLine.setAttribute("aria-label", sizeStockText(product.sizeStock));
+        // "S 3 · M 9 · L 12 · XL 0", with the low sizes (1 to 6) in red.
+        sizeStockText(product.sizeStock)
+          .split(" · ")
+          .forEach((text, index) => {
+            if (index) sizeLine.append(" · ");
+            const item = document.createElement("span");
+            item.textContent = text;
+            if (lowCount(product.sizeStock[sizes[index]])) item.className = "stock-low";
+            sizeLine.append(item);
+          });
         copy.append(sizeLine);
       }
       copy.append(facts);
