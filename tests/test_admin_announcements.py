@@ -75,21 +75,36 @@ class RulesTests(unittest.TestCase):
         self.assertEqual(status["nextAt"], (NOON + timedelta(days=3)).isoformat())
         self.assertEqual(status["reasons"], ["At most 3 in 7 days."])
 
-    def test_only_by_day_in_baghdad(self):
-        night = datetime(2026, 12, 7, 23, 30, tzinfo=BAGHDAD)
-        status = announcements.rules(night, [])
-        self.assertFalse(status["canSend"])
-        self.assertEqual(status["nextAt"], datetime(2026, 12, 8, 10, 0, tzinfo=BAGHDAD).isoformat())
-        early = datetime(2026, 12, 7, 6, 0, tzinfo=BAGHDAD)
-        self.assertEqual(
-            announcements.rules(early, [])["nextAt"],
-            datetime(2026, 12, 7, 10, 0, tzinfo=BAGHDAD).isoformat(),
-        )
+    def at(self, day, hour, minute=0):
+        return datetime(2026, 12, day, hour, minute, tzinfo=BAGHDAD)
 
-    def test_a_wait_that_ends_at_night_moves_to_the_morning(self):
-        last = datetime(2026, 12, 6, 23, 0, tzinfo=BAGHDAD)
+    def test_hours_past_midnight(self):
+        # 10:00 until 02:00 at night.
+        for hour in (10, 15, 23, 0, 1):
+            self.assertTrue(announcements.rules(self.at(7, hour, 30), [])["canSend"], hour)
+        for hour in (2, 5, 9):
+            status = announcements.rules(self.at(7, hour, 30), [])
+            self.assertFalse(status["canSend"], hour)
+            self.assertEqual(status["nextAt"], self.at(7, 10).isoformat())
+            self.assertEqual(status["reasons"], ["Only between 10:00 and 02:00 Baghdad time."])
+
+    def test_hours_within_one_day(self):
+        with (
+            mock.patch.object(announcements, "FIRST_HOUR", 10),
+            mock.patch.object(announcements, "LAST_HOUR", 22),
+        ):
+            self.assertTrue(announcements.rules(self.at(7, 21, 59), [])["canSend"])
+            late = announcements.rules(self.at(7, 23, 30), [])
+            self.assertEqual(late["nextAt"], self.at(8, 10).isoformat())
+            early = announcements.rules(self.at(7, 6), [])
+            self.assertEqual(early["nextAt"], self.at(7, 10).isoformat())
+
+    def test_a_wait_that_ends_in_closed_hours_moves_to_the_morning(self):
+        last = self.at(6, 4)
         status = announcements.rules(NOON, [last])
-        self.assertEqual(status["nextAt"], datetime(2026, 12, 8, 10, 0, tzinfo=BAGHDAD).isoformat())
+        self.assertTrue(status["canSend"])
+        status = announcements.rules(self.at(7, 3), [self.at(6, 3, 30)])
+        self.assertEqual(status["nextAt"], self.at(7, 10).isoformat())
 
 
 class SendTests(unittest.TestCase):

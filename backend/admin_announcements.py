@@ -11,7 +11,8 @@ Each phone gets the text in its app language, so both the English and the Arabic
 needed. A tap opens the app's home page, or a store's page.
 
 Rules, so customers don't turn notifications off: one announcement a day (24 hours apart),
-at most 3 in 7 days, and only between 10:00 and 22:00 Baghdad time. The rules are checked
+at most 3 in 7 days, and only between FIRST_HOUR and LAST_HOUR Baghdad time (10:00 to
+02:00 at night). The rules are checked
 again when sending, with the table locked, so two admins can't send at the same moment.
 The phones get it from a background task after the answer; the log has how many, never a
 push token.
@@ -35,8 +36,10 @@ BAGHDAD = ZoneInfo("Asia/Baghdad")
 DAY_GAP = timedelta(hours=24)
 WEEK = timedelta(days=7)
 PER_WEEK = 3
-FIRST_HOUR = 10  # 10:00 Baghdad
-LAST_HOUR = 2  # until 22:00
+# Sending hours, Baghdad time: from FIRST_HOUR until LAST_HOUR. An end before the start
+# means the next night (10 and 2: from 10:00 until 02:00).
+FIRST_HOUR = 10
+LAST_HOUR = 2
 
 Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=60)]
 Body = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=200)]
@@ -61,6 +64,17 @@ def when(value) -> str | None:
     return value.isoformat() if value else None
 
 
+def sending_hour(hour: int) -> bool:
+    """Whether announcements may go out in this Baghdad hour (0-23)."""
+    if FIRST_HOUR < LAST_HOUR:
+        return FIRST_HOUR <= hour < LAST_HOUR
+    return hour >= FIRST_HOUR or hour < LAST_HOUR
+
+
+def hours_text() -> str:
+    return f"Only between {FIRST_HOUR:02d}:00 and {LAST_HOUR:02d}:00 Baghdad time."
+
+
 def next_allowed(now: datetime, recent: list[datetime]) -> datetime:
     """The first moment the rules allow the next announcement. `recent`: the sending times
     of the last 7 days, newest first."""
@@ -70,10 +84,10 @@ def next_allowed(now: datetime, recent: list[datetime]) -> datetime:
     if len(recent) >= PER_WEEK and recent[PER_WEEK - 1] + WEEK > at:
         at = recent[PER_WEEK - 1] + WEEK
     local = at.astimezone(BAGHDAD)
-    if local.hour < FIRST_HOUR:
-        at = datetime.combine(local.date(), time(FIRST_HOUR), BAGHDAD)
-    elif local.hour >= LAST_HOUR:
-        at = datetime.combine(local.date() + timedelta(days=1), time(FIRST_HOUR), BAGHDAD)
+    if not sending_hour(local.hour):
+        # Closed: wait for FIRST_HOUR, today, or tomorrow when it has passed today.
+        day = local.date() + timedelta(days=1 if local.hour >= FIRST_HOUR else 0)
+        at = datetime.combine(day, time(FIRST_HOUR), BAGHDAD)
     return at
 
 
@@ -85,9 +99,8 @@ def rules(now: datetime, recent: list[datetime]) -> dict:
         reasons.append("One announcement a day: the last went less than 24 hours ago.")
     if len([sent for sent in recent if sent + WEEK > now]) >= PER_WEEK:
         reasons.append(f"At most {PER_WEEK} in 7 days.")
-    hour = now.astimezone(BAGHDAD).hour
-    if not FIRST_HOUR <= hour < LAST_HOUR:
-        reasons.append("Only between 10:00 and 22:00 Baghdad time.")
+    if not sending_hour(now.astimezone(BAGHDAD).hour):
+        reasons.append(hours_text())
     can_send = at <= now
     return {"canSend": can_send, "nextAt": None if can_send else when(at), "reasons": reasons}
 
