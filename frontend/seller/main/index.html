@@ -34,6 +34,7 @@
     <link rel="modulepreload" href="../shared/date-picker.js" />
     <link rel="modulepreload" href="./helpers.js" />
     <link rel="modulepreload" href="./contact.js" />
+    <link rel="modulepreload" href="./new-order-alert.js" />
     <script src="../shared/chart.umd.min.js" defer></script>
     <script src="./auth-guard.js"></script>
   </head>
@@ -90,6 +91,20 @@
             ><strong id="header-store-name"></strong><small id="header-workspace-role"></small
           ></span>
         </div>
+        <button
+          id="new-order-sound"
+          class="sign-out-button"
+          type="button"
+          aria-pressed="true"
+          title="Sound for new orders is on"
+        >
+          <svg class="sign-out-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
+            <path d="M10.3 21a1.9 1.9 0 0 0 3.4 0" />
+            <path class="bell-off-line" d="M3 3l18 18" hidden />
+          </svg>
+          <span>Sound on</span>
+        </button>
         <a
           id="seller-contact-whatsapp"
           class="sign-out-button"

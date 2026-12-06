@@ -1,6 +1,7 @@
 // Seller portal start-up: builds the portal from the page files and wires them up.
 // auth-guard.js has already checked the sign-in and put the profile in window.waslCloudProfile.
 import { showWhatsAppContact } from "./contact.js";
+import { startNewOrderAlerts } from "./new-order-alert.js";
 import { SellerNavigation } from "./navigation.js";
 import { SellerPortal } from "./portal.js";
 import { overviewMethods, bindOverview } from "./overview.js";
@@ -115,3 +116,11 @@ for (const page of ["orders", "overview"]) {
 }
 
 showWhatsAppContact(window.waslCloudProfile?.storeName);
+
+// A chime, a desktop notification and "(3) Mooda Seller" in the tab when New orders arrive.
+startNewOrderAlerts({
+  whenArrived: () => {
+    portal.checkNewOrders();
+    portal.loadOverview({ background: true });
+  }
+});

@@ -878,6 +878,10 @@ input[type="file"] {
   .top-bar {
     flex-wrap: wrap;
   }
+  /* The bell keeps only its icon, so the header fits. */
+  #new-order-sound span {
+    display: none;
+  }
   .header-actions {
     width: 100%;
     justify-content: space-between;
