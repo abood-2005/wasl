@@ -564,27 +564,7 @@ input[type="file"] {
   max-height: 320px;
   object-fit: contain;
 }
-/* Fewer than 7 in all, in a size or in a colour (products.js, LOW_STOCK). */
-.low-stock-badge {
-  position: absolute;
-  top: 10px;
-  left: 10px;
-  display: grid;
-  gap: 1px;
-  max-width: calc(100% - 20px);
-  padding: 5px 9px;
-  border-radius: 4px;
-  color: white;
-  background: #c62828;
-  font-size: 12px;
-  line-height: 1.35;
-  text-align: left;
-  box-shadow: 0 2px 6px #0003;
-}
-.low-stock-badge strong {
-  font-size: 12px;
-  letter-spacing: 0.02em;
-}
+/* Low stock numbers on a product's card (products.js, LOW_STOCK). */
 .stock-low {
   color: #c62828;
   font-weight: bold;
