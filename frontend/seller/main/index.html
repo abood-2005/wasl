@@ -367,8 +367,49 @@
                 Manage product details, pictures, and stock.
               </p>
             </div>
-            <button id="show-product-form" class="action-button" type="button">Add product</button>
+            <div class="heading-actions">
+              <button id="show-product-sheet" class="table-action" type="button" hidden>
+                Add from a sheet
+              </button>
+              <button id="show-product-form" class="action-button" type="button">Add product</button>
+            </div>
           </div>
+          <section id="product-sheet" class="content-card product-sheet" hidden>
+            <div class="form-heading">
+              <h2>Add products from a sheet</h2>
+              <button class="text-button" id="close-product-sheet" type="button">Close</button>
+            </div>
+            <p class="muted">
+              For many products at once. Fill in the Mooda sheet in Excel: one row for each
+              product, or for each colour and size of it. Photos are added afterwards, one by one,
+              from each product's Edit.
+            </p>
+            <ol class="sheet-steps">
+              <li>
+                <button id="download-product-sheet" class="table-action" type="button">
+                  Download the Mooda sheet
+                </button>
+                <span class="muted">Its "How to fill" page has an example.</span>
+              </li>
+              <li>
+                <button id="choose-product-sheet" class="file-button" type="button">
+                  Choose the filled sheet</button
+                ><input id="product-sheet-input" type="file" accept=".xlsx,.csv" hidden /><span
+                  id="product-sheet-filename"
+                  class="muted"
+                  >No file chosen</span
+                >
+              </li>
+            </ol>
+            <p id="product-sheet-summary" class="sheet-summary" hidden></p>
+            <ul id="product-sheet-problems" class="sheet-problems" hidden></ul>
+            <div class="account-actions">
+              <button id="add-product-sheet" class="action-button" type="button" hidden>
+                Add products
+              </button>
+            </div>
+            <p id="product-sheet-message" class="form-message" role="status"></p>
+          </section>
           <div id="product-form-home">
             <form id="product-form" class="content-card editor-form" hidden>
               <div class="form-heading">

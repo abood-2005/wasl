@@ -54,6 +54,7 @@ from backend.store_orders import router as store_orders_router
 from backend.store_overview import router as store_overview_router
 from backend.store_pause import router as store_pause_router
 from backend.store_photo import router as store_photo_router
+from backend.store_product_sheet import router as store_product_sheet_router
 from backend.store_products import router as store_products_router
 from backend.store_ratings import router as store_ratings_router
 from backend.store_reports import router as store_reports_router
@@ -182,6 +183,7 @@ app.include_router(admin_coupons_router)
 app.include_router(admin_security_router)
 app.include_router(store_photo_router)
 app.include_router(store_products_router)
+app.include_router(store_product_sheet_router)
 app.include_router(store_settings_router)
 app.include_router(delivery_fees_router)
 app.include_router(store_orders_router)

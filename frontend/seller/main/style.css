@@ -620,6 +620,40 @@ input[type="file"] {
 #pause-form .account-actions {
   margin-top: 16px;
 }
+
+/* Products: adding many from a sheet (product-sheet.js). */
+.heading-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.product-sheet {
+  margin-bottom: 20px;
+}
+.product-sheet h2 {
+  margin-top: 0;
+}
+.sheet-steps {
+  display: grid;
+  gap: 12px;
+  padding-left: 22px;
+}
+.sheet-steps li > * + * {
+  margin-left: 10px;
+}
+.sheet-summary {
+  font-weight: bold;
+}
+.sheet-summary.error {
+  color: #c62828;
+}
+.sheet-problems {
+  max-height: 320px;
+  overflow-y: auto;
+  padding-left: 22px;
+  line-height: 1.6;
+}
 .pause-status {
   font-weight: bold;
 }

@@ -7,6 +7,7 @@ import { SellerPortal } from "./portal.js";
 import { overviewMethods, bindOverview } from "./overview.js";
 import { orderMethods, bindOrders } from "./orders.js";
 import { productMethods, bindProducts } from "./products.js";
+import { productSheetMethods, bindProductSheet } from "./product-sheet.js";
 import { settlementMethods, bindSettlements } from "./settlements.js";
 import { backOfficeMethods, bindBackOffice } from "./back-office.js";
 import { accountMethods, bindAccounts } from "./accounts.js";
@@ -28,6 +29,7 @@ Object.assign(
   overviewMethods,
   orderMethods,
   productMethods,
+  productSheetMethods,
   settlementMethods,
   backOfficeMethods,
   accountMethods,
@@ -46,6 +48,7 @@ for (const bind of [
   bindOverview,
   bindOrders,
   bindProducts,
+  bindProductSheet,
   bindSettlements,
   bindBackOffice,
   bindAccounts,
