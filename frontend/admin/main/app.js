@@ -20,6 +20,8 @@ import { StoreHealthView } from "./store-health-view.js";
 import { ProductsView } from "./products-view.js";
 import { CommentsView } from "./comments-view.js";
 import { AnnouncementsView } from "./announcements-view.js";
+import { OrdersView } from "./orders-view.js";
+import { CategoriesView } from "./categories-view.js";
 import { dateRangePicker } from "../shared/date-picker.js";
 class AdminNavigation {
   constructor(buttons, pages) {
@@ -525,3 +527,10 @@ const announcementsView = new AnnouncementsView(
 document
   .querySelector('[data-page="announcements"]')
   .addEventListener("click", () => announcementsView.open());
+
+// Find an order by reference (orders-view.js) and the product categories (categories-view.js).
+new OrdersView(document.querySelector('[data-view="orders"]'));
+const categoriesView = new CategoriesView(document.querySelector('[data-view="categories"]'));
+document
+  .querySelector('[data-page="categories"]')
+  .addEventListener("click", () => categoriesView.load());

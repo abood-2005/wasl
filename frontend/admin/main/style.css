@@ -1384,6 +1384,21 @@ textarea {
   color: #6b615a;
 }
 
+/* Categories (categories-view.js). */
+.category-actions {
+  display: flex;
+  gap: 6px;
+  white-space: nowrap;
+}
+#category-body input {
+  width: 100%;
+  min-width: 140px;
+  padding: 6px 8px;
+  border: 1px solid #cfc7bb;
+  border-radius: 6px;
+  font: inherit;
+}
+
 /* Announcements (announcements-view.js). */
 .announce-status {
   padding: 10px 12px;

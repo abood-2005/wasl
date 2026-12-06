@@ -144,6 +144,19 @@
             </svg>
             <span>Announcements</span>
           </button>
+          <button type="button" class="nav-button" data-page="orders">
+            <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="10.5" cy="10.5" r="6"></circle>
+              <path d="M15 15l5 5"></path>
+            </svg>
+            <span>Find an order</span>
+          </button>
+          <button type="button" class="nav-button" data-page="categories">
+            <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"></path>
+            </svg>
+            <span>Categories</span>
+          </button>
 
           <button type="button" class="nav-button" data-page="activity">
             <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
@@ -949,6 +962,78 @@
                 </tr>
               </thead>
               <tbody id="announce-history-body"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section data-view="orders" class="orders-page" hidden>
+          <h2>Find an order</h2>
+          <p>
+            Type an order's reference, like ORD-1038 (or just 1038). Each store numbers its own
+            orders, so it can be in more than one store: each is listed. Click an order for where
+            it goes and each step: placed, status changes (who and when), address changes, rating.
+          </p>
+          <form id="order-lookup" class="customer-search" role="search">
+            <label class="admin-search-field"
+              >Order reference
+              <input
+                name="reference"
+                type="search"
+                placeholder="ORD-1038"
+                autocomplete="off"
+                maxlength="60"
+            /></label>
+            <button class="table-action" type="submit">Find</button>
+          </form>
+          <p id="order-lookup-message" role="status" aria-live="polite"></p>
+          <div class="table-scroll">
+            <table class="data-table customer-orders">
+              <thead>
+                <tr>
+                  <th scope="col">Placed</th>
+                  <th scope="col">Store</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Customer</th>
+                  <th scope="col">Products</th>
+                  <th scope="col">Total</th>
+                  <th scope="col">From</th>
+                </tr>
+              </thead>
+              <tbody id="order-lookup-body"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section data-view="categories" class="categories-page" hidden>
+          <h2>Categories</h2>
+          <p>
+            The product categories sellers choose from and the app filters by. Renaming keeps a
+            category's products in it. A category shows in the app once it has products in stock.
+          </p>
+          <form id="category-add" class="customer-search">
+            <label class="admin-search-field"
+              >English name
+              <input name="nameEn" type="text" maxlength="40" placeholder="Kids shoes"
+            /></label>
+            <label class="admin-search-field" dir="rtl" lang="ar"
+              >الاسم بالعربي
+              <input name="nameAr" type="text" maxlength="40" placeholder="أحذية أطفال"
+            /></label>
+            <button class="table-action" type="submit">Add category</button>
+          </form>
+          <p id="category-message" role="status" aria-live="polite"></p>
+          <div class="table-scroll">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th scope="col">#</th>
+                  <th scope="col">English</th>
+                  <th scope="col">Arabic</th>
+                  <th scope="col">Products</th>
+                  <th scope="col"></th>
+                </tr>
+              </thead>
+              <tbody id="category-body"></tbody>
             </table>
           </div>
         </section>

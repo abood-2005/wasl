@@ -1,6 +1,6 @@
 import { apiRequest } from "../api.js";
 
-const when = (iso) =>
+export const when = (iso) =>
   iso ? new Date(iso).toLocaleString("en-GB", { timeZone: "Asia/Baghdad" }) : "—";
 const day = (iso) =>
   iso
@@ -11,14 +11,14 @@ const day = (iso) =>
         year: "numeric"
       })
     : "—";
-const iqd = (value) => `${Number(value ?? 0).toLocaleString("en-US")} IQD`;
+export const iqd = (value) => `${Number(value ?? 0).toLocaleString("en-US")} IQD`;
 
 // An order still New, Confirmed or With courier this many days after it was placed is waiting.
 const WAIT_DAYS = 2;
 const OPEN = new Set(["New", "Confirmed", "With courier"]);
 const DAY_MS = 24 * 60 * 60 * 1000;
 // Whole days since the order was placed, when it is open and older than WAIT_DAYS; else null.
-function waitingDays(order) {
+export function waitingDays(order) {
   if (!OPEN.has(order.status) || !order.placedAt) return null;
   const waited = Date.now() - new Date(order.placedAt).getTime();
   return waited > WAIT_DAYS * DAY_MS ? Math.floor(waited / DAY_MS) : null;
@@ -34,6 +34,43 @@ function emptyRow(body, columns, text) {
   const element = body.insertRow().insertCell();
   element.colSpan = columns;
   element.textContent = text;
+}
+
+// Where the order goes, then each step from the store's activity log. order.timeline: the
+// steps, null while loading, or the error text. Also used by orders-view.js.
+export function fillTimeline(space, order) {
+  const to = document.createElement("p");
+  to.className = "customer-timeline-to";
+  to.dir = "auto";
+  to.textContent =
+    `Deliver to: ${order.customer || "—"} · ${order.phone || "—"} · ` +
+    [order.area, order.address].filter(Boolean).join(" · ");
+  space.append(to);
+
+  const steps = order.timeline;
+  if (steps == null || typeof steps === "string") {
+    space.append(steps ?? "Loading the timeline...");
+    return;
+  }
+  if (!steps.length) {
+    space.append("No steps in the activity log (it may have been cleared).");
+    return;
+  }
+  const list = document.createElement("ol");
+  list.className = "customer-timeline";
+  for (const step of steps) {
+    const item = document.createElement("li");
+    const time = document.createElement("strong");
+    time.textContent = when(step.at);
+    const what = document.createElement("span");
+    what.dir = "auto";
+    what.textContent = `${step.action}: ${step.details}`;
+    const who = document.createElement("small");
+    who.textContent = `by ${step.by}`;
+    item.append(time, what, who);
+    list.append(item);
+  }
+  space.append(list);
 }
 
 // The admin Customers page (backend/admin_customers.py): find an app customer by phone or
@@ -257,39 +294,7 @@ export class CustomersView {
     orderRow.after(holder);
     const space = holder.insertCell();
     space.colSpan = 7;
-
-    const to = document.createElement("p");
-    to.className = "customer-timeline-to";
-    to.dir = "auto";
-    to.textContent =
-      `Deliver to: ${order.customer || "—"} · ${order.phone || "—"} · ` +
-      [order.area, order.address].filter(Boolean).join(" · ");
-    space.append(to);
-
-    const steps = order.timeline;
-    if (steps == null || typeof steps === "string") {
-      space.append(steps ?? "Loading the timeline...");
-      return;
-    }
-    if (!steps.length) {
-      space.append("No steps in the activity log (it may have been cleared).");
-      return;
-    }
-    const list = document.createElement("ol");
-    list.className = "customer-timeline";
-    for (const step of steps) {
-      const item = document.createElement("li");
-      const time = document.createElement("strong");
-      time.textContent = when(step.at);
-      const what = document.createElement("span");
-      what.dir = "auto";
-      what.textContent = `${step.action}: ${step.details}`;
-      const who = document.createElement("small");
-      who.textContent = `by ${step.by}`;
-      item.append(time, what, who);
-      list.append(item);
-    }
-    space.append(list);
+    fillTimeline(space, order);
   }
 
   async act(path, body, doneText) {
