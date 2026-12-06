@@ -41,21 +41,39 @@ function showBell(on) {
   bell.querySelector("span").textContent = on ? "Sound on" : "Sound off";
 }
 
-// Browsers only let a page play sound after someone clicked or typed on it, so the sound
-// is made ready at the first click or key press.
-function readyAudio() {
-  if (!audio) {
-    const AudioContext = window.AudioContext || window.webkitAudioContext;
-    if (!AudioContext) return;
-    audio = new AudioContext();
+// Browsers only let a page play sound once someone has clicked or typed on it since it
+// opened. The sound is made ready at the first click or key press, and woken again before
+// each chime, because the browser may pause it while nothing plays. Answers whether it can
+// play now.
+async function readyAudio() {
+  try {
+    if (!audio) {
+      const AudioContext = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContext) return false;
+      if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return false;
+      audio = new AudioContext();
+    }
+    if (audio.state !== "running") {
+      // resume() never answers while the browser doesn't allow sound: give up after 2 s.
+      await Promise.race([
+        audio.resume(),
+        new Promise((resolve) => window.setTimeout(resolve, 2000))
+      ]);
+    }
+    return audio.state === "running";
+  } catch {
+    return false;
   }
-  if (audio.state === "suspended") audio.resume().catch(() => {});
 }
 
 // Two rising notes, played twice, made in the browser (no sound file). The triangle tone
 // sounds fuller than a pure sine, and the limiter keeps full volume from crackling.
-function chime() {
-  if (!soundOn() || !audio || audio.state !== "running") return;
+async function chime() {
+  if (!soundOn()) return;
+  if (!(await readyAudio())) {
+    console.info("New-order sound not played: click anywhere on the seller site once.");
+    return;
+  }
   const limiter = audio.createDynamicsCompressor();
   limiter.threshold.value = -6;
   limiter.ratio.value = 12;
@@ -133,8 +151,8 @@ export function startNewOrderAlerts({ whenArrived } = {}) {
   document.querySelector("#new-order-sound")?.addEventListener("click", () => {
     const on = !soundOn();
     setSoundOn(on);
-    readyAudio();
     if (on) chime();
+    else readyAudio();
     if ("Notification" in window && Notification.permission === "default") {
       Notification.requestPermission().catch(() => {});
     }
