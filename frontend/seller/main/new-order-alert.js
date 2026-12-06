@@ -52,24 +52,31 @@ function readyAudio() {
   if (audio.state === "suspended") audio.resume().catch(() => {});
 }
 
-// Two short rising notes, made in the browser (no sound file).
+// Two rising notes, played twice, made in the browser (no sound file). The triangle tone
+// sounds fuller than a pure sine, and the limiter keeps full volume from crackling.
 function chime() {
   if (!soundOn() || !audio || audio.state !== "running") return;
+  const limiter = audio.createDynamicsCompressor();
+  limiter.threshold.value = -6;
+  limiter.ratio.value = 12;
+  limiter.connect(audio.destination);
   const start = audio.currentTime + 0.02;
   [
     [880, 0],
-    [1320, 0.18]
+    [1320, 0.22],
+    [880, 0.7],
+    [1320, 0.92]
   ].forEach(([frequency, delay]) => {
     const tone = audio.createOscillator();
     const volume = audio.createGain();
-    tone.type = "sine";
+    tone.type = "triangle";
     tone.frequency.value = frequency;
     volume.gain.setValueAtTime(0.0001, start + delay);
-    volume.gain.exponentialRampToValueAtTime(0.3, start + delay + 0.02);
-    volume.gain.exponentialRampToValueAtTime(0.0001, start + delay + 0.35);
-    tone.connect(volume).connect(audio.destination);
+    volume.gain.exponentialRampToValueAtTime(1, start + delay + 0.02);
+    volume.gain.exponentialRampToValueAtTime(0.0001, start + delay + 0.5);
+    tone.connect(volume).connect(limiter);
     tone.start(start + delay);
-    tone.stop(start + delay + 0.4);
+    tone.stop(start + delay + 0.55);
   });
 }
 
