@@ -1,0 +1,132 @@
+"""Back-in-stock alerts (backend/stock_alerts.py) and sending them (backend/push.py)."""
+
+import unittest
+from contextlib import contextmanager
+from unittest import mock
+
+from fastapi import HTTPException
+
+from backend import push, stock_alerts
+
+TOKEN = "ExponentPushToken[abc]"
+SIZES = {"Small": 0, "Medium": 2, "Large": 0, "XLarge": 1}
+COLOURS = {
+    "colorStock": [
+        {
+            "color": "Black",
+            "stock": 2,
+            "sizeStock": {"Small": 0, "Medium": 2, "Large": 0, "XLarge": 0},
+        },
+        {
+            "color": "Red",
+            "stock": 0,
+            "sizeStock": {"Small": 0, "Medium": 0, "Large": 0, "XLarge": 0},
+        },
+    ]
+}
+
+
+class PretendDatabase:
+    """Answers fetchone() from `one` in turn and fetchall() from `rows` in turn."""
+
+    def __init__(self, one=(), rows=()):
+        self.one = list(one)
+        self.rows = list(rows)
+        self.statements = []
+
+    @contextmanager
+    def open(self):
+        database = self
+
+        class Cursor:
+            def execute(self, sql, values=None):
+                database.statements.append((" ".join(sql.split()), values))
+
+            def fetchone(self):
+                return database.one.pop(0)
+
+            def fetchall(self):
+                return database.rows.pop(0)
+
+        class Connection:
+            @contextmanager
+            def cursor(self):
+                yield Cursor()
+
+        yield Connection()
+
+
+class PieceTests(unittest.TestCase):
+    def test_stock_of_each_kind_of_piece(self):
+        self.assertEqual(stock_alerts.piece_stock({}, 0, "", ""), 0)
+        self.assertEqual(stock_alerts.piece_stock({"sizeStock": SIZES}, 3, "", "Medium"), 2)
+        self.assertEqual(stock_alerts.piece_stock({"sizeStock": SIZES}, 3, "", "Small"), 0)
+        self.assertEqual(stock_alerts.piece_stock(COLOURS, 2, "Black", ""), 2)
+        self.assertEqual(stock_alerts.piece_stock(COLOURS, 2, "Black", "Small"), 0)
+        self.assertEqual(stock_alerts.piece_stock(COLOURS, 2, "Red", ""), 0)
+        # A colour the product doesn't have.
+        self.assertEqual(stock_alerts.piece_stock(COLOURS, 2, "Blue", ""), 0)
+
+    def test_only_pieces_the_product_has(self):
+        self.assertTrue(stock_alerts.has_piece(COLOURS, "Red", "Small"))
+        self.assertFalse(stock_alerts.has_piece(COLOURS, "Blue", ""))
+        self.assertFalse(stock_alerts.has_piece(COLOURS, "", "Small"))
+        self.assertTrue(stock_alerts.has_piece({"sizeStock": SIZES}, "", "Small"))
+        self.assertFalse(stock_alerts.has_piece({}, "", "Small"))
+
+
+class AddAlertTests(unittest.TestCase):
+    def add(self, database, **piece):
+        request = stock_alerts.Alert(token=TOKEN, productId="p1", **piece)
+        with mock.patch.object(stock_alerts, "open_database", database.open):
+            stock_alerts.add_alert(request)
+
+    def test_waits_for_a_sold_out_size(self):
+        database = PretendDatabase(one=[(1,), ("s1", {"sizeStock": SIZES}, 3), (0,)])
+        self.add(database, size="Small")
+        self.assertEqual(database.statements[-1][1], (TOKEN, "s1", "p1", "", "Small"))
+
+    def test_a_piece_in_stock_is_refused(self):
+        database = PretendDatabase(one=[(1,), ("s1", {"sizeStock": SIZES}, 3)])
+        with self.assertRaises(HTTPException) as caught:
+            self.add(database, size="Medium")
+        self.assertEqual(caught.exception.status_code, 409)
+
+    def test_a_phone_without_notifications_is_refused(self):
+        database = PretendDatabase(one=[None])
+        with self.assertRaises(HTTPException) as caught:
+            self.add(database, color="Red")
+        self.assertEqual(caught.exception.status_code, 409)
+
+    def test_an_unknown_colour_is_refused(self):
+        with self.assertRaises(HTTPException) as caught:
+            self.add(PretendDatabase(), color="Rainbow")
+        self.assertEqual(caught.exception.status_code, 400)
+
+
+class SendTests(unittest.TestCase):
+    def test_only_pieces_back_in_stock_are_sent_once(self):
+        rows = [
+            (TOKEN, "p1", "Black", "Medium", "Dress", COLOURS, 2, "en"),
+            (TOKEN, "p1", "Red", "", "Dress", COLOURS, 2, "ar"),
+        ]
+        database = PretendDatabase(rows=[rows, [(TOKEN, "p1", "Black", "Medium")]])
+        with (
+            mock.patch.object(push, "open_database", database.open),
+            mock.patch.object(push, "send") as send,
+            mock.patch.object(push, "log_event"),
+        ):
+            push.send_back_in_stock_alerts()
+        # Only Black, Medium is claimed (Red is still sold out).
+        self.assertEqual(database.statements[2][1][2], ["Black"])
+        (sent,) = send.call_args.args[0]
+        self.assertEqual(sent["data"], {"url": "/product/p1"})
+        self.assertIn('"Dress" (Black, Medium) is back in stock', sent["body"])
+
+    def test_arabic_names_of_the_piece(self):
+        self.assertEqual(push.piece_words("ar", "Black", "Small"), " (أسود، صغير)")
+        self.assertEqual(push.piece_words("en", "", ""), "")
+
+
+if __name__ == "__main__":
+    unittest.main()

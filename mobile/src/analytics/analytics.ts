@@ -30,6 +30,7 @@ type Events = {
   sign_in_completed: { is_new_customer: boolean; return_to_checkout: boolean };
   favorite_updated: { favorite_type: 'product' | 'store'; action: 'saved' | 'removed'; favorite_id: string };
   photo_search_completed: { product_count: number };
+  stock_alert_added: { product_id: string };
   assistant_answered: { request_type: 'text' | 'photo'; product_count: number; order_count: number };
 };
 

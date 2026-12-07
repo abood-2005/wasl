@@ -77,7 +77,15 @@ def list_products(identity: dict = Depends(require_permission(Permission.VIEW_PR
                        (SELECT jsonb_object_agg(c.color, c.photo_version)
                         FROM wasl_product_color_photos AS c
                         WHERE c.store_id = p.store_id AND c.product_id = p.id),
-                       p.hidden_at, p.hidden_reason
+                       p.hidden_at, p.hidden_reason,
+                       -- Phones waiting for a sold-out piece: [{"color", "size", "count"}].
+                       (SELECT jsonb_agg(jsonb_build_object(
+                                   'color', w.color, 'size', w.size, 'count', w.n)
+                               ORDER BY w.n DESC, w.color, w.size)
+                        FROM (SELECT a.color, a.size, count(*) AS n
+                              FROM wasl_stock_alerts AS a
+                              WHERE a.store_id = p.store_id AND a.product_id = p.id
+                              GROUP BY a.color, a.size) AS w)
                 FROM wasl_products AS p
                 WHERE p.store_id = %s
                 ORDER BY p.id
@@ -98,6 +106,8 @@ def list_products(identity: dict = Depends(require_permission(Permission.VIEW_PR
             "hiddenByMooda": (
                 {"at": hidden_at.isoformat(), "reason": hidden_reason or ""} if hidden_at else None
             ),
+            # "Notify me" in the app (backend/stock_alerts.py): how many wait for what.
+            "waitingForStock": waiting or [],
         }
         for (
             product_id,
@@ -108,6 +118,7 @@ def list_products(identity: dict = Depends(require_permission(Permission.VIEW_PR
             color_photos,
             hidden_at,
             hidden_reason,
+            waiting,
         ) in rows
     ]
 

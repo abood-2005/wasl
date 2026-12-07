@@ -499,6 +499,23 @@ export const productMethods = {
           });
         copy.append(sizeLine);
       }
+      if (product.waitingForStock?.length) {
+        // Customers who tapped "Notify me" in the app on a sold-out piece; they get a
+        // notification when it has stock again.
+        const waiting = document.createElement("p");
+        waiting.className = "product-waiting";
+        const say = window.moodaTranslate ?? ((text) => text);
+        waiting.textContent =
+          "Waiting for stock: " +
+          product.waitingForStock
+            .map((entry) => {
+              const piece = [entry.color, entry.size].filter(Boolean).map(say).join(", ");
+              return `${piece || "Any"} ${entry.count}`;
+            })
+            .join(" · ");
+        waiting.title = "Customers who asked the app to tell them when it's back in stock";
+        copy.append(waiting);
+      }
       copy.append(facts);
       if (this.can("productWrite")) {
         const editButton = document.createElement("button");

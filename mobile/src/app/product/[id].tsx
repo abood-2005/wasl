@@ -4,6 +4,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useEffect, useState } from 'react';
 import {
+  Alert,
   Pressable,
   ScrollView,
   Share,
@@ -30,9 +31,11 @@ import StoreRating from '@/components/store-rating';
 import { COLOR_LABELS, type Color } from '@/data/colors';
 import { fetchLooksLike, fetchMoreFromStore, fetchProduct, peekProduct } from '@/data/products-api';
 import { piecesLeft } from '@/data/stock';
+import { addStockAlert, listStockAlerts, removeStockAlert } from '@/data/stock-alerts-api';
 import { SIZES, type ProductCardItem, type ProductDetails, type Size } from '@/data/types';
 import { useFavorites } from '@/favorites/favorites-context';
 import { useRecentlyViewed } from '@/history/recently-viewed-context';
+import { thisPhonesPushToken } from '@/notifications/push-token';
 import type { StringKey } from '@/i18n/strings';
 import { useSettings } from '@/settings/settings-context';
 import { formatPrice } from '@/utils/format';
@@ -53,8 +56,11 @@ const LOW_STOCK = 7;
 
 // A product's one colour in stock, chosen for the customer; null when there are several (or none).
 function onlyColor(product: ProductDetails | null): Color | null {
-  return product?.colors?.length === 1 ? product.colors[0].color : null;
+  return product?.colors?.length === 1 && !product.soldOutColors?.length ? product.colors[0].color : null;
 }
+
+// One "Notify me" alert of this product: '' for no colour or size.
+const alertKey = (color: string, size: string) => `${color}|${size}`;
 
 export default function ProductScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -83,6 +89,9 @@ export default function ProductScreen() {
   const [failed, setFailed] = useState(false);
   // Raised by Try again, to load once more.
   const [attempt, setAttempt] = useState(0);
+  // The sold-out pieces of this product the phone waits for ("Notify me"), as alertKey()s.
+  const [alerts, setAlerts] = useState<Set<string>>(() => new Set());
+  const [alertBusy, setAlertBusy] = useState(false);
   // Opening a product puts it first in "Recently viewed" on Home.
   useEffect(() => {
     if (id) {
@@ -105,9 +114,12 @@ export default function ProductScreen() {
           setSize(null);
           setQuantity(1);
         }
-        // A colour that sold out since is no longer chosen.
+        // A colour the product no longer has is no longer chosen.
         setColor((chosen) =>
-          result?.colors?.some((option) => option.color === chosen) ? chosen : onlyColor(result),
+          result?.colors?.some((option) => option.color === chosen) ||
+          result?.soldOutColors?.some((option) => option.color === chosen)
+            ? chosen
+            : onlyColor(result),
         );
         setLoading(false);
       })
@@ -136,6 +148,24 @@ export default function ProductScreen() {
       current = false;
     };
   }, [storeId, id]);
+
+  // What this phone already waits for, so "Notify me" shows as on.
+  useEffect(() => {
+    const token = thisPhonesPushToken();
+    if (!token || !id) return;
+    let current = true;
+    listStockAlerts(token)
+      .then((found) => {
+        if (!current) return;
+        setAlerts(
+          new Set(found.filter((alert) => alert.productId === id).map((alert) => alertKey(alert.color, alert.size))),
+        );
+      })
+      .catch(() => {});
+    return () => {
+      current = false;
+    };
+  }, [id]);
 
   // "Looks like this": products whose photos look like this one, from any store.
   useEffect(() => {
@@ -194,11 +224,18 @@ export default function ProductScreen() {
   const { store } = product;
   const textAlign = 'left';
   const favorite = isFavoriteProduct(product.id);
-  // A product with colours: only those in stock, each with its own stock and sizes.
+  // A product with colours: those in stock, each with its own stock and sizes.
   const colorOptions = product.colors ?? null;
-  const chosenColor = colorOptions?.find((option) => option.color === color) ?? null;
-  // The sizes' stock of the chosen colour, or of the whole product.
-  const sizeStock = colorOptions ? (chosenColor?.sizeStock ?? product.sizeStock) : product.sizeStock;
+  // And the sold-out ones after them, chosen only for "Notify me".
+  const pickerOptions = colorOptions ? [...colorOptions, ...(product.soldOutColors ?? [])] : null;
+  const chosenColor = pickerOptions?.find((option) => option.color === color) ?? null;
+  const colorSoldOut = chosenColor !== null && chosenColor.stock === 0;
+  // The sizes' stock of the chosen colour, or of the whole product; none for a sold-out colour.
+  const sizeStock = colorOptions
+    ? colorSoldOut
+      ? null
+      : (chosenColor?.sizeStock ?? product.sizeStock)
+    : product.sizeStock;
   const needsColor = colorOptions !== null && chosenColor === null;
   const needsSize = sizeStock !== null && size === null;
   // The most the customer can buy of the chosen size and colour.
@@ -212,6 +249,14 @@ export default function ProductScreen() {
   const lowStock = shownStock >= 1 && shownStock <= LOW_STOCK;
   // The chosen colour's own photo; the main photo (the card's) until a colour is chosen.
   const photos = chosenColor?.photo ? [chosenColor.photo] : product.photos;
+  // "Notify me": the sold-out piece chosen (a colour, a size, or the whole product sold out).
+  let waitFor: { color: string; size: string } | null = null;
+  if (!store.paused) {
+    if (colorSoldOut) waitFor = { color: chosenColor.color, size: '' };
+    else if (sizeStock && size && sizeStock[size] === 0) waitFor = { color: chosenColor?.color ?? '', size };
+    else if (product.stock === 0 && !chosenColor) waitFor = { color: '', size: '' };
+  }
+  const waiting = waitFor !== null && alerts.has(alertKey(waitFor.color, waitFor.size));
 
   function chooseSize(option: Size) {
     setSize(option);
@@ -223,8 +268,12 @@ export default function ProductScreen() {
   // Another colour keeps the size if that colour has it, and no more pieces than it has.
   function chooseColor(option: Color) {
     setColor(option);
-    const next = colorOptions?.find((other) => other.color === option);
+    const next = pickerOptions?.find((other) => other.color === option);
     if (!next) return;
+    if (next.stock === 0) {
+      setSize(null);
+      return;
+    }
     let keptSize = size;
     if (next.sizeStock && size && next.sizeStock[size] === 0) {
       keptSize = null;
@@ -247,6 +296,40 @@ export default function ProductScreen() {
     );
     successFeedback();
     setAdded(true);
+  }
+
+  // Starts or stops waiting for the chosen sold-out piece.
+  async function toggleAlert() {
+    if (!product || !waitFor || alertBusy) return;
+    const token = thisPhonesPushToken();
+    if (!token) {
+      Alert.alert(t('notifyMe'), t('notifyNeedsNotifications'));
+      return;
+    }
+    const key = alertKey(waitFor.color, waitFor.size);
+    const on = !alerts.has(key);
+    const alert = { productId: product.id, ...waitFor };
+    setAlertBusy(true);
+    try {
+      if (on) await addStockAlert(token, alert);
+      else await removeStockAlert(token, alert);
+      setAlerts((current) => {
+        const next = new Set(current);
+        if (on) next.add(key);
+        else next.delete(key);
+        return next;
+      });
+      if (on) {
+        successFeedback();
+        track('stock_alert_added', { product_id: product.id });
+      }
+    } catch {
+      // Back in stock meanwhile, or no connection: load the product again and say so.
+      Alert.alert(t('notifyMe'), t('notifyFailed'));
+      setAttempt((n) => n + 1);
+    } finally {
+      setAlertBusy(false);
+    }
   }
 
   async function share() {
@@ -339,12 +422,17 @@ export default function ProductScreen() {
             </Text>
           </View>
         )}
+        {waitFor && (
+          <Text style={[styles.notifyHint, { color: colors.muted, textAlign }]}>
+            {waiting ? t('notifyOnHint') : t('notifyHint')}
+          </Text>
+        )}
         {product.description !== '' && (
           <Text style={[styles.description, { color: colors.text, textAlign }]}>{product.description}</Text>
         )}
 
-        {colorOptions && colorOptions.length > 0 && (
-          <ColorPicker options={colorOptions} selected={chosenColor?.color ?? null} onSelect={chooseColor} />
+        {pickerOptions && pickerOptions.length > 0 && (
+          <ColorPicker options={pickerOptions} selected={chosenColor?.color ?? null} onSelect={chooseColor} />
         )}
 
         {sizeStock && (
@@ -356,7 +444,7 @@ export default function ProductScreen() {
                   key={option}
                   label={t(SIZE_LABELS[option])}
                   selected={size === option}
-                  disabled={sizeStock[option] === 0}
+                  crossedOut={sizeStock[option] === 0}
                   onPress={() => chooseSize(option)}
                 />
               ))}
@@ -370,7 +458,7 @@ export default function ProductScreen() {
           </View>
         )}
 
-        {product.stock > 0 && (
+        {product.stock > 0 && !waitFor && (
           <View style={styles.section}>
             <Text style={[styles.label, { color: colors.text, textAlign }]}>{t('quantity')}</Text>
             <QuantityStepper value={quantity} max={maxQuantity} onChange={setQuantity} />
@@ -404,15 +492,39 @@ export default function ProductScreen() {
               <Text style={[styles.viewCartText, { color: colors.tint }]}>{t('viewCart')}</Text>
             </Pressable>
           )}
-          <Pressable
-            onPress={addToCart}
-            disabled={!canAdd}
-            style={[styles.addButton, { backgroundColor: canAdd ? colors.tint : colors.surface }]}>
-            {added && <Ionicons name="checkmark" size={22} color="#FFFFFF" />}
-            <Text numberOfLines={1} style={[styles.addText, { color: canAdd ? '#FFFFFF' : colors.muted }]}>
-              {buttonLabel}
-            </Text>
-          </Pressable>
+          {waitFor ? (
+            // A sold-out piece is chosen: "Notify me", or already waiting (tap again to stop).
+            <Pressable
+              onPress={toggleAlert}
+              disabled={alertBusy}
+              accessibilityRole="button"
+              accessibilityState={{ selected: waiting, busy: alertBusy }}
+              style={[
+                styles.addButton,
+                waiting
+                  ? { borderWidth: 2, borderColor: colors.tint, backgroundColor: colors.background }
+                  : { backgroundColor: colors.tint },
+              ]}>
+              <Ionicons
+                name={waiting ? 'notifications' : 'notifications-outline'}
+                size={22}
+                color={waiting ? colors.tint : '#FFFFFF'}
+              />
+              <Text numberOfLines={1} style={[styles.addText, { color: waiting ? colors.tint : '#FFFFFF' }]}>
+                {waiting ? t('notifyOn') : t('notifyMe')}
+              </Text>
+            </Pressable>
+          ) : (
+            <Pressable
+              onPress={addToCart}
+              disabled={!canAdd}
+              style={[styles.addButton, { backgroundColor: canAdd ? colors.tint : colors.surface }]}>
+              {added && <Ionicons name="checkmark" size={22} color="#FFFFFF" />}
+              <Text numberOfLines={1} style={[styles.addText, { color: canAdd ? '#FFFFFF' : colors.muted }]}>
+                {buttonLabel}
+              </Text>
+            </Pressable>
+          )}
         </View>
       </View>
     </View>
@@ -495,6 +607,11 @@ const styles = StyleSheet.create({
   lowStockText: {
     fontSize: 15,
     fontWeight: '600',
+  },
+  notifyHint: {
+    fontSize: 15,
+    lineHeight: 21,
+    marginTop: -4,
   },
   description: {
     fontSize: 16,

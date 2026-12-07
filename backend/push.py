@@ -5,11 +5,13 @@ Phones register in backend/customer_push.py. This module sends:
   - "new products" from a store, to the phones that saved that store in Favorites, at
     most once a day per store;
   - "stock is low" for a product, to the phones that saved that product in Favorites,
-    when its stock goes below 7 (queued by a database trigger, migration 0023).
+    when its stock goes below 7 (queued by a database trigger, migration 0023);
+  - "back in stock" for a product, colour or size, to the phones that asked with "Notify me"
+    (backend/stock_alerts.py), once it has stock again.
 
 The endpoints hand the first two to FastAPI's background tasks, so they run after the
 seller's request has been answered: a slow or failing push service never slows or breaks
-it. Low-stock alerts go out from a background thread about once a minute
+it. Low-stock and back-in-stock alerts go out from a background thread about once a minute
 (start_low_stock_alerts, started with the app).
 
 Phones that uninstalled the app or turned notifications off ("DeviceNotRegistered") are
@@ -27,6 +29,7 @@ import urllib.request
 
 from backend.database import open_database
 from backend.observability import log_event, logger
+from backend.stock_alerts import piece_stock
 
 EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send"
 TIMEOUT_SECONDS = 10
@@ -76,6 +79,49 @@ LOW_STOCK_TEXT = {
     ),
     "ar": ("أسرع!", "انتبه: منتجك المفضل «{product}» كميته قليلة الآن. أسرع!"),
 }
+
+BACK_IN_STOCK_TEXT = {
+    "en": (
+        "Back in stock!",
+        '"{product}"{piece} is back in stock. Get it before it sells out again!',
+    ),
+    "ar": ("عاد إلى المخزون!", "«{product}»{piece} متوفر من جديد. اطلبه قبل أن ينفد مرة أخرى!"),
+}
+# The piece's colour and size in the alert, in Arabic for Arabic phones.
+ARABIC_NAMES = {
+    "Black": "أسود",
+    "White": "أبيض",
+    "Grey": "رمادي",
+    "Beige": "بيج",
+    "Brown": "بني",
+    "Red": "أحمر",
+    "Pink": "وردي",
+    "Orange": "برتقالي",
+    "Yellow": "أصفر",
+    "Green": "أخضر",
+    "Olive": "زيتوني",
+    "Blue": "أزرق",
+    "Navy": "كحلي",
+    "Purple": "بنفسجي",
+    "Gold": "ذهبي",
+    "Silver": "فضي",
+    "Multicolour": "متعدد الألوان",
+    "Small": "صغير",
+    "Medium": "وسط",
+    "Large": "كبير",
+    "XLarge": "كبير جداً",
+}
+
+
+def piece_words(language: str, color: str, size: str) -> str:
+    """' (Black, Medium)' after the product's name; '' for the whole product."""
+    names = [name for name in (color, size) if name]
+    if not names:
+        return ""
+    if language == "ar":
+        return f" ({'، '.join(ARABIC_NAMES.get(name, name) for name in names)})"
+    return f" ({', '.join(names)})"
+
 
 # How often the queued low-stock alerts are sent.
 LOW_STOCK_SECONDS = 60
@@ -326,8 +372,68 @@ def send_low_stock_alerts() -> None:
         )
 
 
+# An alert nobody needed in this long is dropped.
+ALERT_DAYS = 90
+
+
+def send_back_in_stock_alerts() -> None:
+    """Tell the phones waiting for a product, colour or size (wasl_stock_alerts,
+    backend/stock_alerts.py) that it has stock again, once, and remove their alerts."""
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "DELETE FROM wasl_stock_alerts WHERE created_at < now() - make_interval(days => %s)",
+                (ALERT_DAYS,),
+            )
+            # Only products with some stock can have a waited piece back.
+            cursor.execute("""
+                SELECT a.token, a.product_id, a.color, a.size, p.name, p.data, p.stock,
+                       d.language
+                FROM wasl_stock_alerts AS a
+                JOIN wasl_products AS p ON p.store_id = a.store_id AND p.id = a.product_id
+                JOIN wasl_stores AS s ON s.id = p.store_id
+                JOIN wasl_push_devices AS d ON d.token = a.token
+                WHERE p.stock > 0
+                  AND p.deleted_at IS NULL AND s.deleted_at IS NULL AND p.hidden_at IS NULL
+            """)
+            back = [
+                row for row in cursor.fetchall() if piece_stock(row[5], row[6], row[2], row[3]) > 0
+            ]
+            if not back:
+                return
+            # Claimed by removing them, so each alert is sent once.
+            cursor.execute(
+                """
+                DELETE FROM wasl_stock_alerts AS a
+                USING unnest(%s::text[], %s::text[], %s::text[], %s::text[])
+                    AS b (token, product_id, color, size)
+                WHERE a.token = b.token AND a.product_id = b.product_id
+                  AND a.color = b.color AND a.size = b.size
+                RETURNING a.token, a.product_id, a.color, a.size
+                """,
+                tuple([row[index] for row in back] for index in range(4)),
+            )
+            claimed = set(cursor.fetchall())
+    messages = [
+        message(
+            token,
+            language,
+            BACK_IN_STOCK_TEXT,
+            f"/product/{product_id}",
+            product=name,
+            piece=piece_words(language, color, size),
+        )
+        for token, product_id, color, size, name, _data, _stock, language in back
+        if (token, product_id, color, size) in claimed
+    ]
+    if messages:
+        send(messages)
+        log_event("back_in_stock_sent", "Back-in-stock alerts sent", count=len(messages))
+
+
 def start_low_stock_alerts() -> threading.Event:
-    """Send the queued low-stock alerts about once a minute, until the returned event is set."""
+    """Send the queued low-stock alerts and the back-in-stock alerts about once a minute,
+    until the returned event is set."""
     stop = threading.Event()
 
     def run() -> None:
@@ -337,6 +443,13 @@ def start_low_stock_alerts() -> threading.Event:
             except Exception:
                 logger.exception(
                     "Low-stock notifications failed", extra={"fields": {"event": "push_failed"}}
+                )
+            try:
+                send_back_in_stock_alerts()
+            except Exception:
+                logger.exception(
+                    "Back-in-stock notifications failed",
+                    extra={"fields": {"event": "push_failed"}},
                 )
 
     threading.Thread(target=run, name="low-stock-alerts", daemon=True).start()

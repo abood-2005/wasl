@@ -53,6 +53,7 @@ from backend.order_reminders import start_order_reminders
 from backend.origin_guard import OriginGuardMiddleware
 from backend.push import start_low_stock_alerts
 from backend.security_headers import SecurityHeadersMiddleware
+from backend.stock_alerts import router as stock_alerts_router
 from backend.store_accounts import router as store_accounts_router
 from backend.store_activity import router as store_activity_router
 from backend.store_analytics import router as store_analytics_router
@@ -215,6 +216,7 @@ app.include_router(store_two_factor_router)
 app.include_router(customer_stores_router)
 app.include_router(customer_products_router)
 app.include_router(customer_push_router)
+app.include_router(stock_alerts_router)
 app.include_router(customer_auth_router)
 app.include_router(customer_orders_router)
 app.include_router(customer_coupons_router)

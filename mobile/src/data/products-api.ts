@@ -19,10 +19,11 @@ export type ProductPage = {
 // come without the server, so they are completed here.
 type ApiStore = Omit<Store, 'photo'> & { photoUrl: string | null };
 type ApiColor = Omit<ColorOption, 'photo'> & { photoUrl: string | null };
-type ApiProduct = Omit<ProductCardItem, 'photo' | 'photos' | 'colors'> & {
+type ApiProduct = Omit<ProductCardItem, 'photo' | 'photos' | 'colors' | 'soldOutColors'> & {
   photoUrl: string | null;
   photos: string[];
   colors?: ApiColor[] | null;
+  soldOutColors?: { color: string; photoUrl: string | null }[];
 };
 type ApiProductPage = { items: ApiProduct[]; nextPage: number | null };
 export type ApiDetails = ApiProduct & { store: ApiStore };
@@ -31,7 +32,7 @@ function toStore({ photoUrl: photo, ...store }: ApiStore): Store {
   return { ...store, photo: photoUrl(photo) };
 }
 
-function toProduct({ photoUrl: photo, photos, colors, ...product }: ApiProduct): ProductCardItem {
+function toProduct({ photoUrl: photo, photos, colors, soldOutColors, ...product }: ApiProduct): ProductCardItem {
   return {
     ...product,
     photo: photoUrl(photo),
@@ -42,6 +43,9 @@ function toProduct({ photoUrl: photo, photos, colors, ...product }: ApiProduct):
           isColor(option.color) ? [{ ...option, photo: photoUrl(colorPhoto) }] : [],
         )
       : null,
+    soldOutColors: (soldOutColors ?? []).flatMap(({ color, photoUrl: colorPhoto }) =>
+      isColor(color) ? [{ color, stock: 0, sizeStock: null, photo: photoUrl(colorPhoto) }] : [],
+    ),
   };
 }
 

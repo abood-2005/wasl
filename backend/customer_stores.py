@@ -136,6 +136,29 @@ def colors_json(store_id: str, product_id: str, data: dict, color_photos) -> lis
     return shown
 
 
+def sold_out_colors_json(store_id: str, product_id: str, data: dict, color_photos) -> list:
+    """The colours the product has that are sold out, with their photos, for "Notify me"
+    on the product page. Older app versions don't read it."""
+    colors = data.get("colorStock")
+    if not isinstance(colors, list):
+        return []
+    color_photos = color_photos if isinstance(color_photos, dict) else {}
+    return [
+        {
+            "color": entry["color"],
+            "photoUrl": photo_url(
+                f"/api/customer/stores/{store_id}/products/{product_id}/colors/{entry['color']}/photo",
+                entry["color"] in color_photos,
+                color_photos.get(entry["color"]),
+            ),
+        }
+        for entry in colors
+        if isinstance(entry, dict)
+        and isinstance(entry.get("color"), str)
+        and not (isinstance(entry.get("stock"), int) and entry["stock"] > 0)
+    ]
+
+
 def product_json(row) -> dict:
     (
         product_id,
@@ -172,6 +195,7 @@ def product_json(row) -> dict:
         "sizeMeasurements": data.get("sizeMeasurements"),
         # Null: no colours to choose. Otherwise only the colours in stock.
         "colors": colors_json(store_id, product_id, data, color_photos),
+        "soldOutColors": sold_out_colors_json(store_id, product_id, data, color_photos),
         "rating": stars(rating),
         "ratingCount": rating_count,
         "sold": int(sold),

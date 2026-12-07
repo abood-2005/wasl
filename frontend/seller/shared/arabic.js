@@ -280,6 +280,9 @@ window.moodaArabic = {
     "Where from": "المصدر",
     "Products subtotal": "مجموع المنتجات قبل الخصم",
     "Customer's rating": "تقييم الزبون",
+    Any: "أي قطعة",
+    "Customers who asked the app to tell them when it's back in stock":
+      "زبائن طلبوا من التطبيق إخبارهم عند توفره من جديد",
     "Order total": "مجموع الطلب",
     "Address changed": "تغيّر العنوان",
     "Mooda store": "متجر مودة",
@@ -801,6 +804,7 @@ window.moodaArabic = {
     ["{} orders are now {}.", "أصبحت {1} طلبات {2}."],
     ["{} already {} or cancelled, left as they were.", "{1} كانت {2} أو ملغاة مسبقاً، وبقيت كما هي."],
     ["Not changed: {}.", "لم يتغير: {1}."],
+    ["Waiting for stock: {}", "بانتظار توفره: {1}"],
     ["Order {}", "الطلب {1}"],
     ["Coupon ({})", "الكوبون ({1})"],
     ["Row {}:", "الصف {1}:"],

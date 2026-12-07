@@ -59,6 +59,8 @@ export type Product = {
   sizeMeasurements?: Record<Size, Record<Measurement, number> | null> | null;
   // The colours in stock, in the seller's order; null (or missing) for a product without colours.
   colors?: ColorOption[] | null;
+  // The colours it has that are sold out (stock 0, sizeStock null), for "Notify me".
+  soldOutColors?: ColorOption[];
   // Average stars from customers with a Delivered order, and how many rated.
   rating: number;
   ratingCount: number;

@@ -14,8 +14,9 @@ type Props = {
 
 const SIZE = 44;
 
-// The product page's colours, like Shein: "Colour: Black" and a round button for each colour in
-// stock, showing the colour's own photo when the seller added one, otherwise its swatch.
+// The product page's colours, like Shein: "Colour: Black" and a round button for each colour,
+// showing the colour's own photo when the seller added one, otherwise its swatch. Sold-out
+// colours (stock 0) are faded; choosing one offers "Notify me".
 export default function ColorPicker({ options, selected, onSelect }: Props) {
   const { colors, t } = useSettings();
 
@@ -40,7 +41,11 @@ export default function ColorPicker({ options, selected, onSelect }: Props) {
               accessibilityLabel={t(COLOR_LABELS[option.color])}
               accessibilityState={{ selected: isSelected }}
               hitSlop={4}
-              style={[styles.ring, { borderColor: isSelected ? colors.tint : 'transparent' }]}>
+              style={[
+                styles.ring,
+                { borderColor: isSelected ? colors.tint : 'transparent' },
+                option.stock === 0 && !isSelected && styles.soldOut,
+              ]}>
               {option.photo ? (
                 <Image
                   source={option.photo}
@@ -75,6 +80,10 @@ export function Swatch({ color, border, size = SIZE - 4 }: { color: Color; borde
 const styles = StyleSheet.create({
   wrapper: {
     gap: 10,
+  },
+  // A sold-out colour, still chosen for "Notify me".
+  soldOut: {
+    opacity: 0.35,
   },
   label: {
     fontSize: 17,

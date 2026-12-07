@@ -588,6 +588,15 @@ input[type="file"] {
   color: var(--ink);
   font-size: 14px;
 }
+/* Customers waiting for a sold-out piece (products.js). */
+.product-copy .product-waiting {
+  padding: 6px 10px;
+  border-radius: 8px;
+  color: #5b3f8c;
+  background-color: #f1ecf8;
+  font-size: 14px;
+  font-weight: bold;
+}
 .product-copy {
   padding: 16px;
 }
