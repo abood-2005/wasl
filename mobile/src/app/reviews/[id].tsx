@@ -1,40 +1,87 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
 import { useLocalSearchParams } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+  AccessibilityInfo,
+  Animated,
+  PanResponder,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import EmptyState from '@/components/empty-state';
-import ErrorState, { LoadMoreError } from '@/components/error-state';
+import ErrorState from '@/components/error-state';
 import MarkLoader from '@/components/mark-loader';
 import { formatDate } from '@/components/order-status';
 import PhotoViewer from '@/components/photo-viewer';
 import RatingStars from '@/components/rating-stars';
 import { SkeletonBlock } from '@/components/skeleton';
+import { SOFT_SHADOW } from '@/constants/colors';
 import { fetchReviews, type Review, type ReviewSummary } from '@/data/products-api';
 import { useSettings } from '@/settings/settings-context';
 import { useGlassTop } from '@/utils/glass-header';
 
 const GUTTER = 16;
+// How many cards are drawn: the one on top and two peeking out under it.
+const STACK = 3;
+// Each card under the top one is this much smaller and lower.
+const BEHIND_SCALE = 0.06;
+const BEHIND_DROP = 14;
+// A swipe this far (part of the screen's width), or this fast, moves to the next card.
+const SWIPE_DISTANCE = 0.28;
+const SWIPE_SPEED = 0.6;
+// Loads the next 20 when this few cards are left.
+const LOAD_AHEAD = 4;
 
-// A product's reviews ("Open reviews" on its page): the summary at the top, then what each
-// customer said, newest first, 20 at a time as the list scrolls.
+// A product's reviews ("Open reviews" on its page): the summary at the top, then the reviews
+// as a stack of cards, newest on top. Swipe the top card away for the next one, or the other
+// way to bring the last one back; the arrows under the stack do the same.
 export default function ReviewsScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { colors, language, t } = useSettings();
+  const { colors, isRTL, t } = useSettings();
   const insets = useSafeAreaInsets();
   const top = useGlassTop();
+  const { width, height } = useWindowDimensions();
+  const cardWidth = width - GUTTER * 2;
+  const cardHeight = Math.min(460, Math.max(320, height * 0.5));
   const [summary, setSummary] = useState<ReviewSummary | null>(null);
   const [reviews, setReviews] = useState<Review[]>([]);
   const [next, setNext] = useState<string | null>(null);
+  const [shown, setShown] = useState(0);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [moreFailed, setMoreFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [viewing, setViewing] = useState<string | null>(null);
+  const [reduceMotion, setReduceMotion] = useState(false);
   // Each load gets a number; an answer that arrives after a newer load started is ignored.
   const requestId = useRef(0);
+  // Where the top card is, sideways (follows the finger).
+  const [drag] = useState(() => new Animated.Value(0));
+  // While a card flies away or comes back, other swipes wait.
+  const moving = useRef(false);
+  // Where the new top card starts after a move (0, or off screen when one comes back).
+  const enterFrom = useRef(0);
+
+  useEffect(() => {
+    let current = true;
+    AccessibilityInfo.isReduceMotionEnabled()
+      .then((on) => {
+        if (current) setReduceMotion(on);
+      })
+      .catch(() => {});
+    const listener = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduceMotion);
+    return () => {
+      current = false;
+      listener.remove();
+    };
+  }, []);
 
   useEffect(() => {
     const request = ++requestId.current;
@@ -47,6 +94,7 @@ export default function ReviewsScreen() {
         setSummary(page.summary);
         setReviews(page.items);
         setNext(page.next);
+        setShown(0);
       })
       .catch(() => {
         if (request === requestId.current) setFailed(true);
@@ -64,7 +112,7 @@ export default function ReviewsScreen() {
     fetchReviews(id, next)
       .then((page) => {
         if (request !== requestId.current) return;
-        setReviews((shown) => [...shown, ...page.items.filter((item) => !shown.some((s) => s.id === item.id))]);
+        setReviews((had) => [...had, ...page.items.filter((item) => !had.some((s) => s.id === item.id))]);
         setNext(page.next);
       })
       .catch(() => {
@@ -75,68 +123,258 @@ export default function ReviewsScreen() {
       });
   }
 
-  return (
-    <>
-      <FlatList
-        data={reviews}
-        keyExtractor={(item) => item.id}
-        style={{ backgroundColor: colors.background }}
-        contentContainerStyle={[styles.list, { paddingTop: GUTTER + top, paddingBottom: insets.bottom + 24 }]}
-        scrollIndicatorInsets={{ top }}
-        onEndReached={loadMore}
-        onEndReachedThreshold={0.6}
-        ItemSeparatorComponent={() => <View style={[styles.line, { backgroundColor: colors.border }]} />}
-        renderItem={({ item }) => (
-          <View style={styles.review}>
-            <View style={styles.reviewTop}>
-              <Text numberOfLines={1} style={[styles.name, { color: colors.text, textAlign: 'left' }]}>
-                {item.name ?? t('moodaCustomer')}
-              </Text>
-              <Text style={[styles.date, { color: colors.muted }]}>{formatDate(item.ratedAt, language)}</Text>
-            </View>
-            <Stars stars={item.stars} />
-            {item.comment !== '' && (
-              <Text style={[styles.comment, { color: colors.text, textAlign: 'left' }]}>{item.comment}</Text>
-            )}
-            {item.photoUrl && (
-              <Pressable
-                onPress={() => setViewing(item.photoUrl)}
-                accessibilityRole="imagebutton"
-                accessibilityLabel={t('ratingPhoto')}>
-                <Image
-                  source={{ uri: item.photoUrl }}
-                  style={[styles.photo, { backgroundColor: colors.surface }]}
-                  contentFit="cover"
-                  transition={150}
-                />
-              </Pressable>
-            )}
+  // The next 20 come in before the last cards are reached.
+  useEffect(() => {
+    if (reviews.length > 0 && shown >= reviews.length - LOAD_AHEAD) loadMore();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shown, reviews.length]);
+
+  // Before the new top card is drawn: put it where it starts, then bring it in.
+  useLayoutEffect(() => {
+    drag.setValue(enterFrom.current);
+    if (enterFrom.current !== 0) {
+      enterFrom.current = 0;
+      Animated.spring(drag, { toValue: 0, useNativeDriver: false, bounciness: 4, speed: 14 }).start(() => {
+        moving.current = false;
+      });
+    } else {
+      moving.current = false;
+    }
+  }, [shown, drag]);
+
+  // `forward`: to the next card (it leaves towards the start side). In Arabic, the sides swap.
+  const away = (forward: boolean) => (forward ? -1 : 1) * (isRTL ? -1 : 1) * width * 1.3;
+  const canGo = (forward: boolean) => (forward ? shown < reviews.length - 1 : shown > 0);
+
+  function go(forward: boolean) {
+    if (moving.current || !canGo(forward)) return;
+    moving.current = true;
+    if (forward) {
+      // The top card flies off; the one under it is already in place.
+      Animated.timing(drag, { toValue: away(true), duration: reduceMotion ? 0 : 220, useNativeDriver: false }).start(
+        () => setShown((n) => n + 1),
+      );
+    } else {
+      // The last card comes back from the side it left on, onto the top of the stack.
+      enterFrom.current = reduceMotion ? 0 : away(true);
+      setShown((n) => n - 1);
+    }
+  }
+
+  function settle() {
+    Animated.spring(drag, { toValue: 0, useNativeDriver: false, bounciness: 8, speed: 16 }).start();
+  }
+
+  // What a swipe does, read when it happens (the swipe itself is made once, below).
+  const swipe = useRef({
+    move: (_dx: number) => {},
+    release: (_dx: number, _vx: number) => {},
+  });
+  swipe.current = {
+    move: (dx) => {
+      const forward = dx * (isRTL ? -1 : 1) < 0;
+      // Past the first or the last card, it moves only a little, like a rubber band.
+      drag.setValue(canGo(forward) ? dx : dx * 0.25);
+    },
+    release: (dx, vx) => {
+      const along = dx * (isRTL ? -1 : 1);
+      const speed = vx * (isRTL ? -1 : 1);
+      if ((along < -width * SWIPE_DISTANCE || speed < -SWIPE_SPEED) && canGo(true)) {
+        go(true);
+      } else if ((along > width * SWIPE_DISTANCE || speed > SWIPE_SPEED) && canGo(false)) {
+        // The top card goes back to its place; the last one comes back over it.
+        drag.setValue(0);
+        go(false);
+      } else {
+        settle();
+      }
+    },
+  };
+  const [pan] = useState(() =>
+    PanResponder.create({
+      // Only sideways moves: up and down still scroll the page or a long comment.
+      onMoveShouldSetPanResponder: (_event, move) =>
+        !moving.current && Math.abs(move.dx) > 8 && Math.abs(move.dx) > Math.abs(move.dy) * 1.5,
+      onPanResponderTerminationRequest: () => false,
+      onPanResponderMove: (_event, move) => swipe.current.move(move.dx),
+      onPanResponderRelease: (_event, move) => swipe.current.release(move.dx, move.vx),
+      onPanResponderTerminate: () => swipe.current.release(0, 0),
+    }),
+  );
+
+  const total = next === null ? reviews.length : Math.max(summary?.count ?? 0, reviews.length);
+
+  if (reviews.length === 0) {
+    return (
+      <View style={[styles.screen, { backgroundColor: colors.background, paddingTop: GUTTER + top }]}>
+        {loading ? (
+          <View style={styles.skeleton}>
+            <SkeletonBlock width="100%" height={110} radius={16} />
+            <SkeletonBlock width="100%" height={cardHeight} radius={22} />
           </View>
+        ) : failed ? (
+          <ErrorState onRetry={() => setAttempt((n) => n + 1)} />
+        ) : (
+          <EmptyState icon="star-outline" title={t('noReviews')} hint={t('noReviewsHint')} />
         )}
-        ListHeaderComponent={summary && summary.count > 0 ? <Summary summary={summary} /> : undefined}
-        ListEmptyComponent={
-          loading ? (
-            <View style={styles.skeleton}>
-              <SkeletonBlock width="100%" height={110} radius={16} />
-              <SkeletonBlock width="100%" height={80} radius={12} />
-              <SkeletonBlock width="100%" height={80} radius={12} />
-            </View>
-          ) : failed ? (
-            <ErrorState onRetry={() => setAttempt((n) => n + 1)} />
-          ) : (
-            <EmptyState icon="star-outline" title={t('noReviews')} hint={t('noReviewsHint')} />
-          )
-        }
-        ListFooterComponent={
-          reviews.length > 0 && loading ? (
-            <MarkLoader style={styles.spinner} />
+      </View>
+    );
+  }
+
+  const cards = reviews.slice(shown, shown + STACK);
+  return (
+    <ScrollView
+      style={{ backgroundColor: colors.background }}
+      contentContainerStyle={[styles.content, { paddingTop: GUTTER + top, paddingBottom: insets.bottom + 24 }]}
+      scrollIndicatorInsets={{ top }}>
+      {summary && summary.count > 0 && <Summary summary={summary} />}
+
+      <View style={{ height: cardHeight + BEHIND_DROP * (STACK - 1) }}>
+        {/* Drawn from the back, so the top card is last (in front). */}
+        {cards
+          .map((review, depth) => {
+            const isTop = depth === 0;
+            // The cards under the top one move up and grow as the top one is swiped away.
+            const lift = drag.interpolate({
+              inputRange: [-width, 0, width],
+              outputRange: [1, 0, 1],
+              extrapolate: 'clamp',
+            });
+            const place = Animated.subtract(depth, lift);
+            const style = isTop
+              ? {
+                  transform: [
+                    { translateX: drag },
+                    {
+                      rotate: drag.interpolate({
+                        inputRange: [-width, 0, width],
+                        outputRange: reduceMotion ? ['0deg', '0deg', '0deg'] : ['-10deg', '0deg', '10deg'],
+                      }),
+                    },
+                  ],
+                }
+              : {
+                  transform: [
+                    { translateY: Animated.multiply(place, BEHIND_DROP) },
+                    { scale: Animated.subtract(1, Animated.multiply(place, BEHIND_SCALE)) },
+                  ],
+                };
+            return (
+              <Animated.View
+                key={review.id}
+                {...(isTop ? pan.panHandlers : {})}
+                pointerEvents={isTop ? 'auto' : 'none'}
+                importantForAccessibility={isTop ? 'auto' : 'no-hide-descendants'}
+                accessibilityElementsHidden={!isTop}
+                style={[styles.cardBox, { width: cardWidth, height: cardHeight }, style]}>
+                <ReviewCard review={review} onPhoto={() => review.photoUrl && setViewing(review.photoUrl)} />
+              </Animated.View>
+            );
+          })
+          .reverse()}
+      </View>
+
+      <View style={[styles.controls, { flexDirection: isRTL ? 'row-reverse' : 'row' }]}>
+        <RoundButton icon="chevron-back" label={t('previousReview')} disabled={!canGo(false)} onPress={() => go(false)} />
+        <View style={styles.counter}>
+          {loading && shown >= reviews.length - 1 ? (
+            <MarkLoader />
           ) : moreFailed ? (
-            <LoadMoreError onRetry={loadMore} />
-          ) : undefined
-        }
-      />
+            <Pressable onPress={loadMore} accessibilityRole="button" hitSlop={8}>
+              <Text style={[styles.retry, { color: colors.tint }]}>{t('tryAgain')}</Text>
+            </Pressable>
+          ) : (
+            <Text style={[styles.counterText, { color: colors.muted }]}>{`\u2066${shown + 1} / ${total}\u2069`}</Text>
+          )}
+        </View>
+        <RoundButton icon="chevron-forward" label={t('nextReview')} disabled={!canGo(true)} onPress={() => go(true)} />
+      </View>
+      <Text style={[styles.swipeHint, { color: colors.muted }]}>{t('swipeReviews')}</Text>
+
       {viewing && <PhotoViewer photos={[viewing]} startIndex={0} onClose={() => setViewing(null)} />}
-    </>
+    </ScrollView>
+  );
+}
+
+// One review on its card: who, when, the stars, what they said, and their photo.
+function ReviewCard({ review, onPhoto }: { review: Review; onPhoto: () => void }) {
+  const { colors, language, t } = useSettings();
+  const name = review.name ?? t('moodaCustomer');
+  return (
+    <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
+      <View style={styles.cardTop}>
+        <View style={[styles.initial, { backgroundColor: colors.surface }]}>
+          <Text style={[styles.initialText, { color: colors.text }]}>{name.charAt(0).toUpperCase()}</Text>
+        </View>
+        <View style={styles.who}>
+          <Text numberOfLines={1} style={[styles.name, { color: colors.text, textAlign: 'left' }]}>
+            {name}
+          </Text>
+          <Text style={[styles.date, { color: colors.muted, textAlign: 'left' }]}>
+            {formatDate(review.ratedAt, language)}
+          </Text>
+        </View>
+        <Stars stars={review.stars} />
+      </View>
+      {review.comment !== '' && (
+        <ScrollView style={styles.commentBox} nestedScrollEnabled showsVerticalScrollIndicator={false}>
+          <Text style={[styles.comment, { color: colors.text, textAlign: 'left' }]}>{review.comment}</Text>
+        </ScrollView>
+      )}
+      {review.photoUrl ? (
+        <Pressable
+          onPress={onPhoto}
+          accessibilityRole="imagebutton"
+          accessibilityLabel={t('ratingPhoto')}
+          style={[styles.photoBox, review.comment === '' && styles.photoOnly]}>
+          <Image
+            source={{ uri: review.photoUrl }}
+            style={[styles.photo, { backgroundColor: colors.surface }]}
+            contentFit="cover"
+            transition={150}
+          />
+        </Pressable>
+      ) : (
+        review.comment === '' && (
+          <View style={styles.starsOnly}>
+            <Ionicons name="star" size={48} color={colors.star} />
+            <Text style={[styles.starsOnlyText, { color: colors.muted }]}>{t('starsOnlyReview')}</Text>
+          </View>
+        )
+      )}
+    </View>
+  );
+}
+
+function RoundButton({
+  icon,
+  label,
+  disabled,
+  onPress,
+}: {
+  icon: 'chevron-back' | 'chevron-forward';
+  label: string;
+  disabled: boolean;
+  onPress: () => void;
+}) {
+  const { colors, isRTL } = useSettings();
+  // The arrows point the way the cards go, so they flip in Arabic.
+  const name = isRTL ? (icon === 'chevron-back' ? 'chevron-forward' : 'chevron-back') : icon;
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled }}
+      style={({ pressed }) => [
+        styles.round,
+        { backgroundColor: colors.card, borderColor: colors.border },
+        disabled && styles.roundOff,
+        pressed && styles.roundPressed,
+      ]}>
+      <Ionicons name={name} size={22} color={colors.text} />
+    </Pressable>
   );
 }
 
@@ -146,7 +384,7 @@ function Stars({ stars }: { stars: number }) {
   return (
     <View style={styles.stars}>
       {[1, 2, 3, 4, 5].map((n) => (
-        <Ionicons key={n} name={stars >= n ? 'star' : 'star-outline'} size={14} color={colors.star} />
+        <Ionicons key={n} name={stars >= n ? 'star' : 'star-outline'} size={15} color={colors.star} />
       ))}
     </View>
   );
@@ -184,24 +422,48 @@ function Summary({ summary }: { summary: ReviewSummary }) {
 }
 
 const styles = StyleSheet.create({
-  list: {
+  screen: {
+    flex: 1,
     paddingHorizontal: GUTTER,
-    flexGrow: 1,
   },
-  line: {
-    height: StyleSheet.hairlineWidth,
+  content: {
+    paddingHorizontal: GUTTER,
+    gap: 18,
   },
-  review: {
-    gap: 8,
-    paddingVertical: 16,
+  cardBox: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
   },
-  reviewTop: {
+  card: {
+    flex: 1,
+    gap: 14,
+    borderRadius: 22,
+    borderWidth: StyleSheet.hairlineWidth,
+    padding: 18,
+    boxShadow: SOFT_SHADOW,
+  },
+  cardTop: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
   },
-  name: {
+  initial: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+  },
+  initialText: {
+    fontSize: 18,
+    fontWeight: '700',
+  },
+  who: {
     flex: 1,
+    gap: 2,
+  },
+  name: {
     fontSize: 16,
     fontWeight: '700',
   },
@@ -212,14 +474,70 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 1,
   },
+  commentBox: {
+    flexGrow: 0,
+    flexShrink: 1,
+  },
   comment: {
-    fontSize: 15,
-    lineHeight: 22,
+    fontSize: 16,
+    lineHeight: 24,
+  },
+  photoBox: {
+    flex: 1,
+    minHeight: 120,
+  },
+  photoOnly: {
+    flex: 1,
   },
   photo: {
-    width: 120,
-    height: 120,
-    borderRadius: 12,
+    width: '100%',
+    height: '100%',
+    borderRadius: 16,
+  },
+  starsOnly: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  starsOnlyText: {
+    fontSize: 14,
+  },
+  controls: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 24,
+  },
+  round: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  roundOff: {
+    opacity: 0.35,
+  },
+  roundPressed: {
+    transform: [{ scale: 0.94 }],
+  },
+  counter: {
+    alignItems: 'center',
+    minWidth: 72,
+  },
+  counterText: {
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  retry: {
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  swipeHint: {
+    fontSize: 13,
+    textAlign: 'center',
+    marginTop: -8,
   },
   summary: {
     flexDirection: 'row',
@@ -229,7 +547,6 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     borderWidth: StyleSheet.hairlineWidth,
     padding: 16,
-    marginBottom: 8,
   },
   average: {
     alignItems: 'center',
@@ -268,9 +585,6 @@ const styles = StyleSheet.create({
     fontSize: 12,
   },
   skeleton: {
-    gap: 14,
-  },
-  spinner: {
-    marginVertical: 16,
+    gap: 18,
   },
 });
