@@ -14,6 +14,7 @@ import StarPicker from '@/components/star-picker';
 import UndoNotice from '@/components/undo-notice';
 import { fetchCheckoutInfo, type Governorate } from '@/data/checkout-api';
 import { COLOR_LABELS } from '@/data/colors';
+import { pointsFor } from '@/data/points-api';
 import type { Size } from '@/data/types';
 import type { StringKey } from '@/i18n/strings';
 import { orderProblem } from '@/orders/order-problems';
@@ -235,6 +236,14 @@ export default function OrderScreen() {
           {order.rating.comment !== '' && (
             <Text style={[styles.comment, { color: colors.text, textAlign: 'left' }]}>“{order.rating.comment}”</Text>
           )}
+          {!!order.pointsEarned && (
+            <Pressable onPress={() => router.push('/points')} accessibilityRole="button" style={styles.earned}>
+              <Ionicons name="sparkles" size={18} color={colors.tint} />
+              <Text style={[styles.earnedText, { color: colors.tint }]}>
+                {t('pointsEarnedOnOrder').replace('{n}', order.pointsEarned.toLocaleString('en-US'))}
+              </Text>
+            </Pressable>
+          )}
           {order.rating.photoUrl && customer && (
             <Image
               source={{ uri: order.rating.photoUrl, headers: { Authorization: `Bearer ${customer.token}` } }}
@@ -354,6 +363,16 @@ export default function OrderScreen() {
             </Text>
           </View>
         )}
+        {!!order.pointsDiscount && (
+          <View style={styles.totalRow}>
+            <Text style={[styles.totalLabel, { color: colors.muted }]}>
+              {t('pointsDiscount').replace('{n}', (order.pointsUsed ?? 0).toLocaleString('en-US'))}
+            </Text>
+            <Text style={[styles.totalValue, { color: colors.tint }]}>
+              −{formatPrice(order.pointsDiscount, t('currency'))}
+            </Text>
+          </View>
+        )}
         <View style={styles.totalRow}>
           <Text style={[styles.totalLabel, { color: colors.muted }]}>{t('deliveryFee')}</Text>
           <Text style={[styles.totalValue, { color: colors.text }]}>
@@ -399,6 +418,8 @@ function RateOrder({ order }: { order: Order }) {
     (line, index) => order.lines.findIndex((other) => other.productId === line.productId) === index,
   );
   const photoProduct = products.length === 1 ? products[0].productId : chosenPhotoProduct;
+  // Mooda points for rating it: 5 for each 1,000 IQD of the products' price paid.
+  const earns = pointsFor(order.total - order.deliveryFee);
   // With a photo, the product it is of must be known before sending.
   const ready = storeStars > 0 && !sending && (photo === null || photoProduct !== null);
 
@@ -446,6 +467,14 @@ function RateOrder({ order }: { order: Order }) {
 
   return (
     <Section title={t('rateOrder')}>
+      {earns > 0 && (
+        <View style={styles.earned}>
+          <Ionicons name="sparkles" size={18} color={colors.tint} />
+          <Text style={[styles.earnedText, { color: colors.tint }]}>
+            {t('rateToEarn').replace('{n}', earns.toLocaleString('en-US'))}
+          </Text>
+        </View>
+      )}
       <Text style={[styles.note, { color: colors.muted, textAlign: 'left' }]}>{t('rateHint')}</Text>
 
       <Text style={[styles.rateLabel, { color: colors.text, textAlign: 'left' }]}>{order.storeName}</Text>
@@ -670,6 +699,16 @@ const styles = StyleSheet.create({
     width: '100%',
     aspectRatio: 4 / 3,
     borderRadius: 14,
+  },
+  earned: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 6,
+  },
+  earnedText: {
+    fontSize: 15,
+    fontWeight: '600',
   },
   deletePhoto: {
     flexDirection: 'row',

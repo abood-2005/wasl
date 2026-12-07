@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
-import { useEffect, useState, type ComponentProps } from 'react';
+import { useCallback, useEffect, useState, type ComponentProps } from 'react';
 import { Alert, Linking, Pressable, ScrollView, StyleSheet,  Switch, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -12,6 +12,7 @@ import HoldToConfirm from '@/components/hold-to-confirm';
 import UndoNotice from '@/components/undo-notice';
 import { apiGet } from '@/data/api-client';
 import { useTabBarSpace } from '@/components/floating-tab-bar';
+import { fetchPoints } from '@/data/points-api';
 import { isSampleFailing, setSampleFailure } from '@/data/sample-network';
 import type { Language } from '@/i18n/strings';
 import { useOrders } from '@/orders/orders-context';
@@ -53,6 +54,22 @@ export default function ProfileScreen() {
       .then((contact) => setSupportWhatsApp(contact?.whatsapp ?? null))
       .catch(() => {});
   }, []);
+  // The Mooda points balance, read again each time the tab shows.
+  const [pointsBalance, setPointsBalance] = useState<number | undefined>(undefined);
+  useFocusEffect(
+    useCallback(() => {
+      if (!customer) return;
+      let current = true;
+      fetchPoints(customer.token)
+        .then((info) => {
+          if (current) setPointsBalance(info.balance);
+        })
+        .catch(() => {});
+      return () => {
+        current = false;
+      };
+    }, [customer]),
+  );
   const { orders } = useOrders();
   const { addresses } = useAddresses();
   const insets = useSafeAreaInsets();
@@ -166,6 +183,17 @@ export default function ProfileScreen() {
           count={addresses.length}
           onPress={() => router.push('/addresses')}
         />
+        {customer && (
+          <>
+            <View style={[styles.divider, { backgroundColor: colors.border }]} />
+            <LinkRow
+              icon="sparkles-outline"
+              label={t('moodaPoints')}
+              count={pointsBalance}
+              onPress={() => router.push('/points')}
+            />
+          </>
+        )}
       </View>
 
       <View style={cardStyle}>

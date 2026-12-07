@@ -103,20 +103,23 @@ LIST_SQL = """
     ORDER BY c.created_at DESC, c.code
 """
 
-# What Mooda owes each store, for the Mooda part of discounts on its orders. Orders of
-# deleted coupons count too: the store gave the discount.
-OWED_SQL = """
+# What Mooda owes each store, for the Mooda part of discounts on its orders: Mooda coupons
+# and Mooda points (backend/loyalty_points.py). Orders of deleted coupons count too: the
+# store gave the discount.
+MOODA_PAYS = """(
+    coalesce((o.data -> 'coupon' ->> 'moodaPaysIqd')::bigint, 0)
+    + coalesce((o.data -> 'points' ->> 'moodaPaysIqd')::bigint, 0)
+)"""
+OWED_SQL = f"""
     SELECT o.store_id, s.name, s.deleted_at IS NOT NULL,
            count(*) FILTER (WHERE o.status = 'Delivered'),
-           coalesce(sum((o.data -> 'coupon' ->> 'moodaPaysIqd')::bigint)
-                    FILTER (WHERE o.status = 'Delivered'), 0),
+           coalesce(sum({MOODA_PAYS}) FILTER (WHERE o.status = 'Delivered'), 0),
            count(*) FILTER (WHERE o.status IS DISTINCT FROM 'Delivered'),
-           coalesce(sum((o.data -> 'coupon' ->> 'moodaPaysIqd')::bigint)
-                    FILTER (WHERE o.status IS DISTINCT FROM 'Delivered'), 0)
+           coalesce(sum({MOODA_PAYS}) FILTER (WHERE o.status IS DISTINCT FROM 'Delivered'), 0)
     FROM wasl_orders AS o
     JOIN wasl_stores AS s ON s.id = o.store_id
-    WHERE o.coupon_id IS NOT NULL
-      AND (o.data -> 'coupon' ->> 'moodaPaysIqd')::bigint > 0
+    WHERE (o.coupon_id IS NOT NULL OR o.data ? 'points')
+      AND {MOODA_PAYS} > 0
       AND o.deleted_at IS NULL
       AND o.status IS DISTINCT FROM 'Cancelled'
     GROUP BY o.store_id, s.name, s.deleted_at

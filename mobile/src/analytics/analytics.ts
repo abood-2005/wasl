@@ -23,7 +23,14 @@ type Events = {
   product_viewed: { product_id: string };
   cart_item_added: { product_id: string; quantity: number; has_size: boolean; has_color: boolean };
   checkout_started: { store_id: string };
-  order_placed: { store_id: string; line_count: number; item_quantity: number; total: number; has_coupon: boolean };
+  order_placed: {
+    store_id: string;
+    line_count: number;
+    item_quantity: number;
+    total: number;
+    has_coupon: boolean;
+    points_used: number;
+  };
   order_failed: { store_id: string; reason: string };
   order_cancelled: { item_quantity: number };
   order_rated: { store_rating: number; rated_product_count: number; with_photo: boolean };

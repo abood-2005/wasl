@@ -98,6 +98,13 @@ export function renderOrderDetails(order) {
   if (order.discountIqd) {
     addRow(body, `Coupon (${order.coupon?.code ?? "—"})`, `− ${formatIqd(order.discountIqd)}`);
   }
+  if (order.points?.discountIqd) {
+    addRow(body, `Mooda points (${order.points.used})`, `− ${formatIqd(order.points.discountIqd)}`);
+  }
+  const moodaPays = (order.coupon?.moodaPaysIqd ?? 0) + (order.points?.moodaPaysIqd ?? 0);
+  if (moodaPays) {
+    addRow(body, "Mooda pays you", formatIqd(moodaPays));
+  }
   addRow(body, "Products total", formatIqd(order.productValueIqd));
   addRow(body, "Delivery fee", formatIqd(order.deliveryFeeIqd));
   addRow(body, "Order total", formatIqd(order.productValueIqd + order.deliveryFeeIqd));

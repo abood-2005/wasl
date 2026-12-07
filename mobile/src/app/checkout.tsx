@@ -6,6 +6,7 @@ import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 're
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { track } from '@/analytics/analytics';
+import { useAuth } from '@/auth/auth-context';
 import { useCart, type CartItem } from '@/cart/cart-context';
 import { useAddresses, type NewAddress } from '@/checkout/addresses-context';
 import {
@@ -27,6 +28,7 @@ import { ApiError } from '@/data/api-client';
 import { fetchCheckoutInfo, type CheckoutInfo } from '@/data/checkout-api';
 import { couponDiscount, type Coupon } from '@/data/coupons-api';
 import { COLOR_LABELS } from '@/data/colors';
+import { fetchPoints, pointsToUse, type PointsInfo } from '@/data/points-api';
 import { fetchCartProducts } from '@/data/products-api';
 import { piecesLeft } from '@/data/stock';
 import type { ProductDetails, Size } from '@/data/types';
@@ -70,6 +72,7 @@ export default function CheckoutScreen() {
   const { items, removeItem } = useCart();
   const { addresses, addAddress } = useAddresses();
   const { placeOrder } = useOrders();
+  const { customer } = useAuth();
   const insets = useSafeAreaInsets();
   const top = useGlassTop();
 
@@ -86,6 +89,9 @@ export default function CheckoutScreen() {
   const [saveAddress, setSaveAddress] = useState(true);
   // One coupon per order, checked by the API when added and again when the order is placed.
   const [coupon, setCoupon] = useState<Coupon | null>(null);
+  // The customer's Mooda points, and whether to use them on this order.
+  const [points, setPoints] = useState<PointsInfo | null>(null);
+  const [usePoints, setUsePoints] = useState(false);
   // Sent with the order; the same one again when the customer tries again after a failure,
   // so an order that did reach the store (only its answer was lost) isn't placed twice.
   const [requestId] = useState(randomId);
@@ -120,6 +126,20 @@ export default function CheckoutScreen() {
       current = false;
     };
   }, [attempt]);
+
+  useEffect(() => {
+    if (!customer) return;
+    let current = true;
+    fetchPoints(customer.token)
+      .then((found) => {
+        if (current) setPoints(found);
+      })
+      // Without them, the order is placed without points.
+      .catch(() => {});
+    return () => {
+      current = false;
+    };
+  }, [customer, attempt]);
 
   if (sending) {
     return <OrderReceipt order={answer} printed={placed !== null} onPrinted={() => setPlaced(answer)} />;
@@ -167,7 +187,11 @@ export default function CheckoutScreen() {
   const deliveryFee = store.deliveryFee === null ? null : (governorateFee ?? store.deliveryFee);
   const subtotal = lines.reduce((sum, line) => sum + line.product.price * line.item.quantity, 0);
   const discount = coupon ? couponDiscount(coupon, subtotal) : 0;
-  const total = subtotal - discount + (deliveryFee ?? 0);
+  // As many points as fit: the coupon and the points together at most half the products' price.
+  const pointsFit = points ? pointsToUse(points, subtotal, discount) : 0;
+  const pointsUsed = usePoints ? pointsFit : 0;
+  const pointsDiscount = pointsUsed * (points?.iqdPerPoint ?? 0);
+  const total = subtotal - discount - pointsDiscount + (deliveryFee ?? 0);
   const stockReady = lines.every((line) => line.item.quantity <= line.available);
   const ready = address !== null && stockReady && deliveryFee !== null && !store.paused;
 
@@ -207,6 +231,7 @@ export default function CheckoutScreen() {
       address: { text: addressText(address, info.governorates, language, t('pinnedLocation')), details: address },
       expectedSubtotal: subtotal,
       couponCode: coupon?.code,
+      usePoints: pointsUsed > 0,
     };
     let order: Order;
     try {
@@ -222,6 +247,7 @@ export default function CheckoutScreen() {
       item_quantity: lines.reduce((count, line) => count + line.item.quantity, 0),
       total,
       has_coupon: coupon !== null,
+      points_used: pointsUsed,
     });
     for (const line of lines) {
       removeItem(line.item);
@@ -301,6 +327,33 @@ export default function CheckoutScreen() {
           <CouponBox storeId={store.id} subtotal={subtotal} coupon={coupon} onChange={setCoupon} />
         </Section>
 
+        {points && points.balance > 0 && (
+          <Section title={t('moodaPoints')}>
+            <View style={styles.pointsRow}>
+              <View style={styles.pointsText}>
+                <Text style={[styles.pointsTitle, { color: colors.text, textAlign: 'left' }]}>{t('usePoints')}</Text>
+                <Text style={[styles.totalLabel, { color: colors.muted, textAlign: 'left' }]}>
+                  {pointsFit > 0
+                    ? t('usePointsHint')
+                        .replace('{n}', pointsFit.toLocaleString('en-US'))
+                        .replace('{price}', formatPrice(pointsFit * points.iqdPerPoint, t('currency')))
+                    : t('pointsNoRoom').replace('{n}', String(points.mostDiscountPercent))}
+                </Text>
+                <Text style={[styles.totalLabel, { color: colors.muted, textAlign: 'left' }]}>
+                  {t('pointsYouHave').replace('{n}', points.balance.toLocaleString('en-US'))}
+                </Text>
+              </View>
+              <Switch
+                value={pointsUsed > 0}
+                onValueChange={setUsePoints}
+                disabled={pointsFit === 0}
+                accessibilityLabel={t('usePoints')}
+                trackColor={{ true: colors.tint }}
+              />
+            </View>
+          </Section>
+        )}
+
         <Section title={t('total')}>
           <View style={styles.totalRow}>
             <Text style={[styles.totalLabel, { color: colors.muted }]}>{t('subtotal')}</Text>
@@ -312,6 +365,16 @@ export default function CheckoutScreen() {
                 {t('discount')} ({coupon.code})
               </Text>
               <Text style={[styles.totalValue, { color: colors.tint }]}>−{formatPrice(discount, t('currency'))}</Text>
+            </View>
+          )}
+          {pointsDiscount > 0 && (
+            <View style={styles.totalRow}>
+              <Text style={[styles.totalLabel, { color: colors.muted }]}>
+                {t('pointsDiscount').replace('{n}', pointsUsed.toLocaleString('en-US'))}
+              </Text>
+              <Text style={[styles.totalValue, { color: colors.tint }]}>
+                −{formatPrice(pointsDiscount, t('currency'))}
+              </Text>
             </View>
           )}
           <View style={styles.totalRow}>
@@ -407,6 +470,12 @@ function OrderReceipt({ order, printed, onPrinted }: { order: Order | null; prin
                 <ReceiptRow
                   label={order.couponCode ? `${t('discount')} (${order.couponCode})` : t('discount')}
                   value={`-${price(order.discount)}`}
+                />
+              ) : null}
+              {order.pointsDiscount ? (
+                <ReceiptRow
+                  label={t('pointsDiscount').replace('{n}', (order.pointsUsed ?? 0).toLocaleString('en-US'))}
+                  value={`-${price(order.pointsDiscount)}`}
                 />
               ) : null}
               <ReceiptRow label={t('deliveryFee')} value={price(order.deliveryFee)} />
@@ -536,6 +605,19 @@ const styles = StyleSheet.create({
   },
   payHint: {
     fontSize: 13,
+  },
+  pointsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  pointsText: {
+    flex: 1,
+    gap: 2,
+  },
+  pointsTitle: {
+    fontSize: 16,
+    fontWeight: '600',
   },
   totalRow: {
     flexDirection: 'row',

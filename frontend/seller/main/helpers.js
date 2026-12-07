@@ -121,17 +121,33 @@ export function showMessage(selector, message, error = false) {
   element.classList.toggle("error", error);
 }
 
-// The products' value; with a coupon, the price before it and the discount underneath.
+// The products' value; with a coupon or Mooda points, the price before them and the
+// discounts underneath, and what Mooda pays the store for them.
 export function fillProductValue(cell, order) {
   cell.textContent = formatIqd(order.productValueIqd);
-  if (!order.discountIqd) return;
+  const pointsOff = order.points?.discountIqd ?? 0;
+  if (!order.discountIqd && !pointsOff) return;
   const note = document.createElement("small");
   note.className = "coupon-note";
-  const moodaPays = order.coupon?.moodaPaysIqd;
-  note.textContent =
-    `${formatIqd(order.subtotalIqd)} − ${formatIqd(order.discountIqd)} ` +
-    `coupon ${order.coupon?.code ?? ""}` +
-    (moodaPays ? ` · Mooda pays you ${formatIqd(moodaPays)}` : "");
+  const parts = [];
+  if (order.discountIqd) {
+    parts.push(
+      `${formatIqd(order.subtotalIqd)} − ${formatIqd(order.discountIqd)} coupon ${order.coupon?.code ?? ""}`
+    );
+  }
+  if (pointsOff) {
+    const before = order.discountIqd ? "" : `${formatIqd(order.subtotalIqd)} `;
+    parts.push(`${before}− ${formatIqd(pointsOff)} for ${order.points.used} Mooda points`);
+  }
+  const moodaPays = (order.coupon?.moodaPaysIqd ?? 0) + (order.points?.moodaPaysIqd ?? 0);
+  if (moodaPays) parts.push(`Mooda pays you ${formatIqd(moodaPays)}`);
+  // Each part on its own, so the Arabic page translates each one.
+  parts.forEach((text, index) => {
+    if (index) note.append(" · ");
+    const part = document.createElement("span");
+    part.textContent = text;
+    note.append(part);
+  });
   cell.append(note);
 }
 

@@ -7,7 +7,9 @@ Settings), takes the pieces from stock, and gives the order the store's next ref
 
 With a coupon (backend/customer_coupons.py), the order keeps the products' full price in
 subtotalIqd and the discount in discountIqd; productValueIqd is the price after it, the
-cash the courier collects for the products.
+cash the courier collects for the products. With Mooda points (backend/loyalty_points.py,
+usePoints), their discount is in data.points and comes off productValueIqd too; rating a
+delivered order earns points (data.pointsEarned).
 
 
 The customer can cancel it while it is New, change its address while it is New or
@@ -34,6 +36,7 @@ from backend.customer_reviews import add_reviews
 from backend.customer_stores import photo_url
 from backend.database import open_database
 from backend.delivery_fees import fee_for
+from backend.loyalty_points import plan_spending, points_for, settle_order
 from backend.observability import log_event
 from backend.rating_photos import Base64Photo, read_rating_photo, save_rating_photo
 from backend.store_helpers import (
@@ -108,6 +111,8 @@ class PlaceOrderRequest(ApiModel):
     expectedSubtotal: int | None = Field(default=None, ge=0)
     # One coupon per order.
     couponCode: CouponCode | None = None
+    # Use the customer's Mooda points: as many as fit (backend/loyalty_points.py).
+    usePoints: bool = False
 
 
 Stars = Annotated[int, Field(strict=True, ge=1, le=5)]
@@ -143,6 +148,7 @@ def order_json(row) -> dict:
     value = data.get("productValueIqd") or 0
     fee = data.get("deliveryFeeIqd") or 0
     coupon = data.get("coupon") or {}
+    points = data.get("points") or {}
     rating = data.get("rating")
     if isinstance(rating, dict) and rating.get("photoVersion"):
         rating = {
@@ -160,6 +166,10 @@ def order_json(row) -> dict:
         "subtotal": data.get("subtotalIqd", value),
         "discount": data.get("discountIqd") or 0,
         "couponCode": coupon.get("code"),
+        "pointsUsed": points.get("used") or 0,
+        "pointsDiscount": points.get("discountIqd") or 0,
+        # Earned when the customer rated it; kept only while it is Delivered.
+        "pointsEarned": (data.get("pointsEarned") or 0) if data.get("status") == "Delivered" else 0,
         "deliveryFee": fee,
         "total": value + fee,
         "address": data.get("address"),
@@ -380,6 +390,12 @@ def place_order(request: PlaceOrderRequest, customer: dict = Depends(require_cus
                 found = find_coupon(cursor, request.storeId, request.couponCode, lock=True)
                 coupon = coupon_discount(cursor, found, subtotal, customer)
             discount = coupon["discountIqd"] if coupon else 0
+            points = (
+                plan_spending(cursor, customer["id"], request.storeId, subtotal, discount)
+                if request.usePoints
+                else None
+            )
+            points_discount = points["discountIqd"] if points else 0
 
             reference = next_reference(cursor, request.storeId, "order")
             data = {
@@ -390,7 +406,7 @@ def place_order(request: PlaceOrderRequest, customer: dict = Depends(require_cus
                 "source": "app",
                 "lines": lines,
                 "subtotalIqd": subtotal,
-                "productValueIqd": subtotal - discount,
+                "productValueIqd": subtotal - discount - points_discount,
                 "deliveryFeeIqd": fee,
                 "status": "New",
                 "createdAt": datetime.now(timezone.utc).isoformat(),
@@ -409,6 +425,8 @@ def place_order(request: PlaceOrderRequest, customer: dict = Depends(require_cus
                         "moodaPaysIqd",
                     )
                 }
+            if points:
+                data["points"] = points
             try:
                 cursor.execute(
                     """
@@ -428,6 +446,8 @@ def place_order(request: PlaceOrderRequest, customer: dict = Depends(require_cus
             except UniqueViolation:
                 # The same request at the same moment: the other one placed it.
                 raise problem(409, "already_placed", "This order was already placed.") from None
+            if points:
+                settle_order(cursor, request.storeId, reference, data, customer["id"])
             cursor.executemany(
                 """
                 INSERT INTO wasl_order_lines
@@ -458,6 +478,7 @@ def place_order(request: PlaceOrderRequest, customer: dict = Depends(require_cus
                 "Order placed",
                 f"{reference} from the Mooda app: {lines_text(lines)}, {iqd(subtotal)}"
                 + (f" − {iqd(discount)} coupon {coupon['code']}" if coupon else "")
+                + (f" − {iqd(points_discount)} for {points['used']} points" if points else "")
                 + f" + {iqd(fee)} delivery.",
             )
             log_event(
@@ -472,6 +493,7 @@ def place_order(request: PlaceOrderRequest, customer: dict = Depends(require_cus
                 deliveryFeeIqd=fee,
                 couponCode=coupon["code"] if coupon else None,
                 discountIqd=discount,
+                pointsUsed=points["used"] if points else 0,
             )
             cursor.execute(
                 ORDER_SELECT + " WHERE o.store_id = %s AND o.reference = %s",
@@ -596,6 +618,12 @@ def cancel_my_order(store_id: str, reference: str, customer: dict = Depends(requ
                     f"; not returned to stock: {lines_text(kept)}"
                     " (its product was deleted, or its sizes or colours changed)"
                 )
+            # The Mooda points it used go back to the customer.
+            returned = settle_order(
+                cursor, store_id, reference, {**order, "status": "Cancelled"}, customer["id"]
+            )["spent"]
+            if returned:
+                stock_note += f"; {returned} Mooda points given back"
             record_customer_activity(
                 cursor,
                 store_id,
@@ -716,13 +744,18 @@ def rate_my_order(
                 rating["photoVersion"] = save_rating_photo(cursor, store_id, reference, *photo)
                 if photo_product is not None:
                     rating["photoProduct"] = photo_product
+            # Mooda points for the products' price the customer paid.
+            earned = points_for(order.get("productValueIqd") or 0)
+            change = {"rating": rating, "pointsEarned": earned}
+            settle_order(cursor, store_id, reference, {**order, **change}, customer["id"])
             record_customer_activity(
                 cursor,
                 store_id,
                 customer,
                 "Order rated",
                 f"{reference}: {request.store} ★ for the store"
-                + (", with a photo." if photo else "."),
+                + (", with a photo" if photo else "")
+                + (f"; {earned} Mooda points earned." if earned else "."),
             )
             log_event(
                 "order_rated",
@@ -734,7 +767,7 @@ def rate_my_order(
             add_to_rating_totals(cursor, store_id, request.store, rating["products"])
             # Shown on each product's reviews in the app (backend/customer_reviews.py).
             add_reviews(cursor, store_id, reference, rating["products"], rated_at)
-            return save_order(cursor, store_id, reference, {"rating": rating})
+            return save_order(cursor, store_id, reference, change)
 
 
 @router.delete("/orders/{store_id}/{reference}/rating/photo")

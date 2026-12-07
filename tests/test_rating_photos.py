@@ -124,6 +124,7 @@ class PhotoProductTests(unittest.TestCase):
             mock.patch.object(customer_orders, "log_event"),
             mock.patch.object(customer_orders, "add_to_rating_totals"),
             mock.patch.object(customer_orders, "add_reviews"),
+            mock.patch.object(customer_orders, "settle_order"),
             mock.patch.object(customer_orders, "save_order", side_effect=lambda *a: a[3]),
         ):
             rating = customer_orders.RateOrderRequest(store=5, photo=jpeg_base64(), **request)

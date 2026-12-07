@@ -45,6 +45,10 @@ export type ApiOrder = {
   subtotal: number;
   discount: number;
   couponCode: string | null;
+  // Mooda points (backend/loyalty_points.py); missing on orders from before them.
+  pointsUsed?: number;
+  pointsDiscount?: number;
+  pointsEarned?: number;
   deliveryFee: number;
   total: number;
   // What the store reads.
@@ -70,6 +74,8 @@ export type PlaceOrderRequest = {
   expectedSubtotal: number;
   // One coupon per order; the API checks it again and works out the discount itself.
   couponCode?: string;
+  // Use the customer's Mooda points; the API works out how many fit.
+  usePoints?: boolean;
 };
 
 function toAddress(details: ApiAddress | null, text: string): NewAddress {
@@ -102,6 +108,9 @@ export function toOrder(order: ApiOrder): Order {
     subtotal: order.subtotal,
     discount: order.discount || undefined,
     couponCode: order.couponCode ?? undefined,
+    pointsUsed: order.pointsUsed || undefined,
+    pointsDiscount: order.pointsDiscount || undefined,
+    pointsEarned: order.pointsEarned || undefined,
     deliveryFee: order.deliveryFee,
     total: order.total,
     address: toAddress(order.addressDetails, order.address),

@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from backend.auth import require_permission
 from backend.database import open_database
 from backend.delivery_fees import GOVERNORATE_NAMES, fee_for
+from backend.loyalty_points import settle_order
 from backend.observability import log_event
 from backend.permissions import Permission
 from backend.push import notify_order_status
@@ -374,6 +375,20 @@ def update_store_order_status(
                     reference,
                 ),
             )
+            # Mooda points: a cancelled order gives back the points it used (reopening takes
+            # them again), and an order no longer Delivered loses the points it earned.
+            points = settle_order(
+                cursor,
+                identity["store_id"],
+                reference,
+                {**order, "status": request.status},
+                customer_id,
+            )
+            points_note = "".join(
+                f"; {abs(n)} Mooda points {'given back to' if n > 0 else 'taken from'} the customer"
+                for n in (points["spent"], points["earned"])
+                if n
+            )
 
             if cancelling:
                 action = "Order cancelled"
@@ -392,7 +407,7 @@ def update_store_order_status(
                 cursor,
                 identity,
                 action,
-                f"{reference}: {old_status} → {request.status}{stock_note}.",
+                f"{reference}: {old_status} → {request.status}{stock_note}{points_note}.",
             )
             log_event(
                 "order_status_changed",

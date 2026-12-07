@@ -53,6 +53,11 @@ export type Order = {
   // Taken off by a coupon code, if the customer used one.
   discount?: number;
   couponCode?: string;
+  // Mooda points used on it, and the IQD they took off.
+  pointsUsed?: number;
+  pointsDiscount?: number;
+  // Earned when the customer rated it (while it is Delivered).
+  pointsEarned?: number;
   deliveryFee: number;
   total: number;
   address: NewAddress;

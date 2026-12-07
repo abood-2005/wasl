@@ -1,6 +1,7 @@
 // Mooda coupons: made here for every store or for chosen stores, with who pays their
 // discount, and what Mooda owes each store for its part of those discounts.
 import { apiRequest } from "../api.js";
+import { PointsView } from "./points-view.js";
 
 export const whoPays = {
   100: "The store",
@@ -88,6 +89,7 @@ export class CouponsView {
     this.owed = [];
     this.state = "loading";
     this.editingId = null;
+    this.points = new PointsView(section);
 
     this.showButton.addEventListener("click", () => this.openForm());
     section.querySelector("#cancel-coupon-form").addEventListener("click", () => this.closeForm());
@@ -118,6 +120,7 @@ export class CouponsView {
     // Only the first load shows "Loading coupons...". Later ones keep the list on
     // screen and redraw only when a coupon or an amount owed has changed.
     const refreshing = this.state === "ready";
+    this.points.load();
     if (!refreshing) {
       this.state = "loading";
       this.render();
@@ -205,7 +208,7 @@ export class CouponsView {
         : "—";
     }
     if (!this.owed.length) {
-      emptyRow(this.owedBody, 3, "Mooda doesn't owe any store for coupons.");
+      emptyRow(this.owedBody, 3, "Mooda doesn't owe any store for coupons or points.");
     }
   }
 

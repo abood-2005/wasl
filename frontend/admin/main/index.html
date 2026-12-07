@@ -605,8 +605,8 @@
 
           <h3>What Mooda owes stores</h3>
           <p>
-            Mooda's part of the discounts on each store's orders. Delivered: the customer has paid,
-            so Mooda owes it now. On the way: orders not delivered yet (cancelled orders don't
+            Mooda's part of the discounts on each store's orders, for Mooda coupons and Mooda points.
+            Delivered: the customer has paid, so Mooda owes it now. On the way: orders not delivered yet (cancelled orders don't
             count).
           </p>
           <div class="table-scroll">
@@ -619,6 +619,27 @@
                 </tr>
               </thead>
               <tbody id="coupon-owed-body"></tbody>
+            </table>
+          </div>
+
+          <h3>Mooda points</h3>
+          <p>
+            Customers earn 5 points for each 1,000 IQD of a delivered order they rate, and spend
+            them at 10 IQD a point. With a coupon, the two together take at most half of the
+            products' price. Points never expire. For each store, choose who pays the points
+            discount; Mooda pays the rest to the store (in What Mooda owes stores, above). Orders
+            already placed keep their split.
+          </p>
+          <p id="points-summary" role="status"></p>
+          <div class="table-scroll">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th scope="col">Store</th>
+                  <th scope="col">Who pays the points discount</th>
+                </tr>
+              </thead>
+              <tbody id="points-store-body"></tbody>
             </table>
           </div>
         </section>

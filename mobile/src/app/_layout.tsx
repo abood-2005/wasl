@@ -105,6 +105,7 @@ function AppNavigator() {
             <Stack.Screen name="section/[kind]" options={{ title: '' }} />
             <Stack.Screen name="event/[id]" options={{ title: '' }} />
             <Stack.Screen name="reviews/[id]" options={{ title: t('reviewsTitle') }} />
+            <Stack.Screen name="points" options={{ title: t('moodaPoints') }} />
             <Stack.Screen name="addresses" options={{ title: t('savedAddresses') }} />
             <Stack.Screen name="faq" options={{ title: t('helpFaq') }} />
             {/* The assistant draws its own top bar, so the keyboard lifts the message box correctly. */}
