@@ -3,6 +3,7 @@ collection", that open a store's page or a Home section when tapped.
 
 GET    /api/admin/banners              Every banner, in order.
 POST   /api/admin/banners              {titleEn, titleAr, linkKind, linkTarget, lastDay, shown}
+                                       (linkKind: none, store, section or event)
 PUT    /api/admin/banners/{id}         The same fields: changed.
 GET    /api/admin/banners/{id}/photo   The banner's picture (for this page).
 PUT    /api/admin/banners/{id}/photo   A PNG or JPEG (shrunk like other photos), or a GIF, which
@@ -11,7 +12,8 @@ POST   /api/admin/banners/{id}/move    {direction: "up" | "down"}
 DELETE /api/admin/banners/{id}
 
 The app shows a banner once it has a picture, is on, and its last day (Baghdad time, if any)
-hasn't passed (backend/customer_banners.py). The titles are what screen readers say and the
+hasn't passed (backend/customer_banners.py); one that opens an event shows only while the
+event runs (backend/admin_events.py). The titles are what screen readers say and the
 admin's name for it; the words people see should be in the picture itself. The app's copy of
 the list is forgotten after every change here, so it updates within a minute.
 """
@@ -25,6 +27,7 @@ from pydantic import BaseModel, ConfigDict, StringConstraints, model_validator
 
 from backend.auth import require_admin
 from backend.database import open_database
+from backend.events import TODAY
 from backend.observability import log_event
 from backend.photos import read_photo_upload
 from backend.short_cache import forget_all
@@ -46,8 +49,8 @@ class BannerRequest(BaseModel):
 
     titleEn: Title
     titleAr: Title
-    linkKind: Literal["none", "store", "section"] = "none"
-    # A store's id, or a section (sale, trending, new-arrivals); none for "none".
+    linkKind: Literal["none", "store", "section", "event"] = "none"
+    # A store's or an event's id, or a section (sale, trending, new-arrivals); none for "none".
     linkTarget: Annotated[str, StringConstraints(min_length=1, max_length=128)] | None = None
     # The last day it shows (Baghdad time); none: until it's turned off.
     lastDay: date | None = None
@@ -70,14 +73,18 @@ class MoveRequest(BaseModel):
     direction: Literal["up", "down"]
 
 
-def check_store(cursor, request: BannerRequest) -> None:
-    if request.linkKind != "store":
-        return
-    cursor.execute(
-        "SELECT 1 FROM wasl_stores WHERE id = %s AND deleted_at IS NULL", (request.linkTarget,)
-    )
-    if cursor.fetchone() is None:
-        raise HTTPException(status_code=404, detail="Store not found.")
+def check_target(cursor, request: BannerRequest) -> None:
+    """The store or event a banner opens must exist."""
+    if request.linkKind == "store":
+        cursor.execute(
+            "SELECT 1 FROM wasl_stores WHERE id = %s AND deleted_at IS NULL", (request.linkTarget,)
+        )
+        if cursor.fetchone() is None:
+            raise HTTPException(status_code=404, detail="Store not found.")
+    elif request.linkKind == "event":
+        cursor.execute("SELECT 1 FROM wasl_events WHERE id = %s", (request.linkTarget,))
+        if cursor.fetchone() is None:
+            raise HTTPException(status_code=404, detail="Event not found.")
 
 
 def banner_json(row) -> dict:
@@ -92,9 +99,25 @@ def banner_json(row) -> dict:
         version,
         store_name,
         store_deleted,
+        event_name,
+        event_starts,
+        event_ends,
+        today,
     ) = row
+    # Why the app doesn't show it even when it's on.
+    problem = None
     if link_kind == "store":
         opens = f"{store_name or 'A deleted store'}'s store page"
+        if store_deleted:
+            problem = "the store was deleted"
+    elif link_kind == "event":
+        opens = f"The {event_name} event" if event_name else "A deleted event"
+        if not event_name:
+            problem = "the event was deleted"
+        elif event_starts > today:
+            problem = f"its event starts on {event_starts.isoformat()}"
+        elif event_ends < today:
+            problem = "its event has ended"
     elif link_kind == "section":
         opens = f"The {SECTIONS.get(link_target, link_target)} section"
     else:
@@ -106,8 +129,7 @@ def banner_json(row) -> dict:
         "linkKind": link_kind,
         "linkTarget": link_target,
         "opens": opens,
-        # A banner whose store was deleted isn't shown in the app.
-        "storeDeleted": bool(store_deleted),
+        "linkProblem": problem,
         "lastDay": last_day.isoformat() if last_day else None,
         "shown": shown,
         "photoVersion": version,
@@ -119,17 +141,19 @@ def list_banners(_admin: str = Depends(require_admin)):
     with open_database() as connection:
         with connection.cursor() as cursor:
             cursor.execute(
-                """
+                f"""
                 SELECT b.id, b.title_en, b.title_ar, b.link_kind, b.link_target, b.last_day,
                        b.shown, b.photo_version, s.name,
-                       b.link_kind = 'store' AND (s.id IS NULL OR s.deleted_at IS NOT NULL)
+                       b.link_kind = 'store' AND (s.id IS NULL OR s.deleted_at IS NOT NULL),
+                       ev.name_en, ev.starts_on, ev.ends_on, {TODAY}
                 FROM wasl_banners AS b
                 LEFT JOIN wasl_stores AS s ON b.link_kind = 'store' AND s.id = b.link_target
+                LEFT JOIN wasl_events AS ev ON b.link_kind = 'event' AND ev.id = b.link_target
                 ORDER BY b.position, b.id
                 """
             )
             rows = cursor.fetchall()
-            cursor.execute("SELECT (now() AT TIME ZONE 'Asia/Baghdad')::date")
+            cursor.execute(f"SELECT {TODAY}")
             today = cursor.fetchone()[0]
     return {"items": [banner_json(row) for row in rows], "today": today.isoformat()}
 
@@ -139,7 +163,7 @@ def add_banner(request: BannerRequest, _admin: str = Depends(require_admin)):
     banner_id = uuid.uuid4().hex
     with open_database() as connection:
         with connection.cursor() as cursor:
-            check_store(cursor, request)
+            check_target(cursor, request)
             # One at a time, so two added together get different places.
             cursor.execute("LOCK TABLE wasl_banners IN SHARE ROW EXCLUSIVE MODE")
             cursor.execute("SELECT count(*), coalesce(max(position), 0) FROM wasl_banners")
@@ -174,7 +198,7 @@ def add_banner(request: BannerRequest, _admin: str = Depends(require_admin)):
 def update_banner(banner_id: str, request: BannerRequest, _admin: str = Depends(require_admin)):
     with open_database() as connection:
         with connection.cursor() as cursor:
-            check_store(cursor, request)
+            check_target(cursor, request)
             cursor.execute(
                 """
                 UPDATE wasl_banners

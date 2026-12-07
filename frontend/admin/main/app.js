@@ -21,6 +21,7 @@ import { ProductsView } from "./products-view.js";
 import { CommentsView } from "./comments-view.js";
 import { AnnouncementsView } from "./announcements-view.js";
 import { BannersView } from "./banners-view.js";
+import { EventsView } from "./events-view.js";
 import { OrdersView } from "./orders-view.js";
 import { CategoriesView } from "./categories-view.js";
 import { dateRangePicker } from "../shared/date-picker.js";
@@ -532,6 +533,10 @@ document
 // Home banners: pictures at the top of the app's Home page (banners-view.js).
 const bannersView = new BannersView(document.querySelector('[data-view="banners"]'));
 document.querySelector('[data-page="banners"]').addEventListener("click", () => bannersView.open());
+
+// Events: products sellers ask to show in an event, approved here (events-view.js).
+const eventsView = new EventsView(document.querySelector('[data-view="events"]'));
+document.querySelector('[data-page="events"]').addEventListener("click", () => eventsView.open());
 
 // Find an order by reference (orders-view.js) and the product categories (categories-view.js).
 new OrdersView(document.querySelector('[data-view="orders"]'));

@@ -1,0 +1,280 @@
+import { apiRequest } from "../api.js";
+
+const STATES = { upcoming: "Upcoming", running: "Running", ended: "Ended" };
+const LISTS = {
+  waiting: "Waiting for you",
+  approved: "Approved (shown in the app while the event runs)",
+  refused: "Refused"
+};
+const iqd = (amount) => `${Number(amount).toLocaleString("en-US")} IQD`;
+
+function cell(row, text) {
+  const element = row.insertCell();
+  element.textContent = text;
+  return element;
+}
+
+function actionButton(parent, text, label, onClick, danger = false) {
+  const element = document.createElement("button");
+  element.type = "button";
+  element.className = danger ? "table-action danger" : "table-action";
+  element.textContent = text;
+  element.setAttribute("aria-label", label);
+  element.addEventListener("click", onClick);
+  parent.append(element);
+  return element;
+}
+
+// The admin Events page (backend/admin_events.py): make an event such as Christmas, then
+// approve or refuse the products sellers ask to show in it. A Home banner opens its page.
+export class EventsView {
+  constructor(panel) {
+    this.panel = panel;
+    this.form = panel.querySelector("#event-form");
+    this.message = panel.querySelector("#event-message");
+    this.body = panel.querySelector("#event-body");
+    this.saveButton = panel.querySelector("#event-save");
+    this.cancelButton = panel.querySelector("#event-cancel");
+    this.review = panel.querySelector("#event-review");
+    this.reviewTitle = panel.querySelector("#event-review-title");
+    this.reviewStatus = panel.querySelector("#event-review-status");
+    this.reviewMessage = panel.querySelector("#event-review-message");
+    this.reviewBody = panel.querySelector("#event-review-body");
+    this.items = [];
+    this.editing = null;
+    this.reviewing = null;
+    this.photoUrls = [];
+
+    for (const [status, label] of Object.entries(LISTS)) {
+      this.reviewStatus.append(new Option(label, status));
+    }
+    this.form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      this.save();
+    });
+    this.cancelButton.addEventListener("click", () => this.stopEditing());
+    this.reviewStatus.addEventListener("change", () => this.loadProducts());
+  }
+
+  open() {
+    this.load();
+  }
+
+  async load() {
+    try {
+      const result = await apiRequest("/api/admin/events");
+      if (!Array.isArray(result?.items)) throw new Error("Invalid events response.");
+      this.items = result.items;
+      this.render();
+    } catch (error) {
+      this.message.textContent = error.message || "Could not load the events.";
+    }
+  }
+
+  render() {
+    this.body.replaceChildren();
+    if (!this.items.length) {
+      const empty = this.body.insertRow().insertCell();
+      empty.colSpan = 6;
+      empty.textContent = "No events yet.";
+    }
+    for (const item of this.items) {
+      const row = this.body.insertRow();
+      const name = cell(row, item.nameEn);
+      const arabic = document.createElement("div");
+      arabic.dir = "rtl";
+      arabic.textContent = item.nameAr;
+      name.append(arabic);
+      cell(row, `${item.startsOn} to ${item.endsOn}`);
+      cell(row, STATES[item.state] ?? item.state);
+      const waiting = cell(row, String(item.waiting));
+      if (item.waiting) waiting.className = "event-waiting";
+      cell(row, String(item.approved));
+      // A box inside the cell keeps the table's row line straight.
+      const actions = document.createElement("div");
+      actions.className = "category-actions";
+      row.insertCell().append(actions);
+      actionButton(actions, "Review products", `Review products for ${item.nameEn}`, () =>
+        this.startReview(item)
+      );
+      actionButton(actions, "Edit", `Edit ${item.nameEn}`, () => this.edit(item));
+      actionButton(actions, "Delete", `Delete ${item.nameEn}`, () => this.remove(item), true);
+    }
+  }
+
+  formBody() {
+    const fields = this.form.elements;
+    return {
+      nameEn: fields.nameEn.value.trim(),
+      nameAr: fields.nameAr.value.trim(),
+      startsOn: fields.startsOn.value,
+      endsOn: fields.endsOn.value
+    };
+  }
+
+  edit(item) {
+    const fields = this.form.elements;
+    this.editing = item.id;
+    fields.nameEn.value = item.nameEn;
+    fields.nameAr.value = item.nameAr;
+    fields.startsOn.value = item.startsOn;
+    fields.endsOn.value = item.endsOn;
+    this.saveButton.textContent = "Save changes";
+    this.cancelButton.hidden = false;
+    this.message.textContent = `Editing "${item.nameEn}".`;
+    fields.nameEn.focus();
+  }
+
+  stopEditing() {
+    this.editing = null;
+    this.form.reset();
+    this.saveButton.textContent = "Add event";
+    this.cancelButton.hidden = true;
+    this.message.textContent = "";
+  }
+
+  async save() {
+    const body = this.formBody();
+    if (body.endsOn < body.startsOn) {
+      this.message.textContent = "The last day can't be before the first day.";
+      return;
+    }
+    this.saveButton.disabled = true;
+    this.message.textContent = "Saving...";
+    try {
+      const added = !this.editing;
+      await apiRequest(
+        added ? "/api/admin/events" : `/api/admin/events/${encodeURIComponent(this.editing)}`,
+        { method: added ? "POST" : "PUT", body }
+      );
+      this.stopEditing();
+      await this.load();
+      this.message.textContent = added
+        ? "Event added. Sellers can now ask to add their products to it."
+        : "Event saved.";
+    } catch (error) {
+      this.message.textContent = error.message || "Could not save.";
+    } finally {
+      this.saveButton.disabled = false;
+    }
+  }
+
+  async remove(item) {
+    if (
+      !window.confirm(
+        `Delete the event "${item.nameEn}" and the sellers' requests for it? ` +
+          "Banners that open it will be hidden. It can't be brought back."
+      )
+    ) {
+      return;
+    }
+    try {
+      await apiRequest(`/api/admin/events/${encodeURIComponent(item.id)}`, { method: "DELETE" });
+      if (this.editing === item.id) this.stopEditing();
+      if (this.reviewing?.id === item.id) {
+        this.reviewing = null;
+        this.review.hidden = true;
+      }
+      await this.load();
+      this.message.textContent = "Event deleted.";
+    } catch (error) {
+      this.message.textContent = error.message || "Could not delete.";
+    }
+  }
+
+  startReview(item) {
+    this.reviewing = item;
+    this.reviewTitle.textContent = `Products for ${item.nameEn}`;
+    this.reviewStatus.value = item.waiting || !item.approved ? "waiting" : "approved";
+    this.review.hidden = false;
+    this.loadProducts();
+    this.review.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  async loadProducts() {
+    if (!this.reviewing) return;
+    const status = this.reviewStatus.value;
+    this.reviewMessage.textContent = "Loading...";
+    try {
+      const result = await apiRequest(
+        `/api/admin/events/${encodeURIComponent(this.reviewing.id)}/products?status=${status}`
+      );
+      this.renderProducts(result.items, status);
+      this.reviewMessage.textContent = result.items.length ? "" : "Nothing here.";
+    } catch (error) {
+      this.reviewMessage.textContent = error.message || "Could not load the products.";
+    }
+  }
+
+  renderProducts(items, status) {
+    for (const url of this.photoUrls) URL.revokeObjectURL(url);
+    this.photoUrls = [];
+    this.reviewBody.replaceChildren();
+    for (const item of items) {
+      const row = this.reviewBody.insertRow();
+      const photo = cell(row, item.hasPhoto ? "Loading..." : "No photo");
+      photo.className = "product-browse-photo";
+      if (item.hasPhoto) this.showPhoto(photo, item);
+      const name = cell(row, item.name);
+      if (item.notShown) {
+        const note = document.createElement("small");
+        note.textContent = " (deleted or hidden: not in the app)";
+        name.append(note);
+      }
+      cell(row, item.storeName);
+      cell(row, iqd(item.priceIqd));
+      cell(row, String(item.stock));
+      const actions = document.createElement("div");
+      actions.className = "category-actions";
+      row.insertCell().append(actions);
+      if (status !== "approved") {
+        actionButton(actions, "Approve", `Approve ${item.name}`, () =>
+          this.decide(item, "approve")
+        );
+      }
+      if (status !== "refused") {
+        actionButton(
+          actions,
+          status === "approved" ? "Take out" : "Refuse",
+          `${status === "approved" ? "Take out" : "Refuse"} ${item.name}`,
+          () => this.decide(item, "refuse"),
+          true
+        );
+      }
+    }
+  }
+
+  async showPhoto(target, item) {
+    try {
+      const blob = await apiRequest(
+        `/api/admin/products/${encodeURIComponent(item.storeId)}/` +
+          `${encodeURIComponent(item.productId)}/photo`,
+        { responseType: "blob" }
+      );
+      const url = URL.createObjectURL(blob);
+      this.photoUrls.push(url);
+      const image = document.createElement("img");
+      image.src = url;
+      image.alt = "";
+      target.replaceChildren(image);
+    } catch {
+      target.textContent = "Photo not loaded";
+    }
+  }
+
+  async decide(item, decision) {
+    this.reviewMessage.textContent = "Saving...";
+    try {
+      await apiRequest(
+        `/api/admin/events/${encodeURIComponent(this.reviewing.id)}/products/` +
+          `${encodeURIComponent(item.storeId)}/${encodeURIComponent(item.productId)}`,
+        { method: "POST", body: { decision } }
+      );
+      await Promise.all([this.loadProducts(), this.load()]);
+      this.reviewMessage.textContent =
+        decision === "approve" ? `"${item.name}" approved.` : `"${item.name}" refused.`;
+    } catch (error) {
+      this.reviewMessage.textContent = error.message || "Could not save.";
+    }
+  }
+}

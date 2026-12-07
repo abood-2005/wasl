@@ -97,11 +97,13 @@ export type ForYouSignals = {
 
 // Home's list with the filter sheet's choices. `seed` keeps the order the same from page to page;
 // so do the same `signals`, so Home keeps the ones it started the list with.
+// `eventId`: only the products Mooda approved for that event (the event page).
 export async function fetchProducts(
   page: number,
   filters: ProductFilters,
   seed: number,
   signals?: ForYouSignals,
+  eventId?: string,
 ): Promise<ProductPage> {
   const forYou = filters.sort === 'random' && signals;
   return toPage(
@@ -117,6 +119,7 @@ export async function fetchProducts(
         minPrice: filters.minPrice,
         maxPrice: filters.maxPrice,
         onSale: filters.onSale ? 'true' : null,
+        eventId: eventId ?? null,
         savedProductIds: forYou ? signals.savedProductIds.slice(0, 50) : [],
         savedStoreIds: forYou ? signals.savedStoreIds.slice(0, 50) : [],
         viewedProductIds: forYou ? signals.viewedProductIds.slice(0, 20) : [],
@@ -203,9 +206,17 @@ export type Banner = {
 
 type ApiBanner = Omit<Banner, 'photo'> & { photoUrl: string };
 
-// Only pages the app has: a store's page or a Home section.
+// Only pages the app has: a store's page, a Home section or an event.
 function bannerUrl(url: string | null): string | null {
-  return url && /^\/(store|section)\/[\w-]+$/.test(url) ? url : null;
+  return url && /^\/(store|section|event)\/[\w-]+$/.test(url) ? url : null;
+}
+
+// An event such as Christmas, while it runs (backend/customer_events.py). `endsOn`: its
+// last day, such as "2026-12-26".
+export type EventInfo = { id: string; name: { en: string; ar: string }; endsOn: string };
+
+export async function fetchEvent(id: string): Promise<EventInfo> {
+  return apiGet<EventInfo>(`/api/customer/events/${encodeURIComponent(id)}`);
 }
 
 export async function fetchBanners(): Promise<Banner[]> {

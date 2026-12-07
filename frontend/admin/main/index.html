@@ -151,6 +151,14 @@
             </svg>
             <span>Home banners</span>
           </button>
+          <button type="button" class="nav-button" data-page="events">
+            <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="3" y="5" width="18" height="16" rx="2"></rect>
+              <path d="M3 10h18M8 3v4M16 3v4"></path>
+              <path d="M12 13.5l1 2 2.2.3-1.6 1.5.4 2.2-2-1-2 1 .4-2.2-1.6-1.5 2.2-.3z"></path>
+            </svg>
+            <span>Events</span>
+          </button>
           <button type="button" class="nav-button" data-page="orders">
             <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
               <circle cx="10.5" cy="10.5" r="6"></circle>
@@ -1052,6 +1060,7 @@
               <select name="opens" class="role-select">
                 <option value="">Nothing</option>
                 <optgroup id="banner-sections" label="Home sections"></optgroup>
+                <optgroup id="banner-events" label="Events"></optgroup>
                 <optgroup id="banner-stores" label="Stores"></optgroup>
               </select>
             </label>
@@ -1098,6 +1107,95 @@
               </thead>
               <tbody id="banner-body"></tbody>
             </table>
+          </div>
+        </section>
+
+        <section data-view="events" class="events-page" hidden>
+          <h2>Events</h2>
+          <p>
+            An event, such as Christmas, is a collection of products in the app. Once you add one,
+            sellers can ask to add their products to it from the product form on the seller site.
+            A product shows in the app only after you approve it, and only from the first to the
+            last day. To show the event on Home, add a banner that opens it (Home banners).
+          </p>
+          <form id="event-form" class="announce-form banner-form">
+            <fieldset>
+              <legend>English</legend>
+              <label
+                >Name
+                <input
+                  name="nameEn"
+                  type="text"
+                  minlength="2"
+                  maxlength="40"
+                  required
+                  placeholder="Christmas"
+              /></label>
+            </fieldset>
+            <fieldset dir="rtl" lang="ar">
+              <legend>العربية</legend>
+              <label
+                >الاسم
+                <input
+                  name="nameAr"
+                  type="text"
+                  minlength="2"
+                  maxlength="40"
+                  required
+                  placeholder="الكريسمس"
+              /></label>
+            </fieldset>
+            <label
+              >First day
+              <input name="startsOn" type="date" required />
+            </label>
+            <label
+              >Last day
+              <input name="endsOn" type="date" required />
+            </label>
+            <div class="banner-form-actions">
+              <button id="event-save" class="table-action" type="submit">Add event</button>
+              <button id="event-cancel" class="table-action" type="button" hidden>Cancel</button>
+            </div>
+          </form>
+          <p id="event-message" role="status" aria-live="polite"></p>
+          <div class="table-scroll">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th scope="col">Event</th>
+                  <th scope="col">Days</th>
+                  <th scope="col">Now</th>
+                  <th scope="col">Waiting</th>
+                  <th scope="col">Approved</th>
+                  <th scope="col"></th>
+                </tr>
+              </thead>
+              <tbody id="event-body"></tbody>
+            </table>
+          </div>
+          <div id="event-review" class="event-review" hidden>
+            <h3 id="event-review-title">Products</h3>
+            <label class="admin-search-field"
+              >Show
+              <select id="event-review-status" class="role-select"></select>
+            </label>
+            <p id="event-review-message" role="status" aria-live="polite"></p>
+            <div class="table-scroll">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Photo</th>
+                    <th scope="col">Product</th>
+                    <th scope="col">Store</th>
+                    <th scope="col">Price</th>
+                    <th scope="col">In stock</th>
+                    <th scope="col"></th>
+                  </tr>
+                </thead>
+                <tbody id="event-review-body"></tbody>
+              </table>
+            </div>
           </div>
         </section>
 

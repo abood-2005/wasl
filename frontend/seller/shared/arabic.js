@@ -323,6 +323,14 @@ window.moodaArabic = {
     "The price before the sale must be more than the price.":
       "السعر قبل التخفيض يجب أن يكون أكبر من السعر.",
     Sale: "تخفيض",
+    "Mooda events": "مناسبات مودة",
+    "Ask to show this product in an event's collection in the app, such as Christmas. Mooda checks it first; it shows only once approved.":
+      "اطلب عرض هذا المنتج ضمن مجموعة مناسبة في التطبيق، مثل الكريسمس. تراجعه مودة أولاً، ولا يظهر إلا بعد الموافقة.",
+    "Waiting for Mooda's approval": "بانتظار موافقة مودة",
+    "Approved: shown in the app while the event runs":
+      "تمت الموافقة: يظهر في التطبيق طوال المناسبة",
+    "Not approved by Mooda": "لم توافق عليه مودة",
+    "This event has ended or was removed.": "انتهت هذه المناسبة أو أُزيلت.",
     "Description (optional)": "الوصف (اختياري)",
     "Choose a category": "اختر الفئة",
     "Choose who it's for": "اختر لمن هو",
@@ -779,6 +787,11 @@ window.moodaArabic = {
     ["({}) Mooda Seller", "({1}) مودة للبائعين"],
     ["{} IQD", "{1} د.ع", "strict"],
     ["{} IQD off", "خصم {1} د.ع"],
+    ["From {} to {}", "من {1} إلى {2}"],
+    [
+      "Product details were saved, but not its Mooda events: {}",
+      "حُفظت تفاصيل المنتج، لكن لم تُحفظ مناسباته في مودة: {1}"
+    ],
     ["{}% off", "خصم {1}%"],
     ["{}% off (at most {})", "خصم {1}% (بحد أقصى {2})"],
     ["{} in stock", "{1} في المخزون", "strict"],

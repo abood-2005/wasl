@@ -18,7 +18,7 @@ function cell(row, text) {
 function state(banner, today) {
   if (!banner.photoVersion) return "Not shown: no picture yet";
   if (!banner.shown) return "Hidden";
-  if (banner.storeDeleted) return "Not shown: the store was deleted";
+  if (banner.linkProblem) return `Not shown: ${banner.linkProblem}`;
   if (banner.lastDay && banner.lastDay < today) return "Ended";
   return "Shown";
 }
@@ -53,6 +53,7 @@ export class BannersView {
 
   async open() {
     this.load();
+    this.loadEvents();
     if (this.storesLoaded) return;
     try {
       const stores = await apiRequest("/api/admin/stores");
@@ -63,6 +64,23 @@ export class BannersView {
       this.storesLoaded = true;
     } catch {
       // Sections and "Nothing" stay the choices.
+    }
+  }
+
+  // Events change more often than stores: read again each time the page opens.
+  async loadEvents() {
+    try {
+      const result = await apiRequest("/api/admin/events");
+      const group = this.form.querySelector("#banner-events");
+      const chosen = this.form.elements.opens.value;
+      group.replaceChildren(
+        ...result.items
+          .filter((item) => item.state !== "ended")
+          .map((item) => new Option(`The ${item.nameEn} event`, `event:${item.id}`))
+      );
+      this.form.elements.opens.value = chosen;
+    } catch {
+      // The other choices stay.
     }
   }
 

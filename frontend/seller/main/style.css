@@ -1356,6 +1356,28 @@ input[type="file"] {
   padding: 0 6px;
   font-weight: bold;
 }
+/* The product form's "Mooda events" box (products.js). */
+.product-event-list {
+  display: grid;
+  gap: 12px;
+}
+.form-grid label.product-event {
+  align-items: flex-start;
+  font-weight: normal;
+}
+.product-event span {
+  display: grid;
+  gap: 2px;
+}
+.product-event small {
+  color: var(--muted);
+}
+.product-event .product-event-status.is-approved {
+  color: #2e7d32;
+}
+.product-event .product-event-status.is-refused {
+  color: #b3261e;
+}
 .color-hint {
   margin: 0;
   font-size: 14px;

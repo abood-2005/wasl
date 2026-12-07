@@ -5,8 +5,8 @@ GET /api/customer/banners               The banners to show, in order (at most M
 GET /api/customer/banners/{id}/photo    A banner's picture (?v= from the list).
 
 No sign-in, like the rest of Home. A banner shows when it is on, has a picture, its last day
-(Baghdad time) hasn't passed, and the store it opens isn't deleted. The list is kept for a
-minute; the admin site forgets it after every change.
+(Baghdad time) hasn't passed, the store it opens isn't deleted, and the event it opens is
+running. The list is kept for a minute; the admin site forgets it after every change.
 """
 
 from typing import Annotated
@@ -14,6 +14,7 @@ from typing import Annotated
 from fastapi import APIRouter, Header, Query
 
 from backend.database import open_database
+from backend.events import RUNNING
 from backend.short_cache import remembered
 from backend.store_helpers import photo_response
 
@@ -21,11 +22,14 @@ router = APIRouter(prefix="/api/customer/banners", tags=["customer"])
 
 MAX_SHOWN = 10
 
-SHOWN = """
+SHOWN = f"""
     b.shown AND b.photo_bytes IS NOT NULL
     AND (b.last_day IS NULL OR b.last_day >= (now() AT TIME ZONE 'Asia/Baghdad')::date)
     AND (b.link_kind <> 'store' OR EXISTS (
         SELECT 1 FROM wasl_stores AS s WHERE s.id = b.link_target AND s.deleted_at IS NULL
+    ))
+    AND (b.link_kind <> 'event' OR EXISTS (
+        SELECT 1 FROM wasl_events AS ev WHERE ev.id = b.link_target AND {RUNNING}
     ))
 """
 
@@ -36,6 +40,8 @@ def link_url(kind: str, target: str | None) -> str | None:
         return f"/store/{target}"
     if kind == "section":
         return f"/section/{target}"
+    if kind == "event":
+        return f"/event/{target}"
     return None
 
 

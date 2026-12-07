@@ -22,6 +22,13 @@ const lowCount = (count) => Number.isInteger(count) && count > 0 && count < LOW_
 const onSale = (product) =>
   Number.isInteger(product.wasPriceIqd) && product.wasPriceIqd > product.priceIqd;
 
+// A product's place in one of Mooda's events (backend/store_events.py), as the form shows it.
+const EVENT_STATUS = {
+  waiting: "Waiting for Mooda's approval",
+  approved: "Approved: shown in the app while the event runs",
+  refused: "Not approved by Mooda"
+};
+
 // The API shrinks photos after upload, so phone photos up to 8 MB are fine.
 const maxPhotoBytes = 8 * 1024 * 1024;
 
@@ -373,7 +380,83 @@ export const productMethods = {
     return shownName(this.categories.find((category) => category.id === categoryId)?.name);
   },
 
+  // Mooda's events that haven't ended, with this store's products in each (the form's
+  // "Mooda events" box).
+  async loadStoreEvents() {
+    if (!this.can("productWrite")) return;
+    try {
+      const events = await sellerApi.request("/api/store/events");
+      if (Array.isArray(events)) this.storeEvents = events;
+    } catch {
+      // The box stays as it was; the product form still works.
+    }
+  },
+
+  renderEventChoices(product) {
+    const events = this.storeEvents ?? [];
+    const box = document.querySelector("#product-events");
+    const list = document.querySelector("#product-event-list");
+    list.replaceChildren();
+    box.hidden = events.length === 0;
+    for (const event of events) {
+      const status = product ? event.products[product.id] : undefined;
+      const row = document.createElement("label");
+      row.className = "check-row product-event";
+      const tick = document.createElement("input");
+      tick.type = "checkbox";
+      tick.dataset.eventId = event.id;
+      tick.checked = status === "waiting" || status === "approved";
+      // Refused: Mooda decided; taking it out and asking again isn't offered here.
+      tick.disabled = status === "refused";
+      const text = document.createElement("span");
+      const name = document.createElement("strong");
+      name.textContent = shownName({ en: event.nameEn, ar: event.nameAr });
+      const days = document.createElement("small");
+      days.textContent = `From ${event.startsOn} to ${event.endsOn}`;
+      text.append(name, days);
+      if (status) {
+        const note = document.createElement("small");
+        note.className = `product-event-status is-${status}`;
+        note.textContent = EVENT_STATUS[status];
+        text.append(note);
+      }
+      row.append(tick, text);
+      list.append(row);
+    }
+  },
+
+  // Sends the event boxes' changes for the saved product; returns an error text or null.
+  async saveEventChoices(productId) {
+    let failed = null;
+    for (const box of document.querySelectorAll("#product-event-list input[data-event-id]")) {
+      if (box.disabled) continue;
+      const event = (this.storeEvents ?? []).find((item) => item.id === box.dataset.eventId);
+      if (!event) continue;
+      const status = event.products[productId];
+      const was = status === "waiting" || status === "approved";
+      if (box.checked === was) continue;
+      const path =
+        `/api/store/events/${encodeURIComponent(event.id)}/products/` +
+        encodeURIComponent(productId);
+      try {
+        if (box.checked) {
+          const result = await sellerApi.request(path, { method: "PUT" });
+          event.products[productId] = result.status;
+        } else {
+          await sellerApi.request(path, { method: "DELETE", responseType: "none" });
+          delete event.products[productId];
+        }
+      } catch (error) {
+        failed ??= `${shownName({ en: event.nameEn, ar: event.nameAr })}: ${
+          error.message || "Could not save."
+        }`;
+      }
+    }
+    return failed;
+  },
+
   async loadProducts() {
+    this.loadStoreEvents();
     try {
       const products = await sellerApi.request("/api/store/products");
       if (!Array.isArray(products)) throw new Error("Invalid products response.");
@@ -589,6 +672,7 @@ export const productMethods = {
       }
     }
     updateSizeFields(form);
+    this.renderEventChoices(product);
     document.querySelector("#product-form-title").textContent = product
       ? "Edit product"
       : "New product";
@@ -809,6 +893,7 @@ export const productMethods = {
       const savedProduct = existing ?? product;
 
       let photoError = null;
+      const eventError = await this.saveEventChoices(savedProduct.id);
       if (hasNewPhoto) {
         try {
           await uploadProductPhoto(savedProduct.id, file);
@@ -841,6 +926,8 @@ export const productMethods = {
       this.renderBackOffice();
       if (photoError)
         window.alert(`Product details were saved, but the photo was not: ${photoError}`);
+      if (eventError)
+        window.alert(`Product details were saved, but not its Mooda events: ${eventError}`);
     } catch (error) {
       showMessage("#product-message", error.message || "Could not save product.", true);
     } finally {

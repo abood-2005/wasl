@@ -18,6 +18,7 @@ from backend.admin_categories import router as admin_categories_router
 from backend.admin_cleanup import router as admin_cleanup_router
 from backend.admin_coupons import router as admin_coupons_router
 from backend.admin_customers import router as admin_customers_router
+from backend.admin_events import router as admin_events_router
 from backend.admin_orders import router as admin_orders_router
 from backend.admin_products import router as admin_products_router
 from backend.admin_rating_comments import router as admin_rating_comments_router
@@ -35,6 +36,7 @@ from backend.courier_orders_email import start_courier_emails
 from backend.customer_auth import router as customer_auth_router
 from backend.customer_banners import router as customer_banners_router
 from backend.customer_coupons import router as customer_coupons_router
+from backend.customer_events import router as customer_events_router
 from backend.customer_favorites import router as customer_favorites_router
 from backend.customer_orders import router as customer_orders_router
 from backend.customer_products import router as customer_products_router
@@ -61,6 +63,7 @@ from backend.store_activity import router as store_activity_router
 from backend.store_analytics import router as store_analytics_router
 from backend.store_coupons import router as store_coupons_router
 from backend.store_customers import router as store_customers_router
+from backend.store_events import router as store_events_router
 from backend.store_orders import router as store_orders_router
 from backend.store_overview import router as store_overview_router
 from backend.store_pause import router as store_pause_router
@@ -196,6 +199,7 @@ app.include_router(admin_orders_router)
 app.include_router(admin_categories_router)
 app.include_router(admin_announcements_router)
 app.include_router(admin_banners_router)
+app.include_router(admin_events_router)
 app.include_router(admin_products_router)
 app.include_router(admin_rating_comments_router)
 app.include_router(admin_store_health_router)
@@ -215,10 +219,12 @@ app.include_router(store_accounts_router)
 app.include_router(store_reports_router)
 app.include_router(store_activity_router)
 app.include_router(store_coupons_router)
+app.include_router(store_events_router)
 app.include_router(store_two_factor_router)
 app.include_router(customer_stores_router)
 app.include_router(customer_products_router)
 app.include_router(customer_banners_router)
+app.include_router(customer_events_router)
 app.include_router(customer_push_router)
 app.include_router(stock_alerts_router)
 app.include_router(customer_auth_router)

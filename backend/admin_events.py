@@ -1,0 +1,238 @@
+"""The admin Events page: events such as Christmas, each a collection of products in the app
+that a Home banner can open.
+
+GET    /api/admin/events                       Every event, newest first, with how many
+                                               products wait, are approved or refused.
+POST   /api/admin/events                       {nameEn, nameAr, startsOn, endsOn}
+PUT    /api/admin/events/{id}                  The same fields: changed.
+DELETE /api/admin/events/{id}                  Deleted with its products' requests; banners
+                                               that opened it are hidden.
+GET    /api/admin/events/{id}/products?status=waiting|approved|refused
+POST   /api/admin/events/{id}/products/{store_id}/{product_id}   {decision: approve | refuse}
+
+Sellers ask to add their products on the seller site (backend/store_events.py) from the
+moment an event is made until its last day. A product shows in the app only once approved
+here, and only while the event runs (first to last day, Baghdad time).
+"""
+
+import uuid
+from datetime import date
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, ConfigDict, StringConstraints, model_validator
+
+from backend.auth import require_admin
+from backend.database import open_database
+from backend.events import TODAY
+from backend.observability import log_event
+from backend.short_cache import forget_all
+
+router = APIRouter(prefix="/api/admin/events", tags=["admin"])
+
+NOT_FOUND = "Event not found."
+# Products shown at once on the review list.
+MAX_LISTED = 300
+
+Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=40)]
+
+
+class EventRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    nameEn: Name
+    nameAr: Name
+    startsOn: date
+    endsOn: date
+
+    @model_validator(mode="after")
+    def check_days(self):
+        if self.endsOn < self.startsOn:
+            raise ValueError("The last day can't be before the first day.")
+        return self
+
+
+class DecisionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    decision: Literal["approve", "refuse"]
+
+
+def event_json(row) -> dict:
+    event_id, name_en, name_ar, starts_on, ends_on, waiting, approved, refused, today = row
+    state = "upcoming" if starts_on > today else "ended" if ends_on < today else "running"
+    return {
+        "id": event_id,
+        "nameEn": name_en,
+        "nameAr": name_ar,
+        "startsOn": starts_on.isoformat(),
+        "endsOn": ends_on.isoformat(),
+        "state": state,
+        "waiting": waiting,
+        "approved": approved,
+        "refused": refused,
+    }
+
+
+@router.get("")
+def list_events(_admin: str = Depends(require_admin)):
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                f"""
+                SELECT ev.id, ev.name_en, ev.name_ar, ev.starts_on, ev.ends_on,
+                       count(*) FILTER (WHERE ep.status = 'waiting'),
+                       count(*) FILTER (WHERE ep.status = 'approved'),
+                       count(*) FILTER (WHERE ep.status = 'refused'),
+                       {TODAY}
+                FROM wasl_events AS ev
+                LEFT JOIN wasl_event_products AS ep ON ep.event_id = ev.id
+                GROUP BY ev.id
+                ORDER BY ev.starts_on DESC, ev.id
+                """
+            )
+            rows = cursor.fetchall()
+    return {"items": [event_json(row) for row in rows]}
+
+
+@router.post("", status_code=201)
+def add_event(request: EventRequest, _admin: str = Depends(require_admin)):
+    event_id = uuid.uuid4().hex
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                INSERT INTO wasl_events (id, name_en, name_ar, starts_on, ends_on)
+                VALUES (%s, %s, %s, %s, %s)
+                """,
+                (event_id, request.nameEn, request.nameAr, request.startsOn, request.endsOn),
+            )
+    log_event("event_added", "Admin added an event", actor="admin", eventId=event_id)
+    return {"id": event_id}
+
+
+@router.put("/{event_id}")
+def update_event(event_id: str, request: EventRequest, _admin: str = Depends(require_admin)):
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                UPDATE wasl_events SET name_en = %s, name_ar = %s, starts_on = %s, ends_on = %s
+                WHERE id = %s RETURNING id
+                """,
+                (request.nameEn, request.nameAr, request.startsOn, request.endsOn, event_id),
+            )
+            if cursor.fetchone() is None:
+                raise HTTPException(status_code=404, detail=NOT_FOUND)
+    forget_all()
+    log_event("event_changed", "Admin changed an event", actor="admin", eventId=event_id)
+    return {"id": event_id}
+
+
+@router.delete("/{event_id}", status_code=204)
+def delete_event(event_id: str, _admin: str = Depends(require_admin)):
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute("DELETE FROM wasl_events WHERE id = %s RETURNING id", (event_id,))
+            if cursor.fetchone() is None:
+                raise HTTPException(status_code=404, detail=NOT_FOUND)
+            # A banner about the event would open nothing now: hidden, to change or delete.
+            cursor.execute(
+                """
+                UPDATE wasl_banners SET link_kind = 'none', link_target = NULL, shown = false
+                WHERE link_kind = 'event' AND link_target = %s
+                """,
+                (event_id,),
+            )
+    forget_all()
+    log_event("event_deleted", "Admin deleted an event", actor="admin", eventId=event_id)
+
+
+@router.get("/{event_id}/products")
+def list_event_products(
+    event_id: str,
+    status: Literal["waiting", "approved", "refused"] = "waiting",
+    _admin: str = Depends(require_admin),
+):
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT 1 FROM wasl_events WHERE id = %s", (event_id,))
+            if cursor.fetchone() is None:
+                raise HTTPException(status_code=404, detail=NOT_FOUND)
+            cursor.execute(
+                """
+                SELECT ep.store_id, ep.product_id, s.name, p.name, p.price_iqd, p.stock,
+                       p.photo_bytes IS NOT NULL,
+                       p.deleted_at IS NOT NULL OR p.hidden_at IS NOT NULL,
+                       ep.asked_at
+                FROM wasl_event_products AS ep
+                JOIN wasl_products AS p ON p.store_id = ep.store_id AND p.id = ep.product_id
+                JOIN wasl_stores AS s ON s.id = ep.store_id
+                WHERE ep.event_id = %s AND ep.status = %s
+                ORDER BY ep.asked_at, ep.store_id, ep.product_id
+                LIMIT %s
+                """,
+                (event_id, status, MAX_LISTED),
+            )
+            rows = cursor.fetchall()
+    return {
+        "items": [
+            {
+                "storeId": store_id,
+                "productId": product_id,
+                "storeName": store_name,
+                "name": name,
+                "priceIqd": price,
+                "stock": stock,
+                "hasPhoto": has_photo,
+                # Deleted or hidden by the seller or the admin: not shown in the app anyway.
+                "notShown": not_shown,
+                "askedAt": asked_at.isoformat(),
+            }
+            for (
+                store_id,
+                product_id,
+                store_name,
+                name,
+                price,
+                stock,
+                has_photo,
+                not_shown,
+                asked_at,
+            ) in rows
+        ]
+    }
+
+
+@router.post("/{event_id}/products/{store_id}/{product_id}")
+def decide(
+    event_id: str,
+    store_id: str,
+    product_id: str,
+    request: DecisionRequest,
+    _admin: str = Depends(require_admin),
+):
+    status = "approved" if request.decision == "approve" else "refused"
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                UPDATE wasl_event_products SET status = %s, decided_at = now()
+                WHERE event_id = %s AND store_id = %s AND product_id = %s
+                RETURNING status
+                """,
+                (status, event_id, store_id, product_id),
+            )
+            if cursor.fetchone() is None:
+                raise HTTPException(status_code=404, detail="This request was taken back.")
+    forget_all()
+    log_event(
+        "event_product_decided",
+        "Admin decided on a product for an event",
+        actor="admin",
+        eventId=event_id,
+        storeId=store_id,
+        productId=product_id,
+        status=status,
+    )
+    return {"status": status}

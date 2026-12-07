@@ -20,6 +20,7 @@ from backend.customer_stores import (
     store_rating_columns,
 )
 from backend.database import open_database
+from backend.events import in_event_condition
 from backend.for_you import Candidate, build_profile, rank
 from backend.product_search import text_condition
 from backend.short_cache import remembered
@@ -92,6 +93,8 @@ def list_products(
     maxPrice: Annotated[int | None, Query(ge=0)] = None,
     # Only products on sale (a price before the sale more than today's).
     onSale: bool = False,
+    # Only the products approved for this running event (backend/admin_events.py).
+    eventId: Annotated[str | None, Query(max_length=64)] = None,
     # For the "For you" order (sort=random): what the app keeps on the phone. Not stored.
     savedProductIds: Annotated[list[str] | None, Query()] = None,
     savedStoreIds: Annotated[list[str] | None, Query()] = None,
@@ -132,6 +135,9 @@ def list_products(
         values.append(maxPrice)
     if onSale:
         conditions.append(ON_SALE)
+    if eventId:
+        conditions.append(in_event_condition())
+        values.append(eventId)
 
     if sort == "random":
         return for_you_page(
