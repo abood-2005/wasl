@@ -386,6 +386,17 @@ export default function ProductScreen() {
           <View style={styles.titleText}>
             <Text style={[styles.name, { color: colors.text, textAlign }]}>{product.name}</Text>
             <RatingStars rating={product.rating} count={product.ratingCount} size={15} />
+            {product.ratingCount > 0 && (
+              <Pressable
+                onPress={() => router.push({ pathname: '/reviews/[id]', params: { id: product.id } })}
+                accessibilityRole="button"
+                hitSlop={6}
+                style={styles.reviewsButton}>
+                <Ionicons name="chatbubbles-outline" size={16} color={colors.tint} />
+                <Text style={[styles.reviewsText, { color: colors.tint }]}>{t('openReviews')}</Text>
+                <Ionicons name={isRTL ? 'chevron-back' : 'chevron-forward'} size={16} color={colors.tint} />
+              </Pressable>
+            )}
           </View>
           <Pressable
             onPress={() => toggleProduct(product.id)}
@@ -591,6 +602,17 @@ const styles = StyleSheet.create({
   name: {
     fontSize: 22,
     fontWeight: '700',
+  },
+  reviewsButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 4,
+    paddingVertical: 2,
+  },
+  reviewsText: {
+    fontSize: 15,
+    fontWeight: '600',
   },
   roundButton: {
     alignItems: 'center',

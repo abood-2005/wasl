@@ -219,6 +219,33 @@ export async function fetchEvent(id: string): Promise<EventInfo> {
   return apiGet<EventInfo>(`/api/customer/events/${encodeURIComponent(id)}`);
 }
 
+// A product's reviews (backend/customer_reviews.py). `name` is like "Ali K."; null for a
+// customer who deleted their account. `stars` in the summary: how many gave 5, 4, ... 1.
+export type ReviewSummary = {
+  average: number | null;
+  count: number;
+  stars: Record<'5' | '4' | '3' | '2' | '1', number>;
+};
+export type Review = {
+  id: string;
+  name: string | null;
+  stars: number;
+  comment: string;
+  ratedAt: string;
+  photoUrl: string | null;
+};
+export type ReviewsPage = { summary: ReviewSummary | null; items: Review[]; next: string | null };
+
+// 20 at a time, newest first; `after` is the `next` of the page before. Only the first page
+// has the summary.
+export async function fetchReviews(productId: string, after?: string): Promise<ReviewsPage> {
+  const page = await apiGet<ReviewsPage>(
+    `/api/customer/products/${encodeURIComponent(productId)}/reviews`,
+    after ? { after } : {},
+  );
+  return { ...page, items: page.items.map((review) => ({ ...review, photoUrl: photoUrl(review.photoUrl) })) };
+}
+
 export async function fetchBanners(): Promise<Banner[]> {
   const result = await apiGet<{ items: ApiBanner[] }>('/api/customer/banners');
   return result.items.map(({ photoUrl: path, url, ...banner }) => ({

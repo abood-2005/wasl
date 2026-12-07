@@ -30,6 +30,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from backend.admin_activity import record_activity
 from backend.customer_auth import require_customer
 from backend.customer_coupons import CouponCode, coupon_discount, find_coupon
+from backend.customer_reviews import add_reviews
 from backend.customer_stores import photo_url
 from backend.database import open_database
 from backend.delivery_fees import fee_for
@@ -690,6 +691,7 @@ def rate_my_order(
                     409, "cannot_rate", "Only a delivered order can be rated, and only once."
                 )
             in_order = {line["productId"] for line in order_lines(cursor, store_id, reference)}
+            rated_at = datetime.now(timezone.utc)
             rating = {
                 "store": request.store,
                 "products": {
@@ -698,7 +700,7 @@ def rate_my_order(
                     if product_id in in_order
                 },
                 "comment": request.comment,
-                "ratedAt": datetime.now(timezone.utc).isoformat(),
+                "ratedAt": rated_at.isoformat(),
             }
             if photo:
                 rating["photoVersion"] = save_rating_photo(cursor, store_id, reference, *photo)
@@ -718,6 +720,8 @@ def rate_my_order(
                 stars=request.store,
             )
             add_to_rating_totals(cursor, store_id, request.store, rating["products"])
+            # Shown on each product's reviews in the app (backend/customer_reviews.py).
+            add_reviews(cursor, store_id, reference, rating["products"], rated_at)
             return save_order(cursor, store_id, reference, {"rating": rating})
 
 
