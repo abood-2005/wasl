@@ -3,7 +3,8 @@ when they rated a delivered order with this product.
 
 GET /api/customer/products/{product_id}/reviews?after=
         20 at a time, newest first: the customer's first name and initial, the stars they
-        gave this product, the order's comment and photo, and the day. The first page also
+        gave this product, the order's comment, the photo when it is of this product
+        (rating.photoProduct, migration 0050), and the day. The first page also
         has the summary (average, count, how many of each star). `next` (null on the last
         page) is the `after` of the next page.
 GET /api/customer/products/{product_id}/reviews/{reference}/photo?v=
@@ -113,7 +114,8 @@ def list_reviews(
                 f"""
                 SELECT r.order_reference, r.stars, r.rated_at, o.data ->> 'customer',
                        o.customer_id IS NULL, o.data #>> '{{rating,comment}}',
-                       o.data #>> '{{rating,photoVersion}}'
+                       CASE WHEN o.data #>> '{{rating,photoProduct}}' = r.product_id
+                            THEN o.data #>> '{{rating,photoVersion}}' END
                 FROM wasl_product_reviews AS r
                 JOIN wasl_orders AS o
                   ON o.store_id = r.store_id AND o.reference = r.order_reference
@@ -177,6 +179,7 @@ def get_review_photo(
                   ON ph.store_id = r.store_id AND ph.order_reference = r.order_reference
                 WHERE r.store_id = %s AND r.product_id = %s AND r.order_reference = %s
                   AND o.deleted_at IS NULL AND ph.hidden_at IS NULL
+                  AND o.data #>> '{rating,photoProduct}' = r.product_id
                 """,
                 (store_id, product_id, reference),
             )

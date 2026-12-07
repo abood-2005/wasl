@@ -91,6 +91,7 @@ class RatingsPageTests(unittest.TestCase):
                     "stars": 4,
                     "comment": "Fast delivery, the hoodie is great",
                     "photoVersion": None,
+                    "photoProduct": None,
                     "ratedAt": "2026-12-05T10:00:00+00:00",
                     "products": [{"name": "Hoodie", "stars": 5}, {"name": "Cap", "stars": 3}],
                 }

@@ -31,10 +31,16 @@ export type OrderRating = {
   // The customer's photo with the rating, if any (backend/rating_photos.py); it needs their
   // sign-in to load. Gone when Mooda hid it.
   photoUrl?: string | null;
+  // The id of the product the photo is of; the reviews show the photo on that product only.
+  photoProduct?: string;
 };
 
-// What the app sends to rate an order: the photo (JPEG in base64) is optional.
-export type NewRating = Pick<OrderRating, 'store' | 'products' | 'comment'> & { photo?: string };
+// What the app sends to rate an order: the photo (JPEG in base64) is optional, and with it
+// the product it is of.
+export type NewRating = Pick<OrderRating, 'store' | 'products' | 'comment'> & {
+  photo?: string;
+  photoProduct?: string;
+};
 
 export type Order = {
   // ORD-1001, ORD-1002, … counted per store, like the seller site.

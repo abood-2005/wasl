@@ -120,6 +120,9 @@ class RateOrderRequest(ApiModel):
     comment: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)] = ""
     # One photo, such as of what arrived: a JPEG or PNG in base64 (backend/rating_photos.py).
     photo: Base64Photo | None = None
+    # The product the photo is of (one of the order's); the app's reviews show the photo on
+    # that product only. Not needed when the order has one product.
+    photoProduct: Id | None = None
 
 
 def problem(status_code: int, code: str, message: str, **extra) -> HTTPException:
@@ -691,6 +694,13 @@ def rate_my_order(
                     409, "cannot_rate", "Only a delivered order can be rated, and only once."
                 )
             in_order = {line["productId"] for line in order_lines(cursor, store_id, reference)}
+            photo_product = request.photoProduct
+            if photo and photo_product is None and len(in_order) == 1:
+                photo_product = next(iter(in_order))
+            if photo and photo_product is not None and photo_product not in in_order:
+                raise problem(
+                    422, "bad_photo_product", "Choose one of the order's products for the photo."
+                )
             rated_at = datetime.now(timezone.utc)
             rating = {
                 "store": request.store,
@@ -704,6 +714,8 @@ def rate_my_order(
             }
             if photo:
                 rating["photoVersion"] = save_rating_photo(cursor, store_id, reference, *photo)
+                if photo_product is not None:
+                    rating["photoProduct"] = photo_product
             record_customer_activity(
                 cursor,
                 store_id,
@@ -742,7 +754,8 @@ def delete_my_rating_photo(
                 )
                 cursor.execute(
                     """
-                    UPDATE wasl_orders SET data = data #- '{rating,photoVersion}'
+                    UPDATE wasl_orders
+                    SET data = data #- '{rating,photoVersion}' #- '{rating,photoProduct}'
                     WHERE store_id = %s AND reference = %s
                     """,
                     (store_id, reference),

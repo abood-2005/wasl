@@ -143,6 +143,12 @@ export const ratingsMethods = {
         const photo = part("div", "rating-photo-box muted", "Loading photo...");
         showRatingPhoto(photo, comment);
         item.append(photo);
+        // The product the photo is of; the app's reviews show it on that product only.
+        if (comment.photoProduct) {
+          const about = part("small", "muted", `Photo of: ${comment.photoProduct}`);
+          about.dir = "auto";
+          item.append(about);
+        }
       }
       if (comment.products.length) {
         const products = part(

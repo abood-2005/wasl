@@ -92,7 +92,7 @@ class CustomerDeletesPhotoTests(unittest.TestCase):
         rating = {"store": 5, "products": {}, "comment": "Nice", "photoVersion": "abc123"}
         database, activity = self.delete(rating)
         self.assertTrue(database.ran("DELETE FROM wasl_rating_photos"))
-        self.assertTrue(database.ran("data #- '{rating,photoVersion}'"))
+        self.assertTrue(database.ran("data #- '{rating,photoVersion}' #- '{rating,photoProduct}'"))
         self.assertEqual(activity.call_args.args[3], "Rating photo deleted")
         # Only the customer's own order.
         sql, values = database.statements[0]
@@ -103,6 +103,50 @@ class CustomerDeletesPhotoTests(unittest.TestCase):
         database, activity = self.delete({"store": 5, "products": {}, "comment": ""})
         self.assertFalse(database.ran("DELETE FROM wasl_rating_photos"))
         activity.assert_not_called()
+
+
+class PhotoProductTests(unittest.TestCase):
+    """The product the photo is of: chosen by the customer, or the order's only product."""
+
+    def rate(self, products, **request):
+        database = PretendDatabase()
+        lines = [{"productId": product_id} for product_id in products]
+        with (
+            mock.patch.object(customer_orders, "open_database", database.open),
+            mock.patch.object(customer_orders, "lock_active_store"),
+            mock.patch.object(
+                customer_orders, "lock_my_order", return_value={"status": "Delivered"}
+            ),
+            mock.patch.object(customer_orders, "order_lines", return_value=lines),
+            mock.patch.object(customer_orders, "read_rating_photo", return_value=(b"x", "k")),
+            mock.patch.object(customer_orders, "save_rating_photo", return_value="v1"),
+            mock.patch.object(customer_orders, "record_customer_activity"),
+            mock.patch.object(customer_orders, "log_event"),
+            mock.patch.object(customer_orders, "add_to_rating_totals"),
+            mock.patch.object(customer_orders, "add_reviews"),
+            mock.patch.object(customer_orders, "save_order", side_effect=lambda *a: a[3]),
+        ):
+            rating = customer_orders.RateOrderRequest(store=5, photo=jpeg_base64(), **request)
+            return customer_orders.rate_my_order("s1", "ORD-3", rating, customer={"id": "c1"})
+
+    def test_an_order_of_one_product_needs_no_choice(self):
+        saved = self.rate(["p1"])
+        self.assertEqual(saved["rating"]["photoProduct"], "p1")
+
+    def test_the_chosen_product(self):
+        saved = self.rate(["p1", "p2"], photoProduct="p2")
+        self.assertEqual(saved["rating"]["photoProduct"], "p2")
+
+    def test_not_chosen_is_on_no_product(self):
+        saved = self.rate(["p1", "p2"])
+        self.assertEqual(saved["rating"]["photoVersion"], "v1")
+        self.assertNotIn("photoProduct", saved["rating"])
+
+    def test_a_product_of_another_order_is_refused(self):
+        with self.assertRaises(HTTPException) as caught:
+            self.rate(["p1", "p2"], photoProduct="p9")
+        self.assertEqual(caught.exception.status_code, 422)
+        self.assertEqual(caught.exception.detail["code"], "bad_photo_product")
 
 
 class AdminPhotoTests(unittest.TestCase):
@@ -147,7 +191,7 @@ class AdminPhotoTests(unittest.TestCase):
     def test_the_list_shows_each_part_and_its_hiding(self):
         row = (
             "s1", "Rose", "ORD-3", "Ali", 4, "Nice", "2026-12-01T09:00:00+00:00",
-            None, None, None, "abc123", AT, "Not the product", "a@b.c",
+            None, None, None, "abc123", AT, "Not the product", "a@b.c", "Red dress",
         )  # fmt: skip
         database = PretendDatabase(rows=[row])
         with mock.patch.object(admin_rating_comments, "open_database", database.open):
@@ -156,6 +200,7 @@ class AdminPhotoTests(unittest.TestCase):
         self.assertIsNone(item["hidden"])
         self.assertEqual(item["photo"]["version"], "abc123")
         self.assertEqual(item["photo"]["hidden"]["reason"], "Not the product")
+        self.assertEqual(item["photo"]["product"], "Red dress")
         sql, _values = database.statements[0]
         self.assertIn("wasl_rating_photos WHERE hidden_at IS NOT NULL", sql)
 

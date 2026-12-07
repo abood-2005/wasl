@@ -36,6 +36,8 @@ export function orderProblem(
       return t('cannotRate');
     case 'bad_photo':
       return t('ratingBadPhoto');
+    case 'bad_photo_product':
+      return t('photoWhichProduct');
     case 'too_many_orders':
       return t('tooManyOrders').replace('{n}', String(error.details.limit ?? 10));
     case 'coupon_not_found':

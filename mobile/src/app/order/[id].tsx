@@ -243,6 +243,14 @@ export default function OrderScreen() {
               contentFit="cover"
             />
           )}
+          {order.rating.photoUrl && order.rating.photoProduct && (
+            <Text style={[styles.note, { color: colors.muted, textAlign: 'left' }]}>
+              {t('photoOf').replace(
+                '{name}',
+                order.lines.find((line) => line.productId === order.rating?.photoProduct)?.name ?? '',
+              )}
+            </Text>
+          )}
           {order.rating.photoUrl && (
             <Pressable
               onPress={askToDeletePhoto}
@@ -383,11 +391,16 @@ function RateOrder({ order }: { order: Order }) {
   const [productStars, setProductStars] = useState<Record<string, number>>({});
   const [comment, setComment] = useState('');
   const [photo, setPhoto] = useState<ProductPhoto | null>(null);
+  // The product the photo is of, chosen when the order has more than one.
+  const [chosenPhotoProduct, setChosenPhotoProduct] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   // The same product can be in an order twice (two sizes); it is rated once.
   const products = order.lines.filter(
     (line, index) => order.lines.findIndex((other) => other.productId === line.productId) === index,
   );
+  const photoProduct = products.length === 1 ? products[0].productId : chosenPhotoProduct;
+  // With a photo, the product it is of must be known before sending.
+  const ready = storeStars > 0 && !sending && (photo === null || photoProduct !== null);
 
   async function choosePhoto(source: 'camera' | 'library') {
     try {
@@ -416,7 +429,7 @@ function RateOrder({ order }: { order: Order }) {
       store: storeStars,
       products: productStars,
       comment: comment.trim(),
-      ...(photo ? { photo: photo.base64 } : {}),
+      ...(photo ? { photo: photo.base64, photoProduct: photoProduct ?? undefined } : {}),
     })
       .then(() =>
         track('order_rated', {
@@ -474,7 +487,10 @@ function RateOrder({ order }: { order: Order }) {
             contentFit="cover"
           />
           <Pressable
-            onPress={() => setPhoto(null)}
+            onPress={() => {
+              setPhoto(null);
+              setChosenPhotoProduct(null);
+            }}
             disabled={sending}
             accessibilityRole="button"
             accessibilityLabel={t('removeRatingPhoto')}
@@ -486,6 +502,7 @@ function RateOrder({ order }: { order: Order }) {
       ) : (
         <Pressable
           onPress={askForPhoto}
+          disabled={sending}
           accessibilityRole="button"
           style={[styles.addPhoto, { borderColor: colors.border }]}>
           <Ionicons name="camera-outline" size={22} color={colors.text} />
@@ -493,17 +510,54 @@ function RateOrder({ order }: { order: Order }) {
         </Pressable>
       )}
 
+      {photo && products.length > 1 && (
+        <View style={styles.photoProducts}>
+          <Text style={[styles.rateLabel, { color: colors.text, textAlign: 'left' }]}>{t('photoWhichProduct')}</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.photoProductRow}>
+            {products.map((line) => {
+              const chosen = chosenPhotoProduct === line.productId;
+              return (
+                <Pressable
+                  key={line.productId}
+                  onPress={() => setChosenPhotoProduct(line.productId)}
+                  disabled={sending}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: chosen }}
+                  accessibilityLabel={line.name}
+                  style={[
+                    styles.photoProduct,
+                    { borderColor: chosen ? colors.tint : colors.border, backgroundColor: colors.card },
+                  ]}>
+                  <Image source={line.photo} style={[styles.ratePhoto, { backgroundColor: colors.surface }]} />
+                  <Text numberOfLines={2} style={[styles.photoProductName, { color: colors.text }]}>
+                    {line.name}
+                  </Text>
+                  {chosen && (
+                    <View style={[styles.photoProductCheck, { backgroundColor: colors.tint }]}>
+                      <Ionicons name="checkmark" size={14} color="#FFFFFF" />
+                    </View>
+                  )}
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+          {chosenPhotoProduct !== null && !productStars[chosenPhotoProduct] && (
+            <Text style={[styles.note, { color: colors.muted, textAlign: 'left' }]}>{t('photoNeedsStars')}</Text>
+          )}
+        </View>
+      )}
+
       <Pressable
         onPress={send}
-        disabled={storeStars === 0 || sending}
-        style={[styles.button, { backgroundColor: storeStars > 0 && !sending ? colors.tint : colors.surface }]}>
+        disabled={!ready}
+        style={[styles.button, { backgroundColor: ready ? colors.tint : colors.surface }]}>
         {sending ? (
           <View style={styles.sendingRow}>
             <ActivityIndicator color={colors.muted} />
             <Text style={[styles.buttonText, { color: colors.muted }]}>{t('sendingRating')}</Text>
           </View>
         ) : (
-          <Text style={[styles.buttonText, storeStars === 0 && { color: colors.muted }]}>{t('sendRating')}</Text>
+          <Text style={[styles.buttonText, !ready && { color: colors.muted }]}>{t('sendRating')}</Text>
         )}
       </Pressable>
     </Section>
@@ -654,6 +708,34 @@ const styles = StyleSheet.create({
   addPhotoText: {
     fontSize: 15,
     fontWeight: '600',
+  },
+  photoProducts: {
+    gap: 8,
+  },
+  photoProductRow: {
+    gap: 10,
+  },
+  photoProduct: {
+    alignItems: 'center',
+    gap: 6,
+    width: 96,
+    borderRadius: 14,
+    borderWidth: 2,
+    padding: 8,
+  },
+  photoProductName: {
+    fontSize: 13,
+    textAlign: 'center',
+  },
+  photoProductCheck: {
+    position: 'absolute',
+    top: 6,
+    right: 6,
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: 22,
+    height: 22,
+    borderRadius: 11,
   },
   sendingRow: {
     flexDirection: 'row',

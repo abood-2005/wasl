@@ -93,7 +93,10 @@ def list_comments(
                        o.data #> '{{rating,store}}',
                        coalesce(h.comment, o.data #>> '{{rating,comment}}', ''),
                        o.data #>> '{{rating,ratedAt}}', h.hidden_at, h.reason, h.hidden_by,
-                       ph.photo_version, ph.hidden_at, ph.hidden_reason, ph.hidden_by
+                       ph.photo_version, ph.hidden_at, ph.hidden_reason, ph.hidden_by,
+                       (SELECT line ->> 'name' FROM jsonb_array_elements(o.data -> 'lines') AS line
+                        WHERE line ->> 'productId' = o.data #>> '{{rating,photoProduct}}'
+                        LIMIT 1)
                 FROM chosen AS c
                 JOIN wasl_stores AS s ON s.id = c.store_id
                 LEFT JOIN wasl_orders AS o
@@ -126,6 +129,8 @@ def list_comments(
                 {
                     "version": photo_version,
                     "hidden": hidden_json(photo_hidden_at, photo_reason, photo_hidden_by),
+                    # The name of the product the photo is of, when the customer said.
+                    "product": photo_product,
                 }
                 if photo_version
                 else None
@@ -146,6 +151,7 @@ def list_comments(
             photo_hidden_at,
             photo_reason,
             photo_hidden_by,
+            photo_product,
         ) in rows[:PAGE]
     ]
     return {"items": items, "nextOffset": offset + PAGE if len(rows) > PAGE else None}

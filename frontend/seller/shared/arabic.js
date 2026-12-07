@@ -813,6 +813,7 @@ window.moodaArabic = {
     ["{} IQD off", "خصم {1} د.ع"],
     ["From {} to {}", "من {1} إلى {2}"],
     ["The customer's photo with {}", "صورة الزبون مع {1}"],
+    ["Photo of: {}", "الصورة لـ: {1}"],
     ["Approved: {}", "تمت الموافقة: {1}", "strict"],
     ["Waiting: {}", "بالانتظار: {1}", "strict"],
     ["Not approved: {}", "لم يُوافق عليها: {1}", "strict"],

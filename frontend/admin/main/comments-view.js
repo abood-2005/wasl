@@ -135,6 +135,14 @@ export class CommentsView {
       image.alt = `Photo with the rating of ${item.reference}`;
       link.append(image);
       target.replaceChildren(link);
+      // The product the photo is of; the app's reviews show it on that product only.
+      if (item.photo.product) {
+        const about = document.createElement("small");
+        about.className = "muted";
+        about.dir = "auto";
+        about.textContent = `Photo of: ${item.photo.product}`;
+        target.append(about);
+      }
     } catch {
       target.textContent = "Photo not loaded";
     }

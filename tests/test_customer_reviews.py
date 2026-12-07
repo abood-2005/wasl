@@ -57,6 +57,8 @@ class ListTests(unittest.TestCase):
         sql, values = database.statements[1]
         self.assertIn("ORDER BY r.rated_at DESC, r.order_reference DESC", sql)
         self.assertNotIn("(r.rated_at, r.order_reference) <", sql)
+        # The photo only on the product it is of.
+        self.assertIn("WHEN o.data #>> '{rating,photoProduct}' = r.product_id", sql)
         self.assertEqual(values, ("s1", "p1", 21))
 
     def test_next_page_starts_after_the_last_one_shown(self):
@@ -103,6 +105,7 @@ class PhotoTests(unittest.TestCase):
         sql, _values = database.statements[1]
         self.assertIn("ph.hidden_at IS NULL", sql)
         self.assertIn("o.deleted_at IS NULL", sql)
+        self.assertIn("o.data #>> '{rating,photoProduct}' = r.product_id", sql)
 
 
 class AddReviewsTests(unittest.TestCase):

@@ -37,6 +37,10 @@ def comment_json(reference, customer, rating, lines) -> dict:
         "comment": rating.get("comment") or "",
         # The photo's version, if it has one (GET /api/store/ratings/{reference}/photo).
         "photoVersion": rating.get("photoVersion"),
+        # The name of the product the photo is of, when the customer said.
+        "photoProduct": (
+            (names.get(rating["photoProduct"]) or "Product") if rating.get("photoProduct") else None
+        ),
         "ratedAt": rating.get("ratedAt"),
         "products": [
             {"name": names.get(product_id) or "Product", "stars": stars}
