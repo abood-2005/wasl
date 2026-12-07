@@ -23,7 +23,7 @@ const onSale = (product) =>
   Number.isInteger(product.wasPriceIqd) && product.wasPriceIqd > product.priceIqd;
 
 // A product's place in one of Mooda's events (backend/store_events.py), as the form shows it.
-const EVENT_STATUS = {
+export const EVENT_STATUS = {
   waiting: "Waiting for Mooda's approval",
   approved: "Approved: shown in the app while the event runs",
   refused: "Not approved by Mooda"
@@ -381,7 +381,7 @@ export const productMethods = {
   },
 
   // Mooda's events that haven't ended, with this store's products in each (the form's
-  // "Mooda events" box).
+  // "Mooda events" box and the Events page, events.js).
   async loadStoreEvents() {
     if (!this.can("productWrite")) return;
     try {

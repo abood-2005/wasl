@@ -58,6 +58,11 @@
         <path d="m3 8 9-5 9 5v9l-9 5-9-5z" />
         <path d="m3 8 9 5 9-5M12 13v9" />
       </symbol>
+      <symbol id="icon-events" viewBox="0 0 24 24">
+        <rect x="3" y="5" width="18" height="16" rx="2" />
+        <path d="M3 10h18M8 3v4M16 3v4" />
+        <path d="m12 12.6.9 1.8 2 .3-1.45 1.4.35 2-1.8-.95-1.8.95.35-2-1.45-1.4 2-.3z" />
+      </symbol>
       <symbol id="icon-settlements" viewBox="0 0 24 24">
         <rect x="3" y="5" width="18" height="14" rx="2" />
         <path d="M3 10h18M16 15h2" />
@@ -127,6 +132,10 @@
           <button class="nav-button" type="button" data-page="products">
             <svg class="nav-icon" aria-hidden="true"><use href="#icon-products" /></svg
             ><span>Products</span>
+          </button>
+          <button class="nav-button" type="button" data-page="events" hidden>
+            <svg class="nav-icon" aria-hidden="true"><use href="#icon-events" /></svg
+            ><span>Events</span>
           </button>
           <button class="nav-button" type="button" data-page="settlements">
             <svg class="nav-icon" aria-hidden="true"><use href="#icon-settlements" /></svg
@@ -537,6 +546,57 @@
             </label>
           </div>
           <div id="products-grid" class="product-grid"></div>
+        </section>
+
+        <section data-view="events" hidden>
+          <h1>Events</h1>
+          <p class="page-description">
+            Mooda's events, such as Christmas, show a collection of products in the app. Choose
+            your products for an event and send them together. Mooda checks each one; it shows in
+            the app only once approved, while the event runs.
+          </p>
+          <p id="events-message" class="form-message" role="status"></p>
+          <div id="events-list" class="events-list"></div>
+          <div id="event-picker" class="content-card event-picker" hidden>
+            <div class="form-heading">
+              <div>
+                <h2 id="event-picker-title" tabindex="-1"></h2>
+                <p id="event-picker-days" class="muted"></p>
+              </div>
+              <button id="event-picker-close" class="table-action" type="button">
+                Back to events
+              </button>
+            </div>
+            <div class="event-picker-tools">
+              <label
+                >Search products
+                <input
+                  id="event-search"
+                  type="search"
+                  placeholder="Search by product name or SKU"
+                  autocomplete="off"
+                />
+              </label>
+              <label
+                >Show
+                <select id="event-filter">
+                  <option value="all">All products</option>
+                  <option value="not-sent">Not sent yet</option>
+                  <option value="sent">Sent to this event</option>
+                </select>
+              </label>
+            </div>
+            <div class="event-picker-bar">
+              <label class="check-row"
+                ><input id="event-select-all" type="checkbox" /><span>Select all shown</span></label
+              >
+              <span id="event-chosen-count" class="muted">0 products chosen</span>
+              <button id="event-send" class="action-button" type="button" disabled>
+                Send to Mooda
+              </button>
+            </div>
+            <ul id="event-products" class="event-products"></ul>
+          </div>
         </section>
 
         <section data-view="settlements" hidden>

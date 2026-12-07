@@ -331,6 +331,28 @@ window.moodaArabic = {
       "تمت الموافقة: يظهر في التطبيق طوال المناسبة",
     "Not approved by Mooda": "لم توافق عليه مودة",
     "This event has ended or was removed.": "انتهت هذه المناسبة أو أُزيلت.",
+    // The Events page (events.js).
+    Events: "المناسبات",
+    "Mooda's events, such as Christmas, show a collection of products in the app. Choose your products for an event and send them together. Mooda checks each one; it shows in the app only once approved, while the event runs.":
+      "تعرض مناسبات مودة، مثل الكريسمس، مجموعة من المنتجات في التطبيق. اختر منتجاتك للمناسبة وأرسلها معاً. تراجع مودة كل منتج، ولا يظهر في التطبيق إلا بعد الموافقة وطوال المناسبة.",
+    "Loading events...": "جارٍ تحميل المناسبات...",
+    "Could not load events.": "تعذّر تحميل المناسبات.",
+    "Mooda has no events right now. When Mooda adds one, such as Christmas, it shows here.":
+      "لا توجد مناسبات في مودة الآن. عندما تضيف مودة مناسبة، مثل الكريسمس، ستظهر هنا.",
+    "Choose products": "اختر المنتجات",
+    "Back to events": "العودة إلى المناسبات",
+    "Not sent yet": "لم تُرسل بعد",
+    "Sent to this event": "أُرسلت لهذه المناسبة",
+    "Select all shown": "تحديد كل المعروض",
+    "Send to Mooda": "أرسل إلى مودة",
+    "1 product chosen": "اختير منتج واحد",
+    "No products here.": "لا توجد منتجات هنا.",
+    "Sending...": "جارٍ الإرسال...",
+    "1 product sent to Mooda for approval.": "أُرسل منتج واحد إلى مودة للموافقة.",
+    "These products were already sent.": "هذه المنتجات أُرسلت من قبل.",
+    "Could not send.": "تعذّر الإرسال.",
+    "Take out": "إخراج",
+    "Taken out of the event.": "أُخرج من المناسبة.",
     "Description (optional)": "الوصف (اختياري)",
     "Choose a category": "اختر الفئة",
     "Choose who it's for": "اختر لمن هو",
@@ -788,6 +810,16 @@ window.moodaArabic = {
     ["{} IQD", "{1} د.ع", "strict"],
     ["{} IQD off", "خصم {1} د.ع"],
     ["From {} to {}", "من {1} إلى {2}"],
+    ["Approved: {}", "تمت الموافقة: {1}", "strict"],
+    ["Waiting: {}", "بالانتظار: {1}", "strict"],
+    ["Not approved: {}", "لم يُوافق عليها: {1}", "strict"],
+    ["{} products chosen", "اختيرت {1} منتجات", "strict"],
+    ["{} products sent to Mooda for approval.", "أُرسلت {1} منتجات إلى مودة للموافقة.", "strict"],
+    ["Take {} out of the event", "إخراج {1} من المناسبة"],
+    [
+      "Take {} out of the event? To show it again, Mooda has to approve it again.",
+      "إخراج {1} من المناسبة؟ لعرضه مجدداً يجب أن توافق عليه مودة مرة أخرى."
+    ],
     [
       "Product details were saved, but not its Mooda events: {}",
       "حُفظت تفاصيل المنتج، لكن لم تُحفظ مناسباته في مودة: {1}"

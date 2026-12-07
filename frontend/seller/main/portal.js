@@ -70,6 +70,7 @@ export class SellerPortal {
         "profile",
         "orders",
         "products",
+        ...(canSell.includes(role) ? ["events"] : []),
         ...(canSettle.includes(role) ? ["settlements"] : []),
         "back-office",
         "analytics",

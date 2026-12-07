@@ -8,7 +8,7 @@ from unittest import mock
 
 from pydantic import ValidationError
 
-from backend import customer_products
+from backend import customer_products, store_events
 from backend.admin_banners import BannerRequest, banner_json
 from backend.admin_events import EventRequest, event_json
 from backend.customer_banners import link_url
@@ -83,6 +83,54 @@ class EventListTests(unittest.TestCase):
         self.assertIn("wasl_event_products", sql)
         self.assertIn("ep.status = 'approved'", sql)
         self.assertIn("e1", values)
+
+
+class SendManyTests(unittest.TestCase):
+    def test_the_choice_has_limits(self):
+        store_events.SendRequest(productIds=["p1"])
+        with self.assertRaises(ValidationError):
+            store_events.SendRequest(productIds=[])
+        with self.assertRaises(ValidationError):
+            store_events.SendRequest(productIds=["p"] * (store_events.MAX_AT_ONCE + 1))
+
+    def test_only_the_stores_own_products_are_sent_once_each(self):
+        statements = []
+        results = iter([("Christmas",), [("p1",)], [("p1", "waiting"), ("p2", "refused")]])
+
+        @contextmanager
+        def database():
+            class Cursor:
+                def execute(self, sql, values=None):
+                    statements.append((sql, values))
+                    self.result = next(results)
+
+                def fetchone(self):
+                    return self.result
+
+                def fetchall(self):
+                    return self.result
+
+            class Connection:
+                @contextmanager
+                def cursor(self):
+                    yield Cursor()
+
+            yield Connection()
+
+        identity = {"store_id": "s1", "email": "a@b.c", "role": "owner"}
+        with (
+            mock.patch.object(store_events, "open_database", database),
+            mock.patch.object(store_events, "record_store_activity") as record,
+        ):
+            result = store_events.ask_to_add_many(
+                "e1", store_events.SendRequest(productIds=["p1", "p2", "p1"]), identity=identity
+            )
+        self.assertEqual(result, {"sent": 1, "products": {"p1": "waiting", "p2": "refused"}})
+        sql, values = statements[1]
+        self.assertIn("p.store_id = %s", sql)
+        self.assertIn("p.deleted_at IS NULL", sql)
+        self.assertEqual(values, ("e1", "s1", ["p1", "p2"]))
+        self.assertIn("1 product sent", record.call_args.args[3])
 
 
 if __name__ == "__main__":

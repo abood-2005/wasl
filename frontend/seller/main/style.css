@@ -1378,6 +1378,150 @@ input[type="file"] {
 .product-event .product-event-status.is-refused {
   color: #b3261e;
 }
+
+/* The Events page (events.js): the events, then one event's products to choose from. */
+.events-list {
+  display: grid;
+  gap: 16px;
+}
+.event-card {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  background: white;
+}
+.event-card h2 {
+  margin: 0 0 4px;
+}
+.event-card .muted {
+  margin: 0;
+}
+.event-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 10px 0 0;
+}
+.event-count {
+  padding: 3px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 14px;
+}
+.event-count.is-approved {
+  color: #2e7d32;
+}
+.event-count.is-refused {
+  color: #b3261e;
+}
+.event-picker {
+  background: white;
+}
+.event-picker h2 {
+  margin-bottom: 4px;
+}
+.event-picker .form-heading .muted {
+  margin: 0;
+}
+.event-picker-tools {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 14px;
+  margin: 18px 0 14px;
+}
+.event-picker-tools label {
+  display: grid;
+  gap: 8px;
+  font-weight: bold;
+}
+/* Stays in view while the list scrolls, so Send is always at hand. */
+.event-picker-bar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+  background: white;
+}
+.event-picker-bar .muted {
+  margin-inline-start: auto;
+}
+.event-products {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.event-product {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.event-product-pick {
+  display: flex;
+  flex: 1 1 260px;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  cursor: pointer;
+}
+.event-product-pick input[type="checkbox"] {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  min-height: 18px;
+  margin: 0;
+}
+.event-product-pick input:disabled {
+  cursor: not-allowed;
+}
+.product-image.event-product-image {
+  flex: none;
+  width: 52px;
+  height: 52px;
+  min-height: 52px;
+  border-radius: 8px;
+  font-size: 20px;
+}
+.product-image.event-product-image img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.event-product-copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.event-product-side {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.event-product-side .product-event-status.is-approved {
+  color: #2e7d32;
+}
+.event-product-side .product-event-status.is-refused {
+  color: #b3261e;
+}
+.event-products-empty {
+  padding: 14px 0;
+}
+@media (max-width: 600px) {
+  .event-picker-tools {
+    grid-template-columns: 1fr;
+  }
+}
 .color-hint {
   margin: 0;
   font-size: 14px;

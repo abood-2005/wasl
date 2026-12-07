@@ -4,6 +4,8 @@ backend/admin_events.py).
 
 GET    /api/store/events                              Events that haven't ended, with this
                                                       store's products in each and their status.
+PUT    /api/store/events/{id}/products               {productIds: [...]}: ask to add many at
+                                                      once (the seller site's Events page).
 PUT    /api/store/events/{id}/products/{product_id}   Ask to add the product (waiting).
 DELETE /api/store/events/{id}/products/{product_id}   Take it out (or take back the request).
 
@@ -12,7 +14,10 @@ A refused product stays refused: asking again doesn't change it (taking it out a
 again sends a new request).
 """
 
+from typing import Annotated
+
 from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from backend.auth import require_permission
 from backend.database import open_database
@@ -24,6 +29,16 @@ from backend.store_helpers import record_store_activity
 router = APIRouter(prefix="/api/store/events", tags=["store"])
 
 EVENT_GONE = "This event has ended or was removed."
+# The most products one request sends: the Events page sends a store's choice in parts.
+MAX_AT_ONCE = 200
+
+ProductId = Annotated[str, StringConstraints(min_length=1, max_length=128)]
+
+
+class SendRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    productIds: list[ProductId] = Field(min_length=1, max_length=MAX_AT_ONCE)
 
 
 def open_event(cursor, event_id: str) -> str:
@@ -82,6 +97,49 @@ def list_events(identity: dict = Depends(require_permission(Permission.VIEW_PROD
         }
         for event_id, name_en, name_ar, starts_on, ends_on, products in rows
     ]
+
+
+@router.put("/{event_id}/products")
+def ask_to_add_many(
+    event_id: str,
+    request: SendRequest,
+    identity: dict = Depends(require_permission(Permission.MANAGE_PRODUCTS)),
+):
+    """Ask to add each of the store's products chosen (deleted ones and other stores' are
+    skipped). Returns every chosen product's status: one already sent keeps its own."""
+    product_ids = list(dict.fromkeys(request.productIds))
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            event_name = open_event(cursor, event_id)
+            cursor.execute(
+                """
+                INSERT INTO wasl_event_products (event_id, store_id, product_id)
+                SELECT %s, p.store_id, p.id
+                FROM wasl_products AS p
+                WHERE p.store_id = %s AND p.id = ANY(%s) AND p.deleted_at IS NULL
+                ON CONFLICT DO NOTHING
+                RETURNING product_id
+                """,
+                (event_id, identity["store_id"], product_ids),
+            )
+            sent = len(cursor.fetchall())
+            cursor.execute(
+                """
+                SELECT product_id, status FROM wasl_event_products
+                WHERE event_id = %s AND store_id = %s AND product_id = ANY(%s)
+                """,
+                (event_id, identity["store_id"], product_ids),
+            )
+            statuses = dict(cursor.fetchall())
+            if sent:
+                record_store_activity(
+                    cursor,
+                    identity,
+                    "Products sent to an event",
+                    f"{sent} product{'' if sent == 1 else 's'} sent to the {event_name} event, "
+                    "for Mooda to approve.",
+                )
+    return {"sent": sent, "products": statuses}
 
 
 @router.put("/{event_id}/products/{product_id}")
