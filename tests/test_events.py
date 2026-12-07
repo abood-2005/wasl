@@ -9,7 +9,7 @@ from unittest import mock
 from pydantic import ValidationError
 
 from backend import customer_products
-from backend.admin_banners import BannerRequest
+from backend.admin_banners import BannerRequest, banner_json
 from backend.admin_events import EventRequest, event_json
 from backend.customer_banners import link_url
 
@@ -39,6 +39,21 @@ class BannerToEventTests(unittest.TestCase):
         )
         self.assertEqual(banner.linkTarget, "e1")
         self.assertEqual(link_url("event", "e1"), "/event/e1")
+
+    def test_an_event_banner_ends_with_its_event(self):
+        banner = BannerRequest(
+            titleEn="Christmas",
+            titleAr="الكريسمس",
+            linkKind="event",
+            linkTarget="e1",
+            lastDay="2026-12-01",
+        )
+        self.assertIsNone(banner.lastDay)
+        today = date(2026, 12, 20)
+        row = ("b1", "Christmas", "الكريسمس", "event", "e1", None, True, "v1", None, False)
+        shown = banner_json((*row, "Christmas", date(2026, 12, 18), date(2026, 12, 26), today))
+        self.assertEqual(shown["lastDay"], "2026-12-26")
+        self.assertTrue(shown["lastDayFromEvent"])
 
 
 class EventListTests(unittest.TestCase):

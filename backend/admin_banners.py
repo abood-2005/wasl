@@ -52,7 +52,8 @@ class BannerRequest(BaseModel):
     linkKind: Literal["none", "store", "section", "event"] = "none"
     # A store's or an event's id, or a section (sale, trending, new-arrivals); none for "none".
     linkTarget: Annotated[str, StringConstraints(min_length=1, max_length=128)] | None = None
-    # The last day it shows (Baghdad time); none: until it's turned off.
+    # The last day it shows (Baghdad time); none: until it's turned off. A banner that opens
+    # an event ends with the event instead (its last day, read from the event each time).
     lastDay: date | None = None
     shown: bool = True
 
@@ -64,6 +65,8 @@ class BannerRequest(BaseModel):
             raise ValueError("Choose what a tap opens.")
         elif self.linkKind == "section" and self.linkTarget not in SECTIONS:
             raise ValueError("Choose Sale, Trending or New arrivals.")
+        if self.linkKind == "event":
+            self.lastDay = None
         return self
 
 
@@ -130,7 +133,11 @@ def banner_json(row) -> dict:
         "linkTarget": link_target,
         "opens": opens,
         "linkProblem": problem,
-        "lastDay": last_day.isoformat() if last_day else None,
+        # An event's banner ends with the event: its last day, kept up to date with the event.
+        "lastDay": (event_ends or last_day).isoformat()
+        if (link_kind == "event" and event_ends) or last_day
+        else None,
+        "lastDayFromEvent": link_kind == "event" and event_ends is not None,
         "shown": shown,
         "photoVersion": version,
     }

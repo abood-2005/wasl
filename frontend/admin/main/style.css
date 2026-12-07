@@ -1498,6 +1498,9 @@ textarea {
   outline: 2px solid #0c1736;
   outline-offset: 2px;
 }
+.banner-last-day-note {
+  color: #6b615a;
+}
 .banner-form-actions {
   display: flex;
   gap: 10px;

@@ -34,6 +34,9 @@ export class BannersView {
     this.saveButton = panel.querySelector("#banner-save");
     this.cancelButton = panel.querySelector("#banner-cancel");
     this.fileName = panel.querySelector("#banner-file-name");
+    this.lastDayNote = panel.querySelector("#banner-last-day-note");
+    // Each event's last day, by id: an event's banner ends with it.
+    this.eventEnds = new Map();
     this.items = [];
     this.today = "";
     this.editing = null;
@@ -49,6 +52,7 @@ export class BannersView {
     });
     this.cancelButton.addEventListener("click", () => this.stopEditing());
     this.form.elements.photo.addEventListener("change", () => this.showFileName());
+    this.form.elements.opens.addEventListener("change", () => this.syncLastDay());
   }
 
   async open() {
@@ -73,12 +77,14 @@ export class BannersView {
       const result = await apiRequest("/api/admin/events");
       const group = this.form.querySelector("#banner-events");
       const chosen = this.form.elements.opens.value;
+      this.eventEnds = new Map(result.items.map((item) => [item.id, item.endsOn]));
       group.replaceChildren(
         ...result.items
           .filter((item) => item.state !== "ended")
           .map((item) => new Option(`The ${item.nameEn} event`, `event:${item.id}`))
       );
       this.form.elements.opens.value = chosen;
+      this.syncLastDay();
     } catch {
       // The other choices stay.
     }
@@ -116,7 +122,8 @@ export class BannersView {
       arabic.textContent = banner.titleAr;
       title.append(arabic);
       cell(row, banner.opens);
-      cell(row, banner.lastDay || "—");
+      const fromEvent = banner.lastDayFromEvent ? " (the event's)" : "";
+      cell(row, banner.lastDay ? `${banner.lastDay}${fromEvent}` : "—");
       cell(row, state(banner, this.today));
 
       // The buttons sit in a box inside the cell: a cell that is itself a flex box loses
@@ -187,6 +194,20 @@ export class BannersView {
     };
   }
 
+  // A banner that opens an event ends with it: its last day is the event's, not typed in.
+  syncLastDay() {
+    const field = this.form.elements.lastDay;
+    const [kind, ...rest] = this.form.elements.opens.value.split(":");
+    const fromEvent = kind === "event";
+    if (fromEvent) {
+      field.value = this.eventEnds.get(rest.join(":")) ?? "";
+    } else if (field.disabled) {
+      field.value = "";
+    }
+    field.disabled = fromEvent;
+    this.lastDayNote.hidden = !fromEvent;
+  }
+
   formFields() {
     const fields = this.form.elements;
     const [kind, ...rest] = fields.opens.value.split(":");
@@ -195,7 +216,7 @@ export class BannersView {
       titleAr: fields.titleAr.value.trim(),
       linkKind: kind || "none",
       linkTarget: kind ? rest.join(":") : null,
-      lastDay: fields.lastDay.value || null,
+      lastDay: fields.lastDay.disabled ? null : fields.lastDay.value || null,
       shown: fields.shown.checked
     };
   }
@@ -207,7 +228,9 @@ export class BannersView {
     fields.titleAr.value = banner.titleAr;
     fields.opens.value =
       banner.linkKind === "none" ? "" : `${banner.linkKind}:${banner.linkTarget}`;
-    fields.lastDay.value = banner.lastDay || "";
+    fields.lastDay.disabled = false;
+    fields.lastDay.value = banner.lastDayFromEvent ? "" : banner.lastDay || "";
+    this.syncLastDay();
     fields.shown.checked = banner.shown;
     fields.photo.value = "";
     this.fileName.textContent = "Choose a picture only to replace it";
@@ -222,6 +245,7 @@ export class BannersView {
   stopEditing() {
     this.editing = null;
     this.form.reset();
+    this.syncLastDay();
     this.showFileName();
     this.saveButton.textContent = "Add banner";
     this.cancelButton.hidden = true;
