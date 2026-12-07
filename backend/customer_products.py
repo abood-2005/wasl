@@ -41,6 +41,9 @@ STORE_COLUMNS = "s.id, s.name, s.seller_profile, s.photo_bytes IS NOT NULL, s.ph
     store_rating_columns("s.id")
 )
 NEWEST = "p.created_at DESC NULLS LAST, p.id"
+# On sale: a "before" price more than today's (customer_stores.was_price).
+WAS_PRICE = "wasl_json_bigint(p.data -> 'wasPriceIqd')"
+ON_SALE = f"{WAS_PRICE} > p.price_iqd"
 SHUFFLED = "md5(p.id || %s::text)"
 
 ORDERS = {
@@ -87,6 +90,8 @@ def list_products(
     gender: Literal["women", "men"] | None = None,
     minPrice: Annotated[int | None, Query(ge=0)] = None,
     maxPrice: Annotated[int | None, Query(ge=0)] = None,
+    # Only products on sale (a price before the sale more than today's).
+    onSale: bool = False,
     # For the "For you" order (sort=random): what the app keeps on the phone. Not stored.
     savedProductIds: Annotated[list[str] | None, Query()] = None,
     savedStoreIds: Annotated[list[str] | None, Query()] = None,
@@ -125,6 +130,8 @@ def list_products(
     if maxPrice is not None:
         conditions.append("p.price_iqd <= %s")
         values.append(maxPrice)
+    if onSale:
+        conditions.append(ON_SALE)
 
     if sort == "random":
         return for_you_page(
@@ -325,11 +332,6 @@ def list_new_arrivals(seed: Seed = 0, limit: RowLimit = 10):
         f"{SHUFFLED}, p.id",
         limit,
     )
-
-
-# On sale: a "before" price more than today's (customer_stores.was_price).
-WAS_PRICE = "wasl_json_bigint(p.data -> 'wasPriceIqd')"
-ON_SALE = f"{WAS_PRICE} > p.price_iqd"
 
 
 @router.get("/products/on-sale")

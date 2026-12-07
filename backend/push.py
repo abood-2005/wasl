@@ -7,9 +7,11 @@ Phones register in backend/customer_push.py. This module sends:
   - "stock is low" for a product, to the phones that saved that product in Favorites,
     when its stock goes below 7 (queued by a database trigger, migration 0023);
   - "back in stock" for a product, colour or size, to the phones that asked with "Notify me"
-    (backend/stock_alerts.py), once it has stock again.
+    (backend/stock_alerts.py), once it has stock again;
+  - "price drop" for a product, to the phones that saved it in Favorites, when the seller
+    lowers its price (at most once a day per product, see migration 0045).
 
-The endpoints hand the first two to FastAPI's background tasks, so they run after the
+The endpoints hand the first two and price drops to FastAPI's background tasks, so they run after the
 seller's request has been answered: a slow or failing push service never slows or breaks
 it. Low-stock and back-in-stock alerts go out from a background thread about once a minute
 (start_low_stock_alerts, started with the app).
@@ -121,6 +123,17 @@ def piece_words(language: str, color: str, size: str) -> str:
     if language == "ar":
         return f" ({'، '.join(ARABIC_NAMES.get(name, name) for name in names)})"
     return f" ({', '.join(names)})"
+
+
+PRICE_DROP_TEXT = {
+    "en": ("Price drop!", '"{product}" from your favorites is now {price} (was {was}).'),
+    "ar": ("انخفض السعر!", "«{product}» من مفضلتك صار بـ {price} بدلاً من {was}."),
+}
+
+
+def money(language: str, amount: int) -> str:
+    """30000 -> '30,000 IQD', or '30,000 د.ع' for Arabic phones."""
+    return f"{amount:,} {'د.ع' if language == 'ar' else 'IQD'}"
 
 
 # How often the queued low-stock alerts are sent.
@@ -328,6 +341,73 @@ def notify_new_products(store_id: str) -> None:
     except Exception:
         logger.exception(
             "New product notification failed", extra={"fields": {"event": "push_failed"}}
+        )
+
+
+def notify_price_drop(store_id: str, product_id: str, old_price: int) -> None:
+    """Tell the phones that saved the product that it's cheaper than `old_price` now.
+
+    Only for a product customers can see and buy. Sent when no drop was announced for it
+    yet, when the new price is lower than the last one announced (and that was a day or more
+    ago), or a week after the last one."""
+    try:
+        with open_database() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    """
+                    SELECT p.name, p.price_iqd FROM wasl_products AS p
+                    JOIN wasl_stores AS s ON s.id = p.store_id
+                    WHERE p.store_id = %s AND p.id = %s
+                      AND p.deleted_at IS NULL AND s.deleted_at IS NULL
+                      AND p.hidden_at IS NULL AND p.stock > 0
+                    """,
+                    (store_id, product_id),
+                )
+                product = cursor.fetchone()
+                if product is None or product[1] >= old_price:
+                    return
+                name, price = product
+                # Claims the announcement; nothing comes back when it was announced already.
+                cursor.execute(
+                    """
+                    INSERT INTO wasl_price_drop_notices AS n (store_id, product_id, price_iqd)
+                    VALUES (%s, %s, %s)
+                    ON CONFLICT (store_id, product_id) DO UPDATE
+                    SET price_iqd = EXCLUDED.price_iqd, sent_at = now()
+                    WHERE (n.price_iqd > EXCLUDED.price_iqd
+                           AND n.sent_at <= now() - interval '1 day')
+                       OR n.sent_at <= now() - interval '7 days'
+                    RETURNING n.product_id
+                    """,
+                    (store_id, product_id, price),
+                )
+                if cursor.fetchone() is None:
+                    return
+                cursor.execute(
+                    "SELECT token, language FROM wasl_push_devices WHERE product_ids @> ARRAY[%s]::text[]",
+                    (product_id,),
+                )
+                devices = cursor.fetchall()
+        if not devices:
+            return
+        send(
+            [
+                message(
+                    token,
+                    language,
+                    PRICE_DROP_TEXT,
+                    f"/product/{product_id}",
+                    product=name,
+                    price=money(language, price),
+                    was=money(language, old_price),
+                )
+                for token, language in devices
+            ]
+        )
+        log_event("price_drop_sent", count=len(devices))
+    except Exception:
+        logger.exception(
+            "Price drop notification failed", extra={"fields": {"event": "push_failed"}}
         )
 
 

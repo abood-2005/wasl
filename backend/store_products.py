@@ -21,7 +21,7 @@ from backend.database import open_database
 from backend.observability import log_event
 from backend.permissions import Permission
 from backend.photos import read_photo_upload
-from backend.push import notify_new_products
+from backend.push import notify_new_products, notify_price_drop
 from backend.store_helpers import (
     COLORS,
     SIZES,
@@ -389,6 +389,7 @@ def create_product(
 def update_product(
     product_id: str,
     request: UpdateProductRequest,
+    background_tasks: BackgroundTasks,
     identity: dict = Depends(require_permission(Permission.MANAGE_PRODUCTS)),
 ):
     changes = {
@@ -499,6 +500,10 @@ def update_product(
                     f"{data.get('name')} ({data.get('sku')}): {'; '.join(what_changed)}.",
                 )
 
+    # Cheaper now: tell the phones that saved it (push.py decides whether to send).
+    old_price = old.get("priceIqd")
+    if isinstance(old_price, int) and request.priceIqd < old_price:
+        background_tasks.add_task(notify_price_drop, identity["store_id"], product_id, old_price)
     return {"id": product_id, **data, "deletedAt": None}
 
 

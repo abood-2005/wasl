@@ -101,6 +101,8 @@ export type ProductFilters = {
   gender: Gender | null;
   minPrice: number | null;
   maxPrice: number | null;
+  // Only products on sale (with a price before the sale, crossed out).
+  onSale: boolean;
 };
 
 export const EMPTY_FILTERS: ProductFilters = {
@@ -110,4 +112,5 @@ export const EMPTY_FILTERS: ProductFilters = {
   gender: null,
   minPrice: null,
   maxPrice: null,
+  onSale: false,
 };

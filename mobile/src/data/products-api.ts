@@ -116,6 +116,7 @@ export async function fetchProducts(
         gender: filters.gender,
         minPrice: filters.minPrice,
         maxPrice: filters.maxPrice,
+        onSale: filters.onSale ? 'true' : null,
         savedProductIds: forYou ? signals.savedProductIds.slice(0, 50) : [],
         savedStoreIds: forYou ? signals.savedStoreIds.slice(0, 50) : [],
         viewedProductIds: forYou ? signals.viewedProductIds.slice(0, 20) : [],

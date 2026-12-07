@@ -58,6 +58,7 @@ export default function FilterSheet({ filters, onApply, onClose }: Props) {
   const [gender, setGender] = useState(filters.gender);
   const [minText, setMinText] = useState(filters.minPrice === null ? '' : String(filters.minPrice));
   const [maxText, setMaxText] = useState(filters.maxPrice === null ? '' : String(filters.maxPrice));
+  const [onSale, setOnSale] = useState(filters.onSale);
   // The categories to choose from, loaded when the sheet opens; without an answer the Category row shows only "All".
   const [categories, setCategories] = useState<Category[]>([]);
 
@@ -80,7 +81,7 @@ export default function FilterSheet({ filters, onApply, onClose }: Props) {
     if (minPrice !== null && maxPrice !== null && minPrice > maxPrice) {
       [minPrice, maxPrice] = [maxPrice, minPrice];
     }
-onApply({ sort, sizes, categoryIds, gender, minPrice, maxPrice });
+    onApply({ sort, sizes, categoryIds, gender, minPrice, maxPrice, onSale });
   }
 
   function clear() {
@@ -178,6 +179,9 @@ onApply({ sort, sizes, categoryIds, gender, minPrice, maxPrice });
               keyboardType="number-pad"
               style={[styles.priceInput, { color: colors.text, backgroundColor: colors.card, textAlign }]}
             />
+          </View>
+          <View style={styles.chips}>
+            <Chip label={t('onSaleOnly')} selected={onSale} onPress={() => setOnSale(!onSale)} />
           </View>
         </ScrollView>
 

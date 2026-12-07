@@ -270,7 +270,8 @@ export default function HomeScreen() {
     filters.categoryIds.length +
     (filters.gender === null ? 0 : 1) +
     (filters.minPrice === null ? 0 : 1) +
-    (filters.maxPrice === null ? 0 : 1);
+    (filters.maxPrice === null ? 0 : 1) +
+    (filters.onSale ? 1 : 0);
   const filterColor = activeFilters > 0 ? '#FFFFFF' : colors.text;
   // The sideways rows don't follow the filters, so they are hidden while filters are on.
   const rows = buildRows(items, activeFilters === 0);
