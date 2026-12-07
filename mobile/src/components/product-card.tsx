@@ -44,7 +44,7 @@ export default function ProductCard({ product, width, showStore = true, onDark =
         <Image source={product.photo} style={styles.photo} contentFit="cover" transition={200} />
         {isOnSale(product) && (
           <View style={styles.sale}>
-            <SaleBadge />
+            <SaleBadge price={product.price} wasPrice={product.wasPrice as number} />
           </View>
         )}
         <View ref={tour ? tourTarget('heart') : undefined} collapsable={false} style={styles.heart}>

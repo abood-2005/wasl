@@ -55,12 +55,14 @@ export default function PriceTag({ price, wasPrice, style, color, mutedColor, sh
   );
 }
 
-// The small "Sale" label on a product's photo.
-export function SaleBadge() {
+// The small red label on a product's photo: how much less it is, such as "-27%". At least
+// 1%, so a small sale never shows "-0%". Kept left to right in Arabic too (the isolate marks).
+export function SaleBadge({ price, wasPrice }: { price: number; wasPrice: number }) {
   const { t } = useSettings();
+  const percent = Math.max(1, percentOff(price, wasPrice));
   return (
-    <View style={styles.badge}>
-      <Text style={styles.badgeText}>{t('saleBadge')}</Text>
+    <View style={styles.badge} accessibilityLabel={t('salePercent').replace('{n}', String(percent))}>
+      <Text style={styles.badgeText}>{`\u2066-${percent}%\u2069`}</Text>
     </View>
   );
 }
