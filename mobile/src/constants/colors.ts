@@ -5,6 +5,13 @@ export const BRAND = '#9C8C7B';
 export const SECTION = '#6D6943';
 // Sand: the border around the product photos on the product page, in light and dark mode.
 export const PHOTO_BORDER = '#EAE1CA';
+// A little shadow under Home's boxes: the banners, Recently viewed and the product rows
+// (Trending this month, Sale, From stores you saved, New arrivals). Only 4 points lower than
+// the box and blurred wide, so it shows on every side, a little more at the bottom.
+export const SOFT_SHADOW = '0px 4px 20px rgba(0, 0, 0, 0.22)';
+// The same shadow, darker, for the green section boxes (Recently viewed and the product rows):
+// next to dark green a light shadow hardly shows, so they get more to look like the banners.
+export const SECTION_SHADOW = '0px 6px 24px rgba(0, 0, 0, 0.38)';
 
 export type Palette = {
   // Screen background, behind the cards.

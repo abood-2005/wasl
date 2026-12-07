@@ -4,10 +4,17 @@ import { router, type Href } from 'expo-router';
 import { useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { SOFT_SHADOW } from '@/constants/colors';
 import type { Banner } from '@/data/products-api';
 import { useSettings } from '@/settings/settings-context';
 
 const GAP = 10;
+// Home's space on each side. The row reaches the screen's edges (with this space inside it),
+// so the banners' shadow isn't cut off at the sides.
+const SIDE = 16;
+// Room around the banners for their whole shadow (SOFT_SHADOW reaches about 24 points below);
+// without it the sideways row cuts the shadow off in a straight line.
+const SHADOW_ROOM = 28;
 // Banners are 2 to 1, as the admin site asks for (1200 x 600).
 const ASPECT = 2;
 // The "Shop now" pill: white with dark text, readable on any picture, light or dark mode.
@@ -40,6 +47,8 @@ export default function HomeBanners({ banners, width }: Props) {
         data={banners}
         keyExtractor={(item) => item.id}
         showsHorizontalScrollIndicator={false}
+        style={styles.list}
+        contentContainerStyle={styles.listContent}
         snapToInterval={step}
         decelerationRate="fast"
         disableIntervalMomentum
@@ -59,15 +68,18 @@ export default function HomeBanners({ banners, width }: Props) {
               { width, height: width / ASPECT, backgroundColor: colors.surface },
               pressed && styles.pressed,
             ]}>
-            <Image source={item.photo} style={styles.photo} contentFit="cover" transition={200} />
-            {/* Shows that a tap opens something, like a button on the picture. */}
-            {item.url && (
-              <View
-                style={[styles.pill, isRTL ? styles.pillLeft : styles.pillRight, isRTL && styles.pillRTL]}>
-                <Text style={styles.pillText}>{t('bannerOpen')}</Text>
-                <Ionicons name={isRTL ? 'arrow-back' : 'arrow-forward'} size={15} color={PILL_TEXT} />
-              </View>
-            )}
+            {/* Rounded and cut to shape inside, so the shadow outside isn't cut off. */}
+            <View style={styles.inside}>
+              <Image source={item.photo} style={styles.photo} contentFit="cover" transition={200} />
+              {/* Shows that a tap opens something, like a button on the picture. */}
+              {item.url && (
+                <View
+                  style={[styles.pill, isRTL ? styles.pillLeft : styles.pillRight, isRTL && styles.pillRTL]}>
+                  <Text style={styles.pillText}>{t('bannerOpen')}</Text>
+                  <Ionicons name={isRTL ? 'arrow-back' : 'arrow-forward'} size={15} color={PILL_TEXT} />
+                </View>
+              )}
+            </View>
           </Pressable>
         )}
       />
@@ -94,7 +106,22 @@ const styles = StyleSheet.create({
     marginTop: 4,
     marginBottom: 16,
   },
+  // Wider and taller than it looks: the room for the shadow overlaps what's around it, so
+  // the space between the banners and the rest of Home stays the same.
+  list: {
+    marginHorizontal: -SIDE,
+    marginVertical: -SHADOW_ROOM,
+  },
+  listContent: {
+    paddingHorizontal: SIDE,
+    paddingVertical: SHADOW_ROOM,
+  },
   banner: {
+    borderRadius: 14,
+    boxShadow: SOFT_SHADOW,
+  },
+  inside: {
+    flex: 1,
     borderRadius: 14,
     overflow: 'hidden',
   },

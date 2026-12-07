@@ -4,7 +4,7 @@ import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import ProductCard from '@/components/product-card';
 import type { ProductCardItem } from '@/data/types';
-import { SECTION } from '@/constants/colors';
+import { SECTION, SECTION_SHADOW } from '@/constants/colors';
 import { useSettings } from '@/settings/settings-context';
 
 const CARD_WIDTH = 150;
@@ -66,6 +66,7 @@ const styles = StyleSheet.create({
     paddingTop: 16,
     paddingBottom: 20,
     marginBottom: 12,
+    boxShadow: SECTION_SHADOW,
   },
   small: {
     color: '#FFFFFF',
