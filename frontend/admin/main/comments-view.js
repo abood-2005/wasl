@@ -16,9 +16,17 @@ function cell(row, text) {
   return element;
 }
 
+function hiddenNote(hidden) {
+  const note = document.createElement("p");
+  note.className = "product-browse-hidden";
+  note.textContent =
+    `Hidden ${day(hidden.at)}${hidden.by ? ` by ${hidden.by}` : ""}: ${hidden.reason}`;
+  return note;
+}
+
 // The admin Comments page (backend/admin_rating_comments.py): the customers' rating
-// comments of every store, newest first; an abusive one can be hidden from the store's
-// Ratings page and the app, and shown again.
+// comments and photos of every store, newest first; an abusive one can be hidden from the
+// store's Ratings page and the app, and shown again. Comment and photo are hidden apart.
 export class CommentsView {
   constructor(panel) {
     this.panel = panel;
@@ -29,6 +37,7 @@ export class CommentsView {
     this.requestId = 0;
     this.nextOffset = null;
     this.loaded = false;
+    this.photoUrls = [];
 
     this.form.addEventListener("submit", (event) => {
       event.preventDefault();
@@ -56,12 +65,16 @@ export class CommentsView {
       if (requestId !== this.requestId) return;
       if (!Array.isArray(result?.items)) throw new Error("Invalid comments response.");
       this.loaded = true;
-      if (!append) this.body.replaceChildren();
+      if (!append) {
+        this.body.replaceChildren();
+        for (const url of this.photoUrls) URL.revokeObjectURL(url);
+        this.photoUrls = [];
+      }
       this.render(result.items);
       this.nextOffset = result.nextOffset;
       this.more.hidden = result.nextOffset === null;
       const shown = this.body.rows.length;
-      this.message.textContent = shown ? `${shown} shown.` : "No comments.";
+      this.message.textContent = shown ? `${shown} shown.` : "No comments or photos.";
     } catch (error) {
       if (requestId !== this.requestId) return;
       this.message.textContent = error.message || "Could not load the comments.";
@@ -78,37 +91,67 @@ export class CommentsView {
       cell(row, item.reference);
       cell(row, item.customer || "—").dir = "auto";
       cell(row, item.stars ? `${item.stars} ★` : "—");
-      const comment = cell(row, item.comment);
+      const comment = cell(row, item.comment || "—");
       comment.dir = "auto";
       comment.className = "comment-text";
+      const photo = cell(row, item.photo ? "Loading..." : "—");
+      photo.className = "rating-photo";
+      if (item.photo) this.showPhoto(photo, item);
 
       const actions = row.insertCell();
-      if (item.hidden) {
-        const note = document.createElement("p");
-        note.className = "product-browse-hidden";
-        note.textContent =
-          `Hidden ${day(item.hidden.at)}` +
-          `${item.hidden.by ? ` by ${item.hidden.by}` : ""}: ${item.hidden.reason}`;
-        actions.append(note);
-      }
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = item.hidden ? "table-action" : "table-action danger";
-      button.textContent = item.hidden ? "Show again" : "Hide";
-      button.addEventListener("click", () => this.toggle(item, button));
-      actions.append(button);
+      const box = document.createElement("div");
+      box.className = "rating-actions";
+      actions.append(box);
+      const button = (part, hidden) => {
+        if (hidden) box.append(hiddenNote(hidden));
+        const element = document.createElement("button");
+        element.type = "button";
+        element.className = hidden ? "table-action" : "table-action danger";
+        const what = part === "photo" ? "photo" : "comment";
+        element.textContent = hidden ? `Show ${what} again` : `Hide ${what}`;
+        element.addEventListener("click", () => this.toggle(item, part, element));
+        box.append(element);
+      };
+      if (item.comment) button("comment", item.hidden);
+      if (item.photo) button("photo", item.photo.hidden);
     }
   }
 
-  async toggle(item, button) {
+  async showPhoto(target, item) {
+    try {
+      const path =
+        `/api/admin/rating-comments/${encodeURIComponent(item.storeId)}/` +
+        `${encodeURIComponent(item.reference)}/photo?v=${encodeURIComponent(item.photo.version)}`;
+      const blob = await apiRequest(path, { responseType: "blob" });
+      const url = URL.createObjectURL(blob);
+      this.photoUrls.push(url);
+      const link = document.createElement("a");
+      link.href = url;
+      link.target = "_blank";
+      link.rel = "noopener";
+      link.title = "Open the photo";
+      const image = document.createElement("img");
+      image.src = url;
+      image.alt = `Photo with the rating of ${item.reference}`;
+      link.append(image);
+      target.replaceChildren(link);
+    } catch {
+      target.textContent = "Photo not loaded";
+    }
+  }
+
+  async toggle(item, part, button) {
     const body = { storeId: item.storeId, reference: item.reference };
-    if (item.hidden) {
-      if (!window.confirm(`Show the comment on ${item.reference} again?`)) return;
+    const isPhoto = part === "photo";
+    const what = isPhoto ? "photo" : "comment";
+    const hidden = isPhoto ? item.photo.hidden : item.hidden;
+    if (hidden) {
+      if (!window.confirm(`Show the ${what} on ${item.reference} again?`)) return;
     } else {
       const reason = window.prompt(
-        `Why hide the comment on ${item.reference}? Only Mooda and the store's activity ` +
+        `Why hide the ${what} on ${item.reference}? Only Mooda and the store's activity ` +
           "log see this.",
-        "Abusive words"
+        isPhoto ? "Not suitable" : "Abusive words"
       );
       if (reason === null) return;
       if (reason.trim().length < 3) {
@@ -120,11 +163,9 @@ export class CommentsView {
     button.disabled = true;
     this.message.textContent = "Saving...";
     try {
-      await apiRequest(
-        `/api/admin/rating-comments/${item.hidden ? "unhide" : "hide"}`,
-        { method: "POST", body }
-      );
-      const done = item.hidden ? "Shown again." : "Hidden.";
+      const action = `${hidden ? "unhide" : "hide"}${isPhoto ? "-photo" : ""}`;
+      await apiRequest(`/api/admin/rating-comments/${action}`, { method: "POST", body });
+      const done = hidden ? "Shown again." : "Hidden.";
       await this.load();
       this.message.textContent = done;
     } catch (error) {

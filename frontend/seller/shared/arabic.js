@@ -539,11 +539,13 @@ window.moodaArabic = {
     "Could not load analytics.": "تعذر تحميل الإحصائيات.",
 
     // Ratings.
-    "What customers say after their order is delivered: the store's stars, each product's stars, and their comments.":
-      "ما يقوله الزبائن بعد توصيل طلبهم: نجوم المتجر، ونجوم كل منتج، وتعليقاتهم.",
+    "What customers say after their order is delivered: the store's stars, each product's stars, and their comments and photos.":
+      "ما يقوله الزبائن بعد توصيل طلبهم: نجوم المتجر، ونجوم كل منتج، وتعليقاتهم وصورهم.",
     "Average stars": "متوسط النجوم",
     "Rated products": "المنتجات المقيّمة",
-    "Recent comments": "أحدث التعليقات",
+    "Recent comments and photos": "أحدث التعليقات والصور",
+    "Loading photo...": "جارٍ تحميل الصورة...",
+    "Photo not loaded": "لم تُحمّل الصورة",
     "Show more comments": "إظهار تعليقات أخرى",
     "Highest rated first": "الأعلى تقييماً أولاً",
     "Lowest rated first": "الأقل تقييماً أولاً",
@@ -553,7 +555,7 @@ window.moodaArabic = {
     "Invalid ratings response.": "رد غير صالح للتقييمات.",
     "Could not load ratings.": "تعذر تحميل التقييمات.",
     "No product has been rated yet.": "لم يُقيَّم أي منتج بعد.",
-    "No comments yet.": "لا توجد تعليقات بعد.",
+    "No comments or photos yet.": "لا توجد تعليقات أو صور بعد.",
 
     // Customers.
     "Who ordered from your store, how many orders each placed, and how much they spent. Spent counts delivered orders only (products after any coupon, without delivery); cancelled orders don't count. Click a customer to see their orders.":
@@ -810,6 +812,7 @@ window.moodaArabic = {
     ["{} IQD", "{1} د.ع", "strict"],
     ["{} IQD off", "خصم {1} د.ع"],
     ["From {} to {}", "من {1} إلى {2}"],
+    ["The customer's photo with {}", "صورة الزبون مع {1}"],
     ["Approved: {}", "تمت الموافقة: {1}", "strict"],
     ["Waiting: {}", "بالانتظار: {1}", "strict"],
     ["Not approved: {}", "لم يُوافق عليها: {1}", "strict"],

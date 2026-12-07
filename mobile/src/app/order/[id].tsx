@@ -2,9 +2,10 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { track } from '@/analytics/analytics';
+import { useAuth } from '@/auth/auth-context';
 import { addressText, addressTitle } from '@/components/address-form';
 import AddressSheet from '@/components/address-sheet';
 import HoldToConfirm from '@/components/hold-to-confirm';
@@ -28,6 +29,7 @@ import {
 import { useSettings } from '@/settings/settings-context';
 import { formatPrice } from '@/utils/format';
 import { useGlassTop } from '@/utils/glass-header';
+import { pickProductPhoto, type ProductPhoto } from '@/utils/product-photo';
 
 const SIZE_LABELS: Record<Size, StringKey> = {
   Small: 'sizeSmall',
@@ -54,6 +56,7 @@ export default function OrderScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { colors, isRTL, language, t } = useSettings();
   const { orders, loading, changeAddress, cancelOrder } = useOrders();
+  const { customer } = useAuth();
   const insets = useSafeAreaInsets();
   const top = useGlassTop();
   const [governorates, setGovernorates] = useState<Governorate[]>([]);
@@ -215,6 +218,14 @@ export default function OrderScreen() {
           {order.rating.comment !== '' && (
             <Text style={[styles.comment, { color: colors.text, textAlign: 'left' }]}>“{order.rating.comment}”</Text>
           )}
+          {order.rating.photoUrl && customer && (
+            <Image
+              source={{ uri: order.rating.photoUrl, headers: { Authorization: `Bearer ${customer.token}` } }}
+              accessibilityLabel={t('ratingPhoto')}
+              style={[styles.ratingPhoto, { backgroundColor: colors.surface }]}
+              contentFit="cover"
+            />
+          )}
         </Section>
       )}
 
@@ -336,27 +347,60 @@ export default function OrderScreen() {
 }
 
 // Shown at the top of a Delivered order until the customer rates it: stars for the store
-// (needed), stars for each product (each one optional) and an optional comment.
+// (needed), stars for each product (each one optional), an optional comment and photo.
 function RateOrder({ order }: { order: Order }) {
   const { colors, t } = useSettings();
   const { rateOrder } = useOrders();
   const [storeStars, setStoreStars] = useState(0);
   const [productStars, setProductStars] = useState<Record<string, number>>({});
   const [comment, setComment] = useState('');
+  const [photo, setPhoto] = useState<ProductPhoto | null>(null);
+  const [sending, setSending] = useState(false);
   // The same product can be in an order twice (two sizes); it is rated once.
   const products = order.lines.filter(
     (line, index) => order.lines.findIndex((other) => other.productId === line.productId) === index,
   );
 
+  async function choosePhoto(source: 'camera' | 'library') {
+    try {
+      const picked = await pickProductPhoto(source, t);
+      if (picked) setPhoto(picked);
+    } catch {
+      Alert.alert(t('errorTitle'), t('ratingBadPhoto'));
+    }
+  }
+
+  function askForPhoto() {
+    if (Platform.OS === 'web') {
+      choosePhoto('library');
+      return;
+    }
+    Alert.alert(t('addRatingPhoto'), undefined, [
+      { text: t('assistantTakePhoto'), onPress: () => choosePhoto('camera') },
+      { text: t('assistantChoosePhoto'), onPress: () => choosePhoto('library') },
+      { text: t('cancel'), style: 'cancel' },
+    ]);
+  }
+
   function send() {
-    rateOrder(orderKey(order), { store: storeStars, products: productStars, comment: comment.trim() })
+    setSending(true);
+    rateOrder(orderKey(order), {
+      store: storeStars,
+      products: productStars,
+      comment: comment.trim(),
+      ...(photo ? { photo: photo.base64 } : {}),
+    })
       .then(() =>
         track('order_rated', {
           store_rating: storeStars,
           rated_product_count: Object.values(productStars).filter((stars) => stars > 0).length,
+          with_photo: photo !== null,
         }),
       )
-      .catch((error) => Alert.alert(t('errorTitle'), orderProblem(error, t)));
+      .catch((error) => {
+        setSending(false);
+        Alert.alert(t('errorTitle'), orderProblem(error, t));
+      });
   }
 
   return (
@@ -393,11 +437,46 @@ function RateOrder({ order }: { order: Order }) {
         style={[styles.commentInput, { color: colors.text, backgroundColor: colors.surface, textAlign: 'left' }]}
       />
 
+      {photo ? (
+        <View style={styles.chosenPhoto}>
+          <Image
+            source={photo.uri}
+            accessibilityLabel={t('ratingPhoto')}
+            style={[styles.ratingPhoto, { backgroundColor: colors.surface }]}
+            contentFit="cover"
+          />
+          <Pressable
+            onPress={() => setPhoto(null)}
+            disabled={sending}
+            accessibilityRole="button"
+            accessibilityLabel={t('removeRatingPhoto')}
+            hitSlop={8}
+            style={styles.removePhoto}>
+            <Ionicons name="close" size={18} color="#FFFFFF" />
+          </Pressable>
+        </View>
+      ) : (
+        <Pressable
+          onPress={askForPhoto}
+          accessibilityRole="button"
+          style={[styles.addPhoto, { borderColor: colors.border }]}>
+          <Ionicons name="camera-outline" size={22} color={colors.text} />
+          <Text style={[styles.addPhotoText, { color: colors.text }]}>{t('addRatingPhoto')}</Text>
+        </Pressable>
+      )}
+
       <Pressable
         onPress={send}
-        disabled={storeStars === 0}
-        style={[styles.button, { backgroundColor: storeStars > 0 ? colors.tint : colors.surface }]}>
-        <Text style={[styles.buttonText, storeStars === 0 && { color: colors.muted }]}>{t('sendRating')}</Text>
+        disabled={storeStars === 0 || sending}
+        style={[styles.button, { backgroundColor: storeStars > 0 && !sending ? colors.tint : colors.surface }]}>
+        {sending ? (
+          <View style={styles.sendingRow}>
+            <ActivityIndicator color={colors.muted} />
+            <Text style={[styles.buttonText, { color: colors.muted }]}>{t('sendingRating')}</Text>
+          </View>
+        ) : (
+          <Text style={[styles.buttonText, storeStars === 0 && { color: colors.muted }]}>{t('sendRating')}</Text>
+        )}
       </Pressable>
     </Section>
   );
@@ -504,6 +583,44 @@ const styles = StyleSheet.create({
   rateProductText: {
     flex: 1,
     gap: 4,
+  },
+  ratingPhoto: {
+    width: '100%',
+    aspectRatio: 4 / 3,
+    borderRadius: 14,
+  },
+  chosenPhoto: {
+    position: 'relative',
+  },
+  removePhoto: {
+    position: 'absolute',
+    top: 8,
+    right: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: 'rgba(0, 0, 0, 0.55)',
+  },
+  addPhoto: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    height: 52,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+  },
+  addPhotoText: {
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  sendingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
   commentInput: {
     minHeight: 80,

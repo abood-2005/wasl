@@ -805,6 +805,18 @@ input[type="file"] {
   margin: 0;
   line-height: 1.5;
 }
+/* A customer's photo with their rating (ratings.js): opens whole in a new tab. */
+.rating-photo-box {
+  font-size: 14px;
+}
+.rating-photo img {
+  display: block;
+  width: 140px;
+  height: 140px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  object-fit: cover;
+}
 .settlement-report-controls {
   display: flex;
   flex-wrap: wrap;

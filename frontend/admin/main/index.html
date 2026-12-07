@@ -865,10 +865,11 @@
         </section>
 
         <section data-view="comments" class="comments-page" hidden>
-          <h2>Rating comments</h2>
+          <h2>Rating comments and photos</h2>
           <p>
-            What customers wrote when they rated an order, in every store. Hide an abusive comment:
-            it leaves the store's Ratings page, the order and the app; the stars stay.
+            What customers wrote, and the photos they added, when they rated an order, in every
+            store. Hide an abusive comment or an unsuitable photo: it leaves the store's Ratings
+            page, the order and the app; the stars stay.
           </p>
           <form id="comment-browse" class="customer-search" role="search">
             <label class="admin-search-field"
@@ -878,8 +879,8 @@
             <label class="admin-search-field browse-filter"
               >Show
               <select name="show" class="role-select">
-                <option value="visible">Shown comments</option>
-                <option value="hidden">Hidden comments</option>
+                <option value="visible">Shown comments and photos</option>
+                <option value="hidden">Hidden comments and photos</option>
               </select></label
             >
             <button class="table-action" type="submit">Search</button>
@@ -895,6 +896,7 @@
                   <th scope="col">Customer</th>
                   <th scope="col">Stars</th>
                   <th scope="col">Comment</th>
+                  <th scope="col">Photo</th>
                   <th scope="col">Mooda</th>
                 </tr>
               </thead>

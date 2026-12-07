@@ -1334,6 +1334,24 @@ textarea {
   max-width: 420px;
   white-space: pre-wrap;
 }
+/* A rating's photo (comments-view.js): opens whole in a new tab. */
+.rating-photo {
+  width: 104px;
+  color: #6b615a;
+  font-size: 12px;
+}
+.rating-photo img {
+  display: block;
+  width: 96px;
+  height: 96px;
+  border-radius: 8px;
+  object-fit: cover;
+}
+.rating-actions {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
 #product-browse-more,
 #comment-browse-more {
   margin-top: 12px;

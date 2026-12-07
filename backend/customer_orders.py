@@ -34,6 +34,7 @@ from backend.customer_stores import photo_url
 from backend.database import open_database
 from backend.delivery_fees import fee_for
 from backend.observability import log_event
+from backend.rating_photos import Base64Photo, read_rating_photo, save_rating_photo
 from backend.store_helpers import (
     Color,
     Size,
@@ -116,6 +117,8 @@ class RateOrderRequest(ApiModel):
     # Stars for some of the order's products, by product id.
     products: dict[Id, Stars] = Field(default_factory=dict, max_length=MAX_LINES)
     comment: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)] = ""
+    # One photo, such as of what arrived: a JPEG or PNG in base64 (backend/rating_photos.py).
+    photo: Base64Photo | None = None
 
 
 def problem(status_code: int, code: str, message: str, **extra) -> HTTPException:
@@ -136,6 +139,13 @@ def order_json(row) -> dict:
     value = data.get("productValueIqd") or 0
     fee = data.get("deliveryFeeIqd") or 0
     coupon = data.get("coupon") or {}
+    rating = data.get("rating")
+    if isinstance(rating, dict) and rating.get("photoVersion"):
+        rating = {
+            **rating,
+            "photoUrl": f"/api/customer/orders/{store_id}/{reference}/rating/photo"
+            f"?v={rating['photoVersion']}",
+        }
     return {
         "reference": reference,
         "storeId": store_id,
@@ -153,7 +163,7 @@ def order_json(row) -> dict:
         "createdAt": data.get("createdAt"),
         "addressChangedAt": data.get("addressChangedAt"),
         "cancelledAt": data.get("cancelledAt"),
-        "rating": data.get("rating"),
+        "rating": rating,
     }
 
 
@@ -662,7 +672,15 @@ def rate_my_order(
     request: RateOrderRequest,
     customer: dict = Depends(require_customer),
 ):
-    """Stars for the store and the products, once, after delivery."""
+    """Stars for the store and the products, once, after delivery, with an optional comment
+    and photo."""
+    photo = None
+    if request.photo:
+        # Made smaller before the order is locked: it takes a moment.
+        try:
+            photo = read_rating_photo(request.photo)
+        except ValueError as error:
+            raise problem(422, "bad_photo", str(error)) from None
     with open_database() as connection:
         with connection.cursor() as cursor:
             lock_active_store(cursor, store_id, lock="share")
@@ -682,12 +700,15 @@ def rate_my_order(
                 "comment": request.comment,
                 "ratedAt": datetime.now(timezone.utc).isoformat(),
             }
+            if photo:
+                rating["photoVersion"] = save_rating_photo(cursor, store_id, reference, *photo)
             record_customer_activity(
                 cursor,
                 store_id,
                 customer,
                 "Order rated",
-                f"{reference}: {request.store} ★ for the store.",
+                f"{reference}: {request.store} ★ for the store"
+                + (", with a photo." if photo else "."),
             )
             log_event(
                 "order_rated",

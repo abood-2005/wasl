@@ -56,6 +56,8 @@ from backend.order_areas import start_order_areas
 from backend.order_reminders import start_order_reminders
 from backend.origin_guard import OriginGuardMiddleware
 from backend.push import start_low_stock_alerts
+from backend.rating_photos import customer_router as customer_rating_photos_router
+from backend.rating_photos import store_router as store_rating_photos_router
 from backend.security_headers import SecurityHeadersMiddleware
 from backend.stock_alerts import router as stock_alerts_router
 from backend.store_accounts import router as store_accounts_router
@@ -213,6 +215,7 @@ app.include_router(store_orders_router)
 app.include_router(store_overview_router)
 app.include_router(store_analytics_router)
 app.include_router(store_ratings_router)
+app.include_router(store_rating_photos_router)
 app.include_router(store_customers_router)
 app.include_router(store_pause_router)
 app.include_router(store_accounts_router)
@@ -229,6 +232,7 @@ app.include_router(customer_push_router)
 app.include_router(stock_alerts_router)
 app.include_router(customer_auth_router)
 app.include_router(customer_orders_router)
+app.include_router(customer_rating_photos_router)
 app.include_router(customer_coupons_router)
 app.include_router(customer_favorites_router)
 app.include_router(ai_router)

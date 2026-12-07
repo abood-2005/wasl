@@ -2,7 +2,8 @@
 and the customers' comments, newest first.
 
 Customers rate an order once it is delivered (backend/customer_orders.py, rate_my_order):
-stars for the store, stars for some of its products, and an optional comment. The averages
+stars for the store, stars for some of its products, and an optional comment and photo
+(backend/rating_photos.py). The averages
 come from the running totals in wasl_store_ratings and wasl_product_ratings (migration 0027);
 the comments from the orders themselves, COMMENTS_PER_PAGE at a time.
 """
@@ -34,6 +35,8 @@ def comment_json(reference, customer, rating, lines) -> dict:
         "customer": customer or "",
         "stars": rating.get("store"),
         "comment": rating.get("comment") or "",
+        # The photo's version, if it has one (GET /api/store/ratings/{reference}/photo).
+        "photoVersion": rating.get("photoVersion"),
         "ratedAt": rating.get("ratedAt"),
         "products": [
             {"name": names.get(product_id) or "Product", "stars": stars}
@@ -59,7 +62,8 @@ def get_store_ratings(
                 FROM wasl_orders
                 WHERE store_id = %s
                   AND deleted_at IS NULL
-                  AND coalesce(data #>> '{rating,comment}', '') <> ''
+                  AND (coalesce(data #>> '{rating,comment}', '') <> ''
+                       OR data #> '{rating,photoVersion}' IS NOT NULL)
                 ORDER BY data #>> '{rating,ratedAt}' DESC, reference DESC
                 LIMIT %s OFFSET %s
                 """,

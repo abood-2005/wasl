@@ -2,7 +2,7 @@ import type { NewAddress } from '@/checkout/addresses-context';
 import { apiGet, apiSend, photoUrl } from '@/data/api-client';
 import { isColor, type Color } from '@/data/colors';
 import type { Size } from '@/data/types';
-import type { Order, OrderRating, OrderStatus } from '@/orders/orders-context';
+import type { NewRating, Order, OrderRating, OrderStatus } from '@/orders/orders-context';
 
 // The customer's orders on the Wasl API (backend/customer_orders.py). Every call needs the
 // signed-in customer's token.
@@ -107,7 +107,7 @@ export function toOrder(order: ApiOrder): Order {
     address: toAddress(order.addressDetails, order.address),
     addressChangedAt: order.addressChangedAt ?? undefined,
     cancelledAt: order.cancelledAt ?? undefined,
-    rating: order.rating ?? undefined,
+    rating: order.rating ? { ...order.rating, photoUrl: photoUrl(order.rating.photoUrl ?? null) } : undefined,
     status: STATUSES[order.status] ?? 'pending',
     createdAt: order.createdAt,
   };
@@ -162,8 +162,14 @@ export async function changeOrderAddress(token: string, order: Order, address: O
 export async function rateOrder(
   token: string,
   order: Order,
-  rating: Omit<OrderRating, 'ratedAt'>,
+  rating: NewRating,
 ): Promise<Order> {
-  const rated = await apiSend<ApiOrder>(`${orderPath(order)}/rating`, { method: 'POST', body: rating, token });
+  // A photo takes longer to send on a slow connection.
+  const rated = await apiSend<ApiOrder>(`${orderPath(order)}/rating`, {
+    method: 'POST',
+    body: rating,
+    token,
+    timeout: rating.photo ? 60000 : undefined,
+  });
   return toOrder(rated as ApiOrder);
 }

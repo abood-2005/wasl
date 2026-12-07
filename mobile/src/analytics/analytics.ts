@@ -26,7 +26,7 @@ type Events = {
   order_placed: { store_id: string; line_count: number; item_quantity: number; total: number; has_coupon: boolean };
   order_failed: { store_id: string; reason: string };
   order_cancelled: { item_quantity: number };
-  order_rated: { store_rating: number; rated_product_count: number };
+  order_rated: { store_rating: number; rated_product_count: number; with_photo: boolean };
   sign_in_completed: { is_new_customer: boolean; return_to_checkout: boolean };
   favorite_updated: { favorite_type: 'product' | 'store'; action: 'saved' | 'removed'; favorite_id: string };
   photo_search_completed: { product_count: number };

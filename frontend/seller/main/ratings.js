@@ -1,5 +1,5 @@
 // The Ratings page: the store's average stars, each rated product's average (highest or
-// lowest first), and the customers' comments, newest first (GET /api/store/ratings).
+// lowest first), and the customers' comments and photos, newest first (GET /api/store/ratings).
 import { sellerApi } from "../api.js";
 import { emptyRow, showMessage } from "./helpers.js";
 
@@ -14,6 +14,41 @@ function part(tag, className, text) {
   if (className) element.className = className;
   if (text !== undefined) element.textContent = text;
   return element;
+}
+
+// Loaded photos' addresses, by "reference:version", so drawing the list again (another sort)
+// doesn't load them again.
+const ratingPhotos = new Map();
+
+function showRatingPhoto(target, comment) {
+  const key = `${comment.reference}:${comment.photoVersion}`;
+  let load = ratingPhotos.get(key);
+  if (!load) {
+    const path =
+      `/api/store/ratings/${encodeURIComponent(comment.reference)}/photo` +
+      `?v=${encodeURIComponent(comment.photoVersion)}`;
+    load = sellerApi
+      .request(path, { responseType: "blob" })
+      .then((blob) => URL.createObjectURL(blob));
+    // A photo that failed is asked for again next time.
+    load.catch(() => ratingPhotos.delete(key));
+    ratingPhotos.set(key, load);
+  }
+  load
+    .then((url) => {
+      const link = part("a", "rating-photo");
+      link.href = url;
+      link.target = "_blank";
+      link.rel = "noopener";
+      const image = document.createElement("img");
+      image.src = url;
+      image.alt = `The customer's photo with ${comment.reference}`;
+      link.append(image);
+      target.replaceChildren(link);
+    })
+    .catch(() => {
+      target.textContent = "Photo not loaded";
+    });
 }
 
 export const ratingsMethods = {
@@ -98,9 +133,17 @@ export const ratingsMethods = {
             .join(" · ")
         )
       );
-      const text = part("p", "", comment.comment);
-      text.dir = "auto";
-      item.append(heading, text);
+      item.append(heading);
+      if (comment.comment) {
+        const text = part("p", "", comment.comment);
+        text.dir = "auto";
+        item.append(text);
+      }
+      if (comment.photoVersion) {
+        const photo = part("div", "rating-photo-box muted", "Loading photo...");
+        showRatingPhoto(photo, comment);
+        item.append(photo);
+      }
       if (comment.products.length) {
         const products = part(
           "small",
@@ -113,7 +156,7 @@ export const ratingsMethods = {
       list.append(item);
     }
     if (!ratings.comments.length) {
-      list.append(part("li", "muted", "No comments yet."));
+      list.append(part("li", "muted", "No comments or photos yet."));
     }
     document.querySelector("#ratings-more-comments").hidden = this.ratingsNextOffset == null;
   }

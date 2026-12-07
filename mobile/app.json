@@ -55,8 +55,8 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Your photos are used to find products like the one in the photo.",
-          "cameraPermission": "Your camera is used to take a photo of a product and find ones like it.",
+          "photosPermission": "Your photos are used to find products like the one in the photo, and to add a photo to your rating of an order.",
+          "cameraPermission": "Your camera is used to take a photo of a product to find ones like it, or to add to your rating of an order.",
           "microphonePermission": false
         }
       ],

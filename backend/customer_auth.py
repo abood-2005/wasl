@@ -465,7 +465,24 @@ def sign_out(
 def delete_customer(cursor, customer_id: str, phone: str) -> None:
     """Delete the account for good: the customer, their sessions, codes and Favorites are
     removed. Their past orders stay with the stores (who sold what, to which name and address)
-    but no longer belong to an account. Also used by the admin site (admin_customers.py)."""
+    but no longer belong to an account; the photos they added to ratings are deleted. Also used
+    by the admin site (admin_customers.py)."""
+    cursor.execute(
+        """
+        DELETE FROM wasl_rating_photos AS ph
+        USING wasl_orders AS o
+        WHERE o.store_id = ph.store_id AND o.reference = ph.order_reference
+          AND o.customer_id = %s
+        """,
+        (customer_id,),
+    )
+    cursor.execute(
+        """
+        UPDATE wasl_orders SET data = data #- '{rating,photoVersion}'
+        WHERE customer_id = %s AND data #> '{rating,photoVersion}' IS NOT NULL
+        """,
+        (customer_id,),
+    )
     cursor.execute(
         "UPDATE wasl_orders SET customer_id = NULL WHERE customer_id = %s", (customer_id,)
     )

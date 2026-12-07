@@ -28,7 +28,13 @@ export type OrderRating = {
   comment: string;
   // ISO date and time.
   ratedAt: string;
+  // The customer's photo with the rating, if any (backend/rating_photos.py); it needs their
+  // sign-in to load. Gone when Mooda hid it.
+  photoUrl?: string | null;
 };
+
+// What the app sends to rate an order: the photo (JPEG in base64) is optional.
+export type NewRating = Pick<OrderRating, 'store' | 'products' | 'comment'> & { photo?: string };
 
 export type Order = {
   // ORD-1001, ORD-1002, … counted per store, like the seller site.
@@ -66,7 +72,7 @@ type Orders = {
   placeOrder: (request: api.PlaceOrderRequest) => Promise<Order>;
   changeAddress: (key: string, address: api.OrderAddress) => Promise<void>;
   cancelOrder: (key: string) => Promise<void>;
-  rateOrder: (key: string, rating: Omit<OrderRating, 'ratedAt'>) => Promise<void>;
+  rateOrder: (key: string, rating: NewRating) => Promise<void>;
 };
 
 const OrdersContext = createContext<Orders | null>(null);
