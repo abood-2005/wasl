@@ -5,7 +5,8 @@ GET    /api/admin/banners              Every banner, in order.
 POST   /api/admin/banners              {titleEn, titleAr, linkKind, linkTarget, lastDay, shown}
 PUT    /api/admin/banners/{id}         The same fields: changed.
 GET    /api/admin/banners/{id}/photo   The banner's picture (for this page).
-PUT    /api/admin/banners/{id}/photo   A PNG or JPEG, sent as it is (shrunk like other photos).
+PUT    /api/admin/banners/{id}/photo   A PNG or JPEG (shrunk like other photos), or a GIF, which
+                                       is kept as it is so it moves in the app.
 POST   /api/admin/banners/{id}/move    {direction: "up" | "down"}
 DELETE /api/admin/banners/{id}
 
@@ -225,7 +226,7 @@ def get_banner_photo(
 async def update_banner_photo(
     banner_id: str, request: Request, _admin: str = Depends(require_admin)
 ):
-    image, content_type = await read_photo_upload(request, keep_transparency=False)
+    image, content_type = await read_photo_upload(request, keep_transparency=False, allow_gif=True)
     with open_database() as connection:
         with connection.cursor() as cursor:
             cursor.execute(

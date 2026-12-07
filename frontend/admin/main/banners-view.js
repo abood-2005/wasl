@@ -5,7 +5,7 @@ const SECTIONS = [
   ["trending", "The Trending section"],
   ["new-arrivals", "The New arrivals section"]
 ];
-const PHOTO_TYPES = ["image/png", "image/jpeg"];
+const PHOTO_TYPES = ["image/png", "image/jpeg", "image/gif"];
 const MAX_PHOTO_BYTES = 8 * 1024 * 1024;
 
 function cell(row, text) {
@@ -154,7 +154,7 @@ export class BannersView {
 
   showFileName() {
     const photo = this.form.elements.photo.files[0];
-    this.fileName.textContent = photo ? photo.name : "PNG or JPEG, under 8 MB";
+    this.fileName.textContent = photo ? photo.name : "PNG, JPEG or GIF, under 8 MB";
   }
 
   // A banner's fields as the API takes them.
@@ -218,7 +218,7 @@ export class BannersView {
       return;
     }
     if (photo && !PHOTO_TYPES.includes(photo.type)) {
-      this.message.textContent = "Choose a PNG or JPEG picture.";
+      this.message.textContent = "Choose a PNG, JPEG or GIF picture.";
       return;
     }
     if (photo && photo.size > MAX_PHOTO_BYTES) {

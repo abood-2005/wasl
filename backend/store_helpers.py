@@ -395,7 +395,12 @@ def photo_response(
     `public`: a photo anyone may see (the customer app's), which a CDN in front of the
     API (Cloudflare) may keep and share too. Others stay private to the browser.
     """
-    if photo is None or photo[0] is None or photo[1] not in ("image/png", "image/jpeg"):
+    # GIFs: Home banners only (backend/admin_banners.py).
+    if (
+        photo is None
+        or photo[0] is None
+        or photo[1] not in ("image/png", "image/jpeg", "image/gif")
+    ):
         raise HTTPException(status_code=404, detail=not_found)
 
     image, content_type, version = photo
