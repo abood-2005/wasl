@@ -1,8 +1,8 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
-import { router, type Href } from 'expo-router';
-import { useState } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { router, useFocusEffect, type Href } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { AccessibilityInfo, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { SOFT_SHADOW } from '@/constants/colors';
 import type { Banner } from '@/data/products-api';
@@ -17,6 +17,8 @@ const SIDE = 16;
 const SHADOW_ROOM = 28;
 // Banners are 2 to 1, as the admin site asks for (1200 x 600).
 const ASPECT = 2;
+// With two or more banners, the next one slides in after this long (and the first after the last).
+const AUTO_NEXT_MS = 4000;
 // The "Shop now" pill: white with dark text, readable on any picture, light or dark mode.
 const PILL_TEXT = '#33261F';
 
@@ -27,21 +29,62 @@ type Props = {
 };
 
 // The pictures at the top of Home, such as "Eid collection" (added on the admin site's
-// Banners page). Swipe sideways for the next one; a tap opens a store's page or a Home section.
+// Banners page). They move on by themselves every 4 seconds; swipe sideways to move yourself.
+// A tap opens a store's page, a Home section or an event.
 export default function HomeBanners({ banners, width }: Props) {
   const { colors, isRTL, language, t } = useSettings();
   const [shown, setShown] = useState(0);
+  const listRef = useRef<FlatList<Banner>>(null);
+  // Moving on by themselves waits while a finger is on them, while another page covers Home,
+  // and stops for people who turned on Reduce Motion.
+  const [dragging, setDragging] = useState(false);
+  const [focused, setFocused] = useState(true);
+  const [reduceMotion, setReduceMotion] = useState(false);
+  useFocusEffect(
+    useCallback(() => {
+      setFocused(true);
+      return () => setFocused(false);
+    }, []),
+  );
+  useEffect(() => {
+    let current = true;
+    AccessibilityInfo.isReduceMotionEnabled()
+      .then((on) => {
+        if (current) setReduceMotion(on);
+      })
+      .catch(() => {});
+    const listener = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduceMotion);
+    return () => {
+      current = false;
+      listener.remove();
+    };
+  }, []);
 
-  if (banners.length === 0) {
+  const count = banners.length;
+  const step = width + GAP;
+  // The banner on screen (the list can get shorter after a refresh).
+  const current = Math.min(shown, Math.max(count - 1, 0));
+
+  // Starts again after every move, so a swipe gives the banner its full 4 seconds.
+  useEffect(() => {
+    if (count < 2 || dragging || !focused || reduceMotion) return;
+    const timer = setTimeout(() => {
+      const next = (current + 1) % count;
+      listRef.current?.scrollToOffset({ offset: next * step, animated: true });
+      setShown(next);
+    }, AUTO_NEXT_MS);
+    return () => clearTimeout(timer);
+  }, [current, count, step, dragging, focused, reduceMotion]);
+
+  if (count === 0) {
     return null;
   }
-
-  const step = width + GAP;
 
   return (
     <View style={styles.box}>
       {/* Left-to-right and mirrored ("inverted") for Arabic, like Home's other sideways rows. */}
       <FlatList
+        ref={listRef}
         horizontal
         inverted={isRTL}
         data={banners}
@@ -52,6 +95,8 @@ export default function HomeBanners({ banners, width }: Props) {
         snapToInterval={step}
         decelerationRate="fast"
         disableIntervalMomentum
+        onScrollBeginDrag={() => setDragging(true)}
+        onScrollEndDrag={() => setDragging(false)}
         onMomentumScrollEnd={(event) => {
           const index = Math.round(event.nativeEvent.contentOffset.x / step);
           setShown(Math.max(0, Math.min(banners.length - 1, index)));
@@ -90,8 +135,8 @@ export default function HomeBanners({ banners, width }: Props) {
               key={banner.id}
               style={[
                 styles.dot,
-                { backgroundColor: index === shown ? colors.tint : colors.border },
-                index === shown && styles.dotShown,
+                { backgroundColor: index === current ? colors.tint : colors.border },
+                index === current && styles.dotShown,
               ]}
             />
           ))}
