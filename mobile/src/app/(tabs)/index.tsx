@@ -316,6 +316,7 @@ export default function HomeScreen() {
               product={product}
               width={cardWidth}
               tour={index === 0 && column === 0}
+              showRating={false}
             />
           ))}
         </View>
@@ -329,13 +330,20 @@ export default function HomeScreen() {
           title={t('newArrivalsTitle')}
           products={newArrivals}
           onSeeAll={() => openSection('new-arrivals')}
+          showRating={false}
         />
       );
     }
 
     if (row.kind === 'sale') {
       return (
-        <ProductRail icon="pricetag" title={t('saleTitle')} products={sale} onSeeAll={() => openSection('sale')} />
+        <ProductRail
+          icon="pricetag"
+          title={t('saleTitle')}
+          products={sale}
+          onSeeAll={() => openSection('sale')}
+          showRating={false}
+        />
       );
     }
 
@@ -346,6 +354,7 @@ export default function HomeScreen() {
           title={t('trendingTitle')}
           products={trending}
           onSeeAll={() => openSection('trending')}
+          showRating={false}
         />
       );
     }
@@ -355,6 +364,7 @@ export default function HomeScreen() {
         title={t('savedStoresTitle')}
         products={fromSavedStores}
         onSeeAll={() => openSection('saved-stores')}
+        showRating={false}
       />
     );
   }

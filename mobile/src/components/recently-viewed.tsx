@@ -41,7 +41,8 @@ export default function RecentlyViewed({ products }: Props) {
         renderItem={({ item }) => (
           // The same card as the other sections, with white text on the dark box.
           <View style={{ direction: isRTL ? 'rtl' : 'ltr' }}>
-            <ProductCard product={item} width={CARD_WIDTH} onDark />
+            {/* On Home, so no stars. */}
+            <ProductCard product={item} width={CARD_WIDTH} onDark showRating={false} />
           </View>
         )}
       />

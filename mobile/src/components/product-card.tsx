@@ -19,9 +19,18 @@ type Props = {
   onDark?: boolean;
   // The card the first-open tour points at (Home's first one).
   tour?: boolean;
+  // Off on Home, where the cards show no stars.
+  showRating?: boolean;
 };
 
-export default function ProductCard({ product, width, showStore = true, onDark = false, tour = false }: Props) {
+export default function ProductCard({
+  product,
+  width,
+  showStore = true,
+  onDark = false,
+  tour = false,
+  showRating = true,
+}: Props) {
   const { colors } = useSettings();
   const textColor = onDark ? '#FFFFFF' : colors.text;
   const mutedColor = onDark ? 'rgba(255, 255, 255, 0.65)' : colors.muted;
@@ -61,7 +70,9 @@ export default function ProductCard({ product, width, showStore = true, onDark =
         <Text numberOfLines={1} style={[styles.name, { color: textColor, textAlign: 'left' }]}>
           {product.name}
         </Text>
-        <RatingStars rating={product.rating} count={product.ratingCount} size={13} countColor={mutedColor} />
+        {showRating && (
+          <RatingStars rating={product.rating} count={product.ratingCount} size={13} countColor={mutedColor} />
+        )}
         <PriceTag
           price={product.price}
           wasPrice={product.wasPrice}

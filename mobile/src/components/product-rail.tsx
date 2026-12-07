@@ -18,10 +18,12 @@ type Props = {
   products: ProductCardItem[];
   // Opens the section's full list (the round arrow next to the title).
   onSeeAll?: () => void;
+  // Off on Home, where the cards show no stars.
+  showRating?: boolean;
 };
 
 // A titled row of products that scrolls sideways, placed between the rows of Home's grid.
-export default function ProductRail({ icon, title, products, onSeeAll }: Props) {
+export default function ProductRail({ icon, title, products, onSeeAll, showRating = true }: Props) {
   const { isRTL } = useSettings();
 
   if (products.length === 0) {
@@ -53,7 +55,7 @@ export default function ProductRail({ icon, title, products, onSeeAll }: Props) 
         contentContainerStyle={styles.listContent}
         renderItem={({ item }) => (
           <View style={{ direction: isRTL ? 'rtl' : 'ltr' }}>
-            <ProductCard product={item} width={CARD_WIDTH} onDark />
+            <ProductCard product={item} width={CARD_WIDTH} onDark showRating={showRating} />
           </View>
         )}
       />
