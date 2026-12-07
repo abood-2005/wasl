@@ -2,7 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
 import { router, useFocusEffect, type Href } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, Animated, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { SOFT_SHADOW } from '@/constants/colors';
 import type { Banner } from '@/data/products-api';
@@ -19,6 +19,9 @@ const SHADOW_ROOM = 28;
 const ASPECT = 2;
 // With two or more banners, the next one slides in after this long (and the first after the last).
 const AUTO_NEXT_MS = 4000;
+// The dots under the banners: the one shown is a wider pill in the main color.
+const DOT = 6;
+const DOT_SHOWN = 18;
 // The "Shop now" pill: white with dark text, readable on any picture, light or dark mode.
 const PILL_TEXT = '#33261F';
 
@@ -35,6 +38,8 @@ export default function HomeBanners({ banners, width }: Props) {
   const { colors, isRTL, language, t } = useSettings();
   const [shown, setShown] = useState(0);
   const listRef = useRef<FlatList<Banner>>(null);
+  // How far the row has scrolled, so the dots follow it as it moves (a swipe or by itself).
+  const [scrollX] = useState(() => new Animated.Value(0));
   // Moving on by themselves waits while a finger is on them, while another page covers Home,
   // and stops for people who turned on Reduce Motion.
   const [dragging, setDragging] = useState(false);
@@ -83,7 +88,7 @@ export default function HomeBanners({ banners, width }: Props) {
   return (
     <View style={styles.box}>
       {/* Left-to-right and mirrored ("inverted") for Arabic, like Home's other sideways rows. */}
-      <FlatList
+      <Animated.FlatList
         ref={listRef}
         horizontal
         inverted={isRTL}
@@ -95,6 +100,10 @@ export default function HomeBanners({ banners, width }: Props) {
         snapToInterval={step}
         decelerationRate="fast"
         disableIntervalMomentum
+        onScroll={Animated.event([{ nativeEvent: { contentOffset: { x: scrollX } } }], {
+          useNativeDriver: false,
+        })}
+        scrollEventThrottle={16}
         onScrollBeginDrag={() => setDragging(true)}
         onScrollEndDrag={() => setDragging(false)}
         onMomentumScrollEnd={(event) => {
@@ -129,17 +138,33 @@ export default function HomeBanners({ banners, width }: Props) {
         )}
       />
       {banners.length > 1 && (
-        <View style={[styles.dots, { flexDirection: isRTL ? 'row-reverse' : 'row' }]}>
-          {banners.map((banner, index) => (
-            <View
-              key={banner.id}
-              style={[
-                styles.dot,
-                { backgroundColor: index === current ? colors.tint : colors.border },
-                index === current && styles.dotShown,
-              ]}
-            />
-          ))}
+        <View
+          style={[styles.dots, { flexDirection: isRTL ? 'row-reverse' : 'row' }]}
+          accessibilityLabel={`${current + 1} / ${count}`}>
+          {banners.map((banner, index) => {
+            // Grows and takes the main color as its banner slides in, and shrinks as it leaves.
+            const range = [(index - 1) * step, index * step, (index + 1) * step];
+            return (
+              <Animated.View
+                key={banner.id}
+                style={[
+                  styles.dot,
+                  {
+                    width: scrollX.interpolate({
+                      inputRange: range,
+                      outputRange: [DOT, DOT_SHOWN, DOT],
+                      extrapolate: 'clamp',
+                    }),
+                    backgroundColor: scrollX.interpolate({
+                      inputRange: range,
+                      outputRange: [colors.border, colors.tint, colors.border],
+                      extrapolate: 'clamp',
+                    }),
+                  },
+                ]}
+              />
+            );
+          })}
         </View>
       )}
     </View>
@@ -215,11 +240,7 @@ const styles = StyleSheet.create({
     marginTop: 10,
   },
   dot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-  },
-  dotShown: {
-    width: 18,
+    height: DOT,
+    borderRadius: DOT / 2,
   },
 });
