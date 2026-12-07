@@ -76,6 +76,35 @@ class SeenOnlyWhileShownTests(unittest.TestCase):
         self.assertEqual(values, ("s1", "ORD-3", "c1"))
 
 
+class CustomerDeletesPhotoTests(unittest.TestCase):
+    def delete(self, rating):
+        order = {"status": "Delivered", "rating": rating}
+        database = PretendDatabase(one=[(order,), ("s1", "Rose", False, None, "ORD-3", order)])
+        with (
+            mock.patch.object(customer_orders, "open_database", database.open),
+            mock.patch.object(customer_orders, "record_customer_activity") as activity,
+            mock.patch.object(customer_orders, "log_event"),
+        ):
+            customer_orders.delete_my_rating_photo("s1", "ORD-3", customer={"id": "c1"})
+        return database, activity
+
+    def test_the_photo_is_deleted_for_good(self):
+        rating = {"store": 5, "products": {}, "comment": "Nice", "photoVersion": "abc123"}
+        database, activity = self.delete(rating)
+        self.assertTrue(database.ran("DELETE FROM wasl_rating_photos"))
+        self.assertTrue(database.ran("data #- '{rating,photoVersion}'"))
+        self.assertEqual(activity.call_args.args[3], "Rating photo deleted")
+        # Only the customer's own order.
+        sql, values = database.statements[0]
+        self.assertIn("customer_id = %s", sql)
+        self.assertEqual(values, ("s1", "ORD-3", "c1"))
+
+    def test_deleting_again_changes_nothing(self):
+        database, activity = self.delete({"store": 5, "products": {}, "comment": ""})
+        self.assertFalse(database.ran("DELETE FROM wasl_rating_photos"))
+        activity.assert_not_called()
+
+
 class AdminPhotoTests(unittest.TestCase):
     def patched(self, database):
         return (

@@ -146,6 +146,13 @@ export async function placeOrder(token: string, request: PlaceOrderRequest): Pro
   return toOrder(order as ApiOrder);
 }
 
+// Deletes the rating's photo for good; the stars and comment stay.
+export async function deleteRatingPhoto(token: string, order: Order): Promise<Order> {
+  return toOrder(
+    (await apiSend<ApiOrder>(`${orderPath(order)}/rating/photo`, { method: 'DELETE', token })) as ApiOrder,
+  );
+}
+
 export async function cancelOrder(token: string, order: Order): Promise<Order> {
   return toOrder((await apiSend<ApiOrder>(`${orderPath(order)}/cancel`, { method: 'POST', token })) as ApiOrder);
 }

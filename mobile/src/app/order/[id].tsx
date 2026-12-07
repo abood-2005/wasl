@@ -55,7 +55,8 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 export default function OrderScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { colors, isRTL, language, t } = useSettings();
-  const { orders, loading, changeAddress, cancelOrder } = useOrders();
+  const { orders, loading, changeAddress, cancelOrder, deleteRatingPhoto } = useOrders();
+  const [deletingPhoto, setDeletingPhoto] = useState(false);
   const { customer } = useAuth();
   const insets = useSafeAreaInsets();
   const top = useGlassTop();
@@ -110,6 +111,22 @@ export default function OrderScreen() {
   const stepIndex = STEPS.indexOf(order.status);
   const place = addressTitle(order.address, governorates, language, t('pinnedLocation'));
   const changeable = canChangeAddress(order);
+
+  function askToDeletePhoto() {
+    Alert.alert(t('deleteRatingPhotoQuestion'), t('deleteRatingPhotoHint'), [
+      { text: t('cancel'), style: 'cancel' },
+      {
+        text: t('deleteRatingPhoto'),
+        style: 'destructive',
+        onPress: () => {
+          setDeletingPhoto(true);
+          deleteRatingPhoto(key)
+            .catch((error) => Alert.alert(t('errorTitle'), orderProblem(error, t)))
+            .finally(() => setDeletingPhoto(false));
+        },
+      },
+    ]);
+  }
 
   function cancelNow() {
     setCancelling(null);
@@ -225,6 +242,17 @@ export default function OrderScreen() {
               style={[styles.ratingPhoto, { backgroundColor: colors.surface }]}
               contentFit="cover"
             />
+          )}
+          {order.rating.photoUrl && (
+            <Pressable
+              onPress={askToDeletePhoto}
+              disabled={deletingPhoto}
+              accessibilityRole="button"
+              hitSlop={8}
+              style={[styles.deletePhoto, deletingPhoto && { opacity: 0.5 }]}>
+              <Ionicons name="trash-outline" size={18} color={colors.danger} />
+              <Text style={[styles.deletePhotoText, { color: colors.danger }]}>{t('deleteRatingPhoto')}</Text>
+            </Pressable>
           )}
         </Section>
       )}
@@ -588,6 +616,16 @@ const styles = StyleSheet.create({
     width: '100%',
     aspectRatio: 4 / 3,
     borderRadius: 14,
+  },
+  deletePhoto: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 6,
+  },
+  deletePhotoText: {
+    fontSize: 15,
+    fontWeight: '600',
   },
   chosenPhoto: {
     position: 'relative',

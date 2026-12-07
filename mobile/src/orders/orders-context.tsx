@@ -73,6 +73,8 @@ type Orders = {
   changeAddress: (key: string, address: api.OrderAddress) => Promise<void>;
   cancelOrder: (key: string) => Promise<void>;
   rateOrder: (key: string, rating: NewRating) => Promise<void>;
+  // The customer can delete their rating's photo at any time.
+  deleteRatingPhoto: (key: string) => Promise<void>;
 };
 
 const OrdersContext = createContext<Orders | null>(null);
@@ -173,6 +175,9 @@ export function OrdersProvider({ children }: PropsWithChildren) {
     },
     rateOrder: async (key, rating) => {
       replace(await api.rateOrder(signedIn(), find(key), rating));
+    },
+    deleteRatingPhoto: async (key) => {
+      replace(await api.deleteRatingPhoto(signedIn(), find(key)));
     },
   };
 

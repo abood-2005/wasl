@@ -11,8 +11,8 @@ cash the courier collects for the products.
 
 
 The customer can cancel it while it is New, change its address while it is New or
-Confirmed, and rate it once it is Delivered. Each of these shows in the store's
-activity log, done by "Customer +964...".
+Confirmed, and rate it once it is Delivered (and later delete the rating's photo). Each of
+these shows in the store's activity log, done by "Customer +964...".
 
 Errors the app explains to the customer have a `code`, such as
 {"code": "not_enough_stock", "message": "...", "productId": "...", "available": 2}.
@@ -719,3 +719,44 @@ def rate_my_order(
             )
             add_to_rating_totals(cursor, store_id, request.store, rating["products"])
             return save_order(cursor, store_id, reference, {"rating": rating})
+
+
+@router.delete("/orders/{store_id}/{reference}/rating/photo")
+def delete_my_rating_photo(
+    store_id: str, reference: str, customer: dict = Depends(require_customer)
+):
+    """The customer deletes the photo of their rating, for good, even after it was published.
+    The stars and the comment stay. Deleting it again changes nothing."""
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            order = lock_my_order(cursor, customer, store_id, reference)
+            rating = order.get("rating")
+            if isinstance(rating, dict) and rating.get("photoVersion"):
+                cursor.execute(
+                    "DELETE FROM wasl_rating_photos WHERE store_id = %s AND order_reference = %s",
+                    (store_id, reference),
+                )
+                cursor.execute(
+                    """
+                    UPDATE wasl_orders SET data = data #- '{rating,photoVersion}'
+                    WHERE store_id = %s AND reference = %s
+                    """,
+                    (store_id, reference),
+                )
+                record_customer_activity(
+                    cursor,
+                    store_id,
+                    customer,
+                    "Rating photo deleted",
+                    f"{reference}: the customer deleted the photo of their rating.",
+                )
+                log_event(
+                    "rating_photo_deleted",
+                    f"Order {reference}: the customer deleted their rating's photo",
+                    storeId=store_id,
+                    reference=reference,
+                )
+            cursor.execute(
+                ORDER_SELECT + " WHERE o.store_id = %s AND o.reference = %s", (store_id, reference)
+            )
+            return order_json(cursor.fetchone())

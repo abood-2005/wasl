@@ -9,6 +9,9 @@ Mooda still does, and can show it again.
 
 GET /api/customer/orders/{store_id}/{reference}/rating/photo   The customer's own order's.
 GET /api/store/ratings/{reference}/photo                       The store's order's (Ratings).
+
+The customer can delete it for good at any time (DELETE .../rating/photo in
+backend/customer_orders.py).
 """
 
 import base64
