@@ -38,6 +38,7 @@ import { useFavorites } from '@/favorites/favorites-context';
 import { useRecentlyViewed } from '@/history/recently-viewed-context';
 import { thisPhonesPushToken } from '@/notifications/push-token';
 import type { StringKey } from '@/i18n/strings';
+import { CART_BUTTON, CART_BUTTON_TEXT } from '@/constants/colors';
 import { useSettings } from '@/settings/settings-context';
 import { formatPrice } from '@/utils/format';
 import { glassHeader } from '@/utils/glass-header';
@@ -493,9 +494,9 @@ export default function ProductScreen() {
             <Pressable
               onPress={() => router.push('/cart')}
               accessibilityRole="button"
-              style={[styles.viewCart, { borderColor: colors.tint }]}>
-              <Ionicons name="cart-outline" size={20} color={colors.tint} />
-              <Text style={[styles.viewCartText, { color: colors.tint }]}>{t('viewCart')}</Text>
+              style={[styles.viewCart, { borderColor: CART_BUTTON, backgroundColor: CART_BUTTON }]}>
+              <Ionicons name="cart-outline" size={20} color={CART_BUTTON_TEXT} />
+              <Text style={[styles.viewCartText, { color: CART_BUTTON_TEXT }]}>{t('viewCart')}</Text>
             </Pressable>
           )}
           {waitFor ? (
@@ -524,9 +525,9 @@ export default function ProductScreen() {
             <Pressable
               onPress={addToCart}
               disabled={!canAdd}
-              style={[styles.addButton, { backgroundColor: canAdd ? colors.tint : colors.surface }]}>
-              {added && <Ionicons name="checkmark" size={22} color="#FFFFFF" />}
-              <Text numberOfLines={1} style={[styles.addText, { color: canAdd ? '#FFFFFF' : colors.muted }]}>
+              style={[styles.addButton, { backgroundColor: canAdd ? CART_BUTTON : colors.surface }]}>
+              {added && <Ionicons name="checkmark" size={22} color={CART_BUTTON_TEXT} />}
+              <Text numberOfLines={1} style={[styles.addText, { color: canAdd ? CART_BUTTON_TEXT : colors.muted }]}>
                 {buttonLabel}
               </Text>
             </Pressable>

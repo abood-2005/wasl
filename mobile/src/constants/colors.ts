@@ -3,6 +3,10 @@
 export const BRAND = '#9C8C7B';
 // Reseda green: the Home section boxes, in light and dark mode (their text is white).
 export const SECTION = '#6D6943';
+// Lavender (Pantone 7443 C): the buying buttons (Add to cart, View cart, Continue to checkout,
+// Place order), in light and dark mode. Too light for white text, so their text is dark.
+export const CART_BUTTON = '#EEDDFF';
+export const CART_BUTTON_TEXT = '#33261F';
 
 export type Palette = {
   // Screen background, behind the cards.

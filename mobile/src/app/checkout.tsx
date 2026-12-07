@@ -33,6 +33,7 @@ import type { ProductDetails, Size } from '@/data/types';
 import type { StringKey } from '@/i18n/strings';
 import { orderProblem } from '@/orders/order-problems';
 import { useOrders, type Order } from '@/orders/orders-context';
+import { CART_BUTTON, CART_BUTTON_TEXT } from '@/constants/colors';
 import { useSettings } from '@/settings/settings-context';
 import { formatPrice } from '@/utils/format';
 import { useGlassTop } from '@/utils/glass-header';
@@ -343,8 +344,8 @@ export default function CheckoutScreen() {
         <Pressable
           onPress={submit}
           disabled={!ready}
-          style={[styles.button, { backgroundColor: ready ? colors.tint : colors.surface }]}>
-          <Text style={[styles.buttonText, !ready && { color: colors.muted }]}>
+          style={[styles.button, { backgroundColor: ready ? CART_BUTTON : colors.surface }]}>
+          <Text style={[styles.buttonText, { color: ready ? CART_BUTTON_TEXT : colors.muted }]}>
             {t('placeOrder')} · {formatPrice(total, t('currency'))}
           </Text>
         </Pressable>

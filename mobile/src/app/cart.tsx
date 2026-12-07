@@ -15,6 +15,7 @@ import { fetchCartProducts } from '@/data/products-api';
 import { piecesLeft } from '@/data/stock';
 import type { ProductDetails, Size, Store } from '@/data/types';
 import type { StringKey } from '@/i18n/strings';
+import { CART_BUTTON, CART_BUTTON_TEXT } from '@/constants/colors';
 import { useSettings } from '@/settings/settings-context';
 import { formatPrice } from '@/utils/format';
 
@@ -210,8 +211,10 @@ function StoreCart({ group }: { group: StoreGroup }) {
           )
         }
         disabled={!ready}
-        style={[styles.button, { backgroundColor: ready ? colors.tint : colors.surface }]}>
-        <Text style={[styles.buttonText, !ready && { color: colors.muted }]}>{t('continueToCheckout')}</Text>
+        style={[styles.button, { backgroundColor: ready ? CART_BUTTON : colors.surface }]}>
+        <Text style={[styles.buttonText, { color: ready ? CART_BUTTON_TEXT : colors.muted }]}>
+          {t('continueToCheckout')}
+        </Text>
       </Pressable>
     </View>
   );
