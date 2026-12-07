@@ -33,6 +33,7 @@ export class BannersView {
     this.body = panel.querySelector("#banner-body");
     this.saveButton = panel.querySelector("#banner-save");
     this.cancelButton = panel.querySelector("#banner-cancel");
+    this.fileName = panel.querySelector("#banner-file-name");
     this.items = [];
     this.today = "";
     this.editing = null;
@@ -47,6 +48,7 @@ export class BannersView {
       this.save();
     });
     this.cancelButton.addEventListener("click", () => this.stopEditing());
+    this.form.elements.photo.addEventListener("change", () => this.showFileName());
   }
 
   async open() {
@@ -99,8 +101,11 @@ export class BannersView {
       cell(row, banner.lastDay || "—");
       cell(row, state(banner, this.today));
 
-      const actions = row.insertCell();
+      // The buttons sit in a box inside the cell: a cell that is itself a flex box loses
+      // the table's row line.
+      const actions = document.createElement("div");
       actions.className = "category-actions";
+      row.insertCell().append(actions);
       const button = (text, label, onClick, { disabled = false, danger = false } = {}) => {
         const element = document.createElement("button");
         element.type = "button";
@@ -147,6 +152,11 @@ export class BannersView {
     }
   }
 
+  showFileName() {
+    const photo = this.form.elements.photo.files[0];
+    this.fileName.textContent = photo ? photo.name : "PNG or JPEG, under 8 MB";
+  }
+
   // A banner's fields as the API takes them.
   fieldsOf(banner) {
     return {
@@ -182,6 +192,7 @@ export class BannersView {
     fields.lastDay.value = banner.lastDay || "";
     fields.shown.checked = banner.shown;
     fields.photo.value = "";
+    this.fileName.textContent = "Choose a picture only to replace it";
     this.saveButton.textContent = "Save changes";
     this.cancelButton.hidden = false;
     this.message.textContent = fields.opens.value
@@ -193,6 +204,7 @@ export class BannersView {
   stopEditing() {
     this.editing = null;
     this.form.reset();
+    this.showFileName();
     this.saveButton.textContent = "Add banner";
     this.cancelButton.hidden = true;
     this.message.textContent = "";

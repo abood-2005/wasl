@@ -1,7 +1,8 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
 import { router, type Href } from 'expo-router';
 import { useState } from 'react';
-import { FlatList, Pressable, StyleSheet, View } from 'react-native';
+import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { Banner } from '@/data/products-api';
 import { useSettings } from '@/settings/settings-context';
@@ -9,6 +10,8 @@ import { useSettings } from '@/settings/settings-context';
 const GAP = 10;
 // Banners are 2 to 1, as the admin site asks for (1200 x 600).
 const ASPECT = 2;
+// The "Shop now" pill: white with dark text, readable on any picture, light or dark mode.
+const PILL_TEXT = '#33261F';
 
 type Props = {
   banners: Banner[];
@@ -19,7 +22,7 @@ type Props = {
 // The pictures at the top of Home, such as "Eid collection" (added on the admin site's
 // Banners page). Swipe sideways for the next one; a tap opens a store's page or a Home section.
 export default function HomeBanners({ banners, width }: Props) {
-  const { colors, isRTL, language } = useSettings();
+  const { colors, isRTL, language, t } = useSettings();
   const [shown, setShown] = useState(0);
 
   if (banners.length === 0) {
@@ -57,6 +60,14 @@ export default function HomeBanners({ banners, width }: Props) {
               pressed && styles.pressed,
             ]}>
             <Image source={item.photo} style={styles.photo} contentFit="cover" transition={200} />
+            {/* Shows that a tap opens something, like a button on the picture. */}
+            {item.url && (
+              <View
+                style={[styles.pill, isRTL ? styles.pillLeft : styles.pillRight, isRTL && styles.pillRTL]}>
+                <Text style={styles.pillText}>{t('bannerOpen')}</Text>
+                <Ionicons name={isRTL ? 'arrow-back' : 'arrow-forward'} size={15} color={PILL_TEXT} />
+              </View>
+            )}
           </Pressable>
         )}
       />
@@ -87,8 +98,40 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     overflow: 'hidden',
   },
+  // Pressed: shrinks a little, like a button.
   pressed: {
-    opacity: 0.85,
+    opacity: 0.9,
+    transform: [{ scale: 0.98 }],
+  },
+  pill: {
+    position: 'absolute',
+    bottom: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingVertical: 7,
+    paddingHorizontal: 14,
+    borderRadius: 999,
+    backgroundColor: '#FFFFFF',
+    shadowColor: '#000000',
+    shadowOpacity: 0.18,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 3,
+  },
+  pillRight: {
+    right: 12,
+  },
+  pillLeft: {
+    left: 12,
+  },
+  pillRTL: {
+    flexDirection: 'row-reverse',
+  },
+  pillText: {
+    color: PILL_TEXT,
+    fontSize: 13,
+    fontWeight: '700',
   },
   photo: {
     width: '100%',
