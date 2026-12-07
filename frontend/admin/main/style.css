@@ -1384,6 +1384,25 @@ textarea {
   color: #6b615a;
 }
 
+/* Home banners (banners-view.js). */
+.banner-photo {
+  width: 168px;
+  color: #6b615a;
+  font-size: 12px;
+}
+.banner-photo img {
+  display: block;
+  width: 160px;
+  height: 80px;
+  border-radius: 8px;
+  object-fit: cover;
+}
+.announce-form .banner-shown {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 /* Categories (categories-view.js). */
 .category-actions {
   display: flex;

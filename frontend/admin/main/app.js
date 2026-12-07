@@ -20,6 +20,7 @@ import { StoreHealthView } from "./store-health-view.js";
 import { ProductsView } from "./products-view.js";
 import { CommentsView } from "./comments-view.js";
 import { AnnouncementsView } from "./announcements-view.js";
+import { BannersView } from "./banners-view.js";
 import { OrdersView } from "./orders-view.js";
 import { CategoriesView } from "./categories-view.js";
 import { dateRangePicker } from "../shared/date-picker.js";
@@ -527,6 +528,10 @@ const announcementsView = new AnnouncementsView(
 document
   .querySelector('[data-page="announcements"]')
   .addEventListener("click", () => announcementsView.open());
+
+// Home banners: pictures at the top of the app's Home page (banners-view.js).
+const bannersView = new BannersView(document.querySelector('[data-view="banners"]'));
+document.querySelector('[data-page="banners"]').addEventListener("click", () => bannersView.open());
 
 // Find an order by reference (orders-view.js) and the product categories (categories-view.js).
 new OrdersView(document.querySelector('[data-view="orders"]'));

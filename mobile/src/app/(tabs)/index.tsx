@@ -15,6 +15,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import FilterSheet from '@/components/filter-sheet';
+import HomeBanners from '@/components/home-banners';
 import { tourTarget } from '@/components/first-tour';
 import ErrorState, { LoadMoreError } from '@/components/error-state';
 import AssistantButton from '@/components/assistant-button';
@@ -26,6 +27,8 @@ import RecentlyViewed from '@/components/recently-viewed';
 import { SkeletonGrid } from '@/components/skeleton';
 import { readCache, writeCache } from '@/data/cache';
 import {
+  type Banner,
+  fetchBanners,
   fetchFromSavedStores,
   fetchNewArrivals,
   fetchOnSale,
@@ -117,6 +120,7 @@ export default function HomeScreen() {
   const [fromSavedStores, setFromSavedStores] = useState<ProductCardItem[]>([]);
   const [newArrivals, setNewArrivals] = useState<ProductCardItem[]>([]);
   const [sale, setSale] = useState<ProductCardItem[]>([]);
+  const [banners, setBanners] = useState<Banner[]>([]);
   const [nextPage, setNextPage] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -137,8 +141,12 @@ export default function HomeScreen() {
   // True while the list on screen came from the phone and the fresh one hasn't arrived yet.
   const showingKept = useRef(false);
   useEffect(() => {
-    Promise.all([readCache<KeptList>('home.list', KEPT_FOR), readCache<KeptRails>('home.rails', KEPT_FOR)])
-      .then(([list, rails]) => {
+    Promise.all([
+      readCache<KeptList>('home.list', KEPT_FOR),
+      readCache<KeptRails>('home.rails', KEPT_FOR),
+      readCache<Banner[]>('home.banners', KEPT_FOR),
+    ])
+      .then(([list, rails, keptBanners]) => {
         if (list) {
           setSeed(list.seed);
           setItems(list.items);
@@ -152,6 +160,7 @@ export default function HomeScreen() {
           setNewArrivals(rails.newArrivals);
           setSale(rails.sale ?? []);
         }
+        if (keptBanners) setBanners(keptBanners);
       })
       .finally(() => setKeptRead(true));
   }, []);
@@ -207,6 +216,22 @@ export default function HomeScreen() {
       setSale((shown) => (same(shown, onSale) ? shown : onSale));
       writeCache('home.rails', { trending: hot, newArrivals: fresh, sale: onSale }, { onPhone: true });
     }).catch(() => {});
+    return () => {
+      current = false;
+    };
+  }, [seed, keptRead]);
+
+  // The banners at the top (from the admin site), loaded again when the list is pulled to refresh.
+  useEffect(() => {
+    if (!keptRead) return;
+    let current = true;
+    fetchBanners()
+      .then((fresh) => {
+        if (!current) return;
+        setBanners((shown) => (same(shown, fresh) ? shown : fresh));
+        writeCache('home.banners', fresh, { onPhone: true });
+      })
+      .catch(() => {});
     return () => {
       current = false;
     };
@@ -380,6 +405,8 @@ export default function HomeScreen() {
           }
           ListHeaderComponent={
             <View>
+              {/* Like the sideways rows, hidden while filters are on. */}
+              {activeFilters === 0 && <HomeBanners banners={banners} width={width - GUTTER * 2} />}
               <RecentlyViewed products={recent} />
               <Text style={[styles.section, { color: colors.text, textAlign: 'left' }]}>{t('forYou')}</Text>
             </View>

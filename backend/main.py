@@ -13,6 +13,7 @@ from fastapi.responses import PlainTextResponse
 from backend.admin_activity import router as admin_activity_router
 from backend.admin_analytics import router as admin_analytics_router
 from backend.admin_announcements import router as admin_announcements_router
+from backend.admin_banners import router as admin_banners_router
 from backend.admin_categories import router as admin_categories_router
 from backend.admin_cleanup import router as admin_cleanup_router
 from backend.admin_coupons import router as admin_coupons_router
@@ -32,6 +33,7 @@ from backend.body_limit import BodyLimitMiddleware
 from backend.contact import router as contact_router
 from backend.courier_orders_email import start_courier_emails
 from backend.customer_auth import router as customer_auth_router
+from backend.customer_banners import router as customer_banners_router
 from backend.customer_coupons import router as customer_coupons_router
 from backend.customer_favorites import router as customer_favorites_router
 from backend.customer_orders import router as customer_orders_router
@@ -193,6 +195,7 @@ app.include_router(admin_customers_router)
 app.include_router(admin_orders_router)
 app.include_router(admin_categories_router)
 app.include_router(admin_announcements_router)
+app.include_router(admin_banners_router)
 app.include_router(admin_products_router)
 app.include_router(admin_rating_comments_router)
 app.include_router(admin_store_health_router)
@@ -215,6 +218,7 @@ app.include_router(store_coupons_router)
 app.include_router(store_two_factor_router)
 app.include_router(customer_stores_router)
 app.include_router(customer_products_router)
+app.include_router(customer_banners_router)
 app.include_router(customer_push_router)
 app.include_router(stock_alerts_router)
 app.include_router(customer_auth_router)

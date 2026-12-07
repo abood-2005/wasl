@@ -192,6 +192,31 @@ export async function fetchOnSale(seed: number, limit = 10): Promise<ProductCard
   return (await apiGet<ApiProduct[]>('/api/customer/products/on-sale', { seed, limit })).map(toProduct);
 }
 
+// A picture at the top of Home (backend/customer_banners.py). `url`: the app page a tap
+// opens, such as "/store/…" or "/section/sale"; null: nothing.
+export type Banner = {
+  id: string;
+  title: { en: string; ar: string };
+  photo: string | null;
+  url: string | null;
+};
+
+type ApiBanner = Omit<Banner, 'photo'> & { photoUrl: string };
+
+// Only pages the app has: a store's page or a Home section.
+function bannerUrl(url: string | null): string | null {
+  return url && /^\/(store|section)\/[\w-]+$/.test(url) ? url : null;
+}
+
+export async function fetchBanners(): Promise<Banner[]> {
+  const result = await apiGet<{ items: ApiBanner[] }>('/api/customer/banners');
+  return result.items.map(({ photoUrl: path, url, ...banner }) => ({
+    ...banner,
+    photo: photoUrl(path),
+    url: bannerUrl(url),
+  }));
+}
+
 // Home's "New arrivals". `seed` keeps the order the same until the list is pulled to refresh.
 export async function fetchNewArrivals(seed: number, limit = 10): Promise<ProductCardItem[]> {
   return (await apiGet<ApiProduct[]>('/api/customer/products/new-arrivals', { seed, limit })).map(toProduct);

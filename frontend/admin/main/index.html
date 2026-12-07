@@ -144,6 +144,13 @@
             </svg>
             <span>Announcements</span>
           </button>
+          <button type="button" class="nav-button" data-page="banners">
+            <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="3" y="6" width="18" height="12" rx="2"></rect>
+              <path d="M3 15l5-4 4 3 3-2 6 4"></path>
+            </svg>
+            <span>Home banners</span>
+          </button>
           <button type="button" class="nav-button" data-page="orders">
             <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
               <circle cx="10.5" cy="10.5" r="6"></circle>
@@ -1000,6 +1007,83 @@
                 </tr>
               </thead>
               <tbody id="order-lookup-body"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section data-view="banners" class="banners-page" hidden>
+          <h2>Home banners</h2>
+          <p>
+            Pictures at the top of the app's Home page, for example "Eid collection". A tap opens
+            a store's page or a Home section. Use a wide picture, 2 to 1 (for example 1200 x 600
+            pixels), with the words in the picture itself: the titles are only what screen
+            readers say. The app shows up to 10, in this order, within a minute of a change.
+          </p>
+          <form id="banner-form" class="announce-form">
+            <fieldset>
+              <legend>English</legend>
+              <label
+                >Title
+                <input
+                  name="titleEn"
+                  type="text"
+                  minlength="2"
+                  maxlength="60"
+                  required
+                  placeholder="Eid collection"
+              /></label>
+            </fieldset>
+            <fieldset dir="rtl" lang="ar">
+              <legend>العربية</legend>
+              <label
+                >العنوان
+                <input
+                  name="titleAr"
+                  type="text"
+                  minlength="2"
+                  maxlength="60"
+                  required
+                  placeholder="تشكيلة العيد"
+              /></label>
+            </fieldset>
+            <label
+              >A tap opens
+              <select name="opens" class="role-select">
+                <option value="">Nothing</option>
+                <optgroup id="banner-sections" label="Home sections"></optgroup>
+                <optgroup id="banner-stores" label="Stores"></optgroup>
+              </select>
+            </label>
+            <label
+              >Last day (optional)
+              <input name="lastDay" type="date" />
+            </label>
+            <label
+              >Picture (PNG or JPEG, under 8 MB)
+              <input name="photo" type="file" accept="image/png,image/jpeg" />
+            </label>
+            <label class="banner-shown"
+              ><input name="shown" type="checkbox" checked /> Show in the app</label
+            >
+            <div class="category-actions">
+              <button id="banner-save" class="table-action" type="submit">Add banner</button>
+              <button id="banner-cancel" class="table-action" type="button" hidden>Cancel</button>
+            </div>
+          </form>
+          <p id="banner-message" role="status" aria-live="polite"></p>
+          <div class="table-scroll">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th scope="col">Picture</th>
+                  <th scope="col">Title</th>
+                  <th scope="col">A tap opens</th>
+                  <th scope="col">Last day</th>
+                  <th scope="col">In the app</th>
+                  <th scope="col"></th>
+                </tr>
+              </thead>
+              <tbody id="banner-body"></tbody>
             </table>
           </div>
         </section>
