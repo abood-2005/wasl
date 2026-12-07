@@ -35,6 +35,7 @@ import type { ProductDetails, Size } from '@/data/types';
 import type { StringKey } from '@/i18n/strings';
 import { orderProblem } from '@/orders/order-problems';
 import { useOrders, type Order } from '@/orders/orders-context';
+import { SECTION } from '@/constants/colors';
 import { useSettings } from '@/settings/settings-context';
 import { formatPrice } from '@/utils/format';
 import { useGlassTop } from '@/utils/glass-header';
@@ -69,6 +70,13 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 export default function CheckoutScreen() {
   const { storeId } = useLocalSearchParams<{ storeId: string }>();
   const { colors, language, t } = useSettings();
+  // The on/off switches: dark green when on and the muted brown when off, so both show
+  // clearly on the white card (the default off colour is almost white).
+  const switchColors = {
+    trackColor: { false: colors.muted, true: SECTION },
+    thumbColor: '#FFFFFF',
+    ios_backgroundColor: colors.muted,
+  };
   const { items, removeItem } = useCart();
   const { addresses, addAddress } = useAddresses();
   const { placeOrder } = useOrders();
@@ -307,7 +315,7 @@ export default function CheckoutScreen() {
               <AddressFields governorates={info.governorates} draft={draft} onChange={setDraft} />
               <View style={styles.switchRow}>
                 <Text style={[styles.switchLabel, { color: colors.text, textAlign: 'left' }]}>{t('saveAddress')}</Text>
-                <Switch value={saveAddress} onValueChange={setSaveAddress} trackColor={{ true: colors.tint }} />
+                <Switch value={saveAddress} onValueChange={setSaveAddress} {...switchColors} />
               </View>
             </>
           )}
@@ -348,7 +356,7 @@ export default function CheckoutScreen() {
                 onValueChange={setUsePoints}
                 disabled={pointsFit === 0}
                 accessibilityLabel={t('usePoints')}
-                trackColor={{ true: colors.tint }}
+                {...switchColors}
               />
             </View>
           </Section>
