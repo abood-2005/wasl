@@ -28,6 +28,7 @@ import { readCache, writeCache } from '@/data/cache';
 import {
   fetchFromSavedStores,
   fetchNewArrivals,
+  fetchOnSale,
   fetchProducts,
   type ForYouSignals,
   addNewItems,
@@ -45,9 +46,10 @@ const GUTTER = 16;
 const GAP = 14;
 
 // The sideways rows sit between the grid's rows instead of one after another:
-// "Trending" after the 3rd row of products, "From stores you saved" after the 7th,
-// "New arrivals" after the 20th.
+// "Trending" after the 3rd row of products, "Sale" after the 5th, "From stores you saved"
+// after the 7th, "New arrivals" after the 20th.
 const TRENDING_AFTER_ROW = 3;
+const SALE_AFTER_ROW = 5;
 const SAVED_STORES_AFTER_ROW = 7;
 const NEW_ARRIVALS_AFTER_ROW = 20;
 
@@ -55,7 +57,8 @@ const NEW_ARRIVALS_AFTER_ROW = 20;
 // the fresh one then loads in the background.
 const KEPT_FOR = 24 * 60 * 60 * 1000;
 type KeptList = { seed: number; items: ProductCardItem[]; nextPage: number | null };
-type KeptRails = { trending: ProductCardItem[]; newArrivals: ProductCardItem[] };
+// `sale` is missing in what an older app version kept.
+type KeptRails = { trending: ProductCardItem[]; newArrivals: ProductCardItem[]; sale?: ProductCardItem[] };
 
 // Two answers with the same content: the one on screen is kept, so nothing is redrawn.
 function same(a: unknown, b: unknown) {
@@ -64,7 +67,7 @@ function same(a: unknown, b: unknown) {
 
 type Row =
   | { kind: 'products'; key: string; items: ProductCardItem[] }
-  | { kind: 'trending' | 'savedStores' | 'newArrivals'; key: string };
+  | { kind: 'trending' | 'sale' | 'savedStores' | 'newArrivals'; key: string };
 
 function buildRows(items: ProductCardItem[], withRails: boolean): Row[] {
   const rows: Row[] = [];
@@ -74,6 +77,7 @@ function buildRows(items: ProductCardItem[], withRails: boolean): Row[] {
     rows.push({ kind: 'products', key: pair.map((p) => p.id).join('-'), items: pair });
     productRows += 1;
     if (withRails && productRows === TRENDING_AFTER_ROW) rows.push({ kind: 'trending', key: 'trending' });
+    if (withRails && productRows === SALE_AFTER_ROW) rows.push({ kind: 'sale', key: 'sale' });
     if (withRails && productRows === SAVED_STORES_AFTER_ROW) rows.push({ kind: 'savedStores', key: 'savedStores' });
     if (withRails && productRows === NEW_ARRIVALS_AFTER_ROW) rows.push({ kind: 'newArrivals', key: 'newArrivals' });
   }
@@ -112,6 +116,7 @@ export default function HomeScreen() {
   const [trending, setTrending] = useState<ProductCardItem[]>([]);
   const [fromSavedStores, setFromSavedStores] = useState<ProductCardItem[]>([]);
   const [newArrivals, setNewArrivals] = useState<ProductCardItem[]>([]);
+  const [sale, setSale] = useState<ProductCardItem[]>([]);
   const [nextPage, setNextPage] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -145,6 +150,7 @@ export default function HomeScreen() {
         if (rails) {
           setTrending(rails.trending);
           setNewArrivals(rails.newArrivals);
+          setSale(rails.sale ?? []);
         }
       })
       .finally(() => setKeptRead(true));
@@ -190,15 +196,16 @@ export default function HomeScreen() {
       });
   }, [filters, seed, attempt, signalsLoaded, keptRead, isDefaultList]);
 
-  // "Trending" and "New arrivals", loaded again (and New arrivals reshuffled) when the list is pulled to refresh.
+  // "Trending", "Sale" and "New arrivals", loaded again (and the last two reshuffled) when the list is pulled to refresh.
   useEffect(() => {
     if (!keptRead) return;
     let current = true;
-    Promise.all([fetchTrending(), fetchNewArrivals(seed)]).then(([hot, fresh]) => {
+    Promise.all([fetchTrending(), fetchNewArrivals(seed), fetchOnSale(seed)]).then(([hot, fresh, onSale]) => {
       if (!current) return;
       setTrending((shown) => (same(shown, hot) ? shown : hot));
       setNewArrivals((shown) => (same(shown, fresh) ? shown : fresh));
-      writeCache('home.rails', { trending: hot, newArrivals: fresh }, { onPhone: true });
+      setSale((shown) => (same(shown, onSale) ? shown : onSale));
+      writeCache('home.rails', { trending: hot, newArrivals: fresh, sale: onSale }, { onPhone: true });
     }).catch(() => {});
     return () => {
       current = false;
@@ -297,6 +304,12 @@ export default function HomeScreen() {
           products={newArrivals}
           onSeeAll={() => openSection('new-arrivals')}
         />
+      );
+    }
+
+    if (row.kind === 'sale') {
+      return (
+        <ProductRail icon="pricetag" title={t('saleTitle')} products={sale} onSeeAll={() => openSection('sale')} />
       );
     }
 

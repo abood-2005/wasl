@@ -2,10 +2,10 @@ import { Image } from 'expo-image';
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type PropsWithChildren } from 'react';
 import { Animated, Easing, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
+import PriceTag from '@/components/price-tag';
 import RatingStars from '@/components/rating-stars';
 import type { ProductCardItem } from '@/data/types';
 import { useSettings } from '@/settings/settings-context';
-import { formatPrice } from '@/utils/format';
 import { peekFeedback } from '@/utils/haptics';
 
 const OPEN = 220;
@@ -77,7 +77,7 @@ export function PeekProvider({ children }: PropsWithChildren) {
 // and the card knows when it is let go.
 export function PeekOverlay() {
   const state = useContext(PeekStateContext);
-  const { colors, t } = useSettings();
+  const { colors } = useSettings();
   const { width } = useWindowDimensions();
   if (!state?.product) return null;
 
@@ -102,9 +102,13 @@ export function PeekOverlay() {
             {product.name}
           </Text>
           <RatingStars rating={product.rating} count={product.ratingCount} size={14} countColor={colors.muted} />
-          <Text style={[styles.price, { color: colors.text, textAlign: 'left' }]}>
-            {formatPrice(product.price, t('currency'))}
-          </Text>
+          <PriceTag
+            price={product.price}
+            wasPrice={product.wasPrice}
+            style={styles.price}
+            color={colors.text}
+            mutedColor={colors.muted}
+          />
         </View>
       </Animated.View>
     </Animated.View>

@@ -46,7 +46,11 @@ export type Product = {
   // Null for products added before categories, until the seller chooses one.
   categoryId: string | null;
   name: string;
+  // What the customer pays.
   price: number;
+  // On sale: the price before the sale, shown crossed out (more than `price`); null or missing
+  // when it isn't on sale.
+  wasPrice?: number | null;
   // The seller's words about the product, shown on its page ('' when there are none).
   description: string;
   // The main photo, shown on cards (null when there is none); `photos` holds it first, then any others.

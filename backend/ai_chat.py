@@ -253,6 +253,8 @@ def product_for_claude(product: dict, categories: dict[str, str]) -> dict:
         "store": product.get("storeName") or store.get("name"),
         "storeId": product["storeId"],
         "priceIqd": product["price"],
+        # On sale: the price before the sale (null when not on sale).
+        "wasPriceIqd": product.get("wasPrice"),
         "category": categories.get(product.get("categoryId") or "", None),
         "sizesInStock": sizes,
         # Null: the product has no colours to choose.

@@ -196,6 +196,10 @@ class CreateProductRequest(BaseModel):
     name: ProductName
     sku: ProductSku
     priceIqd: int = Field(strict=True, ge=0)
+    # On sale: the price before the sale, more than priceIqd (what customers pay). The app
+    # shows it crossed out with a "Sale" badge. Null: not on sale. On an edit, left out
+    # (older seller pages): unchanged.
+    wasPriceIqd: int | None = Field(default=None, strict=True, ge=1, le=1_000_000_000)
     stock: int = Field(strict=True, ge=0)
     description: ProductDescription = ""
     # For clothes: the stock of each size. Left out or null: no sizes.
@@ -212,6 +216,8 @@ class CreateProductRequest(BaseModel):
 
     @model_validator(mode="after")
     def sizes_are_complete(self):
+        if self.wasPriceIqd is not None and self.wasPriceIqd <= self.priceIqd:
+            raise ValueError("The price before the sale must be more than the price.")
         if self.sizeStock is not None and self.stock != sum(self.sizeStock.model_dump().values()):
             raise ValueError("stock must be the total of sizeStock.")
         if self.sizeStock is not None:
@@ -265,6 +271,12 @@ class UpdateProductRequest(CreateProductRequest):
     expectedColorStock: list[ColorStock] | None = None
 
 
+def sale_text(product: dict) -> str:
+    """'was 30,000 IQD' for a product on sale, 'none' otherwise."""
+    was = product.get("wasPriceIqd")
+    return f"was {iqd(was)}" if was else "none"
+
+
 def describe_product_changes(old: dict, new: dict) -> list[str]:
     """What an edit changed, e.g. ["price 15,000 IQD → 20,000 IQD", "stock 5 → 8"]."""
     changes = []
@@ -274,6 +286,8 @@ def describe_product_changes(old: dict, new: dict) -> list[str]:
         changes.append(f"SKU {old.get('sku')} → {new.get('sku')}")
     if old.get("priceIqd") != new.get("priceIqd"):
         changes.append(f"price {iqd(old.get('priceIqd') or 0)} → {iqd(new.get('priceIqd') or 0)}")
+    if old.get("wasPriceIqd") != new.get("wasPriceIqd"):
+        changes.append(f"sale {sale_text(old)} → {sale_text(new)}")
     if old.get("stock") != new.get("stock"):
         changes.append(f"stock {old.get('stock')} → {new.get('stock')}")
     if old.get("sizeStock") != new.get("sizeStock"):
@@ -310,6 +324,7 @@ def create_product(
         "name": request.name,
         "sku": request.sku,
         "priceIqd": request.priceIqd,
+        "wasPriceIqd": request.wasPriceIqd,
         "stock": request.stock,
         "sizeStock": dump_sizes(request.sizeStock),
         "sizeMeasurements": dump_measurements(request),
@@ -353,7 +368,9 @@ def create_product(
                 cursor,
                 identity,
                 "Product added",
-                f"{request.name} ({request.sku}): price {iqd(request.priceIqd)}, stock {request.stock}"
+                f"{request.name} ({request.sku}): price {iqd(request.priceIqd)}"
+                + (f" ({sale_text(product_data)})" if request.wasPriceIqd else "")
+                + f", stock {request.stock}"
                 + (f" ({sizes_text(product_data['sizeStock'])})" if request.sizeStock else "")
                 + (
                     f"; colours {colors_text(product_data['colorStock'])}."
@@ -381,7 +398,9 @@ def update_product(
         "description": request.description,
         "sizeMeasurements": dump_measurements(request),
     }
-    # Older seller pages don't send a category; their edits keep the one already set.
+    # Older seller pages don't send these; their edits keep the ones already set.
+    if "wasPriceIqd" in request.model_fields_set:
+        changes["wasPriceIqd"] = request.wasPriceIqd
     if "categoryId" in request.model_fields_set:
         changes["categoryId"] = request.categoryId
     # A product without one keeps none until the seller chooses; a choice can't be removed.

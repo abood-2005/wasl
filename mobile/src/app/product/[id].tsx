@@ -21,6 +21,7 @@ import Chip from '@/components/chip';
 import ColorPicker from '@/components/color-picker';
 import ErrorState from '@/components/error-state';
 import PhotoCarousel from '@/components/photo-carousel';
+import PriceTag from '@/components/price-tag';
 import ProductRail from '@/components/product-rail';
 import QuantityStepper from '@/components/quantity-stepper';
 import RatingStars from '@/components/rating-stars';
@@ -404,9 +405,14 @@ export default function ProductScreen() {
           </Pressable>
         </View>
 
-        <Text style={[styles.price, { color: colors.text, textAlign }]}>
-          {formatPrice(product.price, t('currency'))}
-        </Text>
+        <PriceTag
+          price={product.price}
+          wasPrice={product.wasPrice}
+          style={styles.price}
+          color={colors.text}
+          mutedColor={colors.muted}
+          showPercent
+        />
 
         {lowStock && (
           <View style={styles.lowStock}>

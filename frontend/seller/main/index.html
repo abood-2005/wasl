@@ -410,6 +410,14 @@
                   >Items in stock<input name="stock" type="number" min="0" step="1" required
                 /></label>
                 <label class="full-width"
+                  >Price before the sale (IQD), optional<input
+                    name="wasPriceIqd"
+                    type="number"
+                    min="1"
+                    step="1"
+                    placeholder="Leave empty when it's not on sale"
+                /></label>
+                <label class="full-width"
                   >Category<select name="categoryId" id="product-category" required>
                     <option value="">Choose a category</option>
                   </select></label

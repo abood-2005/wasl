@@ -632,6 +632,26 @@ input[type="file"] {
 .product-facts strong {
   color: var(--brand-text);
 }
+/* On sale: "Sale", the price before it crossed out, then the price. */
+.product-price {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.product-price s {
+  color: var(--muted);
+  font-weight: normal;
+}
+.sale-badge {
+  padding: 2px 8px;
+  border-radius: 999px;
+  color: #ffffff;
+  background-color: #c0392b;
+  font-size: 12px;
+  font-weight: bold;
+}
 .product-copy > .table-action {
   margin: 10px 8px 0 0;
 }

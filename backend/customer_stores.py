@@ -159,6 +159,15 @@ def sold_out_colors_json(store_id: str, product_id: str, data: dict, color_photo
     ]
 
 
+def was_price(data: dict, price) -> int | None:
+    """The price before the sale, shown crossed out; None when the product isn't on sale (a
+    "before" price that is not more than today's, after a price edit, doesn't count)."""
+    was = data.get("wasPriceIqd")
+    if isinstance(was, bool) or not isinstance(was, int) or not isinstance(price, int):
+        return None
+    return was if was > price else None
+
+
 def product_json(row) -> dict:
     (
         product_id,
@@ -187,6 +196,8 @@ def product_json(row) -> dict:
         "categoryId": category_id,
         "name": name,
         "price": price,
+        # On sale: the price before it (more than `price`, which is what the customer pays).
+        "wasPrice": was_price(data, price),
         "description": data.get("description") or "",
         "photoUrl": photo,
         "photos": [photo] if photo else [],

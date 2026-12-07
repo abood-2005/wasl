@@ -186,6 +186,11 @@ export async function fetchTrending(limit = 10): Promise<ProductCardItem[]> {
   return (await apiGet<ApiProduct[]>('/api/customer/products/trending', { limit })).map(toProduct);
 }
 
+// Home's "Sale": products with a price before the sale, the biggest sales first.
+export async function fetchOnSale(seed: number, limit = 10): Promise<ProductCardItem[]> {
+  return (await apiGet<ApiProduct[]>('/api/customer/products/on-sale', { seed, limit })).map(toProduct);
+}
+
 // Home's "New arrivals". `seed` keeps the order the same until the list is pulled to refresh.
 export async function fetchNewArrivals(seed: number, limit = 10): Promise<ProductCardItem[]> {
   return (await apiGet<ApiProduct[]>('/api/customer/products/new-arrivals', { seed, limit })).map(toProduct);

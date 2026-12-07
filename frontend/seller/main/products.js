@@ -18,6 +18,10 @@ const LOW_STOCK = 7;
 // A size's or colour's count that is low: some left, but fewer than LOW_STOCK.
 const lowCount = (count) => Number.isInteger(count) && count > 0 && count < LOW_STOCK;
 
+// On sale: a price before the sale more than today's (the app shows only these too).
+const onSale = (product) =>
+  Number.isInteger(product.wasPriceIqd) && product.wasPriceIqd > product.priceIqd;
+
 // The API shrinks photos after upload, so phone photos up to 8 MB are fine.
 const maxPhotoBytes = 8 * 1024 * 1024;
 
@@ -457,8 +461,20 @@ export const productMethods = {
       const stock = document.createElement("span");
       stock.textContent = `${product.stock} in stock`;
       if (product.stock < LOW_STOCK) stock.className = "stock-low";
-      const price = document.createElement("strong");
-      price.textContent = formatIqd(product.priceIqd);
+      const price = document.createElement("span");
+      price.className = "product-price";
+      const now = document.createElement("strong");
+      now.textContent = formatIqd(product.priceIqd);
+      if (onSale(product)) {
+        // On sale: the price before it crossed out, as the app shows it.
+        const badge = document.createElement("span");
+        badge.className = "sale-badge";
+        badge.textContent = "Sale";
+        const was = document.createElement("s");
+        was.textContent = formatIqd(product.wasPriceIqd);
+        price.append(badge, was, " ");
+      }
+      price.append(now);
       facts.append(stock, price);
 
       copy.append(title, sku, description);
@@ -556,6 +572,8 @@ export const productMethods = {
         form.elements.namedItem(field).value = product[field] ?? "";
       }
     }
+    form.elements.namedItem("wasPriceIqd").value =
+      product && onSale(product) ? product.wasPriceIqd : "";
     form.elements.namedItem("categoryId").value = product?.categoryId ?? "";
     form.elements.namedItem("gender").value = product?.gender ?? "";
     form.elements.namedItem("hasSizes").checked = Boolean(product?.sizeStock);
@@ -620,6 +638,9 @@ export const productMethods = {
     const categoryId = String(data.get("categoryId") ?? "");
     const gender = String(data.get("gender") ?? "");
     const priceIqd = Number(data.get("priceIqd"));
+    // Empty: not on sale.
+    const wasText = String(data.get("wasPriceIqd") ?? "").trim();
+    const wasPriceIqd = wasText ? Number(wasText) : null;
     const colorStock = data.get("hasColors") === "on" ? readColors(form) : null;
     const sizeStock =
       data.get("hasSizes") === "on"
@@ -729,6 +750,13 @@ export const productMethods = {
         true
       );
     }
+    if (wasPriceIqd !== null && (!Number.isInteger(wasPriceIqd) || wasPriceIqd <= priceIqd)) {
+      return showMessage(
+        "#product-message",
+        "The price before the sale must be a whole number more than the price.",
+        true
+      );
+    }
     if (hasNewPhoto && !isAllowedPhoto(file)) {
       return showMessage("#product-message", "Choose a PNG or JPEG photo under 8 MB.", true);
     }
@@ -752,6 +780,7 @@ export const productMethods = {
             name,
             sku,
             priceIqd,
+            wasPriceIqd,
             stock,
             sizeStock,
             sizeMeasurements,

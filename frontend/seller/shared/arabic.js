@@ -316,6 +316,13 @@ window.moodaArabic = {
     "Product name": "اسم المنتج",
     "Product SKU": "رمز المنتج",
     "Price (IQD)": "السعر (د.ع)",
+    "Price before the sale (IQD), optional": "السعر قبل التخفيض (د.ع)، اختياري",
+    "Leave empty when it's not on sale": "اتركه فارغاً إذا لم يكن عليه تخفيض",
+    "The price before the sale must be a whole number more than the price.":
+      "السعر قبل التخفيض يجب أن يكون رقماً كاملاً أكبر من السعر.",
+    "The price before the sale must be more than the price.":
+      "السعر قبل التخفيض يجب أن يكون أكبر من السعر.",
+    Sale: "تخفيض",
     "Description (optional)": "الوصف (اختياري)",
     "Choose a category": "اختر الفئة",
     "Choose who it's for": "اختر لمن هو",

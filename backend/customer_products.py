@@ -327,6 +327,23 @@ def list_new_arrivals(seed: Seed = 0, limit: RowLimit = 10):
     )
 
 
+# On sale: a "before" price more than today's (customer_stores.was_price).
+WAS_PRICE = "wasl_json_bigint(p.data -> 'wasPriceIqd')"
+ON_SALE = f"{WAS_PRICE} > p.price_iqd"
+
+
+@router.get("/products/on-sale")
+def list_on_sale(seed: Seed = 0, limit: RowLimit = 10):
+    """Home's "Sale": products with a price before the sale, from all stores. The biggest
+    sales first (by tens of percent off), shuffled within each."""
+    return fetch_products(
+        [SHOWN_PRODUCT, ON_SALE],
+        [str(seed)],
+        f"round(p.price_iqd::numeric / {WAS_PRICE}, 1), {SHUFFLED}, p.id",
+        limit,
+    )
+
+
 @router.get("/products/from-stores")
 def list_from_stores(
     storeIds: Ids,

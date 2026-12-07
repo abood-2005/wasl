@@ -5,10 +5,10 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { tourTarget } from '@/components/first-tour';
 import HeartButton from '@/components/heart-button';
 import { usePeek } from '@/components/photo-peek';
+import PriceTag, { isOnSale, SaleBadge } from '@/components/price-tag';
 import RatingStars from '@/components/rating-stars';
 import type { ProductCardItem } from '@/data/types';
 import { useSettings } from '@/settings/settings-context';
-import { formatPrice } from '@/utils/format';
 
 type Props = {
   product: ProductCardItem;
@@ -22,7 +22,7 @@ type Props = {
 };
 
 export default function ProductCard({ product, width, showStore = true, onDark = false, tour = false }: Props) {
-  const { colors, t } = useSettings();
+  const { colors } = useSettings();
   const textColor = onDark ? '#FFFFFF' : colors.text;
   const mutedColor = onDark ? 'rgba(255, 255, 255, 0.65)' : colors.muted;
   const peek = usePeek();
@@ -42,6 +42,11 @@ export default function ProductCard({ product, width, showStore = true, onDark =
       style={{ width }}>
       <View style={[styles.photoBox, { backgroundColor: colors.surface }]}>
         <Image source={product.photo} style={styles.photo} contentFit="cover" transition={200} />
+        {isOnSale(product) && (
+          <View style={styles.sale}>
+            <SaleBadge />
+          </View>
+        )}
         <View ref={tour ? tourTarget('heart') : undefined} collapsable={false} style={styles.heart}>
           <HeartButton productId={product.id} />
         </View>
@@ -57,9 +62,14 @@ export default function ProductCard({ product, width, showStore = true, onDark =
           {product.name}
         </Text>
         <RatingStars rating={product.rating} count={product.ratingCount} size={13} countColor={mutedColor} />
-        <Text style={[styles.price, { color: textColor, textAlign: 'left' }]}>
-          {formatPrice(product.price, t('currency'))}
-        </Text>
+        <PriceTag
+          price={product.price}
+          wasPrice={product.wasPrice}
+          style={styles.price}
+          color={textColor}
+          mutedColor={mutedColor}
+          keepColor={onDark}
+        />
       </View>
     </Pressable>
   );
@@ -73,6 +83,11 @@ const styles = StyleSheet.create({
   photo: {
     width: '100%',
     aspectRatio: 1,
+  },
+  sale: {
+    position: 'absolute',
+    top: 10,
+    start: 10,
   },
   heart: {
     position: 'absolute',
