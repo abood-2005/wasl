@@ -4,6 +4,7 @@
 import contextlib
 import contextvars
 import importlib.util
+import re
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -116,6 +117,32 @@ class StoreRowSecurityMigrationTests(unittest.TestCase):
 
     def test_follows_the_api_role_migration(self):
         self.assertEqual(self.load().down_revision, "0032_api_role")
+
+    def test_every_store_table_has_the_lock(self):
+        """A table made with a store_id gets the store_rows policy (in 0033, 0056 or the
+        migration that makes it), apart from those 0033 leaves out on purpose."""
+        text = "\n".join(
+            path.read_text(encoding="utf-8")
+            for path in sorted((ROOT / "migration" / "versions").glob("0*.py"))
+        )
+        tables = re.finditer(r"CREATE TABLE (?:IF NOT EXISTS )?(\w+)\s*\((.*?)\n\s*\)", text, re.S)
+        made = {match.group(1) for match in tables if re.search(r"\bstore_id\b", match.group(2))}
+        policies = re.findall(r"CREATE POLICY store_rows ON (\w+)", text)
+        locked = set(self.load().TABLES) | set(self.load_0056().TABLES) | set(policies)
+        left_out = {"wasl_sessions", "wasl_sign_ins", "wasl_admin_activity"}
+        self.assertEqual(made - locked - left_out, set())
+
+    def load_0056(self):
+        path = ROOT / "migration" / "versions" / "0056_more_store_row_security.py"
+        spec = importlib.util.spec_from_file_location("migration_0056", path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+
+    def test_0056_uses_the_same_rule(self):
+        later = self.load_0056()
+        self.assertEqual(later.RULE, self.load().RULE.format(column="store_id"))
+        self.assertEqual(later.down_revision, "0055_free_delivery")
 
 
 if __name__ == "__main__":
