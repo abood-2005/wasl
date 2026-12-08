@@ -2,7 +2,9 @@
 
 Every night a small Railway cron service (this folder) makes a `pg_dump` of the database,
 encrypts it, and uploads it to the Cloudflare R2 bucket `mooda-backups`, as `test/…dump` or
-`production/…dump`. A lifecycle rule on the bucket deletes backups after 30 days.
+`production/…dump`. A lifecycle rule on the bucket deletes backups after 10 days. Photos (the mooda-photos buckets) are
+not in these backups; an unused photo is kept in R2 for the same 10 days, so a restored backup
+still finds its photos (backend/photo_store.py).
 
 ## The Railway service (one per environment)
 

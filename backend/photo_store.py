@@ -10,13 +10,15 @@ Moving in (migration 0061): photos saved before it are still in photo_bytes. A b
 job copies them to R2, about one a second, and keeps the bytes for now; while a row has no
 key yet its bytes are shown. A later migration removes photo_bytes once every photo has a key.
 
-Cleaning up: a changed or deleted photo leaves its old file in R2, so a backup restored from
-the last 30 days still finds its photos. Once a day, files no row names any more are
-deleted after KEEP_DAYS. A rating photo the customer deletes (or their account) is deleted
-from R2 straight away.
+Cleaning up: a changed or deleted photo leaves its old file in R2, so a backup restored
+from the last KEEP_DAYS days (backups are kept that long) still finds its photos. Once a
+day, the sweep notes in wasl_unused_photos (migration 0062) when it first saw each file that
+no row names, and deletes the file KEEP_DAYS days after that, unless a row names it again.
+A rating photo the customer deletes (or their account) is deleted from R2 straight away.
 """
 
 import os
+import re
 import threading
 import time
 import uuid
@@ -37,12 +39,15 @@ TABLES = {
     "banners": ("wasl_banners", ("id",)),
     "ratings": ("wasl_rating_photos", ("store_id", "order_reference")),
 }
-KEEP_DAYS = 30  # as long as backups are kept
+KEEP_DAYS = 10  # as long as backups are kept (the mooda-backups bucket's lifecycle rule)
 COPY_SECONDS = 60
 COPY_PER_RUN = 60
 SWEEP_SECONDS = 24 * 3600
 FIRST_SWEEP_SECONDS = 3600
 MOST_DELETED_PER_SWEEP = 2000
+
+# A key photo_store makes (the same rule as migrations 0061 and 0062).
+KEY_SHAPE = re.compile(r"^[a-z0-9-]{1,40}/[a-z]{1,20}/[0-9a-f]{32}$")
 
 NOT_SAVED = "The photo couldn't be saved right now. Try again in a minute."
 
@@ -184,8 +189,8 @@ def count_left() -> int:
 
 
 def sweep(now: datetime | None = None) -> int:
-    """Deletes this environment's R2 photos that no row names and that are older than
-    KEEP_DAYS. Returns how many were deleted."""
+    """Deletes this environment's R2 photos that no row has named for KEEP_DAYS days.
+    Returns how many were deleted."""
     now = now or datetime.now(timezone.utc)
     prefix = environment() + "/"
     with open_database() as connection:
@@ -206,20 +211,53 @@ def sweep(now: datetime | None = None) -> int:
             extra={"fields": {"event": "photo_sweep_skipped", "stored": len(stored)}},
         )
         return 0
-    old = now - timedelta(days=KEEP_DAYS)
-    unused = [key for key, when in stored if key not in named and when < old]
-    deleted = 0
-    for key in unused[:MOST_DELETED_PER_SWEEP]:
-        r2.delete(key)
-        deleted += 1
+    # Only files this code made: anything else put in the bucket by hand is left alone.
+    unused = sorted({key for key, _ in stored if key not in named and KEY_SHAPE.match(key)})
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            # The list holds exactly the files unused now: one named again, or gone from R2,
+            # leaves it; one newly unused joins it, from now.
+            cursor.execute(
+                "DELETE FROM wasl_unused_photos WHERE key LIKE %s AND NOT key = ANY(%s)",
+                (prefix + "%", unused),
+            )
+            cursor.execute(
+                """
+                INSERT INTO wasl_unused_photos (key, since)
+                SELECT key, %s FROM unnest(%s::text[]) AS key
+                ON CONFLICT (key) DO NOTHING
+                """,
+                (now, unused),
+            )
+            cursor.execute(
+                """
+                SELECT key FROM wasl_unused_photos
+                WHERE key LIKE %s AND since <= %s
+                ORDER BY since, key
+                LIMIT %s
+                """,
+                (prefix + "%", now - timedelta(days=KEEP_DAYS), MOST_DELETED_PER_SWEEP),
+            )
+            due = [row[0] for row in cursor.fetchall()]
+    deleted = []
+    try:
+        for key in due:
+            r2.delete(key)
+            deleted.append(key)
+    finally:
+        if deleted:
+            with open_database() as connection:
+                with connection.cursor() as cursor:
+                    cursor.execute("DELETE FROM wasl_unused_photos WHERE key = ANY(%s)", (deleted,))
     log_event(
         "photo_sweep",
         "Unused photos deleted from R2",
         stored=len(stored),
         named=len(named),
-        deleted=deleted,
+        unused=len(unused),
+        deleted=len(deleted),
     )
-    return deleted
+    return len(deleted)
 
 
 def start_photo_jobs() -> threading.Event:

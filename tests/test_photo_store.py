@@ -306,35 +306,70 @@ class CopyTests(unittest.TestCase):
         self.assertEqual(update[1], (KEY, "s1", "p1", "v1"))
 
 
+KEPT, REPLACED, DELETED = ("test/products/" + ch * 32 for ch in "abc")
+
+
 class SweepTests(unittest.TestCase):
-    def sweep(self, named, stored):
-        database = PretendDatabase(lambda sql, values: [(key,) for key in named])
+    def sweep(self, named, stored, due, delete=None):
+        def answer(sql, values):
+            if "UNION ALL" in sql:
+                return [(key,) for key in named]
+            if sql.startswith("SELECT key FROM wasl_unused_photos"):
+                return [(key,) for key in due]
+            return []
+
+        self.database = PretendDatabase(answer)
         with (
             mock.patch.dict(os.environ, {"RAILWAY_ENVIRONMENT_NAME": "test"}),
-            mock.patch.object(photo_store, "open_database", database.open),
+            mock.patch.object(photo_store, "open_database", self.database.open),
             mock.patch.object(r2, "list_keys", return_value=stored) as listed,
-            mock.patch.object(r2, "delete") as delete,
+            mock.patch.object(r2, "delete", side_effect=delete) as deleting,
             mock.patch.object(photo_store, "log_event"),
         ):
-            deleted = photo_store.sweep(now=NOW)
+            try:
+                deleted = photo_store.sweep(now=NOW)
+            finally:
+                self.deleted = [call.args[0] for call in deleting.call_args_list]
         listed.assert_called_once_with("test/")
-        return deleted, [call.args[0] for call in delete.call_args_list]
+        return deleted
 
-    def test_only_unnamed_photos_older_than_the_backups(self):
-        old, recent = NOW - timedelta(days=31), NOW - timedelta(days=2)
-        deleted, keys = self.sweep(
-            named=["test/products/kept"],
-            stored=[
-                ("test/products/kept", old),
-                ("test/products/replaced", old),
-                ("test/products/replaced-lately", recent),
-            ],
+    def statement(self, start):
+        return next(s for s in self.database.statements if s[0].startswith(start))
+
+    def test_unused_files_are_noted_and_deleted_once_due(self):
+        when = NOW - timedelta(days=400)
+        deleted = self.sweep(
+            named=[KEPT],
+            stored=[(KEPT, when), (REPLACED, when), (DELETED, when), ("test/by-hand.jpg", when)],
+            due=[DELETED],
         )
-        self.assertEqual((deleted, keys), (1, ["test/products/replaced"]))
+        self.assertEqual((deleted, self.deleted), (1, [DELETED]))
+        # Noted from now, however old the file: the days count from when it stopped being used.
+        noted = self.statement("INSERT INTO wasl_unused_photos")
+        self.assertEqual(noted[1], (NOW, [REPLACED, DELETED]))
+        # Files used again (or gone) leave the list; only this environment's.
+        cleared = self.statement("DELETE FROM wasl_unused_photos WHERE key LIKE")
+        self.assertEqual(cleared[1], ("test/%", [REPLACED, DELETED]))
+        due = self.statement("SELECT key FROM wasl_unused_photos")
+        self.assertEqual(due[1], ("test/%", NOW - timedelta(days=10), 2000))
+        removed = self.statement("DELETE FROM wasl_unused_photos WHERE key = ANY")
+        self.assertEqual(removed[1], ([DELETED],))
+
+    def test_a_failed_delete_keeps_the_rest_listed(self):
+        with self.assertRaises(r2.R2Error):
+            self.sweep(
+                named=[KEPT],
+                stored=[(REPLACED, NOW), (DELETED, NOW)],
+                due=[REPLACED, DELETED],
+                delete=[None, r2.R2Error("down")],
+            )
+        removed = self.statement("DELETE FROM wasl_unused_photos WHERE key = ANY")
+        self.assertEqual(removed[1], ([REPLACED],))
 
     def test_a_database_naming_nothing_deletes_nothing(self):
-        deleted, keys = self.sweep(named=[], stored=[("test/products/x", NOW - timedelta(days=90))])
-        self.assertEqual((deleted, keys), (0, []))
+        deleted = self.sweep(named=[], stored=[(REPLACED, NOW)], due=[REPLACED])
+        self.assertEqual((deleted, self.deleted), (0, []))
+        self.assertEqual(len(self.database.statements), 1)
 
 
 class RatingPhotoTests(unittest.TestCase):
