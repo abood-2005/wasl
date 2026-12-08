@@ -1,13 +1,48 @@
 // Free delivery, on the Coupons page (backend/admin_free_delivery.py): for each store, an
 // offer of free delivery on orders of at least an amount, without a coupon or Mooda points.
-// It runs while it is on and today is within its days (both optional).
+// It runs while it is on and today is within its days (both optional). Each store is one
+// line with its offer in short; clicking it opens the offer's fields under it.
 import { apiRequest } from "../api.js";
 import { iqd, whoPays } from "./coupons-view.js";
 
-function input(type, label, value) {
+const NEW_OFFER = {
+  on: false,
+  minimumIqd: 50000,
+  storeSharePercent: 100,
+  startsOn: null,
+  endsOn: null
+};
+
+const PAYS = { 100: "the store pays", 50: "half each", 0: "Mooda pays" };
+
+function dayText(day) {
+  return new Date(`${day}T12:00:00`).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric"
+  });
+}
+
+function offerText(offer) {
+  if (!offer?.on) return "Off";
+  const parts = ["On", `${iqd(offer.minimumIqd)} or more`, PAYS[offer.storeSharePercent]];
+  if (offer.startsOn && offer.endsOn) parts.push(`${dayText(offer.startsOn)} – ${dayText(offer.endsOn)}`);
+  else if (offer.startsOn) parts.push(`from ${dayText(offer.startsOn)}`);
+  else if (offer.endsOn) parts.push(`until ${dayText(offer.endsOn)}`);
+  return parts.join(" · ");
+}
+
+function field(labelText, control) {
+  const label = document.createElement("label");
+  label.className = "free-delivery-field";
+  label.append(labelText, control);
+  return label;
+}
+
+function input(type, value) {
   const element = document.createElement("input");
   element.type = type;
-  element.setAttribute("aria-label", label);
+  element.className = "role-select";
   if (type === "checkbox") element.checked = value;
   else element.value = value ?? "";
   return element;
@@ -17,6 +52,7 @@ export class FreeDeliveryView {
   constructor(section) {
     this.body = section.querySelector("#free-delivery-body");
     this.summary = section.querySelector("#free-delivery-summary");
+    this.openId = null;
   }
 
   showSummary(text, isError = false) {
@@ -28,71 +64,101 @@ export class FreeDeliveryView {
     try {
       const result = await apiRequest("/api/admin/free-delivery");
       if (!Array.isArray(result?.stores)) throw new Error("Invalid free delivery response.");
-      this.render(result.stores);
+      this.stores = result.stores;
+      this.render();
     } catch (error) {
       this.showSummary(error.message || "Could not load free delivery.", true);
     }
   }
 
-  render(stores) {
-    this.showSummary("");
+  render() {
     this.body.replaceChildren();
-    for (const store of stores) this.renderRow(store);
-    if (!stores.length) {
+    for (const store of this.stores) {
+      const row = this.body.insertRow();
+      row.className = "free-delivery-row";
+      row.tabIndex = 0;
+      row.setAttribute("aria-expanded", String(store.id === this.openId));
+      row.insertCell().textContent = store.name;
+      row.insertCell().textContent = offerText(store.offer);
+      const today = row.insertCell();
+      today.textContent = store.runningNow ? "Running now" : "Not running";
+      today.classList.toggle("free-delivery-running", store.runningNow);
+      const toggle = () => {
+        this.openId = this.openId === store.id ? null : store.id;
+        this.showSummary("");
+        this.render();
+      };
+      row.addEventListener("click", toggle);
+      row.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          toggle();
+        }
+      });
+      if (store.id === this.openId) this.renderEditor(store);
+    }
+    if (!this.stores.length) {
       const cell = this.body.insertRow().insertCell();
-      cell.colSpan = 8;
+      cell.colSpan = 3;
       cell.textContent = "No stores yet.";
     }
   }
 
-  renderRow(store) {
-    const offer = store.offer ?? {
-      on: false,
-      minimumIqd: 50000,
-      storeSharePercent: 100,
-      startsOn: null,
-      endsOn: null
-    };
-    const row = this.body.insertRow();
-    row.insertCell().textContent = store.name;
+  renderEditor(store) {
+    const offer = store.offer ?? NEW_OFFER;
+    const cell = this.body.insertRow().insertCell();
+    cell.colSpan = 3;
+    const box = document.createElement("div");
+    box.className = "free-delivery-editor";
 
-    const on = input("checkbox", `Free delivery on at ${store.name}`, offer.on);
-    row.insertCell().append(on);
-
-    const minimum = input("number", `Minimum order at ${store.name}, IQD`, offer.minimumIqd);
+    const on = input("checkbox", offer.on);
+    const minimum = input("number", offer.minimumIqd);
     minimum.min = "1000";
     minimum.step = "1000";
-    minimum.className = "role-select free-delivery-amount";
-    row.insertCell().append(minimum);
-
+    minimum.classList.add("free-delivery-amount");
     const share = document.createElement("select");
     share.className = "role-select";
-    share.setAttribute("aria-label", `Who pays the courier at ${store.name}`);
     for (const percent of [100, 50, 0]) share.add(new Option(whoPays[percent], String(percent)));
     share.value = String(offer.storeSharePercent);
-    row.insertCell().append(share);
-
-    const starts = input("date", `First day at ${store.name}`, offer.startsOn);
-    starts.className = "role-select";
-    row.insertCell().append(starts);
-    const ends = input("date", `Last day at ${store.name}`, offer.endsOn);
-    ends.className = "role-select";
-    row.insertCell().append(ends);
-
-    const state = row.insertCell();
-    state.textContent = store.runningNow ? "Running now" : "Not running";
+    const starts = input("date", offer.startsOn);
+    const ends = input("date", offer.endsOn);
 
     const save = document.createElement("button");
     save.type = "button";
     save.className = "table-action";
     save.textContent = "Save";
-    row.insertCell().append(save);
+    const cancel = document.createElement("button");
+    cancel.type = "button";
+    cancel.className = "table-action";
+    cancel.textContent = "Cancel";
+    cancel.addEventListener("click", () => {
+      this.openId = null;
+      this.render();
+    });
+    const buttons = document.createElement("div");
+    buttons.className = "free-delivery-buttons";
+    buttons.append(save, cancel);
 
-    const controls = [on, minimum, share, starts, ends, save];
-    save.addEventListener("click", () => this.save(store, { on, minimum, share, starts, ends }, controls, state));
+    const onField = field("On", on);
+    onField.classList.add("free-delivery-switch");
+    box.append(
+      onField,
+      field("Minimum (IQD)", minimum),
+      field("Who pays the courier", share),
+      field("First day (optional)", starts),
+      field("Last day (optional)", ends),
+      buttons
+    );
+    cell.append(box);
+
+    const controls = [on, minimum, share, starts, ends, save, cancel];
+    save.addEventListener("click", () =>
+      this.save(store, { on, minimum, share, starts, ends }, controls)
+    );
+    minimum.focus();
   }
 
-  async save(store, fields, controls, state) {
+  async save(store, fields, controls) {
     const minimumIqd = Number(fields.minimum.value);
     if (!Number.isInteger(minimumIqd) || minimumIqd < 1000) {
       this.showSummary(`${store.name}: the minimum must be a whole number of at least 1,000 IQD.`, true);
@@ -123,7 +189,8 @@ export class FreeDeliveryView {
       );
       store.offer = saved.offer;
       store.runningNow = saved.runningNow;
-      state.textContent = saved.runningNow ? "Running now" : "Not running";
+      this.openId = null;
+      this.render();
       this.showSummary(
         saved.offer.on
           ? `Saved: ${store.name} gives free delivery on orders of ${iqd(saved.offer.minimumIqd)} or more` +
@@ -131,9 +198,8 @@ export class FreeDeliveryView {
           : `Saved: free delivery is off at ${store.name}.`
       );
     } catch (error) {
-      this.showSummary(error.message || "Could not save.", true);
-    } finally {
       for (const control of controls) control.disabled = false;
+      this.showSummary(error.message || "Could not save.", true);
     }
   }
 }

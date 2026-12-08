@@ -128,6 +128,38 @@ h2 {
 .free-delivery-amount {
   width: 8em;
 }
+.free-delivery-row {
+  cursor: pointer;
+}
+.free-delivery-row:hover,
+.free-delivery-row[aria-expanded="true"] {
+  background-color: #f4f3ee;
+}
+.free-delivery-running {
+  color: #2e6b3a;
+  font-weight: 600;
+}
+.free-delivery-editor {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 16px;
+  padding: 12px 4px;
+}
+.free-delivery-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.9em;
+}
+.free-delivery-switch input {
+  width: 20px;
+  height: 20px;
+}
+.free-delivery-buttons {
+  display: flex;
+  gap: 8px;
+}
 .table-action.danger {
   color: #b3261e;
   border-color: #b3261e;
