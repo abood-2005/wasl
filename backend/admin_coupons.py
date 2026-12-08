@@ -98,13 +98,14 @@ LIST_SQL = """
       ON o.coupon_id = c.id
      AND o.deleted_at IS NULL
      AND o.status IS DISTINCT FROM 'Cancelled'
-    WHERE c.store_id IS NULL
+    -- Invite codes and their rewards (backend/invites.py) belong to customers: not listed.
+    WHERE c.store_id IS NULL AND c.invite_of IS NULL AND c.for_customer IS NULL
     GROUP BY c.id
     ORDER BY c.created_at DESC, c.code
 """
 
 # What Mooda owes each store, for the Mooda part of discounts on its orders: Mooda coupons
-# and Mooda points (backend/loyalty_points.py). Orders of deleted coupons count too: the
+# (invite codes and their rewards among them) and Mooda points (backend/loyalty_points.py). Orders of deleted coupons count too: the
 # store gave the discount.
 MOODA_PAYS = """(
     coalesce((o.data -> 'coupon' ->> 'moodaPaysIqd')::bigint, 0)
@@ -212,6 +213,7 @@ def lock_mooda_coupon(cursor, coupon_id: str) -> tuple[str, list[str] | None]:
         """
         SELECT code, only_store_ids FROM wasl_coupons
         WHERE id = %s AND store_id IS NULL AND deleted_at IS NULL
+          AND invite_of IS NULL AND for_customer IS NULL
         FOR UPDATE
         """,
         (coupon_id,),

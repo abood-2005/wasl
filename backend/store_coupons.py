@@ -132,6 +132,8 @@ LIST_SQL = """
         OR (
             c.store_id IS NULL
             AND (c.only_store_ids IS NULL OR %(store_id)s = ANY(c.only_store_ids))
+            -- Customers' invite codes and rewards (backend/invites.py): not listed.
+            AND c.invite_of IS NULL AND c.for_customer IS NULL
         )
     )
     GROUP BY c.id

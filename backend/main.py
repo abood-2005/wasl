@@ -19,6 +19,7 @@ from backend.admin_cleanup import router as admin_cleanup_router
 from backend.admin_coupons import router as admin_coupons_router
 from backend.admin_customers import router as admin_customers_router
 from backend.admin_events import router as admin_events_router
+from backend.admin_invites import router as admin_invites_router
 from backend.admin_orders import router as admin_orders_router
 from backend.admin_points import router as admin_points_router
 from backend.admin_products import router as admin_products_router
@@ -47,6 +48,7 @@ from backend.customer_reviews import router as customer_reviews_router
 from backend.customer_stores import router as customer_stores_router
 from backend.database import close_pool, database_is_available, open_pool
 from backend.delivery_fees import router as delivery_fees_router
+from backend.invites import router as invites_router
 from backend.looks import router as looks_router
 from backend.looks import start_looks_job
 from backend.observability import (
@@ -200,6 +202,7 @@ app.include_router(admin_analytics_router)
 app.include_router(admin_cleanup_router)
 app.include_router(admin_coupons_router)
 app.include_router(admin_points_router)
+app.include_router(admin_invites_router)
 app.include_router(admin_customers_router)
 app.include_router(admin_orders_router)
 app.include_router(admin_categories_router)
@@ -240,6 +243,7 @@ app.include_router(customer_orders_router)
 app.include_router(customer_rating_photos_router)
 app.include_router(customer_coupons_router)
 app.include_router(customer_points_router)
+app.include_router(invites_router)
 app.include_router(customer_favorites_router)
 app.include_router(ai_router)
 app.include_router(ai_chat_router)

@@ -605,7 +605,7 @@
 
           <h3>What Mooda owes stores</h3>
           <p>
-            Mooda's part of the discounts on each store's orders, for Mooda coupons and Mooda points.
+            Mooda's part of the discounts on each store's orders, for Mooda coupons (invite codes among them) and Mooda points.
             Delivered: the customer has paid, so Mooda owes it now. On the way: orders not delivered yet (cancelled orders don't
             count).
           </p>
@@ -640,6 +640,32 @@
                 </tr>
               </thead>
               <tbody id="points-store-body"></tbody>
+            </table>
+          </div>
+
+          <h3>Invite a friend</h3>
+          <p>
+            Each customer has one invite code. A friend who uses it on their first order gets
+            4,000 IQD off (products worth at least 20,000 IQD); after that the code works for no
+            one, unless that order is cancelled. When the friend's order is delivered, the
+            customer who invited them gets a 4,000 IQD coupon they alone can use, once, within
+            60 days. Mooda pays both discounts (in What Mooda owes stores, above). The last
+            100 orders that used a code:
+          </p>
+          <p id="invites-summary" role="status"></p>
+          <div class="table-scroll">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th scope="col">Code</th>
+                  <th scope="col">Invited by</th>
+                  <th scope="col">Friend</th>
+                  <th scope="col">Order</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Reward</th>
+                </tr>
+              </thead>
+              <tbody id="invites-body"></tbody>
             </table>
           </div>
         </section>

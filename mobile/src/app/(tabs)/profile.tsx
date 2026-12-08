@@ -192,6 +192,8 @@ export default function ProfileScreen() {
               count={pointsBalance}
               onPress={() => router.push('/points')}
             />
+            <View style={[styles.divider, { backgroundColor: colors.border }]} />
+            <LinkRow icon="gift-outline" label={t('inviteFriend')} onPress={() => router.push('/invite')} />
           </>
         )}
       </View>

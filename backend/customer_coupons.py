@@ -5,6 +5,8 @@ adds it (POST /api/customer/coupons/check); placing the order checks it again wi
 coupon locked, so two orders at the same moment can't both take its last use.
 
 One coupon per order. The discount is off the products only, never the delivery fee.
+Invite codes and their rewards (backend/invites.py) are coupons too: an invite code works
+only on a customer's first order and never for its owner; a reward only for its owner.
 Errors have a `code` the app explains, such as {"code": "coupon_expired", "message": ...}.
 """
 
@@ -29,7 +31,7 @@ Id = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_l
 
 COLUMNS = """
     id, store_id, code, kind, value, max_discount_iqd, min_order_iqd, starts_at, ends_at,
-    max_uses, max_uses_per_customer, store_share_percent, paused
+    max_uses, max_uses_per_customer, store_share_percent, paused, invite_of
 """
 FIELDS = (
     "id",
@@ -45,6 +47,7 @@ FIELDS = (
     "maxUsesPerCustomer",
     "storeSharePercent",
     "paused",
+    "inviteOf",
 )
 
 
@@ -66,9 +69,10 @@ def normal_code(text: str) -> str:
     return text.strip().upper()
 
 
-def find_coupon(cursor, store_id: str, code: str, *, lock: bool = False) -> dict:
+def find_coupon(cursor, store_id: str, code: str, customer_id: str, *, lock: bool = False) -> dict:
     """The coupon this code means in this store: the store's own, else Mooda's (one for
-    every store, or for chosen stores with this one among them)."""
+    every store, or for chosen stores with this one among them). A coupon that belongs to
+    another customer (an invite reward) is as if it didn't exist."""
     code = normal_code(code)
     if not CODE_PATTERN.match(code):
         raise refuse("coupon_not_found", NOT_FOUND)
@@ -84,11 +88,12 @@ def find_coupon(cursor, store_id: str, code: str, *, lock: bool = False) -> dict
               )
           )
           AND deleted_at IS NULL
+          AND (for_customer IS NULL OR for_customer = %(customer_id)s)
         ORDER BY store_id IS NULL
         LIMIT 1
         """
         + (" FOR UPDATE" if lock else ""),
-        {"code": code, "store_id": store_id},
+        {"code": code, "store_id": store_id, "customer_id": customer_id},
     )
     row = cursor.fetchone()
     if row is None:
@@ -116,6 +121,22 @@ def coupon_discount(cursor, coupon: dict, subtotal: int, customer: dict) -> dict
             f"This code needs products worth at least {iqd(coupon['minOrderIqd'])}.",
             minOrderIqd=coupon["minOrderIqd"],
         )
+    if coupon["inviteOf"] is not None:
+        if coupon["inviteOf"] == customer["id"]:
+            raise refuse("coupon_own_invite", "You can't use your own invite code.")
+        # A first order: no order (by account, or by phone) that wasn't cancelled.
+        cursor.execute(
+            """
+            SELECT EXISTS (
+                SELECT 1 FROM wasl_orders
+                WHERE (customer_id = %s OR data ->> 'phone' = %s)
+                  AND deleted_at IS NULL AND status IS DISTINCT FROM 'Cancelled'
+            )
+            """,
+            (customer["id"], customer["phone"]),
+        )
+        if cursor.fetchone()[0]:
+            raise refuse("coupon_first_order_only", "Invite codes work only on a first order.")
 
     if coupon["maxUses"] is not None or coupon["maxUsesPerCustomer"] is not None:
         # The customer's own uses: by account, or by phone (an account deleted and made again).
@@ -131,7 +152,12 @@ def coupon_discount(cursor, coupon: dict, subtotal: int, customer: dict) -> dict
         )
         uses, my_uses = cursor.fetchone()
         if coupon["maxUses"] is not None and uses >= coupon["maxUses"]:
-            raise refuse("coupon_used_up", "This code has been used up.")
+            raise refuse(
+                "coupon_used_up",
+                "This invite code has already been used."
+                if coupon["inviteOf"] is not None
+                else "This code has been used up.",
+            )
         if coupon["maxUsesPerCustomer"] is not None and my_uses >= coupon["maxUsesPerCustomer"]:
             raise refuse("coupon_already_used", "You've already used this code.")
 
@@ -148,6 +174,7 @@ def coupon_discount(cursor, coupon: dict, subtotal: int, customer: dict) -> dict
         "kind": coupon["kind"],
         "value": coupon["value"],
         "fromMooda": coupon["storeId"] is None,
+        "invite": coupon["inviteOf"] is not None,
         "discountIqd": discount,
         "storePaysIqd": store_pays,
         "moodaPaysIqd": discount - store_pays,
@@ -161,7 +188,7 @@ def check_coupon(request: CheckCouponRequest, customer: dict = Depends(require_c
     with open_database() as connection:
         with connection.cursor() as cursor:
             lock_active_store(cursor, request.storeId, lock="share")
-            coupon = find_coupon(cursor, request.storeId, request.code)
+            coupon = find_coupon(cursor, request.storeId, request.code, customer["id"])
             discount = coupon_discount(cursor, coupon, request.subtotal, customer)
     return {
         "code": discount["code"],

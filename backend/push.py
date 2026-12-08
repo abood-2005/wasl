@@ -298,6 +298,33 @@ def notify_order_status(customer_id: str, store_id: str, reference: str, status:
         logger.exception("Order notification failed", extra={"fields": {"event": "push_failed"}})
 
 
+INVITE_REWARD_TEXT = {
+    "en": ("You got 4,000 IQD off", "Your friend's order arrived. Tap to see your coupon."),
+    "ar": ("حصلت على خصم 4,000 د.ع", "وصل طلب صديقك. اضغط لترى الكوبون الخاص بك."),
+}
+
+
+def notify_invite_reward(customer_id: str) -> None:
+    """Tell the inviter's phones that their reward coupon is ready (backend/invites.py)."""
+    try:
+        with open_database() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    "SELECT token, language FROM wasl_push_devices WHERE customer_id = %s",
+                    (customer_id,),
+                )
+                devices = cursor.fetchall()
+        if devices:
+            send(
+                [
+                    message(token, language, INVITE_REWARD_TEXT, "/invite")
+                    for token, language in devices
+                ]
+            )
+    except Exception:
+        logger.exception("Invite notification failed", extra={"fields": {"event": "push_failed"}})
+
+
 def notify_new_products(store_id: str) -> None:
     """Tell the phones that saved the store that it added products, once a day at most."""
     try:

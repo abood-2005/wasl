@@ -8,10 +8,11 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from backend.auth import require_permission
 from backend.database import open_database
 from backend.delivery_fees import GOVERNORATE_NAMES, fee_for
+from backend.invites import settle_reward
 from backend.loyalty_points import settle_order
 from backend.observability import log_event
 from backend.permissions import Permission
-from backend.push import notify_order_status
+from backend.push import notify_invite_reward, notify_order_status
 from backend.store_helpers import (
     Color,
     Size,
@@ -389,6 +390,11 @@ def update_store_order_status(
                 for n in (points["spent"], points["earned"])
                 if n
             )
+            # An order with a friend's invite code: Delivered gives the inviter their reward
+            # coupon (backend/invites.py); no longer Delivered takes it back if unused.
+            rewarded = settle_reward(cursor, identity["store_id"], reference) if coupon_id else None
+            if rewarded:
+                points_note += "; the customer who invited them got their reward coupon"
 
             if cancelling:
                 action = "Order cancelled"
@@ -423,4 +429,6 @@ def update_store_order_status(
         background_tasks.add_task(
             notify_order_status, customer_id, identity["store_id"], reference, request.status
         )
+    if rewarded:
+        background_tasks.add_task(notify_invite_reward, rewarded)
     return {"reference": reference, **order, "status": request.status}

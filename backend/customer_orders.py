@@ -387,7 +387,9 @@ def place_order(request: PlaceOrderRequest, customer: dict = Depends(require_cus
                 )
             coupon = None
             if request.couponCode:
-                found = find_coupon(cursor, request.storeId, request.couponCode, lock=True)
+                found = find_coupon(
+                    cursor, request.storeId, request.couponCode, customer["id"], lock=True
+                )
                 coupon = coupon_discount(cursor, found, subtotal, customer)
             discount = coupon["discountIqd"] if coupon else 0
             points = (
@@ -491,7 +493,8 @@ def place_order(request: PlaceOrderRequest, customer: dict = Depends(require_cus
                 pieces=sum(line["quantity"] for line in lines),
                 subtotalIqd=subtotal,
                 deliveryFeeIqd=fee,
-                couponCode=coupon["code"] if coupon else None,
+                # An invite code names its owner's code: logged as "invite" only.
+                couponCode=("invite" if coupon["invite"] else coupon["code"]) if coupon else None,
                 discountIqd=discount,
                 pointsUsed=points["used"] if points else 0,
             )

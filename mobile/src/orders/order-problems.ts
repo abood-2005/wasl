@@ -52,6 +52,10 @@ export function orderProblem(
       return t('couponUsedUp');
     case 'coupon_already_used':
       return t('couponAlreadyUsed');
+    case 'coupon_own_invite':
+      return t('couponOwnInvite');
+    case 'coupon_first_order_only':
+      return t('couponFirstOrderOnly');
     case 'coupon_min_order':
       return t('couponMinimum').replace(
         '{amount}',
