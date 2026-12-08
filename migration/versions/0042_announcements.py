@@ -2,8 +2,9 @@
 (backend/admin_announcements.py).
 
 Each announcement keeps its English and Arabic texts, the page a tap opens, who sent it,
-when, and to how many phones. The sending rules (one a day, three a week, daytime only) are
-counted from this table.
+when, and to how many phones; the admin page lists the latest from this table. There is no
+limit on how often one can be sent (the planned one a day, three a week and daytime-only
+rules were dropped): the preview and the confirm step are the care.
 
 Revision ID: 0042_announcements
 Revises: 0041_admin_moderation
