@@ -379,8 +379,8 @@ export default function OrderScreen() {
         )}
         <View style={styles.totalRow}>
           <Text style={[styles.totalLabel, { color: colors.muted }]}>{t('deliveryFee')}</Text>
-          <Text style={[styles.totalValue, { color: colors.text }]}>
-            {formatPrice(order.deliveryFee, t('currency'))}
+          <Text style={[styles.totalValue, { color: order.freeDelivery ? colors.tint : colors.text }]}>
+            {order.freeDelivery ? t('free') : formatPrice(order.deliveryFee, t('currency'))}
           </Text>
         </View>
         <View style={styles.totalRow}>

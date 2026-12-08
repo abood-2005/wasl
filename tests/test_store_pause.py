@@ -50,13 +50,13 @@ class PauseOfTests(unittest.TestCase):
             "pausedUntil": "2027-01-10",
             "pauseMessage": "Holiday",
         }
-        store = customer_stores.store_json(("s1", "Rose", profile, False, None, None, 0))
+        store = customer_stores.store_json(("s1", "Rose", profile, False, None, None, 0, None))
         self.assertIsNone(store["deliveryFee"])
         self.assertEqual(store["deliveryFees"], {})
         self.assertEqual(store["paused"], {"until": "2027-01-10", "message": "Holiday"})
 
         open_store = customer_stores.store_json(
-            ("s1", "Rose", {"deliveryFeeIqd": 5000}, False, None, None, 0)
+            ("s1", "Rose", {"deliveryFeeIqd": 5000}, False, None, None, 0, None)
         )
         self.assertEqual(open_store["deliveryFee"], 5000)
         self.assertIsNone(open_store["paused"])

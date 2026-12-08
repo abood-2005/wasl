@@ -20,6 +20,7 @@ from backend.admin_coupons import router as admin_coupons_router
 from backend.admin_customers import router as admin_customers_router
 from backend.admin_events import router as admin_events_router
 from backend.admin_exchanges import router as admin_exchanges_router
+from backend.admin_free_delivery import router as admin_free_delivery_router
 from backend.admin_invites import router as admin_invites_router
 from backend.admin_orders import router as admin_orders_router
 from backend.admin_points import router as admin_points_router
@@ -207,6 +208,7 @@ app.include_router(admin_coupons_router)
 app.include_router(admin_points_router)
 app.include_router(admin_invites_router)
 app.include_router(admin_exchanges_router)
+app.include_router(admin_free_delivery_router)
 app.include_router(admin_customers_router)
 app.include_router(admin_orders_router)
 app.include_router(admin_categories_router)

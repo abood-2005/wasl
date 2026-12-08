@@ -9,7 +9,9 @@ With a coupon (backend/customer_coupons.py), the order keeps the products' full 
 subtotalIqd and the discount in discountIqd; productValueIqd is the price after it, the
 cash the courier collects for the products. With Mooda points (backend/loyalty_points.py,
 usePoints), their discount is in data.points and comes off productValueIqd too; rating a
-delivered order earns points (data.pointsEarned).
+delivered order earns points (data.pointsEarned). With the store's free delivery offer
+(backend/free_delivery.py: no coupon or points, products at the minimum or more),
+deliveryFeeIqd is 0 and data.freeDelivery keeps the courier's fee and who pays it.
 
 
 The customer can cancel it while it is New, change its address while it is New or
@@ -36,6 +38,7 @@ from backend.customer_reviews import add_reviews
 from backend.customer_stores import photo_url
 from backend.database import open_database
 from backend.delivery_fees import fee_for
+from backend.free_delivery import baghdad_today, free_delivery_for
 from backend.loyalty_points import plan_spending, points_for, settle_order
 from backend.observability import log_event
 from backend.rating_photos import Base64Photo, read_rating_photo, save_rating_photo
@@ -113,6 +116,9 @@ class PlaceOrderRequest(ApiModel):
     couponCode: CouponCode | None = None
     # Use the customer's Mooda points: as many as fit (backend/loyalty_points.py).
     usePoints: bool = False
+    # The delivery fee the app showed (0 with free delivery). When it is different now (the
+    # store changed its fee, or its free delivery offer ended), the order isn't placed.
+    expectedDeliveryFee: int | None = Field(default=None, ge=0)
 
 
 Stars = Annotated[int, Field(strict=True, ge=1, le=5)]
@@ -184,6 +190,8 @@ def order_json(row) -> dict:
         # Earned when the customer rated it; kept only while it is Delivered.
         "pointsEarned": (data.get("pointsEarned") or 0) if data.get("status") == "Delivered" else 0,
         "deliveryFee": fee,
+        # The store's free delivery offer made the delivery fee 0.
+        "freeDelivery": bool(data.get("freeDelivery")),
         "total": value + fee,
         "address": data.get("address"),
         "addressDetails": data.get("addressDetails"),
@@ -373,7 +381,7 @@ def place_order(request: PlaceOrderRequest, customer: dict = Depends(require_cus
                 )
 
             store = lock_active_store(
-                cursor, request.storeId, lock="share", columns="seller_profile"
+                cursor, request.storeId, lock="share", columns="seller_profile, free_delivery"
             )
             profile = store[0] if isinstance(store[0], dict) else {}
             paused = pause_of(profile)
@@ -417,6 +425,23 @@ def place_order(request: PlaceOrderRequest, customer: dict = Depends(require_cus
                 else None
             )
             points_discount = points["discountIqd"] if points else 0
+            free_delivery = free_delivery_for(
+                store[1],
+                baghdad_today(),
+                subtotal,
+                fee,
+                coupon=coupon is not None,
+                points=points is not None,
+            )
+            if free_delivery:
+                fee = 0
+            if request.expectedDeliveryFee is not None and request.expectedDeliveryFee != fee:
+                raise problem(
+                    409,
+                    "delivery_fee_changed",
+                    "The delivery fee changed since you opened checkout. Check the new total.",
+                    deliveryFee=fee,
+                )
 
             reference = next_reference(cursor, request.storeId, "order")
             data = {
@@ -448,6 +473,8 @@ def place_order(request: PlaceOrderRequest, customer: dict = Depends(require_cus
                 }
             if points:
                 data["points"] = points
+            if free_delivery:
+                data["freeDelivery"] = free_delivery
             try:
                 cursor.execute(
                     """
@@ -500,7 +527,13 @@ def place_order(request: PlaceOrderRequest, customer: dict = Depends(require_cus
                 f"{reference} from the Mooda app: {lines_text(lines)}, {iqd(subtotal)}"
                 + (f" − {iqd(discount)} coupon {coupon['code']}" if coupon else "")
                 + (f" − {iqd(points_discount)} for {points['used']} points" if points else "")
-                + f" + {iqd(fee)} delivery.",
+                + (
+                    f" + free delivery (the courier's {iqd(free_delivery['feeIqd'])}:"
+                    f" {iqd(free_delivery['storePaysIqd'])} from the store,"
+                    f" {iqd(free_delivery['moodaPaysIqd'])} from Mooda)."
+                    if free_delivery
+                    else f" + {iqd(fee)} delivery."
+                ),
             )
             log_event(
                 "order_placed",
@@ -516,6 +549,7 @@ def place_order(request: PlaceOrderRequest, customer: dict = Depends(require_cus
                 couponCode=("invite" if coupon["invite"] else coupon["code"]) if coupon else None,
                 discountIqd=discount,
                 pointsUsed=points["used"] if points else 0,
+                freeDelivery=free_delivery is not None,
             )
             cursor.execute(
                 ORDER_SELECT + " WHERE o.store_id = %s AND o.reference = %s",

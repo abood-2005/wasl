@@ -30,6 +30,10 @@ export type Store = {
   // Closed to orders until `until` (YYYY-MM-DD, the day it opens again), with the store's
   // message; null or missing while it takes orders.
   paused?: { until: string; message: string } | null;
+  // Free delivery on orders whose products cost minimumIqd or more, without a coupon or
+  // points, until endsOn (YYYY-MM-DD, included; null: no last day). Null or missing while
+  // the store has no offer running (backend/free_delivery.py).
+  freeDelivery?: { minimumIqd: number; endsOn: string | null } | null;
 };
 
 // A kind of product, such as T-shirts or Sunglasses. Sellers will pick one for each product

@@ -201,6 +201,16 @@ function StoreCart({ group }: { group: StoreGroup }) {
         <Text style={[styles.subtotalValue, { color: colors.text }]}>{formatPrice(subtotal, t('currency'))}</Text>
       </View>
       <Text style={[styles.note, { color: colors.muted, textAlign }]}>{t('deliveryAtCheckout')}</Text>
+      {store.freeDelivery && !store.paused && (
+        <Text style={[styles.note, { color: colors.tint, textAlign }]}>
+          {subtotal >= store.freeDelivery.minimumIqd
+            ? t('freeDeliveryReached')
+            : t('freeDeliveryAddMore').replace(
+                '{price}',
+                formatPrice(store.freeDelivery.minimumIqd - subtotal, t('currency')),
+              )}
+        </Text>
+      )}
 
       <Pressable
         onPress={() =>

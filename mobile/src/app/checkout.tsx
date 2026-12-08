@@ -48,7 +48,7 @@ const SIZE_LABELS: Record<Size, StringKey> = {
   XLarge: 'sizeXLarge',
 };
 // After these, the page loads the cart's products again, so it shows the new stock and prices.
-const RELOAD_AFTER = ['not_enough_stock', 'prices_changed', 'product_unavailable'];
+const RELOAD_AFTER = ['not_enough_stock', 'prices_changed', 'product_unavailable', 'delivery_fee_changed'];
 
 type Line = {
   item: CartItem;
@@ -199,7 +199,15 @@ export default function CheckoutScreen() {
   const pointsFit = points ? pointsToUse(points, subtotal, discount) : 0;
   const pointsUsed = usePoints ? pointsFit : 0;
   const pointsDiscount = pointsUsed * (points?.iqdPerPoint ?? 0);
-  const total = subtotal - discount - pointsDiscount + (deliveryFee ?? 0);
+  // The store's free delivery offer: products at its minimum or more, with no coupon and no
+  // points. The API decides it the same way and refuses the order if the fee it works out
+  // isn't the one shown here (expectedDeliveryFee).
+  const freeOffer = store.paused ? null : (store.freeDelivery ?? null);
+  const reachesFree = freeOffer !== null && subtotal >= freeOffer.minimumIqd;
+  const freeDelivery =
+    reachesFree && deliveryFee !== null && deliveryFee > 0 && coupon === null && pointsUsed === 0;
+  const chargedFee = deliveryFee === null ? null : freeDelivery ? 0 : deliveryFee;
+  const total = subtotal - discount - pointsDiscount + (chargedFee ?? 0);
   const stockReady = lines.every((line) => line.item.quantity <= line.available);
   const ready = address !== null && stockReady && deliveryFee !== null && !store.paused;
 
@@ -238,6 +246,7 @@ export default function CheckoutScreen() {
       })),
       address: { text: addressText(address, info.governorates, language, t('pinnedLocation')), details: address },
       expectedSubtotal: subtotal,
+      expectedDeliveryFee: chargedFee ?? undefined,
       couponCode: coupon?.code,
       usePoints: pointsUsed > 0,
     };
@@ -387,10 +396,29 @@ export default function CheckoutScreen() {
           )}
           <View style={styles.totalRow}>
             <Text style={[styles.totalLabel, { color: colors.muted }]}>{t('deliveryFee')}</Text>
-            <Text style={[styles.totalValue, { color: colors.text }]}>
-              {deliveryFee === null ? '—' : formatPrice(deliveryFee, t('currency'))}
-            </Text>
+            {freeDelivery ? (
+              <View style={styles.freeFee}>
+                <Text style={[styles.totalLabel, styles.struck, { color: colors.muted }]}>
+                  {formatPrice(deliveryFee ?? 0, t('currency'))}
+                </Text>
+                <Text style={[styles.totalValue, { color: colors.tint }]}>{t('free')}</Text>
+              </View>
+            ) : (
+              <Text style={[styles.totalValue, { color: colors.text }]}>
+                {deliveryFee === null ? '—' : formatPrice(deliveryFee, t('currency'))}
+              </Text>
+            )}
           </View>
+          {freeOffer && !freeDelivery && deliveryFee !== null && (
+            <Text style={[styles.totalLabel, { color: colors.muted, textAlign: 'left' }]}>
+              {reachesFree
+                ? t('freeDeliveryNotWithDiscounts')
+                : t('freeDeliveryAddMore').replace(
+                    '{price}',
+                    formatPrice(freeOffer.minimumIqd - subtotal, t('currency')),
+                  )}
+            </Text>
+          )}
           {store.paused ? (
             <StoreClosed store={store} />
           ) : (
@@ -486,7 +514,10 @@ function OrderReceipt({ order, printed, onPrinted }: { order: Order | null; prin
                   value={`-${price(order.pointsDiscount)}`}
                 />
               ) : null}
-              <ReceiptRow label={t('deliveryFee')} value={price(order.deliveryFee)} />
+              <ReceiptRow
+                label={t('deliveryFee')}
+                value={order.freeDelivery ? t('free') : price(order.deliveryFee)}
+              />
               <ReceiptRow label={t('total')} value={price(order.total)} bold />
               <ReceiptRule />
               <ReceiptText center muted>
@@ -637,6 +668,14 @@ const styles = StyleSheet.create({
   totalValue: {
     fontSize: 15,
     fontWeight: '600',
+  },
+  freeFee: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  struck: {
+    textDecorationLine: 'line-through',
   },
   divider: {
     height: StyleSheet.hairlineWidth,

@@ -50,6 +50,8 @@ export type ApiOrder = {
   pointsDiscount?: number;
   pointsEarned?: number;
   deliveryFee: number;
+  // The store's free delivery offer made deliveryFee 0; missing on answers from before it.
+  freeDelivery?: boolean;
   total: number;
   // What the store reads.
   address: string;
@@ -96,6 +98,9 @@ export type PlaceOrderRequest = {
   // The products' total the customer saw (before the coupon); the API refuses the order when
   // prices changed since.
   expectedSubtotal: number;
+  // The delivery fee the customer saw (0 with free delivery); the API refuses the order when
+  // it is different now.
+  expectedDeliveryFee?: number;
   // One coupon per order; the API checks it again and works out the discount itself.
   couponCode?: string;
   // Use the customer's Mooda points; the API works out how many fit.
@@ -136,6 +141,7 @@ export function toOrder(order: ApiOrder): Order {
     pointsDiscount: order.pointsDiscount || undefined,
     pointsEarned: order.pointsEarned || undefined,
     deliveryFee: order.deliveryFee,
+    freeDelivery: order.freeDelivery || undefined,
     total: order.total,
     address: toAddress(order.addressDetails, order.address),
     addressChangedAt: order.addressChangedAt ?? undefined,

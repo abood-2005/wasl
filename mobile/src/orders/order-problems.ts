@@ -20,6 +20,8 @@ export function orderProblem(
       return t('chooseAgain').replace('{name}', nameOf(String(error.details.productId ?? '')));
     case 'prices_changed':
       return t('pricesChanged');
+    case 'delivery_fee_changed':
+      return t('deliveryFeeChanged');
     case 'product_unavailable':
       return t('productUnavailable');
     case 'store_not_ready':

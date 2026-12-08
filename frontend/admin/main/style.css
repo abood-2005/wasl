@@ -125,6 +125,9 @@ h2 {
 .exchange-days {
   width: 5em;
 }
+.free-delivery-amount {
+  width: 8em;
+}
 .table-action.danger {
   color: #b3261e;
   border-color: #b3261e;

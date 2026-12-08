@@ -107,7 +107,14 @@ export function renderOrderDetails(order) {
     addRow(body, "Mooda pays you", formatIqd(moodaPays));
   }
   addRow(body, "Products total", formatIqd(order.productValueIqd));
-  addRow(body, "Delivery fee", formatIqd(order.deliveryFeeIqd));
+  if (order.freeDelivery) {
+    const free = order.freeDelivery;
+    addRow(body, "Delivery fee", `Free delivery (orders of ${formatIqd(free.minimumIqd)} or more)`);
+    addRow(body, "The courier's fee", formatIqd(free.feeIqd));
+    if (free.moodaPaysIqd) addRow(body, "Mooda pays you for delivery", formatIqd(free.moodaPaysIqd));
+  } else {
+    addRow(body, "Delivery fee", formatIqd(order.deliveryFeeIqd));
+  }
   addRow(body, "Order total", formatIqd(order.productValueIqd + order.deliveryFeeIqd));
 
   if (order.addressChangedAt) {

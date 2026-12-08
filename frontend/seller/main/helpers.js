@@ -151,6 +151,27 @@ export function fillProductValue(cell, order) {
   cell.append(note);
 }
 
+// The delivery fee the customer pays; with free delivery (backend/free_delivery.py), "Free
+// delivery" and the courier's fee, with what Mooda pays the store of it.
+export function fillDeliveryFee(cell, order) {
+  if (!order.freeDelivery) {
+    cell.textContent = formatIqd(order.deliveryFeeIqd);
+    return;
+  }
+  cell.textContent = "Free delivery";
+  const note = document.createElement("small");
+  note.className = "coupon-note";
+  const courier = document.createElement("span");
+  courier.textContent = `Courier: ${formatIqd(order.freeDelivery.feeIqd)}`;
+  note.append(courier);
+  if (order.freeDelivery.moodaPaysIqd) {
+    const mooda = document.createElement("span");
+    mooda.textContent = `Mooda pays you ${formatIqd(order.freeDelivery.moodaPaysIqd)}`;
+    note.append(" · ", mooda);
+  }
+  cell.append(note);
+}
+
 export function emptyRow(body, columns, message) {
   const cell = body.insertRow().insertCell();
   cell.colSpan = columns;

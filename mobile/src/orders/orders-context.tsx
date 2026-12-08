@@ -83,6 +83,8 @@ export type Order = {
   // Earned when the customer rated it (while it is Delivered).
   pointsEarned?: number;
   deliveryFee: number;
+  // The store's free delivery offer made the delivery fee 0.
+  freeDelivery?: boolean;
   total: number;
   address: NewAddress;
   // ISO date and time of the last address change, if the customer changed it.

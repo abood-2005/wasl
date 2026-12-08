@@ -85,7 +85,7 @@ function slip(order, storeName) {
     amounts.append(amountRow("Points discount", `− ${formatIqd(order.points.discountIqd)}`));
   }
   amounts.append(
-    amountRow("Delivery fee", formatIqd(order.deliveryFeeIqd)),
+    amountRow("Delivery fee", order.freeDelivery ? "Free" : formatIqd(order.deliveryFeeIqd)),
     amountRow("Total to collect", formatIqd(total), "slip-total")
   );
 

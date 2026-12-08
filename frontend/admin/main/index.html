@@ -605,7 +605,8 @@
 
           <h3>What Mooda owes stores</h3>
           <p>
-            Mooda's part of the discounts on each store's orders, for Mooda coupons (invite codes among them) and Mooda points.
+            Mooda's part of the discounts on each store's orders, for Mooda coupons (invite codes among them), Mooda points
+            and free delivery.
             Delivered: the customer has paid, so Mooda owes it now. On the way: orders not delivered yet (cancelled orders don't
             count).
           </p>
@@ -640,6 +641,33 @@
                 </tr>
               </thead>
               <tbody id="points-store-body"></tbody>
+            </table>
+          </div>
+
+          <h3>Free delivery</h3>
+          <p>
+            For each store: free delivery on orders whose products cost the minimum or more, when
+            the customer uses no coupon and no Mooda points. It runs while it is on, between its
+            first and last day (both optional; Baghdad days, both included). The courier still
+            charges the store its fee: choose who pays it. Mooda's part is in What Mooda owes
+            stores, above. Orders already placed keep theirs.
+          </p>
+          <p id="free-delivery-summary" role="status"></p>
+          <div class="table-scroll">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th scope="col">Store</th>
+                  <th scope="col">On</th>
+                  <th scope="col">Minimum (IQD)</th>
+                  <th scope="col">Who pays the courier</th>
+                  <th scope="col">First day</th>
+                  <th scope="col">Last day</th>
+                  <th scope="col">Today</th>
+                  <th scope="col">Save</th>
+                </tr>
+              </thead>
+              <tbody id="free-delivery-body"></tbody>
             </table>
           </div>
 

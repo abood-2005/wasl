@@ -149,6 +149,12 @@ def store_exchange_days(cursor, store_id: str) -> int | None:
     return row[0] if row else None
 
 
+def trip_fee(data: dict) -> int:
+    """What the customer pays the courier for the exchange trip: the order's delivery fee (the
+    courier's fee when the order had free delivery, backend/free_delivery.py)."""
+    return data.get("deliveryFeeIqd") or (data.get("freeDelivery") or {}).get("feeIqd") or 0
+
+
 def check_can_ask(data: dict, days: int | None) -> datetime:
     """The last moment to ask; 409 when the order can't be exchanged now."""
     if not days:
@@ -199,7 +205,7 @@ def exchange_options(store_id: str, reference: str, customer: dict = Depends(req
                 )
     return {
         "until": until.isoformat(),
-        "deliveryFeeIqd": data.get("deliveryFeeIqd") or 0,
+        "deliveryFeeIqd": trip_fee(data),
         "lines": lines,
     }
 
@@ -257,7 +263,7 @@ def request_exchange(
                         "toColor": item.color,
                     }
                 )
-            fee = data.get("deliveryFeeIqd") or 0
+            fee = trip_fee(data)
             try:
                 cursor.execute(
                     """

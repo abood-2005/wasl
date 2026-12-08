@@ -11,6 +11,7 @@ from fastapi import APIRouter, Header, HTTPException, Query
 
 from backend.database import open_database
 from backend.delivery_fees import default_fee, fees_by_governorate
+from backend.free_delivery import baghdad_today, offer_now
 from backend.short_cache import remembered
 from backend.store_helpers import Color, photo_response
 from backend.store_pause import pause_of
@@ -80,7 +81,8 @@ def stars(rating) -> float:
 
 
 def store_json(row) -> dict:
-    store_id, name, profile, has_photo, version, rating, rating_count = row
+    """A store for the app; `row` is STORE_COLUMNS (or customer_products.STORE_COLUMNS)."""
+    store_id, name, profile, has_photo, version, rating, rating_count, free_delivery = row
     profile = profile if isinstance(profile, dict) else {}
     area = profile.get("area")
     # The store's default delivery fee (seller site, Settlements); null until it sets one,
@@ -103,6 +105,9 @@ def store_json(row) -> dict:
         "deliveryFees": fees_by_governorate(profile) if fee is not None else {},
         # {"until": "2027-01-10", "message": "..."} while closed to orders; else null.
         "paused": paused,
+        # {"minimumIqd", "endsOn"} while its free delivery offer runs (backend/free_delivery.py);
+        # else null.
+        "freeDelivery": offer_now(free_delivery, baghdad_today()) if fee is not None else None,
     }
 
 
@@ -214,8 +219,10 @@ def product_json(row) -> dict:
     }
 
 
-STORE_COLUMNS = "id, name, seller_profile, photo_bytes IS NOT NULL, photo_version, " + (
-    store_rating_columns("wasl_stores.id")
+STORE_COLUMNS = (
+    "id, name, seller_profile, photo_bytes IS NOT NULL, photo_version, "
+    + store_rating_columns("wasl_stores.id")
+    + ", free_delivery"
 )
 
 

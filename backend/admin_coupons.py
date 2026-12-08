@@ -105,11 +105,13 @@ LIST_SQL = """
 """
 
 # What Mooda owes each store, for the Mooda part of discounts on its orders: Mooda coupons
-# (invite codes and their rewards among them) and Mooda points (backend/loyalty_points.py). Orders of deleted coupons count too: the
-# store gave the discount.
+# (invite codes and their rewards among them), Mooda points (backend/loyalty_points.py) and
+# free delivery (backend/free_delivery.py). Orders of deleted coupons count too: the store
+# gave the discount.
 MOODA_PAYS = """(
     coalesce((o.data -> 'coupon' ->> 'moodaPaysIqd')::bigint, 0)
     + coalesce((o.data -> 'points' ->> 'moodaPaysIqd')::bigint, 0)
+    + coalesce((o.data -> 'freeDelivery' ->> 'moodaPaysIqd')::bigint, 0)
 )"""
 OWED_SQL = f"""
     SELECT o.store_id, s.name, s.deleted_at IS NOT NULL,
@@ -119,7 +121,7 @@ OWED_SQL = f"""
            coalesce(sum({MOODA_PAYS}) FILTER (WHERE o.status IS DISTINCT FROM 'Delivered'), 0)
     FROM wasl_orders AS o
     JOIN wasl_stores AS s ON s.id = o.store_id
-    WHERE (o.coupon_id IS NOT NULL OR o.data ? 'points')
+    WHERE (o.coupon_id IS NOT NULL OR o.data ? 'points' OR o.data ? 'freeDelivery')
       AND {MOODA_PAYS} > 0
       AND o.deleted_at IS NULL
       AND o.status IS DISTINCT FROM 'Cancelled'

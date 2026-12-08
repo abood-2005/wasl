@@ -3,6 +3,7 @@
 import { apiRequest } from "../api.js";
 import { InvitesView } from "./invites-view.js";
 import { PointsView } from "./points-view.js";
+import { FreeDeliveryView } from "./free-delivery-view.js";
 
 export const whoPays = {
   100: "The store",
@@ -92,6 +93,7 @@ export class CouponsView {
     this.editingId = null;
     this.points = new PointsView(section);
     this.invites = new InvitesView(section);
+    this.freeDelivery = new FreeDeliveryView(section);
 
     this.showButton.addEventListener("click", () => this.openForm());
     section.querySelector("#cancel-coupon-form").addEventListener("click", () => this.closeForm());
@@ -124,6 +126,7 @@ export class CouponsView {
     const refreshing = this.state === "ready";
     this.points.load();
     this.invites.load();
+    this.freeDelivery.load();
     if (!refreshing) {
       this.state = "loading";
       this.render();

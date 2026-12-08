@@ -23,6 +23,7 @@ import ProductCard from '@/components/product-card';
 import ErrorState, { LoadMoreError } from '@/components/error-state';
 import MarkLoader from '@/components/mark-loader';
 import { SkeletonBlock, SkeletonGrid } from '@/components/skeleton';
+import FreeDeliveryNote from '@/components/free-delivery-note';
 import StoreClosed from '@/components/store-closed';
 import StoreRating from '@/components/store-rating';
 import {
@@ -305,6 +306,7 @@ export default function StoreScreen() {
       </View>
 
       <StoreClosed store={store} style={styles.closed} />
+      <FreeDeliveryNote store={store} style={styles.closed} />
 
       {searchOpen && (
         <View style={[styles.searchBox, { backgroundColor: colors.card, borderColor: colors.border }]}>

@@ -3,8 +3,8 @@ import { couponDiscountText, rulesText, usesText, whoPays } from "./coupons.js";
 import {
   appendNew,
   emptyRow,
+  fillDeliveryFee,
   fillProductValue,
-  formatIqd,
   orderLines,
   orderStatusSelect
 } from "./helpers.js";
@@ -88,7 +88,7 @@ export const backOfficeMethods = {
         .join(", ");
       row.insertCell().append(orderStatusSelect(this, order));
       fillProductValue(row.insertCell(), order);
-      row.insertCell().textContent = formatIqd(order.deliveryFeeIqd);
+      fillDeliveryFee(row.insertCell(), order);
       makeRowOpenDetails(row, order);
     });
     if (showOrders && !orders.length) {
