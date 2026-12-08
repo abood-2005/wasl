@@ -13,14 +13,14 @@ delivered order earns points (data.pointsEarned).
 
 
 The customer can cancel it while it is New, change its address while it is New or
-Confirmed, and rate it once it is Delivered (and later delete the rating's photo). Each of
-these shows in the store's activity log, done by "Customer +964...".
+Confirmed, rate it once it is Delivered (and later delete the rating's photo), and ask for
+an exchange within 3 days after delivery (backend/order_exchanges.py). Each of these shows in the store's activity log, done by "Customer +964...".
 
 Errors the app explains to the customer have a `code`, such as
 {"code": "not_enough_stock", "message": "...", "productId": "...", "available": 2}.
 """
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Annotated
 from uuid import UUID
 
@@ -61,6 +61,8 @@ MAX_PIECES = 50
 # count too). Cash on delivery costs nothing to order, so this stops one person from holding
 # stores' stock or sending their couriers out with many orders.
 MAX_ORDERS_PER_DAY = 10
+# Days after delivery the customer can ask for an exchange (backend/order_exchanges.py).
+EXCHANGE_DAYS = 3
 
 Text = Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)]
 Id = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=128)]
@@ -141,6 +143,18 @@ def lines_text(lines: list[dict]) -> str:
     return ", ".join(piece_text(line) for line in lines)
 
 
+def exchange_until(data: dict) -> datetime | None:
+    """The last moment to ask for an exchange: 3 days after an app order was delivered.
+    None for an order that isn't Delivered (or from the seller site)."""
+    if data.get("status") != "Delivered" or data.get("source") != "app":
+        return None
+    try:
+        delivered = datetime.fromisoformat(data["deliveredAt"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    return delivered + timedelta(days=EXCHANGE_DAYS)
+
+
 def order_json(row) -> dict:
     """An order for the app. `row` is (store_id, store name, store has photo, photo
     version, reference, data)."""
@@ -178,6 +192,9 @@ def order_json(row) -> dict:
         "addressChangedAt": data.get("addressChangedAt"),
         "cancelledAt": data.get("cancelledAt"),
         "rating": rating,
+        # The latest exchange request, and until when one can be asked for.
+        "exchange": data.get("exchange"),
+        "exchangeUntil": until.isoformat() if (until := exchange_until(data)) else None,
     }
 
 

@@ -2,7 +2,7 @@ import type { NewAddress } from '@/checkout/addresses-context';
 import { apiGet, apiSend, photoUrl } from '@/data/api-client';
 import { isColor, type Color } from '@/data/colors';
 import type { Size } from '@/data/types';
-import type { NewRating, Order, OrderRating, OrderStatus } from '@/orders/orders-context';
+import type { NewRating, Order, OrderExchange, OrderRating, OrderStatus } from '@/orders/orders-context';
 
 // The customer's orders on the Wasl API (backend/customer_orders.py). Every call needs the
 // signed-in customer's token.
@@ -58,6 +58,30 @@ export type ApiOrder = {
   addressChangedAt: string | null;
   cancelledAt: string | null;
   rating: OrderRating | null;
+  // Missing on answers from before exchanges.
+  exchange?: OrderExchange | null;
+  exchangeUntil?: string | null;
+};
+
+// What each line of a delivered order can be exchanged for now (sizes and colours in stock).
+export type ExchangeOptions = {
+  until: string;
+  deliveryFeeIqd: number;
+  lines: {
+    line: number;
+    productId: string;
+    name: string;
+    size: string | null;
+    color: string | null;
+    quantity: number;
+    photoUrl: string | null;
+    options: { size: string | null; color: string | null }[];
+  }[];
+};
+
+export type ExchangeRequest = {
+  items: { line: number; quantity: number; size: string | null; color: string | null }[];
+  note: string;
 };
 
 // What the app sends for an order's address: what the store reads, and the address itself.
@@ -117,6 +141,8 @@ export function toOrder(order: ApiOrder): Order {
     addressChangedAt: order.addressChangedAt ?? undefined,
     cancelledAt: order.cancelledAt ?? undefined,
     rating: order.rating ? { ...order.rating, photoUrl: photoUrl(order.rating.photoUrl ?? null) } : undefined,
+    exchange: order.exchange ?? undefined,
+    exchangeUntil: order.exchangeUntil ?? undefined,
     status: STATUSES[order.status] ?? 'pending',
     createdAt: order.createdAt,
   };
@@ -160,6 +186,21 @@ export async function deleteRatingPhoto(token: string, order: Order): Promise<Or
   return toOrder(
     (await apiSend<ApiOrder>(`${orderPath(order)}/rating/photo`, { method: 'DELETE', token })) as ApiOrder,
   );
+}
+
+export async function fetchExchangeOptions(token: string, order: Order): Promise<ExchangeOptions> {
+  const options = await apiGet<ExchangeOptions>(`${orderPath(order)}/exchange-options`, {}, token);
+  return { ...options, lines: options.lines.map((line) => ({ ...line, photoUrl: photoUrl(line.photoUrl) })) };
+}
+
+export async function requestExchange(token: string, order: Order, request: ExchangeRequest): Promise<Order> {
+  return toOrder(
+    (await apiSend<ApiOrder>(`${orderPath(order)}/exchange`, { method: 'POST', body: request, token })) as ApiOrder,
+  );
+}
+
+export async function withdrawExchange(token: string, order: Order): Promise<Order> {
+  return toOrder((await apiSend<ApiOrder>(`${orderPath(order)}/exchange`, { method: 'DELETE', token })) as ApiOrder);
 }
 
 export async function cancelOrder(token: string, order: Order): Promise<Order> {

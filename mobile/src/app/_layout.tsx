@@ -101,6 +101,7 @@ function AppNavigator() {
             <Stack.Screen name="checkout" options={{ title: t('checkout'), ...noCart }} />
             <Stack.Screen name="orders" options={{ title: t('myOrders') }} />
             <Stack.Screen name="order/[id]" options={{ title: t('orderDetails') }} />
+            <Stack.Screen name="exchange/[id]" options={{ title: t('exchangeTitle') }} />
             <Stack.Screen name="recently-viewed" options={{ title: t('recentlyViewed') }} />
             <Stack.Screen name="section/[kind]" options={{ title: '' }} />
             <Stack.Screen name="event/[id]" options={{ title: '' }} />

@@ -18,9 +18,11 @@ import { pointsFor } from '@/data/points-api';
 import type { Size } from '@/data/types';
 import type { StringKey } from '@/i18n/strings';
 import { orderProblem } from '@/orders/order-problems';
+import { choiceLabel } from '@/orders/exchange-text';
 import {
   canCancel,
   canChangeAddress,
+  canExchange,
   canRate,
   orderKey,
   useOrders,
@@ -274,6 +276,8 @@ export default function OrderScreen() {
         </Section>
       )}
 
+      <ExchangeSection order={order} />
+
       <Section title={t('yourOrder')}>
         <Pressable
           onPress={() => router.push({ pathname: '/store/[id]', params: { id: order.storeId } })}
@@ -398,6 +402,82 @@ export default function OrderScreen() {
         />
       )}
     </ScrollView>
+  );
+}
+
+// The exchange part of a delivered order: within 3 days, a button to ask for another size or
+// colour; then the request and the store's answer (backend/order_exchanges.py).
+function ExchangeSection({ order }: { order: Order }) {
+  const { colors, isRTL, language, t } = useSettings();
+  const { withdrawExchange } = useOrders();
+  const [withdrawing, setWithdrawing] = useState(false);
+  const exchange = order.exchange;
+  const canAsk = canExchange(order);
+  if (!exchange && !canAsk) return null;
+  const key = orderKey(order);
+  const price = formatPrice(exchange?.deliveryFeeIqd ?? order.deliveryFee, t('currency'));
+  const arrow = isRTL ? '←' : '→';
+  const state = exchange
+    ? {
+        requested: t('exchangeRequested'),
+        accepted: t('exchangeAccepted').replace('{price}', price),
+        declined: t('exchangeDeclined'),
+        cancelled: t('exchangeWithdrawn'),
+      }[exchange.status]
+    : null;
+
+  const withdraw = () => {
+    setWithdrawing(true);
+    withdrawExchange(key)
+      .catch((error) => Alert.alert(t('errorTitle'), orderProblem(error, t)))
+      .finally(() => setWithdrawing(false));
+  };
+
+  return (
+    <Section title={t('exchange')}>
+      {exchange && (
+        <View style={styles.exchangeBox}>
+          <Text style={[styles.infoTitle, { color: colors.text, textAlign: 'left' }]}>{state}</Text>
+          {exchange.items.map((item) => (
+            <Text key={item.line} style={[styles.infoDetail, { color: colors.muted, textAlign: 'left' }]}>
+              {`${item.quantity} × ${item.name}: ${choiceLabel(item.fromSize, item.fromColor, t)} ${arrow} ${choiceLabel(item.toSize, item.toColor, t)}`}
+            </Text>
+          ))}
+          {exchange.status === 'declined' && !!exchange.declineReason && (
+            <Text style={[styles.comment, { color: colors.text, textAlign: 'left' }]}>“{exchange.declineReason}”</Text>
+          )}
+          {exchange.status === 'requested' && (
+            <>
+              <Text style={[styles.note, { color: colors.muted, textAlign: 'left' }]}>
+                {t('exchangeFeeNote').replace('{price}', price)}
+              </Text>
+              <Pressable
+                onPress={withdraw}
+                disabled={withdrawing}
+                accessibilityRole="button"
+                style={[styles.outlineButton, { borderColor: colors.danger }, withdrawing && { opacity: 0.5 }]}>
+                <Ionicons name="close-outline" size={18} color={colors.danger} />
+                <Text style={[styles.outlineText, { color: colors.danger }]}>{t('exchangeWithdraw')}</Text>
+              </Pressable>
+            </>
+          )}
+        </View>
+      )}
+      {canAsk && order.exchangeUntil && (
+        <>
+          <Text style={[styles.note, { color: colors.muted, textAlign: 'left' }]}>
+            {t('exchangeUntil').replace('{date}', formatDate(order.exchangeUntil, language))}
+          </Text>
+          <Pressable
+            onPress={() => router.push({ pathname: '/exchange/[id]', params: { id: key } })}
+            accessibilityRole="button"
+            style={[styles.outlineButton, { borderColor: colors.tint }]}>
+            <Ionicons name="swap-horizontal-outline" size={18} color={colors.tint} />
+            <Text style={[styles.outlineText, { color: colors.tint }]}>{t('exchangeAsk')}</Text>
+          </Pressable>
+        </>
+      )}
+    </Section>
   );
 }
 
@@ -859,6 +939,9 @@ const styles = StyleSheet.create({
   note: {
     fontSize: 13,
     fontWeight: '600',
+  },
+  exchangeBox: {
+    gap: 6,
   },
   outlineButton: {
     flexDirection: 'row',

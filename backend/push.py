@@ -298,6 +298,48 @@ def notify_order_status(customer_id: str, store_id: str, reference: str, status:
         logger.exception("Order notification failed", extra={"fields": {"event": "push_failed"}})
 
 
+EXCHANGE_TEXT = {
+    "accepted": {
+        "en": (
+            "Exchange accepted",
+            "{store} accepted your exchange for order {reference}. The courier will bring it.",
+        ),
+        "ar": ("تم قبول الاستبدال", "قبل {store} استبدال طلبك {reference}. سيجلبه المندوب."),
+    },
+    "declined": {
+        "en": ("Exchange declined", "{store} declined your exchange for order {reference}."),
+        "ar": ("تم رفض الاستبدال", "رفض {store} استبدال طلبك {reference}."),
+    },
+}
+
+
+def notify_exchange(customer_id: str, store_id: str, reference: str, answer: str) -> None:
+    """Tell the customer's phones the store's answer to their exchange request."""
+    try:
+        with open_database() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT name FROM wasl_stores WHERE id = %s", (store_id,))
+                store = cursor.fetchone()
+                cursor.execute(
+                    "SELECT token, language FROM wasl_push_devices WHERE customer_id = %s",
+                    (customer_id,),
+                )
+                devices = cursor.fetchall()
+        if store is None or not devices:
+            return
+        url = f"/order/{store_id}-{reference}"
+        send(
+            [
+                message(
+                    token, language, EXCHANGE_TEXT[answer], url, store=store[0], reference=reference
+                )
+                for token, language in devices
+            ]
+        )
+    except Exception:
+        logger.exception("Exchange notification failed", extra={"fields": {"event": "push_failed"}})
+
+
 INVITE_REWARD_TEXT = {
     "en": ("You got 4,000 IQD off", "Your friend's order arrived. Tap to see your coupon."),
     "ar": ("حصلت على خصم 4,000 د.ع", "وصل طلب صديقك. اضغط لترى الكوبون الخاص بك."),

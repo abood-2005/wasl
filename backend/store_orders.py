@@ -322,6 +322,17 @@ def update_store_order_status(
 
             if old_status == request.status:
                 return {"reference": reference, **order}
+            exchange = (order.get("exchange") or {}).get("status")
+            if exchange == "requested":
+                raise HTTPException(
+                    status_code=409,
+                    detail="This order has an exchange request: accept or decline it first.",
+                )
+            if exchange == "accepted":
+                raise HTTPException(
+                    status_code=409,
+                    detail="This order was exchanged, so its status can't change any more.",
+                )
 
             cancelling = old_status != "Cancelled" and request.status == "Cancelled"
             reopening = old_status == "Cancelled" and request.status != "Cancelled"
@@ -370,7 +381,16 @@ def update_store_order_status(
                 WHERE store_id = %s AND reference = %s
                 """,
                 (
-                    Jsonb({"status": request.status}),
+                    # deliveredAt: the customer can ask for an exchange for 3 days after it
+                    # (backend/order_exchanges.py).
+                    Jsonb(
+                        {
+                            "status": request.status,
+                            "deliveredAt": datetime.now(timezone.utc).isoformat(),
+                        }
+                        if request.status == "Delivered"
+                        else {"status": request.status}
+                    ),
                     request.status == "Delivered",
                     identity["store_id"],
                     reference,

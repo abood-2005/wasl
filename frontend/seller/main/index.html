@@ -30,6 +30,7 @@
     <link rel="modulepreload" href="./two-factor.js" />
     <link rel="modulepreload" href="./coupons.js" />
     <link rel="modulepreload" href="./order-details.js" />
+    <link rel="modulepreload" href="./exchanges.js" />
     <link rel="modulepreload" href="./analytics.js" />
     <link rel="modulepreload" href="../shared/date-picker.js" />
     <link rel="modulepreload" href="./helpers.js" />
@@ -238,6 +239,32 @@
               </p>
             </div>
             <button id="show-order-form" class="action-button" type="button">Create order</button>
+          </div>
+          <div id="exchange-requests" class="content-card exchange-requests" hidden>
+            <div class="form-heading">
+              <h2>Exchange requests</h2>
+              <span id="exchange-requests-count" class="muted"></span>
+            </div>
+            <p class="muted">
+              Customers can ask to exchange a size or colour within 3 days after delivery. If you
+              accept, the new pieces leave stock and the returned ones go back at once; the
+              customer pays the courier the delivery fee for the trip.
+            </p>
+            <div class="table-scroll">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Order</th>
+                    <th scope="col">Customer</th>
+                    <th scope="col">Exchange</th>
+                    <th scope="col">Customer pays the courier</th>
+                    <th scope="col">Answer</th>
+                  </tr>
+                </thead>
+                <tbody id="exchange-requests-body"></tbody>
+              </table>
+            </div>
+            <p id="exchange-requests-message" class="form-message" role="status"></p>
           </div>
           <form id="order-form" class="content-card editor-form" hidden>
             <div class="form-heading">

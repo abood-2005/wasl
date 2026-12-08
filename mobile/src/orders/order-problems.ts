@@ -56,6 +56,11 @@ export function orderProblem(
       return t('couponOwnInvite');
     case 'coupon_first_order_only':
       return t('couponFirstOrderOnly');
+    case 'exchange_closed':
+      return t('exchangeClosed');
+    case 'exchange_exists':
+    case 'exchange_answered':
+      return t('exchangeAlreadyAnswered');
     case 'coupon_min_order':
       return t('couponMinimum').replace(
         '{amount}',

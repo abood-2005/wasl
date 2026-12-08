@@ -58,6 +58,8 @@ from backend.observability import (
     logger,
 )
 from backend.order_areas import start_order_areas
+from backend.order_exchanges import customer_router as exchanges_customer_router
+from backend.order_exchanges import store_router as exchanges_store_router
 from backend.order_reminders import start_order_reminders
 from backend.origin_guard import OriginGuardMiddleware
 from backend.push import start_low_stock_alerts
@@ -229,6 +231,7 @@ app.include_router(store_accounts_router)
 app.include_router(store_reports_router)
 app.include_router(store_activity_router)
 app.include_router(store_coupons_router)
+app.include_router(exchanges_store_router)
 app.include_router(store_events_router)
 app.include_router(store_two_factor_router)
 app.include_router(customer_stores_router)
@@ -244,6 +247,7 @@ app.include_router(customer_rating_photos_router)
 app.include_router(customer_coupons_router)
 app.include_router(customer_points_router)
 app.include_router(invites_router)
+app.include_router(exchanges_customer_router)
 app.include_router(customer_favorites_router)
 app.include_router(ai_router)
 app.include_router(ai_chat_router)

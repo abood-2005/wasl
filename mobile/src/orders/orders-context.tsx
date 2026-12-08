@@ -42,6 +42,30 @@ export type NewRating = Pick<OrderRating, 'store' | 'products' | 'comment'> & {
   photoProduct?: string;
 };
 
+// A piece of an exchange: what the customer has (from) and what they get (to).
+export type ExchangeItem = {
+  line: number;
+  productId: string;
+  name: string;
+  quantity: number;
+  fromSize: string | null;
+  fromColor: string | null;
+  toSize: string | null;
+  toColor: string | null;
+};
+
+// The customer's latest exchange request for a delivered order (backend/order_exchanges.py).
+export type OrderExchange = {
+  status: 'requested' | 'accepted' | 'declined' | 'cancelled';
+  items: ExchangeItem[];
+  note: string;
+  // Paid to the courier for the exchange trip.
+  deliveryFeeIqd: number;
+  requestedAt: string;
+  answeredAt?: string;
+  declineReason?: string;
+};
+
 export type Order = {
   // ORD-1001, ORD-1002, … counted per store, like the seller site.
   reference: string;
@@ -66,6 +90,9 @@ export type Order = {
   // ISO date and time, if the order was cancelled.
   cancelledAt?: string;
   rating?: OrderRating;
+  exchange?: OrderExchange;
+  // Until when an exchange can be asked for (3 days after delivery); missing when it can't.
+  exchangeUntil?: string;
   status: OrderStatus;
   // ISO date and time.
   createdAt: string;
@@ -86,6 +113,9 @@ type Orders = {
   rateOrder: (key: string, rating: NewRating) => Promise<void>;
   // The customer can delete their rating's photo at any time.
   deleteRatingPhoto: (key: string) => Promise<void>;
+  requestExchange: (key: string, request: api.ExchangeRequest) => Promise<void>;
+  // Withdraw a request the store hasn't answered.
+  withdrawExchange: (key: string) => Promise<void>;
 };
 
 const OrdersContext = createContext<Orders | null>(null);
@@ -111,6 +141,17 @@ export function canCancel(order: Pick<Order, 'status'>) {
 // Ratings come only from Delivered orders, once per order.
 export function canRate(order: Pick<Order, 'status' | 'rating'>) {
   return order.status === 'delivered' && !order.rating;
+}
+
+// Within 3 days after delivery, with no request waiting or accepted.
+export function canExchange(order: Pick<Order, 'status' | 'exchange' | 'exchangeUntil'>) {
+  return (
+    order.status === 'delivered' &&
+    !!order.exchangeUntil &&
+    Date.now() < Date.parse(order.exchangeUntil) &&
+    order.exchange?.status !== 'requested' &&
+    order.exchange?.status !== 'accepted'
+  );
 }
 
 // The customer's orders on the Wasl API. The store sees each one on the seller site, and the
@@ -189,6 +230,12 @@ export function OrdersProvider({ children }: PropsWithChildren) {
     },
     deleteRatingPhoto: async (key) => {
       replace(await api.deleteRatingPhoto(signedIn(), find(key)));
+    },
+    requestExchange: async (key, request) => {
+      replace(await api.requestExchange(signedIn(), find(key), request));
+    },
+    withdrawExchange: async (key) => {
+      replace(await api.withdrawExchange(signedIn(), find(key)));
     },
   };
 

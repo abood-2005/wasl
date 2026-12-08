@@ -6,6 +6,7 @@ import { SellerNavigation } from "./navigation.js";
 import { SellerPortal } from "./portal.js";
 import { overviewMethods, bindOverview } from "./overview.js";
 import { orderMethods, bindOrders } from "./orders.js";
+import { exchangeMethods } from "./exchanges.js";
 import { productMethods, bindProducts } from "./products.js";
 import { productSheetMethods, bindProductSheet } from "./product-sheet.js";
 import { settlementMethods, bindSettlements } from "./settlements.js";
@@ -30,6 +31,7 @@ Object.assign(
   SellerPortal.prototype,
   overviewMethods,
   orderMethods,
+  exchangeMethods,
   productMethods,
   productSheetMethods,
   settlementMethods,

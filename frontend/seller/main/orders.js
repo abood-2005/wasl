@@ -37,6 +37,7 @@ export const orderMethods = {
     this.ordersLoadError = "";
 
     if (!append) {
+      this.loadExchanges();
       this.orders = [];
       this.nextOrdersOffset = null;
       const body = document.querySelector("#orders-body");
@@ -85,6 +86,7 @@ export const orderMethods = {
     );
     if (!showing) return;
     const requestId = this.ordersRequestId;
+    this.loadExchanges();
     try {
       const page = await sellerApi.request(this.ordersQuery(0), { background: true });
       // A filter changed or the list reloaded meanwhile: that answer is newer.

@@ -1157,6 +1157,22 @@ input[type="file"] {
   flex-wrap: wrap;
   gap: 8px;
 }
+
+.exchange-requests {
+  margin-bottom: 20px;
+}
+
+.exchange-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.exchange-actions input {
+  width: 160px;
+}
+
 .account-actions .table-action {
   white-space: nowrap;
 }

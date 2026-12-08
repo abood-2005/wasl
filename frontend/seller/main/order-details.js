@@ -3,6 +3,7 @@
 // clicking an order row in Orders or Back office. Nothing here changes the order; status
 // changes still happen from the table's own select. Print slip prints its courier slip
 // (order-slips.js).
+import { exchangeItemsText } from "./exchanges.js";
 import { formatIqd, lineChoiceText, orderLines } from "./helpers.js";
 import { printSlips } from "./order-slips.js";
 
@@ -121,6 +122,27 @@ export function renderOrderDetails(order) {
       "Customer's rating",
       `${order.rating.store} ★` + (order.rating.comment ? ` — "${order.rating.comment}"` : "")
     );
+  }
+
+  if (order.exchange) {
+    const answer = {
+      requested: "Waiting for your answer (Orders page, Exchange requests)",
+      accepted: "Accepted",
+      declined: "Declined",
+      cancelled: "Withdrawn by the customer"
+    }[order.exchange.status];
+    addRow(body, "Exchange", (value) => {
+      value.append(answer ?? order.exchange.status);
+      for (const text of exchangeItemsText(order.exchange.items)) {
+        value.append(document.createElement("br"), text);
+      }
+      if (order.exchange.declineReason) {
+        value.append(document.createElement("br"), `"${order.exchange.declineReason}"`);
+      }
+    });
+    if (order.exchange.status !== "declined" && order.exchange.status !== "cancelled") {
+      addRow(body, "Customer pays the courier", formatIqd(order.exchange.deliveryFeeIqd));
+    }
   }
 
   dialog.showModal();
