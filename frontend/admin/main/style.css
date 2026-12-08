@@ -1417,7 +1417,8 @@ textarea {
   justify-items: start;
 }
 #product-browse-more,
-#comment-browse-more {
+#comment-browse-more,
+#event-review-more {
   margin-top: 12px;
 }
 .customer-order {

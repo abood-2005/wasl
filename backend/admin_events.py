@@ -8,6 +8,9 @@ PUT    /api/admin/events/{id}                  The same fields: changed.
 DELETE /api/admin/events/{id}                  Deleted with its products' requests; banners
                                                that opened it are hidden.
 GET    /api/admin/events/{id}/products?status=waiting|approved|refused
+                                               100 at a time, oldest request first; "next"
+                                               (or null) is sent back as afterAskedAt,
+                                               afterStore and afterProduct for the next ones.
 POST   /api/admin/events/{id}/products/{store_id}/{product_id}   {decision: approve | refuse}
 
 Sellers ask to add their products on the seller site (backend/store_events.py) from the
@@ -16,7 +19,7 @@ here, and only while the event runs (first to last day, Baghdad time).
 """
 
 import uuid
-from datetime import date
+from datetime import date, datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -31,8 +34,8 @@ from backend.short_cache import forget_all
 router = APIRouter(prefix="/api/admin/events", tags=["admin"])
 
 NOT_FOUND = "Event not found."
-# Products shown at once on the review list.
-MAX_LISTED = 300
+# Products shown at a time on the review list; "Show more" adds the next ones.
+PAGE_SIZE = 100
 
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=40)]
 
@@ -152,8 +155,19 @@ def delete_event(event_id: str, _admin: str = Depends(require_admin)):
 def list_event_products(
     event_id: str,
     status: Literal["waiting", "approved", "refused"] = "waiting",
+    afterAskedAt: datetime | None = None,
+    afterStore: str | None = None,
+    afterProduct: str | None = None,
     _admin: str = Depends(require_admin),
 ):
+    # The last product shown: the next page starts after it, so a decision taken meanwhile
+    # (which takes a product off this list) can't make one be skipped.
+    after = (afterAskedAt, afterStore, afterProduct)
+    if any(value is None for value in after) and any(value is not None for value in after):
+        raise HTTPException(
+            status_code=422,
+            detail="Send all three of afterAskedAt, afterStore and afterProduct, or none.",
+        )
     with open_database() as connection:
         with connection.cursor() as cursor:
             cursor.execute("SELECT 1 FROM wasl_events WHERE id = %s", (event_id,))
@@ -169,13 +183,23 @@ def list_event_products(
                 JOIN wasl_products AS p ON p.store_id = ep.store_id AND p.id = ep.product_id
                 JOIN wasl_stores AS s ON s.id = ep.store_id
                 WHERE ep.event_id = %s AND ep.status = %s
+                  AND (%s::timestamptz IS NULL
+                       OR (ep.asked_at, ep.store_id, ep.product_id) > (%s::timestamptz, %s, %s))
                 ORDER BY ep.asked_at, ep.store_id, ep.product_id
                 LIMIT %s
                 """,
-                (event_id, status, MAX_LISTED),
+                (event_id, status, afterAskedAt, *after, PAGE_SIZE + 1),
             )
             rows = cursor.fetchall()
+    more = len(rows) > PAGE_SIZE
+    rows = rows[:PAGE_SIZE]
+    last = rows[-1] if more else None
     return {
+        "next": (
+            {"askedAt": last[8].isoformat(), "storeId": last[0], "productId": last[1]}
+            if last
+            else None
+        ),
         "items": [
             {
                 "storeId": store_id,
@@ -200,7 +224,7 @@ def list_event_products(
                 not_shown,
                 asked_at,
             ) in rows
-        ]
+        ],
     }
 
 

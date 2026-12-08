@@ -40,6 +40,10 @@ export class EventsView {
     this.reviewStatus = panel.querySelector("#event-review-status");
     this.reviewMessage = panel.querySelector("#event-review-message");
     this.reviewBody = panel.querySelector("#event-review-body");
+    this.reviewMore = panel.querySelector("#event-review-more");
+    // Where "Show more" goes on from (the last product shown), or null: all shown.
+    this.next = null;
+    this.requestId = 0;
     this.items = [];
     this.editing = null;
     this.reviewing = null;
@@ -54,6 +58,7 @@ export class EventsView {
     });
     this.cancelButton.addEventListener("click", () => this.stopEditing());
     this.reviewStatus.addEventListener("change", () => this.loadProducts());
+    this.reviewMore.addEventListener("click", () => this.loadProducts({ append: true }));
   }
 
   open() {
@@ -191,25 +196,54 @@ export class EventsView {
     this.review.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
-  async loadProducts() {
+  // 100 at a time; "Show more" adds the next ones.
+  async loadProducts({ append = false } = {}) {
     if (!this.reviewing) return;
+    const requestId = ++this.requestId;
     const status = this.reviewStatus.value;
+    const params = new URLSearchParams({ status });
+    if (append && this.next) {
+      params.set("afterAskedAt", this.next.askedAt);
+      params.set("afterStore", this.next.storeId);
+      params.set("afterProduct", this.next.productId);
+    }
     this.reviewMessage.textContent = "Loading...";
+    this.reviewMore.disabled = true;
     try {
       const result = await apiRequest(
-        `/api/admin/events/${encodeURIComponent(this.reviewing.id)}/products?status=${status}`
+        `/api/admin/events/${encodeURIComponent(this.reviewing.id)}/products?${params}`
       );
+      if (requestId !== this.requestId) return;
+      if (!Array.isArray(result?.items)) throw new Error("Invalid products response.");
+      if (!append) this.clearProducts();
       this.renderProducts(result.items, status);
-      this.reviewMessage.textContent = result.items.length ? "" : "Nothing here.";
+      this.next = result.next ?? null;
+      this.reviewMore.hidden = this.next === null;
+      this.showCount();
     } catch (error) {
+      if (requestId !== this.requestId) return;
       this.reviewMessage.textContent = error.message || "Could not load the products.";
+    } finally {
+      this.reviewMore.disabled = false;
     }
   }
 
-  renderProducts(items, status) {
+  showCount() {
+    const shown = this.reviewBody.rows.length;
+    if (!shown) this.reviewMessage.textContent = "Nothing here.";
+    else if (this.next) this.reviewMessage.textContent = `${shown} shown, oldest request first.`;
+    else this.reviewMessage.textContent = "";
+  }
+
+  clearProducts() {
     for (const url of this.photoUrls) URL.revokeObjectURL(url);
     this.photoUrls = [];
     this.reviewBody.replaceChildren();
+    this.next = null;
+    this.reviewMore.hidden = true;
+  }
+
+  renderProducts(items, status) {
     for (const item of items) {
       const row = this.reviewBody.insertRow();
       const photo = cell(row, item.hasPhoto ? "Loading..." : "No photo");
@@ -229,7 +263,7 @@ export class EventsView {
       row.insertCell().append(actions);
       if (status !== "approved") {
         actionButton(actions, "Approve", `Approve ${item.name}`, () =>
-          this.decide(item, "approve")
+          this.decide(item, "approve", row)
         );
       }
       if (status !== "refused") {
@@ -237,7 +271,7 @@ export class EventsView {
           actions,
           status === "approved" ? "Take out" : "Refuse",
           `${status === "approved" ? "Take out" : "Refuse"} ${item.name}`,
-          () => this.decide(item, "refuse"),
+          () => this.decide(item, "refuse", row),
           true
         );
       }
@@ -262,7 +296,8 @@ export class EventsView {
     }
   }
 
-  async decide(item, decision) {
+  // The product leaves this list; the rest stay as they are, with what "Show more" added.
+  async decide(item, decision, row) {
     this.reviewMessage.textContent = "Saving...";
     try {
       await apiRequest(
@@ -270,7 +305,11 @@ export class EventsView {
           `${encodeURIComponent(item.storeId)}/${encodeURIComponent(item.productId)}`,
         { method: "POST", body: { decision } }
       );
-      await Promise.all([this.loadProducts(), this.load()]);
+      const image = row.querySelector("img");
+      if (image) URL.revokeObjectURL(image.src);
+      row.remove();
+      if (!this.reviewBody.rows.length && this.next) await this.loadProducts();
+      await this.load();
       this.reviewMessage.textContent =
         decision === "approve" ? `"${item.name}" approved.` : `"${item.name}" refused.`;
     } catch (error) {
