@@ -1,0 +1,68 @@
+# Runs the project's checks on every push: the API's tests and Ruff, ESLint for the
+# websites, and TypeScript for the app. With "Wait for CI" on in Railway (each service's
+# Settings), Railway deploys a push only when these pass; a red X here means nothing was
+# deployed and the running version keeps serving.
+name: Checks
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch: # the "Run workflow" button
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  api:
+    name: API tests and Ruff
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # The same Python as production (Dockerfile: python:3.13-slim).
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+      - run: pip install -r requirements.txt -r requirements-dev.txt
+      - name: Ruff (mistakes and sorted imports)
+        run: ruff check .
+      - name: Ruff (formatting)
+        run: ruff format --check .
+      - name: Tests
+        run: python -m unittest discover -s tests -p "test_*.py"
+
+  websites:
+    name: Websites (ESLint)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: tools/js/package-lock.json
+      - run: npm ci
+        working-directory: tools/js
+      - run: node tools/js/node_modules/eslint/bin/eslint.js frontend
+
+  app:
+    name: App (TypeScript)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - run: npm ci
+        working-directory: mobile
+      - run: npx tsc --noEmit -p .
+        working-directory: mobile
