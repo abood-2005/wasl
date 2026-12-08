@@ -17,7 +17,8 @@ it. Low-stock and back-in-stock alerts go out from a background thread about onc
 (start_low_stock_alerts, started with the app).
 
 Phones that uninstalled the app or turned notifications off ("DeviceNotRegistered") are
-removed.
+removed, when Expo says so at once or in its delivery report about 15 minutes later
+(backend/push_receipts.py, read in the same once-a-minute round).
 
 Optional Railway variable: EXPO_ACCESS_TOKEN, needed only if "Enhanced push security" is
 turned on in the Expo account. Nothing here logs a push token or a customer's details.
@@ -31,6 +32,7 @@ import urllib.request
 
 from backend.database import open_database
 from backend.observability import log_event, logger
+from backend.push_receipts import check_receipts, remember_tickets
 from backend.stock_alerts import piece_stock
 
 EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send"
@@ -162,6 +164,13 @@ def forget_devices(tokens: list[str]) -> None:
             cursor.execute("DELETE FROM wasl_push_devices WHERE token = ANY(%s)", (tokens,))
 
 
+def expo_headers() -> dict:
+    headers = {"Accept": "application/json", "Content-Type": "application/json"}
+    if os.getenv("EXPO_ACCESS_TOKEN"):
+        headers["Authorization"] = f"Bearer {os.environ['EXPO_ACCESS_TOKEN']}"
+    return headers
+
+
 def send(messages: list[dict], retry: list[dict] | None = None) -> int:
     """Send the messages to Expo, 100 at a time. Returns how many Expo took (0: none got
     through, such as when Expo couldn't be reached).
@@ -169,10 +178,7 @@ def send(messages: list[dict], retry: list[dict] | None = None) -> int:
     `retry`, when given, gets the messages lost for a passing reason (Expo couldn't be
     reached, was down or busy), which are worth sending again later; not those Expo refused
     or whose phone is gone."""
-    headers = {"Accept": "application/json", "Content-Type": "application/json"}
-    if os.getenv("EXPO_ACCESS_TOKEN"):
-        headers["Authorization"] = f"Bearer {os.environ['EXPO_ACCESS_TOKEN']}"
-
+    headers = expo_headers()
     retry = [] if retry is None else retry
     return sum(
         _send_batch(messages[start : start + BATCH_SIZE], headers, retry)
@@ -235,6 +241,7 @@ def _send_batch(batch: list[dict], headers: dict, retry: list[dict], splits: int
                 retry.append(sent)  # too many to this phone just now
     if gone:
         forget_devices(gone)
+    remember_tickets(batch, tickets)
     log_event(
         "push_sent",
         "Push notifications sent",
@@ -697,8 +704,8 @@ def put_back_stock_alerts(alerts: list[tuple]) -> None:
 
 
 def start_low_stock_alerts() -> threading.Event:
-    """Send the queued low-stock alerts and the back-in-stock alerts about once a minute,
-    until the returned event is set."""
+    """Send the queued low-stock alerts and the back-in-stock alerts, and read the push
+    delivery reports that are due, about once a minute, until the returned event is set."""
     stop = threading.Event()
 
     def run() -> None:
@@ -715,6 +722,12 @@ def start_low_stock_alerts() -> threading.Event:
                 logger.exception(
                     "Back-in-stock notifications failed",
                     extra={"fields": {"event": "push_failed"}},
+                )
+            try:
+                check_receipts(expo_headers(), forget_devices)
+            except Exception:
+                logger.exception(
+                    "Push delivery reports failed", extra={"fields": {"event": "push_failed"}}
                 )
 
     threading.Thread(target=run, name="low-stock-alerts", daemon=True).start()
