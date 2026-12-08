@@ -5,6 +5,11 @@ out. One email per store, listing its waiting orders, to every active Owner, Adm
 account (not Accountants). Sent at any time of day. Orders placed more than SKIP_AFTER_HOURS
 ago are left alone, so starting this doesn't email about old orders.
 
+A New order past SKIP_AFTER_HOURS without a reminder (too old when this started, deleted,
+its store deleted, or its email failed) is marked too, without an email (retire_old_orders),
+so it leaves the reminder index (migration 0038: New orders not yet marked) instead of
+staying in it for good. That runs even without the email settings.
+
 Uses the Resend settings of the security alerts (backend/security_watch.py): RESEND_API_KEY
 and ALERT_EMAIL_FROM. Without them nothing is sent or marked. SELLER_SITE_URL is the
 seller site in the email (https://seller.mooda.company unless set).
@@ -57,6 +62,24 @@ def claim_waiting_orders(cursor) -> list[tuple]:
         (REMIND_AFTER_HOURS, SKIP_AFTER_HOURS),
     )
     return cursor.fetchall()
+
+
+def retire_old_orders() -> int:
+    """Mark the New orders too old for a reminder (no email), so the reminder index keeps
+    only the ones that may still get one. Answers how many were marked."""
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                UPDATE wasl_orders
+                SET new_reminder_at = now()
+                WHERE status = 'New'
+                  AND new_reminder_at IS NULL
+                  AND created_at <= now() - make_interval(hours => %s)
+                """,
+                (SKIP_AFTER_HOURS,),
+            )
+            return cursor.rowcount
 
 
 def email_text(store_name: str, orders: list[tuple]) -> tuple[str, str]:
@@ -171,11 +194,15 @@ def send_reminders() -> int:
 
 def start_order_reminders() -> threading.Event:
     """Check for orders waiting too long every RUN_SECONDS, until the returned event is set.
-    Does nothing while the email settings are missing."""
+    Emails nothing while the email settings are missing (old orders are still marked)."""
     stop = threading.Event()
 
     def run() -> None:
         while not stop.wait(RUN_SECONDS):
+            try:
+                retire_old_orders()
+            except Exception:
+                logger.exception("Old orders not taken off the reminder list")
             if not configured():
                 continue
             try:

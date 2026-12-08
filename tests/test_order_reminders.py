@@ -24,6 +24,21 @@ class ReminderRulesTests(unittest.TestCase):
         self.assertIn("SET new_reminder_at = now()", sql)
         self.assertEqual(params, (5, order_reminders.SKIP_AFTER_HOURS))
 
+    def test_too_old_new_orders_leave_the_reminder_index(self):
+        cursor = mock.MagicMock()
+        cursor.rowcount = 3
+        connection = mock.MagicMock()
+        connection.__enter__.return_value.cursor.return_value.__enter__.return_value = cursor
+        with mock.patch.object(order_reminders, "open_database", return_value=connection):
+            self.assertEqual(order_reminders.retire_old_orders(), 3)
+        sql, params = cursor.execute.call_args.args
+        # The index's own rule, so they drop out of it, and only past the window.
+        self.assertIn("status = 'New'", sql)
+        self.assertIn("new_reminder_at IS NULL", sql)
+        self.assertIn("SET new_reminder_at = now()", sql)
+        self.assertIn("created_at <= now() - make_interval(hours => %s)", sql)
+        self.assertEqual(params, (order_reminders.SKIP_AFTER_HOURS,))
+
     def test_off_without_email_settings(self):
         with mock.patch.dict(os.environ, {"RESEND_API_KEY": "", "ALERT_EMAIL_FROM": ""}):
             self.assertFalse(order_reminders.configured())
