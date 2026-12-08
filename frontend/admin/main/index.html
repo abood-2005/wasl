@@ -499,12 +499,6 @@
         </section>
         <section data-view="coupons" hidden>
           <h2>Mooda coupons</h2>
-          <p>
-            Coupons in the Mooda app for money off the products (never the delivery fee), in every
-            store or only in the stores you choose. For each one, choose who pays its discount: the
-            store, Mooda, or half each. A store's own coupon with the same code is used instead in
-            that store.
-          </p>
           <button id="show-coupon-form" class="table-action" type="button">New coupon</button>
 
           <form id="coupon-form" class="details-panel" hidden>
@@ -573,11 +567,7 @@
                   type="date"
               /></label>
             </div>
-            <p>
-              Empty means no limit. Days are Baghdad days: the coupon works until the end of its
-              last day. Orders already placed keep their discount, and who pays it, when you change
-              a coupon.
-            </p>
+            <p>Empty means no limit.</p>
             <div class="store-form-actions">
               <button class="table-action" type="submit">Save coupon</button>
               <button id="cancel-coupon-form" class="table-action" type="button">Cancel</button>
@@ -604,12 +594,6 @@
           </div>
 
           <h3>What Mooda owes stores</h3>
-          <p>
-            Mooda's part of the discounts on each store's orders, for Mooda coupons (invite codes among them), Mooda points
-            and free delivery.
-            Delivered: the customer has paid, so Mooda owes it now. On the way: orders not delivered yet (cancelled orders don't
-            count).
-          </p>
           <div class="table-scroll">
             <table class="data-table">
               <thead>
@@ -623,14 +607,8 @@
             </table>
           </div>
 
-          <h3>Mooda points</h3>
-          <p>
-            Customers earn 5 points for each 1,000 IQD of a delivered order they rate, and spend
-            them at 10 IQD a point. With a coupon, the two together take at most half of the
-            products' price. Points never expire. For each store, choose who pays the points
-            discount; Mooda pays the rest to the store (in What Mooda owes stores, above). Orders
-            already placed keep their split.
-          </p>
+          <details class="collapsible-section">
+          <summary><h3>Mooda points</h3></summary>
           <p id="points-summary" role="status"></p>
           <div class="table-scroll">
             <table class="data-table">
@@ -643,15 +621,10 @@
               <tbody id="points-store-body"></tbody>
             </table>
           </div>
+          </details>
 
-          <h3>Free delivery</h3>
-          <p>
-            For each store: free delivery on orders whose products cost the minimum or more, when
-            the customer uses no coupon and no Mooda points. It runs while it is on, between its
-            first and last day (both optional; Baghdad days, both included). The courier still
-            charges the store its fee: choose who pays it. Mooda's part is in What Mooda owes
-            stores, above. Orders already placed keep theirs. Click a store to change its offer.
-          </p>
+          <details class="collapsible-section">
+          <summary><h3>Free delivery</h3></summary>
           <p id="free-delivery-summary" role="status"></p>
           <div class="table-scroll">
             <table class="data-table">
@@ -665,16 +638,9 @@
               <tbody id="free-delivery-body"></tbody>
             </table>
           </div>
+          </details>
 
           <h3>Invite a friend</h3>
-          <p>
-            Each customer has one invite code. A friend who uses it on their first order gets
-            4,000 IQD off (products worth at least 20,000 IQD); after that the code works for no
-            one, unless that order is cancelled. When the friend's order is delivered, the
-            customer who invited them gets a 4,000 IQD coupon they alone can use, once, within
-            60 days. Mooda pays both discounts (in What Mooda owes stores, above). The last
-            100 orders that used a code:
-          </p>
           <p id="invites-summary" role="status"></p>
           <div class="table-scroll">
             <table class="data-table">

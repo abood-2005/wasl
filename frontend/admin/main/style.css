@@ -131,6 +131,32 @@ h2 {
 .free-delivery-row {
   cursor: pointer;
 }
+.collapsible-section {
+  margin-top: 24px;
+  border-top: 1px solid #e4e0d6;
+}
+.collapsible-section > summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 0;
+  cursor: pointer;
+  list-style: none;
+}
+.collapsible-section > summary::-webkit-details-marker {
+  display: none;
+}
+.collapsible-section > summary::before {
+  content: "▸";
+  font-size: 1.1em;
+  transition: transform 0.15s ease;
+}
+.collapsible-section[open] > summary::before {
+  transform: rotate(90deg);
+}
+.collapsible-section > summary h3 {
+  margin: 0;
+}
 .free-delivery-row:hover,
 .free-delivery-row[aria-expanded="true"] {
   background-color: #f4f3ee;
