@@ -14,7 +14,7 @@ delivered order earns points (data.pointsEarned).
 
 The customer can cancel it while it is New, change its address while it is New or
 Confirmed, rate it once it is Delivered (and later delete the rating's photo), and ask for
-an exchange within 3 days after delivery (backend/order_exchanges.py). Each of these shows in the store's activity log, done by "Customer +964...".
+an exchange within the store's days after delivery (backend/order_exchanges.py). Each of these shows in the store's activity log, done by "Customer +964...".
 
 Errors the app explains to the customer have a `code`, such as
 {"code": "not_enough_stock", "message": "...", "productId": "...", "available": 2}.
@@ -61,8 +61,6 @@ MAX_PIECES = 50
 # count too). Cash on delivery costs nothing to order, so this stops one person from holding
 # stores' stock or sending their couriers out with many orders.
 MAX_ORDERS_PER_DAY = 10
-# Days after delivery the customer can ask for an exchange (backend/order_exchanges.py).
-EXCHANGE_DAYS = 3
 
 Text = Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)]
 Id = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=128)]
@@ -143,22 +141,23 @@ def lines_text(lines: list[dict]) -> str:
     return ", ".join(piece_text(line) for line in lines)
 
 
-def exchange_until(data: dict) -> datetime | None:
-    """The last moment to ask for an exchange: 3 days after an app order was delivered.
+def exchange_until(data: dict, days: int | None) -> datetime | None:
+    """The last moment to ask for an exchange: `days` after an app order was delivered (each
+    store's own number, set on the admin site; None when the store takes no exchanges).
     None for an order that isn't Delivered (or from the seller site)."""
-    if data.get("status") != "Delivered" or data.get("source") != "app":
+    if not days or data.get("status") != "Delivered" or data.get("source") != "app":
         return None
     try:
         delivered = datetime.fromisoformat(data["deliveredAt"])
     except (KeyError, TypeError, ValueError):
         return None
-    return delivered + timedelta(days=EXCHANGE_DAYS)
+    return delivered + timedelta(days=days)
 
 
 def order_json(row) -> dict:
     """An order for the app. `row` is (store_id, store name, store has photo, photo
-    version, reference, data)."""
-    store_id, store_name, has_photo, version, reference, data = row
+    version, reference, data, the store's exchange days or None), as ORDER_SELECT reads it."""
+    store_id, store_name, has_photo, version, reference, data, exchange_days = row
     value = data.get("productValueIqd") or 0
     fee = data.get("deliveryFeeIqd") or 0
     coupon = data.get("coupon") or {}
@@ -194,12 +193,15 @@ def order_json(row) -> dict:
         "rating": rating,
         # The latest exchange request, and until when one can be asked for.
         "exchange": data.get("exchange"),
-        "exchangeUntil": until.isoformat() if (until := exchange_until(data)) else None,
+        "exchangeUntil": (
+            until.isoformat() if (until := exchange_until(data, exchange_days)) else None
+        ),
     }
 
 
 ORDER_SELECT = """
-    SELECT o.store_id, s.name, s.photo_bytes IS NOT NULL, s.photo_version, o.reference, o.data
+    SELECT o.store_id, s.name, s.photo_bytes IS NOT NULL, s.photo_version, o.reference, o.data,
+           CASE WHEN s.exchanges_allowed THEN s.exchange_days END
     FROM wasl_orders AS o JOIN wasl_stores AS s ON s.id = o.store_id
 """
 

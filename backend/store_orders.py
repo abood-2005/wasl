@@ -381,8 +381,8 @@ def update_store_order_status(
                 WHERE store_id = %s AND reference = %s
                 """,
                 (
-                    # deliveredAt: the customer can ask for an exchange for 3 days after it
-                    # (backend/order_exchanges.py).
+                    # deliveredAt: the customer can ask for an exchange for the store's days
+                    # after it (backend/order_exchanges.py).
                     Jsonb(
                         {
                             "status": request.status,

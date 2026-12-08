@@ -293,8 +293,8 @@ window.moodaArabic = {
     "Mooda pays you": "تدفع لك مودة",
     "Exchange requests": "طلبات الاستبدال",
     "1 request waiting": "طلب واحد بانتظار الرد",
-    "Customers can ask to exchange a size or colour within 3 days after delivery. If you accept, the new pieces leave stock and the returned ones go back at once; the customer pays the courier the delivery fee for the trip.":
-      "يمكن للزبائن طلب استبدال المقاس أو اللون خلال 3 أيام من التوصيل. إذا قبلت، تخرج القطع الجديدة من المخزون وتعود القطع المرتجعة إليه فوراً، ويدفع الزبون أجور التوصيل للمندوب.",
+    "Customers can ask to exchange a size or colour for a few days after delivery (Mooda sets how many for your store). If you accept, the new pieces leave stock and the returned ones go back at once; the customer pays the courier the delivery fee for the trip.":
+      "يمكن للزبائن طلب استبدال المقاس أو اللون خلال أيام بعد التوصيل (تحدد مودة عددها لمتجرك). إذا قبلت، تخرج القطع الجديدة من المخزون وتعود القطع المرتجعة إليه فوراً، ويدفع الزبون أجور التوصيل للمندوب.",
     Exchange: "الاستبدال",
     "Customer pays the courier": "يدفع الزبون للمندوب",
     Answer: "الرد",

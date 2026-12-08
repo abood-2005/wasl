@@ -122,6 +122,9 @@ h2 {
   background-color: white;
   font: inherit;
 }
+.exchange-days {
+  width: 5em;
+}
 .table-action.danger {
   color: #b3261e;
   border-color: #b3261e;

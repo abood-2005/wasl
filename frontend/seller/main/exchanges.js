@@ -1,5 +1,6 @@
-// Exchange requests, on the Orders page: within 3 days after an app order is delivered, the
-// customer can ask for another size or colour (backend/order_exchanges.py). Accepting takes
+// Exchange requests, on the Orders page: for a few days after an app order is delivered (Mooda
+// sets how many for each store), the customer can ask for another size or colour
+// (backend/order_exchanges.py). Accepting takes
 // the new pieces from stock and puts the returned ones back; the customer pays the courier
 // the delivery fee for the trip. Declining can say why (the customer sees it).
 import { sellerApi } from "../api.js";

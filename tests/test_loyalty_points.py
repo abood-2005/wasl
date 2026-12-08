@@ -102,14 +102,14 @@ class OrderJsonTests(unittest.TestCase):
             "points": {"used": 100, "discountIqd": 1_000},
             "pointsEarned": 245,
         }
-        order = customer_orders.order_json(("s1", "Rose", False, None, "ORD-1", data))
+        order = customer_orders.order_json(("s1", "Rose", False, None, "ORD-1", data, 3))
         self.assertEqual((order["pointsUsed"], order["pointsDiscount"]), (100, 1_000))
         self.assertEqual(order["pointsEarned"], 245)
         self.assertEqual(order["total"], 54_000)
 
     def test_earned_points_only_while_delivered(self):
         data = {"status": "With courier", "productValueIqd": 1, "pointsEarned": 245}
-        order = customer_orders.order_json(("s1", "Rose", False, None, "ORD-1", data))
+        order = customer_orders.order_json(("s1", "Rose", False, None, "ORD-1", data, 3))
         self.assertEqual(order["pointsEarned"], 0)
 
 

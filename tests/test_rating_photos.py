@@ -47,7 +47,7 @@ class OrderJsonTests(unittest.TestCase):
     def test_the_app_gets_the_photos_address(self):
         rating = {"store": 5, "products": {}, "comment": "", "photoVersion": "abc123"}
         order = customer_orders.order_json(
-            ("s1", "Rose", False, None, "ORD-3", {"status": "Delivered", "rating": rating})
+            ("s1", "Rose", False, None, "ORD-3", {"status": "Delivered", "rating": rating}, 3)
         )
         self.assertEqual(
             order["rating"]["photoUrl"], "/api/customer/orders/s1/ORD-3/rating/photo?v=abc123"
@@ -56,7 +56,7 @@ class OrderJsonTests(unittest.TestCase):
     def test_no_photo_no_address(self):
         rating = {"store": 5, "products": {}, "comment": ""}
         order = customer_orders.order_json(
-            ("s1", "Rose", False, None, "ORD-3", {"status": "Delivered", "rating": rating})
+            ("s1", "Rose", False, None, "ORD-3", {"status": "Delivered", "rating": rating}, 3)
         )
         self.assertNotIn("photoUrl", order["rating"])
 
@@ -79,7 +79,7 @@ class SeenOnlyWhileShownTests(unittest.TestCase):
 class CustomerDeletesPhotoTests(unittest.TestCase):
     def delete(self, rating):
         order = {"status": "Delivered", "rating": rating}
-        database = PretendDatabase(one=[(order,), ("s1", "Rose", False, None, "ORD-3", order)])
+        database = PretendDatabase(one=[(order,), ("s1", "Rose", False, None, "ORD-3", order, 3)])
         with (
             mock.patch.object(customer_orders, "open_database", database.open),
             mock.patch.object(customer_orders, "record_customer_activity") as activity,

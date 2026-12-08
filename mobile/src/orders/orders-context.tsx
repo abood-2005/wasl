@@ -91,7 +91,8 @@ export type Order = {
   cancelledAt?: string;
   rating?: OrderRating;
   exchange?: OrderExchange;
-  // Until when an exchange can be asked for (3 days after delivery); missing when it can't.
+  // Until when an exchange can be asked for (the store's days after delivery); missing when it
+  // can't.
   exchangeUntil?: string;
   status: OrderStatus;
   // ISO date and time.
@@ -143,7 +144,7 @@ export function canRate(order: Pick<Order, 'status' | 'rating'>) {
   return order.status === 'delivered' && !order.rating;
 }
 
-// Within 3 days after delivery, with no request waiting or accepted.
+// Within the store's days after delivery, with no request waiting or accepted.
 export function canExchange(order: Pick<Order, 'status' | 'exchange' | 'exchangeUntil'>) {
   return (
     order.status === 'delivered' &&

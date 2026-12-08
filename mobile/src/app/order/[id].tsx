@@ -405,8 +405,8 @@ export default function OrderScreen() {
   );
 }
 
-// The exchange part of a delivered order: within 3 days, a button to ask for another size or
-// colour; then the request and the store's answer (backend/order_exchanges.py).
+// The exchange part of a delivered order: within the store's days, a button to ask for another
+// size or colour; then the request and the store's answer (backend/order_exchanges.py).
 function ExchangeSection({ order }: { order: Order }) {
   const { colors, isRTL, language, t } = useSettings();
   const { withdrawExchange } = useOrders();

@@ -1,6 +1,11 @@
-"""Exchange requests: within 3 days after an app order is Delivered, the customer asks for
+"""Exchange requests: for a few days after an app order is Delivered, the customer asks for
 another size or colour of what they bought (the same product, the same price), and the store
 accepts or declines on the seller site.
+
+Each store's own rule, set on the admin site (backend/admin_exchanges.py): whether it takes
+exchanges (wasl_stores.exchanges_allowed) and for how many days after delivery
+(wasl_stores.exchange_days, 1 to 30; 3 for a new store). Turning exchanges off stops new
+requests only: the store still answers the ones waiting.
 
 The customer pays the courier the order's delivery fee for the exchange trip (the app shows
 it before they send the request). Accepting changes the stock at once: the new size or
@@ -10,7 +15,7 @@ order's lines change to what the customer now has, so its stock and reports stay
 
 One exchange per order: while a request waits or after one is accepted, the customer can't
 send another, and the store can't change the order's status (backend/store_orders.py).
-After a decline (or if the customer withdraws it), they may ask again within the 3 days.
+After a decline (or if the customer withdraws it), they may ask again within the days.
 
 Customer (the Mooda app):
 GET    /api/customer/orders/{store_id}/{reference}/exchange-options
@@ -134,12 +139,27 @@ def choices(product: dict) -> list[tuple[str | None, str | None]]:
     return found
 
 
-def check_can_ask(data: dict) -> datetime:
+def store_exchange_days(cursor, store_id: str) -> int | None:
+    """How many days after delivery the store takes exchange requests; None: it takes none."""
+    cursor.execute(
+        "SELECT CASE WHEN exchanges_allowed THEN exchange_days END FROM wasl_stores WHERE id = %s",
+        (store_id,),
+    )
+    row = cursor.fetchone()
+    return row[0] if row else None
+
+
+def check_can_ask(data: dict, days: int | None) -> datetime:
     """The last moment to ask; 409 when the order can't be exchanged now."""
-    until = exchange_until(data)
+    if not days:
+        raise problem(409, "exchange_closed", "This store doesn't take exchanges.")
+    until = exchange_until(data, days)
     if until is None or datetime.now(timezone.utc) >= until:
+        within = "1 day" if days == 1 else f"{days} days"
         raise problem(
-            409, "exchange_closed", "Exchanges can be asked for within 3 days after delivery."
+            409,
+            "exchange_closed",
+            f"This store takes exchange requests within {within} after delivery.",
         )
     if (data.get("exchange") or {}).get("status") in ACTIVE:
         raise problem(409, "exchange_exists", "This order already has an exchange.")
@@ -151,7 +171,7 @@ def exchange_options(store_id: str, reference: str, customer: dict = Depends(req
     with open_database() as connection:
         with connection.cursor() as cursor:
             data = lock_my_order(cursor, customer, store_id, reference)
-            until = check_can_ask(data)
+            until = check_can_ask(data, store_exchange_days(cursor, store_id))
             products: dict[str, dict | None] = {}
             lines = []
             for number, line in enumerate(data.get("lines") or [], start=1):
@@ -194,7 +214,7 @@ def request_exchange(
     with open_database() as connection:
         with connection.cursor() as cursor:
             data = lock_my_order(cursor, customer, store_id, reference)
-            check_can_ask(data)
+            check_can_ask(data, store_exchange_days(cursor, store_id))
             lines = data.get("lines") or []
             if len({item.line for item in request.items}) != len(request.items):
                 raise problem(422, "exchange_invalid", "Each product can be listed once.")
