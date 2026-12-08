@@ -162,23 +162,27 @@ def forget_devices(tokens: list[str]) -> None:
             cursor.execute("DELETE FROM wasl_push_devices WHERE token = ANY(%s)", (tokens,))
 
 
-def send(messages: list[dict]) -> None:
-    """Send the messages to Expo, 100 at a time."""
+def send(messages: list[dict]) -> int:
+    """Send the messages to Expo, 100 at a time. Returns how many Expo took (0: none got
+    through, such as when Expo couldn't be reached)."""
     headers = {"Accept": "application/json", "Content-Type": "application/json"}
     if os.getenv("EXPO_ACCESS_TOKEN"):
         headers["Authorization"] = f"Bearer {os.environ['EXPO_ACCESS_TOKEN']}"
 
-    for start in range(0, len(messages), BATCH_SIZE):
+    return sum(
         _send_batch(messages[start : start + BATCH_SIZE], headers)
+        for start in range(0, len(messages), BATCH_SIZE)
+    )
 
 
 # Halving a refused request at most this many times reaches single messages (100 -> 1).
 MOST_SPLITS = 7
 
 
-def _send_batch(batch: list[dict], headers: dict, splits: int = 0) -> None:
+def _send_batch(batch: list[dict], headers: dict, splits: int = 0) -> int:
     """One request to Expo. When Expo refuses the whole request because of some of its
-    messages, the rest are sent apart, so one bad or stranger's token can't stop the others."""
+    messages, the rest are sent apart, so one bad or stranger's token can't stop the others.
+    Returns how many of the messages Expo took."""
     request = urllib.request.Request(
         EXPO_PUSH_URL,
         data=json.dumps(batch).encode("utf-8"),
@@ -195,22 +199,20 @@ def _send_batch(batch: list[dict], headers: dict, splits: int = 0) -> None:
             # another app): Expo refuses it all. Each project's phones go in a request of
             # their own.
             log_event("push_split_by_project", "Push sent apart by project", projects=len(groups))
-            for group in groups:
-                _send_batch(group, headers, MOST_SPLITS)
-            return
+            return sum(_send_batch(group, headers, MOST_SPLITS) for group in groups)
         refused = 400 <= error.code < 500 and error.code not in (401, 403, 408, 429)
         if refused and len(batch) > 1 and splits < MOST_SPLITS:
             # Something in the request was refused: each half goes on its own, so only the
             # part with the bad message is lost.
             middle = len(batch) // 2
-            _send_batch(batch[:middle], headers, splits + 1)
-            _send_batch(batch[middle:], headers, splits + 1)
-            return
+            return _send_batch(batch[:middle], headers, splits + 1) + _send_batch(
+                batch[middle:], headers, splits + 1
+            )
         _log_failed(batch, f"HTTP {error.code}")
-        return
+        return 0
     except (urllib.error.URLError, TimeoutError, ValueError) as error:
         _log_failed(batch, type(error).__name__)
-        return
+        return 0
 
     gone, failed = [], 0
     for sent, ticket in zip(batch, tickets, strict=False):
@@ -229,6 +231,7 @@ def _send_batch(batch: list[dict], headers: dict, splits: int = 0) -> None:
         removedPhones=len(gone),
         failed=failed,
     )
+    return len(batch) - len(gone) - failed
 
 
 def _error_body(error: urllib.error.HTTPError) -> dict:
@@ -418,7 +421,12 @@ def notify_price_drop(store_id: str, product_id: str, old_price: int) -> None:
 
     Only for a product customers can see and buy. Sent when no drop was announced for it
     yet, when the new price is lower than the last one announced (and that was a day or more
-    ago), or a week after the last one."""
+    ago), or a week after the last one.
+
+    The announcement is claimed before sending, so two quick price changes can't both send
+    it. When no notification gets through (Expo down or refusing), the claim is given back,
+    so the next price drop is announced."""
+    claimed = None
     try:
         with open_database() as connection:
             with connection.cursor() as cursor:
@@ -436,6 +444,16 @@ def notify_price_drop(store_id: str, product_id: str, old_price: int) -> None:
                 if product is None or product[1] >= old_price:
                     return
                 name, price = product
+                # The last announcement, kept to give it back if nothing gets through.
+                cursor.execute(
+                    """
+                    SELECT price_iqd, sent_at FROM wasl_price_drop_notices
+                    WHERE store_id = %s AND product_id = %s
+                    FOR UPDATE
+                    """,
+                    (store_id, product_id),
+                )
+                before = cursor.fetchone()
                 # Claims the announcement; nothing comes back when it was announced already.
                 cursor.execute(
                     """
@@ -446,12 +464,14 @@ def notify_price_drop(store_id: str, product_id: str, old_price: int) -> None:
                     WHERE (n.price_iqd > EXCLUDED.price_iqd
                            AND n.sent_at <= now() - interval '1 day')
                        OR n.sent_at <= now() - interval '7 days'
-                    RETURNING n.product_id
+                    RETURNING n.sent_at
                     """,
                     (store_id, product_id, price),
                 )
-                if cursor.fetchone() is None:
+                claim = cursor.fetchone()
+                if claim is None:
                     return
+                claimed = (before, claim[0])
                 cursor.execute(
                     "SELECT token, language FROM wasl_push_devices WHERE product_ids @> ARRAY[%s]::text[]",
                     (product_id,),
@@ -459,7 +479,7 @@ def notify_price_drop(store_id: str, product_id: str, old_price: int) -> None:
                 devices = cursor.fetchall()
         if not devices:
             return
-        send(
+        sent = send(
             [
                 message(
                     token,
@@ -473,11 +493,47 @@ def notify_price_drop(store_id: str, product_id: str, old_price: int) -> None:
                 for token, language in devices
             ]
         )
-        log_event("price_drop_sent", count=len(devices))
+        if sent == 0:
+            give_back_price_drop(store_id, product_id, *claimed)
+            log_event("price_drop_not_sent", "Price drop not sent, it can be announced again")
+            return
+        claimed = None  # Sent: kept, whatever happens next.
+        log_event("price_drop_sent", "Price drop alerts sent", count=sent)
     except Exception:
         logger.exception(
             "Price drop notification failed", extra={"fields": {"event": "push_failed"}}
         )
+        if claimed is not None:
+            try:
+                give_back_price_drop(store_id, product_id, *claimed)
+            except Exception:
+                logger.exception(
+                    "Price drop claim not given back", extra={"fields": {"event": "push_failed"}}
+                )
+
+
+def give_back_price_drop(store_id: str, product_id: str, before, claimed_at) -> None:
+    """Undo a price drop's claim that nothing was sent for: back to the last announcement, or
+    no row when there was none. Only while the claim is still this one (sent_at), so a later
+    announcement is never undone."""
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            if before is None:
+                cursor.execute(
+                    """
+                    DELETE FROM wasl_price_drop_notices
+                    WHERE store_id = %s AND product_id = %s AND sent_at = %s
+                    """,
+                    (store_id, product_id, claimed_at),
+                )
+            else:
+                cursor.execute(
+                    """
+                    UPDATE wasl_price_drop_notices SET price_iqd = %s, sent_at = %s
+                    WHERE store_id = %s AND product_id = %s AND sent_at = %s
+                    """,
+                    (*before, store_id, product_id, claimed_at),
+                )
 
 
 def send_low_stock_alerts() -> None:

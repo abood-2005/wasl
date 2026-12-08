@@ -51,6 +51,29 @@ class PretendExpo:
 
 
 class PushBatchTests(unittest.TestCase):
+    def count(self, urlopen, messages):
+        """What send() says Expo took."""
+        with (
+            mock.patch.object(push.urllib.request, "urlopen", urlopen),
+            mock.patch.object(push, "log_event"),
+            mock.patch.object(push, "forget_devices"),
+            mock.patch.object(push.logger, "warning"),
+        ):
+            return push.send(messages)
+
+    def test_send_says_how_many_got_through(self):
+        good = [token(f"good{n}") for n in range(149)]
+        expo = PretendExpo({})
+        self.assertEqual(self.count(expo.urlopen, [message(t) for t in good]), 149)
+        with_bad = good[:40] + [token("bad")] + good[40:]
+        self.assertEqual(self.count(PretendExpo({}).urlopen, [message(t) for t in with_bad]), 149)
+
+    def test_send_says_none_when_expo_is_away(self):
+        def away(request, timeout):
+            raise urllib.error.URLError("no route")
+
+        self.assertEqual(self.count(away, [message(token("a")), message(token("b"))]), 0)
+
     def send(self, expo, messages):
         with (
             mock.patch.object(push.urllib.request, "urlopen", expo.urlopen),
