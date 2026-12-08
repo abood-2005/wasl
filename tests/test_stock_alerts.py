@@ -2,6 +2,7 @@
 
 import unittest
 from contextlib import contextmanager
+from datetime import datetime
 from unittest import mock
 
 from fastapi import HTTPException
@@ -126,6 +127,79 @@ class SendTests(unittest.TestCase):
     def test_arabic_names_of_the_piece(self):
         self.assertEqual(push.piece_words("ar", "Black", "Small"), " (أسود، صغير)")
         self.assertEqual(push.piece_words("en", "", ""), "")
+
+
+MADE = datetime(2026, 12, 1, 9, 0)
+BLACK = (TOKEN, "p1", "Black", "Medium", "s1", MADE)
+OTHER = ("ExponentPushToken[b]", "p1", "Black", "Medium", "s1", MADE)
+
+
+def two_claimed():
+    """Two phones waited for Black, Medium; both alerts are claimed."""
+    rows = [
+        (TOKEN, "p1", "Black", "Medium", "Dress", COLOURS, 2, "en"),
+        (OTHER[0], "p1", "Black", "Medium", "Dress", COLOURS, 2, "ar"),
+    ]
+    return PretendDatabase(rows=[rows, [BLACK, OTHER]])
+
+
+def run_with(database, send):
+    with (
+        mock.patch.object(push, "open_database", database.open),
+        mock.patch.object(push, "send", send),
+        mock.patch.object(push, "log_event"),
+    ):
+        push.send_back_in_stock_alerts()
+
+
+class PutBackTests(unittest.TestCase):
+    """An alert whose notification didn't get through for a passing reason is put back."""
+
+    def test_all_sent_nothing_put_back(self):
+        database = two_claimed()
+        run_with(database, lambda messages, retry: len(messages))
+        self.assertEqual(len(database.statements), 3)
+
+    def test_expo_away_puts_them_all_back(self):
+        def away(messages, retry):
+            retry.extend(messages)
+            return 0
+
+        database = two_claimed()
+        run_with(database, away)
+        sql, values = database.statements[3]
+        self.assertTrue(sql.startswith("INSERT INTO wasl_stock_alerts"))
+        self.assertIn("ON CONFLICT DO NOTHING", sql)
+        self.assertIn("FROM wasl_push_devices", sql)  # not for a phone that's gone
+        self.assertEqual(
+            values,
+            (
+                [TOKEN, OTHER[0]],
+                ["p1", "p1"],
+                ["Black", "Black"],
+                ["Medium", "Medium"],
+                ["s1", "s1"],
+                [MADE, MADE],  # same day made: still ends on time
+            ),
+        )
+
+    def test_only_the_ones_not_through_are_put_back(self):
+        def one_lost(messages, retry):
+            retry.append(messages[1])
+            return 1
+
+        database = two_claimed()
+        run_with(database, one_lost)
+        self.assertEqual(database.statements[3][1][0], [OTHER[0]])
+
+    def test_a_crash_while_sending_puts_them_back(self):
+        def broken(messages, retry):
+            raise RuntimeError("network stack broke")
+
+        database = two_claimed()
+        with self.assertRaises(RuntimeError):  # the minute loop logs it
+            run_with(database, broken)
+        self.assertEqual(database.statements[3][1][0], [TOKEN, OTHER[0]])
 
 
 if __name__ == "__main__":

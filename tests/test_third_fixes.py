@@ -68,6 +68,49 @@ class PushBatchTests(unittest.TestCase):
         with_bad = good[:40] + [token("bad")] + good[40:]
         self.assertEqual(self.count(PretendExpo({}).urlopen, [message(t) for t in with_bad]), 149)
 
+    def kept(self, urlopen, messages):
+        """The messages send() says are worth sending again later."""
+        retry = []
+        with (
+            mock.patch.object(push.urllib.request, "urlopen", urlopen),
+            mock.patch.object(push, "log_event"),
+            mock.patch.object(push, "forget_devices"),
+            mock.patch.object(push.logger, "warning"),
+        ):
+            push.send(messages, retry)
+        return [m["to"] for m in retry]
+
+    def test_expo_away_or_down_is_worth_another_go(self):
+        def away(request, timeout):
+            raise urllib.error.URLError("no route")
+
+        def down(request, timeout):
+            raise urllib.error.HTTPError("u", 503, "Down", {}, io.BytesIO(b"{}"))
+
+        pair = [message(token("a")), message(token("b"))]
+        self.assertEqual(self.kept(away, pair), [token("a"), token("b")])
+        self.assertEqual(self.kept(down, pair), [token("a"), token("b")])
+
+    def test_a_refused_message_is_not_tried_again(self):
+        good = [token(f"good{n}") for n in range(9)]
+        with_bad = [message(t) for t in good[:4] + [token("bad")] + good[4:]]
+        self.assertEqual(self.kept(PretendExpo({}).urlopen, with_bad), [])
+
+    def test_only_a_busy_phone_is_tried_again(self):
+        def tickets(request, timeout):
+            answer = {
+                "data": [
+                    {"status": "ok"},
+                    {"status": "error", "details": {"error": "MessageRateExceeded"}},
+                    {"status": "error", "details": {"error": "DeviceNotRegistered"}},
+                    {"status": "error", "details": {"error": "MessageTooBig"}},
+                ]
+            }
+            return io.BytesIO(json.dumps(answer).encode())
+
+        four = [message(token(name)) for name in ("ok", "busy", "gone", "big")]
+        self.assertEqual(self.kept(tickets, four), [token("busy")])
+
     def test_send_says_none_when_expo_is_away(self):
         def away(request, timeout):
             raise urllib.error.URLError("no route")

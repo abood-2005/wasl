@@ -162,15 +162,20 @@ def forget_devices(tokens: list[str]) -> None:
             cursor.execute("DELETE FROM wasl_push_devices WHERE token = ANY(%s)", (tokens,))
 
 
-def send(messages: list[dict]) -> int:
+def send(messages: list[dict], retry: list[dict] | None = None) -> int:
     """Send the messages to Expo, 100 at a time. Returns how many Expo took (0: none got
-    through, such as when Expo couldn't be reached)."""
+    through, such as when Expo couldn't be reached).
+
+    `retry`, when given, gets the messages lost for a passing reason (Expo couldn't be
+    reached, was down or busy), which are worth sending again later; not those Expo refused
+    or whose phone is gone."""
     headers = {"Accept": "application/json", "Content-Type": "application/json"}
     if os.getenv("EXPO_ACCESS_TOKEN"):
         headers["Authorization"] = f"Bearer {os.environ['EXPO_ACCESS_TOKEN']}"
 
+    retry = [] if retry is None else retry
     return sum(
-        _send_batch(messages[start : start + BATCH_SIZE], headers)
+        _send_batch(messages[start : start + BATCH_SIZE], headers, retry)
         for start in range(0, len(messages), BATCH_SIZE)
     )
 
@@ -179,7 +184,7 @@ def send(messages: list[dict]) -> int:
 MOST_SPLITS = 7
 
 
-def _send_batch(batch: list[dict], headers: dict, splits: int = 0) -> int:
+def _send_batch(batch: list[dict], headers: dict, retry: list[dict], splits: int = 0) -> int:
     """One request to Expo. When Expo refuses the whole request because of some of its
     messages, the rest are sent apart, so one bad or stranger's token can't stop the others.
     Returns how many of the messages Expo took."""
@@ -199,29 +204,35 @@ def _send_batch(batch: list[dict], headers: dict, splits: int = 0) -> int:
             # another app): Expo refuses it all. Each project's phones go in a request of
             # their own.
             log_event("push_split_by_project", "Push sent apart by project", projects=len(groups))
-            return sum(_send_batch(group, headers, MOST_SPLITS) for group in groups)
+            return sum(_send_batch(group, headers, retry, MOST_SPLITS) for group in groups)
         refused = 400 <= error.code < 500 and error.code not in (401, 403, 408, 429)
         if refused and len(batch) > 1 and splits < MOST_SPLITS:
             # Something in the request was refused: each half goes on its own, so only the
             # part with the bad message is lost.
             middle = len(batch) // 2
-            return _send_batch(batch[:middle], headers, splits + 1) + _send_batch(
-                batch[middle:], headers, splits + 1
+            return _send_batch(batch[:middle], headers, retry, splits + 1) + _send_batch(
+                batch[middle:], headers, retry, splits + 1
             )
         _log_failed(batch, f"HTTP {error.code}")
+        if not refused:
+            retry.extend(batch)  # Expo down, busy or not letting us in: worth another go
         return 0
     except (urllib.error.URLError, TimeoutError, ValueError) as error:
         _log_failed(batch, type(error).__name__)
+        retry.extend(batch)
         return 0
 
     gone, failed = [], 0
     for sent, ticket in zip(batch, tickets, strict=False):
         if not isinstance(ticket, dict) or ticket.get("status") != "error":
             continue
-        if (ticket.get("details") or {}).get("error") == "DeviceNotRegistered":
+        reason = (ticket.get("details") or {}).get("error")
+        if reason == "DeviceNotRegistered":
             gone.append(sent["to"])
         else:
             failed += 1
+            if reason == "MessageRateExceeded":
+                retry.append(sent)  # too many to this phone just now
     if gone:
         forget_devices(gone)
     log_event(
@@ -583,7 +594,11 @@ ALERT_DAYS = 90
 
 def send_back_in_stock_alerts() -> None:
     """Tell the phones waiting for a product, colour or size (wasl_stock_alerts,
-    backend/stock_alerts.py) that it has stock again, once, and remove their alerts."""
+    backend/stock_alerts.py) that it has stock again, once, and remove their alerts.
+
+    The alerts are claimed (removed) before sending, so each is sent once. Those whose
+    notification didn't get through for a passing reason (Expo down or busy) are put back,
+    so the next round (about a minute later) tries again."""
     with open_database() as connection:
         with connection.cursor() as cursor:
             cursor.execute(
@@ -614,26 +629,71 @@ def send_back_in_stock_alerts() -> None:
                     AS b (token, product_id, color, size)
                 WHERE a.token = b.token AND a.product_id = b.product_id
                   AND a.color = b.color AND a.size = b.size
-                RETURNING a.token, a.product_id, a.color, a.size
+                RETURNING a.token, a.product_id, a.color, a.size, a.store_id, a.created_at
                 """,
                 tuple([row[index] for row in back] for index in range(4)),
             )
-            claimed = set(cursor.fetchall())
-    messages = [
-        message(
-            token,
-            language,
-            BACK_IN_STOCK_TEXT,
-            f"/product/{product_id}",
-            product=name,
-            piece=piece_words(language, color, size),
+            # (token, product, colour, size) -> the whole alert, to put it back if needed
+            claimed = {tuple(alert[:4]): alert for alert in cursor.fetchall()}
+    alerts = [
+        (
+            claimed[(token, product_id, color, size)],
+            message(
+                token,
+                language,
+                BACK_IN_STOCK_TEXT,
+                f"/product/{product_id}",
+                product=name,
+                piece=piece_words(language, color, size),
+            ),
         )
         for token, product_id, color, size, name, _data, _stock, language in back
         if (token, product_id, color, size) in claimed
     ]
-    if messages:
-        send(messages)
-        log_event("back_in_stock_sent", "Back-in-stock alerts sent", count=len(messages))
+    if not alerts:
+        return
+    retry: list[dict] = []
+    try:
+        sent = send([note for _alert, note in alerts], retry)
+    except Exception:
+        put_back_stock_alerts([alert for alert, _note in alerts])
+        raise
+    again = {id(note) for note in retry}
+    put_back_stock_alerts([alert for alert, note in alerts if id(note) in again])
+    log_event(
+        "back_in_stock_sent",
+        "Back-in-stock alerts sent",
+        count=sent,
+        triedAgainLater=len(again),
+    )
+
+
+def put_back_stock_alerts(alerts: list[tuple]) -> None:
+    """Put claimed back-in-stock alerts back, as they were (same day made, so they still end
+    after ALERT_DAYS), for the next round to try again. Not for a phone or product that is
+    gone meanwhile, nor over an alert asked for again meanwhile."""
+    if not alerts:
+        return
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                INSERT INTO wasl_stock_alerts
+                    (token, product_id, color, size, store_id, created_at)
+                SELECT b.token, b.product_id, b.color, b.size, b.store_id, b.created_at
+                FROM unnest(%s::text[], %s::text[], %s::text[], %s::text[], %s::text[],
+                            %s::timestamptz[])
+                    AS b (token, product_id, color, size, store_id, created_at)
+                WHERE EXISTS (SELECT 1 FROM wasl_push_devices AS d WHERE d.token = b.token)
+                  AND EXISTS (
+                      SELECT 1 FROM wasl_products AS p
+                      WHERE p.store_id = b.store_id AND p.id = b.product_id
+                  )
+                ON CONFLICT DO NOTHING
+                """,
+                tuple([alert[index] for alert in alerts] for index in range(6)),
+            )
+    log_event("back_in_stock_put_back", "Back-in-stock alerts kept for later", count=len(alerts))
 
 
 def start_low_stock_alerts() -> threading.Event:
