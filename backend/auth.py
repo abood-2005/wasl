@@ -478,7 +478,7 @@ def current_store(identity: dict = Depends(require_store)):
             cursor.execute(
                 """
                 SELECT s.name, a.name, a.created_at,
-                       s.photo_bytes IS NOT NULL, s.photo_version
+                       s.photo_version IS NOT NULL, s.photo_version
                 FROM wasl_stores AS s
                 JOIN wasl_store_accounts AS a
                   ON a.store_id = s.id

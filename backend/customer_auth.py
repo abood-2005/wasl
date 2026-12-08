@@ -39,6 +39,7 @@ from backend.observability import log_context, log_event
 from backend.otpiq import OtpiqError
 from backend.otpiq import configured as otpiq_configured
 from backend.otpiq import send_code as send_otpiq_code
+from backend.photo_store import forget
 from backend.whatsapp import WhatsAppError
 from backend.whatsapp import configured as whatsapp_configured
 from backend.whatsapp import send_code as send_whatsapp_code
@@ -462,20 +463,23 @@ def sign_out(
                 )
 
 
-def delete_customer(cursor, customer_id: str, phone: str) -> None:
+def delete_customer(cursor, customer_id: str, phone: str) -> list[str]:
     """Delete the account for good: the customer, their sessions, codes and Favorites are
     removed. Their past orders stay with the stores (who sold what, to which name and address)
     but no longer belong to an account; the photos they added to ratings are deleted. Also used
-    by the admin site (admin_customers.py)."""
+    by the admin site (admin_customers.py). Returns the R2 keys of those photos, for the
+    caller to delete from R2 once this is saved (photo_store.forget)."""
     cursor.execute(
         """
         DELETE FROM wasl_rating_photos AS ph
         USING wasl_orders AS o
         WHERE o.store_id = ph.store_id AND o.reference = ph.order_reference
           AND o.customer_id = %s
+        RETURNING ph.photo_key
         """,
         (customer_id,),
     )
+    photo_keys = [row[0] for row in cursor.fetchall() if row[0]]
     cursor.execute(
         """
         UPDATE wasl_orders SET data = data #- '{rating,photoVersion}'
@@ -489,6 +493,7 @@ def delete_customer(cursor, customer_id: str, phone: str) -> None:
     cursor.execute("DELETE FROM wasl_customer_sessions WHERE customer_id = %s", (customer_id,))
     cursor.execute("DELETE FROM wasl_customer_codes WHERE phone = %s", (phone,))
     cursor.execute("DELETE FROM wasl_customers WHERE id = %s", (customer_id,))
+    return photo_keys
 
 
 @router.delete("/me", status_code=status.HTTP_204_NO_CONTENT)
@@ -496,5 +501,6 @@ def delete_me(customer: dict = Depends(require_customer)):
     """Delete the account for good (the app stores require this); see delete_customer."""
     with open_database() as connection:
         with connection.cursor() as cursor:
-            delete_customer(cursor, customer["id"], customer["phone"])
+            photo_keys = delete_customer(cursor, customer["id"], customer["phone"])
+    forget(photo_keys)
     log_event("customer_account_deleted", "Customer deleted their account", actor="customer")

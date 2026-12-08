@@ -41,6 +41,7 @@ from backend.delivery_fees import fee_for
 from backend.free_delivery import baghdad_today, free_delivery_for
 from backend.loyalty_points import plan_spending, points_for, settle_order
 from backend.observability import log_event
+from backend.photo_store import forget, save_now
 from backend.rating_photos import Base64Photo, read_rating_photo, save_rating_photo
 from backend.store_helpers import (
     Color,
@@ -208,7 +209,7 @@ def order_json(row) -> dict:
 
 
 ORDER_SELECT = """
-    SELECT o.store_id, s.name, s.photo_bytes IS NOT NULL, s.photo_version, o.reference, o.data,
+    SELECT o.store_id, s.name, s.photo_version IS NOT NULL, s.photo_version, o.reference, o.data,
            CASE WHEN s.exchanges_allowed THEN s.exchange_days END
     FROM wasl_orders AS o JOIN wasl_stores AS s ON s.id = o.store_id
 """
@@ -251,7 +252,7 @@ def take_from_stock(cursor, store_id: str, wanted: dict) -> list[dict]:
     for product_id in sorted({product_id for product_id, _, _ in wanted}):
         cursor.execute(
             """
-            SELECT data, photo_bytes IS NOT NULL, photo_version FROM wasl_products
+            SELECT data, photo_version IS NOT NULL, photo_version FROM wasl_products
             WHERE store_id = %s AND id = %s AND deleted_at IS NULL AND hidden_at IS NULL
             FOR UPDATE
             """,
@@ -753,6 +754,11 @@ def change_my_order_address(
             )
 
 
+def check_can_rate(order: dict) -> None:
+    if order.get("status") != "Delivered" or order.get("rating"):
+        raise problem(409, "cannot_rate", "Only a delivered order can be rated, and only once.")
+
+
 @router.post("/orders/{store_id}/{reference}/rating")
 def rate_my_order(
     store_id: str,
@@ -769,14 +775,18 @@ def rate_my_order(
             photo = read_rating_photo(request.photo)
         except ValueError as error:
             raise problem(422, "bad_photo", str(error)) from None
+        # Into R2 before the order is locked too, and only for an order that can be rated
+        # now. If the rating is still refused below, the file no row names is deleted by
+        # the daily sweep (backend/photo_store.py).
+        with open_database() as connection:
+            with connection.cursor() as cursor:
+                check_can_rate(lock_my_order(cursor, customer, store_id, reference))
+        photo = (*photo, save_now("ratings", *photo))
     with open_database() as connection:
         with connection.cursor() as cursor:
             lock_active_store(cursor, store_id, lock="share")
             order = lock_my_order(cursor, customer, store_id, reference)
-            if order.get("status") != "Delivered" or order.get("rating"):
-                raise problem(
-                    409, "cannot_rate", "Only a delivered order can be rated, and only once."
-                )
+            check_can_rate(order)
             in_order = {line["productId"] for line in order_lines(cursor, store_id, reference)}
             photo_product = request.photoProduct
             if photo and photo_product is None and len(in_order) == 1:
@@ -832,15 +842,20 @@ def delete_my_rating_photo(
 ):
     """The customer deletes the photo of their rating, for good, even after it was published.
     The stars and the comment stay. Deleting it again changes nothing."""
+    gone = []
     with open_database() as connection:
         with connection.cursor() as cursor:
             order = lock_my_order(cursor, customer, store_id, reference)
             rating = order.get("rating")
             if isinstance(rating, dict) and rating.get("photoVersion"):
                 cursor.execute(
-                    "DELETE FROM wasl_rating_photos WHERE store_id = %s AND order_reference = %s",
+                    """
+                    DELETE FROM wasl_rating_photos WHERE store_id = %s AND order_reference = %s
+                    RETURNING photo_key
+                    """,
                     (store_id, reference),
                 )
+                gone = [row[0] for row in cursor.fetchall()]
                 cursor.execute(
                     """
                     UPDATE wasl_orders
@@ -865,4 +880,7 @@ def delete_my_rating_photo(
             cursor.execute(
                 ORDER_SELECT + " WHERE o.store_id = %s AND o.reference = %s", (store_id, reference)
             )
-            return order_json(cursor.fetchone())
+            answer = order_json(cursor.fetchone())
+    # Gone from R2 too, once the delete is saved.
+    forget(gone)
+    return answer

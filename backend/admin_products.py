@@ -17,13 +17,14 @@ can fix it, but can't show it again. Both actions go into the store's activity l
 import re
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, StringConstraints
 
 from backend.admin_activity import record_admin_activity
 from backend.auth import require_admin
 from backend.database import open_database
 from backend.observability import log_event
+from backend.store_helpers import photo_response
 
 router = APIRouter(prefix="/api/admin/products", tags=["admin"])
 
@@ -32,7 +33,7 @@ NOT_FOUND = "Product not found."
 # Each filter is fixed text from here, never user input.
 FILTERS = {
     "all": "TRUE",
-    "noPhoto": "p.photo_bytes IS NULL",
+    "noPhoto": "p.photo_version IS NULL",
     "noCategory": "p.category_id IS NULL",
     "priceZero": "coalesce(p.price_iqd, 0) = 0",
     "outOfStock": "coalesce(p.stock, 0) <= 0",
@@ -58,7 +59,7 @@ def list_products(
             cursor.execute(
                 f"""
                 SELECT p.store_id, s.name, p.id, p.name, p.sku, p.price_iqd, p.stock,
-                       c.name_en, p.photo_bytes IS NOT NULL, p.photo_version, p.created_at,
+                       c.name_en, p.photo_version IS NOT NULL, p.photo_version, p.created_at,
                        p.hidden_at, p.hidden_reason, p.hidden_by
                 FROM wasl_products AS p
                 JOIN wasl_stores AS s ON s.id = p.store_id
@@ -124,19 +125,17 @@ def product_photo(store_id: str, product_id: str, _admin: str = Depends(require_
         with connection.cursor() as cursor:
             cursor.execute(
                 """
-                SELECT photo_bytes, photo_content_type FROM wasl_products
-                WHERE store_id = %s AND id = %s AND photo_bytes IS NOT NULL
+                SELECT photo_key, photo_bytes, photo_content_type, photo_version
+                FROM wasl_products WHERE store_id = %s AND id = %s
                 """,
                 (store_id, product_id),
             )
             row = cursor.fetchone()
-    if row is None:
-        raise HTTPException(status_code=404, detail="Photo not found.")
-    return Response(
-        content=bytes(row[0]),
-        media_type=row[1] or "image/jpeg",
-        headers={"Cache-Control": "private, no-store"},
+    response = photo_response(
+        row, requested_version=None, if_none_match=None, not_found="Photo not found."
     )
+    response.headers["Cache-Control"] = "private, no-store"
+    return response
 
 
 def find_product(cursor, store_id: str, product_id: str):

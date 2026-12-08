@@ -96,7 +96,7 @@ def store_health(_admin: str = Depends(require_admin)):
                 LEFT JOIN (
                     SELECT store_id,
                            count(*) AS products,
-                           count(*) FILTER (WHERE photo_bytes IS NULL) AS no_photo,
+                           count(*) FILTER (WHERE photo_version IS NULL) AS no_photo,
                            count(*) FILTER (WHERE coalesce(stock, 0) <= 0) AS out_of_stock,
                            count(*) FILTER (WHERE hidden_at IS NOT NULL) AS hidden
                     FROM wasl_products

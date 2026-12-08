@@ -171,7 +171,7 @@ def get_review_photo(
             store_id = store_of(cursor, product_id)
             cursor.execute(
                 """
-                SELECT ph.photo_bytes, ph.photo_content_type, ph.photo_version
+                SELECT ph.photo_key, ph.photo_bytes, ph.photo_content_type, ph.photo_version
                 FROM wasl_product_reviews AS r
                 JOIN wasl_orders AS o
                   ON o.store_id = r.store_id AND o.reference = r.order_reference

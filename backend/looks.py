@@ -27,6 +27,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query
 
+from backend import photo_store, r2
 from backend.customer_stores import (
     PRODUCT_COLUMN_COUNT,
     PRODUCT_COLUMNS,
@@ -58,7 +59,7 @@ FROM_LOOKS = """
     JOIN wasl_stores AS s ON s.id = p.store_id
 """
 # A fingerprint counts only while it is of the product's current photo.
-CURRENT_LOOK = "p.photo_bytes IS NOT NULL AND l.photo_version = p.photo_version"
+CURRENT_LOOK = "p.photo_version IS NOT NULL AND l.photo_version = p.photo_version"
 
 
 class LooksError(Exception):
@@ -179,7 +180,7 @@ def fingerprint_some(limit: int = PER_RUN) -> int:
                 FROM wasl_products AS p
                 LEFT JOIN wasl_product_looks AS l
                   ON l.store_id = p.store_id AND l.product_id = p.id
-                WHERE p.deleted_at IS NULL AND p.photo_bytes IS NOT NULL
+                WHERE p.deleted_at IS NULL
                   AND p.photo_version IS NOT NULL AND p.photo_content_type = ANY(%s)
                   AND (l.product_id IS NULL OR l.photo_version <> p.photo_version)
                 ORDER BY p.created_at DESC NULLS LAST, p.id
@@ -197,9 +198,9 @@ def fingerprint_some(limit: int = PER_RUN) -> int:
             with connection.cursor() as cursor:
                 cursor.execute(
                     """
-                    SELECT photo_bytes FROM wasl_products
+                    SELECT photo_key, photo_bytes FROM wasl_products
                     WHERE store_id = %s AND id = %s AND photo_version = %s
-                      AND deleted_at IS NULL AND photo_bytes IS NOT NULL
+                      AND deleted_at IS NULL
                     """,
                     (store_id, product_id, version),
                 )
@@ -207,7 +208,17 @@ def fingerprint_some(limit: int = PER_RUN) -> int:
         if found is None:
             continue  # Deleted or changed since; the next run sees the new photo.
         try:
-            (vector,), pixels = fingerprints([(bytes(found[0]), kind)])
+            image = photo_store.load(found[0]) if found[0] is not None else found[1]
+        except r2.R2Error as error:
+            # R2 away: the rest wait for the next run, like Voyage being away.
+            logger.warning("Product look skipped: %s", error)
+            _note_failure(key, version, now)
+            break
+        if image is None:
+            _refused[key] = version  # Missing in R2: not asked again until the photo changes.
+            continue
+        try:
+            (vector,), pixels = fingerprints([(bytes(image), kind)])
         except LooksError as error:
             logger.warning("Product look failed: %s", error)
             if error.refused:

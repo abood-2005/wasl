@@ -20,6 +20,7 @@ from backend.auth import require_permission
 from backend.database import open_database
 from backend.observability import log_event
 from backend.permissions import Permission
+from backend.photo_store import save_upload
 from backend.photos import read_photo_upload
 from backend.push import notify_new_products, notify_price_drop
 from backend.store_helpers import (
@@ -71,7 +72,7 @@ def list_products(identity: dict = Depends(require_permission(Permission.VIEW_PR
         with connection.cursor() as cursor:
             cursor.execute(
                 """
-                SELECT p.id, p.data, p.deleted_at, p.photo_bytes IS NOT NULL AS has_photo,
+                SELECT p.id, p.data, p.deleted_at, p.photo_version IS NOT NULL AS has_photo,
                        p.photo_version,
                        -- Each colour's photo version: {"Black": "3fa2..."}.
                        (SELECT jsonb_object_agg(c.color, c.photo_version)
@@ -605,7 +606,7 @@ def get_product_photo(
         with connection.cursor() as cursor:
             cursor.execute(
                 """
-                SELECT photo_bytes, photo_content_type, photo_version
+                SELECT photo_key, photo_bytes, photo_content_type, photo_version
                 FROM wasl_products
                 WHERE store_id = %s
                   AND id = %s
@@ -630,13 +631,15 @@ async def update_product_photo(
     identity: dict = Depends(require_permission(Permission.MANAGE_PRODUCTS)),
 ):
     image, content_type = await read_photo_upload(request, keep_transparency=False)
+    key = await save_upload("products", image, content_type)
 
     with open_database() as connection:
         with connection.cursor() as cursor:
             cursor.execute(
                 """
                 UPDATE wasl_products AS p
-                SET photo_bytes = %s, photo_content_type = %s, photo_version = %s
+                SET photo_key = %s, photo_bytes = NULL, photo_content_type = %s,
+                    photo_version = %s
                 FROM wasl_stores AS s
                 WHERE p.store_id = s.id
                   AND s.deleted_at IS NULL
@@ -645,7 +648,7 @@ async def update_product_photo(
                   AND p.deleted_at IS NULL
                 RETURNING p.name, p.sku
                 """,
-                (image, content_type, photo_version(image), identity["store_id"], product_id),
+                (key, content_type, photo_version(image), identity["store_id"], product_id),
             )
             row = cursor.fetchone()
             if row is None:
@@ -688,7 +691,7 @@ def get_product_color_photo(
         with connection.cursor() as cursor:
             cursor.execute(
                 """
-                SELECT c.photo_bytes, c.photo_content_type, c.photo_version
+                SELECT c.photo_key, c.photo_bytes, c.photo_content_type, c.photo_version
                 FROM wasl_product_color_photos AS c
                 JOIN wasl_products AS p ON p.store_id = c.store_id AND p.id = c.product_id
                 WHERE c.store_id = %s AND c.product_id = %s AND c.color = %s
@@ -715,6 +718,7 @@ async def update_product_color_photo(
 ):
     """The photo the app shows when the customer chooses this colour."""
     image, content_type = await read_photo_upload(request, keep_transparency=False)
+    key = await save_upload("colors", image, content_type)
 
     with open_database() as connection:
         with connection.cursor() as cursor:
@@ -723,10 +727,11 @@ async def update_product_color_photo(
             cursor.execute(
                 """
                 INSERT INTO wasl_product_color_photos
-                    (store_id, product_id, color, photo_bytes, photo_content_type, photo_version)
+                    (store_id, product_id, color, photo_key, photo_content_type, photo_version)
                 VALUES (%s, %s, %s, %s, %s, %s)
                 ON CONFLICT (store_id, product_id, color) DO UPDATE
-                SET photo_bytes = EXCLUDED.photo_bytes,
+                SET photo_key = EXCLUDED.photo_key,
+                    photo_bytes = NULL,
                     photo_content_type = EXCLUDED.photo_content_type,
                     photo_version = EXCLUDED.photo_version
                 """,
@@ -734,7 +739,7 @@ async def update_product_color_photo(
                     identity["store_id"],
                     product_id,
                     color,
-                    image,
+                    key,
                     content_type,
                     photo_version(image),
                 ),

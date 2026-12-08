@@ -39,7 +39,7 @@ FROM_PRODUCTS = "FROM wasl_products AS p JOIN wasl_stores AS s ON s.id = p.store
 EXISTING = "p.deleted_at IS NULL AND s.deleted_at IS NULL AND p.hidden_at IS NULL"
 # A product page also shows its store, so these follow PRODUCT_COLUMNS there.
 STORE_COLUMNS = (
-    "s.id, s.name, s.seller_profile, s.photo_bytes IS NOT NULL, s.photo_version, "
+    "s.id, s.name, s.seller_profile, s.photo_version IS NOT NULL, s.photo_version, "
     + store_rating_columns("s.id")
     + ", s.free_delivery"
 )

@@ -3,6 +3,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from backend.auth import require_permission, require_ready_store
 from backend.database import open_database
 from backend.permissions import Permission
+from backend.photo_store import save_upload
 from backend.photos import read_photo_upload
 from backend.store_helpers import photo_response, photo_version, record_store_activity
 
@@ -19,7 +20,7 @@ def get_store_photo(
         with connection.cursor() as cursor:
             cursor.execute(
                 """
-                SELECT photo_bytes, photo_content_type, photo_version
+                SELECT photo_key, photo_bytes, photo_content_type, photo_version
                 FROM wasl_stores
                 WHERE id = %s AND deleted_at IS NULL
                 """,
@@ -39,13 +40,15 @@ async def update_store_photo(
 ):
     # A logo with a see-through background keeps it (stays PNG).
     image, content_type = await read_photo_upload(request, keep_transparency=True)
+    key = await save_upload("stores", image, content_type)
 
     with open_database() as connection:
         with connection.cursor() as cursor:
             cursor.execute(
                 """
                 UPDATE wasl_stores AS s
-                SET photo_bytes = %s, photo_content_type = %s, photo_version = %s
+                SET photo_key = %s, photo_bytes = NULL, photo_content_type = %s,
+                    photo_version = %s
                 WHERE s.id = %s AND s.deleted_at IS NULL
                   AND EXISTS (
                       SELECT 1 FROM wasl_store_accounts AS a
@@ -59,7 +62,7 @@ async def update_store_photo(
                 RETURNING s.id
                 """,
                 (
-                    image,
+                    key,
                     content_type,
                     photo_version(image),
                     identity["store_id"],

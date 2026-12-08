@@ -23,7 +23,7 @@ router = APIRouter(prefix="/api/customer/banners", tags=["customer"])
 MAX_SHOWN = 10
 
 SHOWN = f"""
-    b.shown AND b.photo_bytes IS NOT NULL
+    b.shown AND b.photo_version IS NOT NULL
     AND (b.last_day IS NULL OR b.last_day >= (now() AT TIME ZONE 'Asia/Baghdad')::date)
     AND (b.link_kind <> 'store' OR EXISTS (
         SELECT 1 FROM wasl_stores AS s WHERE s.id = b.link_target AND s.deleted_at IS NULL
@@ -85,7 +85,7 @@ def get_banner_photo(
         with connection.cursor() as cursor:
             cursor.execute(
                 f"""
-                SELECT b.photo_bytes, b.photo_content_type, b.photo_version
+                SELECT b.photo_key, b.photo_bytes, b.photo_content_type, b.photo_version
                 FROM wasl_banners AS b WHERE b.id = %s AND {SHOWN}
                 """,
                 (banner_id,),

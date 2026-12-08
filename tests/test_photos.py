@@ -99,7 +99,7 @@ class GifTests(unittest.TestCase):
 
     def test_a_gif_can_be_sent(self):
         response = photo_response(
-            (moving_gif(2), "image/gif", "v1"),
+            (None, moving_gif(2), "image/gif", "v1"),
             requested_version="v1",
             if_none_match=None,
             not_found="",

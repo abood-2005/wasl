@@ -283,7 +283,7 @@ def get_rating_photo(
         with connection.cursor() as cursor:
             cursor.execute(
                 """
-                SELECT photo_bytes, photo_content_type, photo_version FROM wasl_rating_photos
+                SELECT photo_key, photo_bytes, photo_content_type, photo_version FROM wasl_rating_photos
                 WHERE store_id = %s AND order_reference = %s
                 """,
                 (store_id, reference),

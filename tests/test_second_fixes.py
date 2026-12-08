@@ -35,8 +35,8 @@ class PretendDatabase:
                         for store, product, version in database.products
                         if product not in database.saved
                     ]
-                elif "SELECT photo_bytes" in sql:
-                    self.result = [(b"photo of " + values[1].encode(),)]
+                elif "SELECT photo_key, photo_bytes" in sql:
+                    self.result = [(None, b"photo of " + values[1].encode())]
                 else:
                     database.saved.append(values[1])
                     self.result = []

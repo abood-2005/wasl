@@ -64,7 +64,9 @@ from backend.order_exchanges import customer_router as exchanges_customer_router
 from backend.order_exchanges import store_router as exchanges_store_router
 from backend.order_reminders import start_order_reminders
 from backend.origin_guard import OriginGuardMiddleware
+from backend.photo_store import start_photo_jobs
 from backend.push import start_low_stock_alerts
+from backend.r2 import SETTINGS as R2_SETTINGS
 from backend.rating_photos import customer_router as customer_rating_photos_router
 from backend.rating_photos import store_router as store_rating_photos_router
 from backend.security_headers import SecurityHeadersMiddleware
@@ -102,8 +104,9 @@ def missing_settings() -> list[str]:
     """The protection settings this environment needs but doesn't have."""
     if relaxed():
         return []
-    # Without ORIGIN_SECRET the API would answer requests that went around Cloudflare.
-    return [name for name in ("ORIGIN_SECRET",) if not os.getenv(name, "").strip()]
+    # Without ORIGIN_SECRET the API would answer requests that went around Cloudflare; without
+    # the R2 settings no photo could be saved or shown (backend/photo_store.py).
+    return [name for name in ("ORIGIN_SECRET", *R2_SETTINGS) if not os.getenv(name, "").strip()]
 
 
 @asynccontextmanager
@@ -123,7 +126,9 @@ async def lifespan(app: FastAPI):
     stop_order_reminders = start_order_reminders()
     stop_courier_emails = start_courier_emails()
     stop_order_areas = start_order_areas()
+    stop_photo_jobs = start_photo_jobs()
     yield
+    stop_photo_jobs.set()
     stop_order_areas.set()
     stop_courier_emails.set()
     stop_order_reminders.set()

@@ -1,4 +1,4 @@
-"""Production doesn't start without ORIGIN_SECRET, the app's sign-out takes the phone off the
+"""Production doesn't start without ORIGIN_SECRET and the R2 settings, the app's sign-out takes the phone off the
 customer's notifications, and logged errors never show the values a database error names."""
 
 import logging
@@ -14,8 +14,8 @@ from backend import customer_auth, main, observability
 
 
 class ProductionSettingsTests(unittest.TestCase):
-    def missing(self, environment, secret=""):
-        values = {"ORIGIN_SECRET": secret}
+    def missing(self, environment, secret="", r2="set"):
+        values = {"ORIGIN_SECRET": secret, **{name: r2 for name in main.R2_SETTINGS}}
         if environment is not None:
             values["RAILWAY_ENVIRONMENT_NAME"] = environment
         with mock.patch.dict(os.environ, values):
@@ -31,9 +31,15 @@ class ProductionSettingsTests(unittest.TestCase):
         self.assertEqual(self.missing("Production"), ["ORIGIN_SECRET"])
         self.assertEqual(self.missing("prod"), ["ORIGIN_SECRET"])
 
+    def test_production_needs_the_r2_settings(self):
+        self.assertEqual(
+            self.missing("production", "s" * 40, r2=""),
+            ["R2_ENDPOINT", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "PHOTOS_BUCKET"],
+        )
+
     def test_test_and_this_computer_do_not(self):
-        self.assertEqual(self.missing("test"), [])
-        self.assertEqual(self.missing(None), [])
+        self.assertEqual(self.missing("test", r2=""), [])
+        self.assertEqual(self.missing(None, r2=""), [])
 
 
 class SignOutTests(unittest.TestCase):

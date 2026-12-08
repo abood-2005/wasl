@@ -176,7 +176,7 @@ def list_event_products(
             cursor.execute(
                 """
                 SELECT ep.store_id, ep.product_id, s.name, p.name, p.price_iqd, p.stock,
-                       p.photo_bytes IS NOT NULL,
+                       p.photo_version IS NOT NULL,
                        p.deleted_at IS NOT NULL OR p.hidden_at IS NOT NULL,
                        ep.asked_at
                 FROM wasl_event_products AS ep

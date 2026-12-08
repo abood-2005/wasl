@@ -139,7 +139,7 @@ class ProductsTests(unittest.TestCase):
         with mock.patch.object(admin_products, "open_database", database.open):
             admin_products.list_products(q="50%", store_id=None, filter="noPhoto", offset=0)
         sql, values = database.statements[0]
-        self.assertIn("p.photo_bytes IS NULL", sql)
+        self.assertIn("p.photo_version IS NULL", sql)
         self.assertEqual(values["text"], "%50\\%%")
 
     def test_next_page(self):

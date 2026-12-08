@@ -29,6 +29,7 @@ from backend.auth import require_admin
 from backend.database import open_database
 from backend.events import TODAY
 from backend.observability import log_event
+from backend.photo_store import save_upload
 from backend.photos import read_photo_upload
 from backend.short_cache import forget_all
 from backend.store_helpers import photo_response, photo_version
@@ -242,7 +243,7 @@ def get_banner_photo(
         with connection.cursor() as cursor:
             cursor.execute(
                 """
-                SELECT photo_bytes, photo_content_type, photo_version
+                SELECT photo_key, photo_bytes, photo_content_type, photo_version
                 FROM wasl_banners WHERE id = %s
                 """,
                 (banner_id,),
@@ -258,16 +259,18 @@ async def update_banner_photo(
     banner_id: str, request: Request, _admin: str = Depends(require_admin)
 ):
     image, content_type = await read_photo_upload(request, keep_transparency=False, allow_gif=True)
+    key = await save_upload("banners", image, content_type)
     with open_database() as connection:
         with connection.cursor() as cursor:
             cursor.execute(
                 """
                 UPDATE wasl_banners
-                SET photo_bytes = %s, photo_content_type = %s, photo_version = %s
+                SET photo_key = %s, photo_bytes = NULL, photo_content_type = %s,
+                    photo_version = %s
                 WHERE id = %s
                 RETURNING id
                 """,
-                (image, content_type, photo_version(image), banner_id),
+                (key, content_type, photo_version(image), banner_id),
             )
             if cursor.fetchone() is None:
                 raise HTTPException(status_code=404, detail=NOT_FOUND)

@@ -26,6 +26,7 @@ from backend.auth import require_admin
 from backend.customer_auth import ascii_digits, delete_customer
 from backend.database import open_database
 from backend.observability import log_event
+from backend.photo_store import forget
 from backend.store_customers import PHONE
 
 router = APIRouter(prefix="/api/admin/customers", tags=["admin"])
@@ -321,7 +322,8 @@ def delete_customer_account(customer_id: str, admin: str = Depends(require_admin
                     status_code=409,
                     detail="Unblock this customer first: deleting lets the number sign up again.",
                 )
-            delete_customer(cursor, customer_id, row[2])
+            photo_keys = delete_customer(cursor, customer_id, row[2])
+    forget(photo_keys)
     log_event(
         "customer_account_deleted",
         "Admin deleted an app customer's account",

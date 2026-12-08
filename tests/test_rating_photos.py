@@ -119,6 +119,7 @@ class PhotoProductTests(unittest.TestCase):
             ),
             mock.patch.object(customer_orders, "order_lines", return_value=lines),
             mock.patch.object(customer_orders, "read_rating_photo", return_value=(b"x", "k")),
+            mock.patch.object(customer_orders, "save_now", return_value="test/ratings/" + "a" * 32),
             mock.patch.object(customer_orders, "save_rating_photo", return_value="v1"),
             mock.patch.object(customer_orders, "record_customer_activity"),
             mock.patch.object(customer_orders, "log_event"),
