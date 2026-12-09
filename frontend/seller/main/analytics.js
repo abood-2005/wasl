@@ -98,13 +98,15 @@ function buckets(days, unit) {
   return months;
 }
 
-// null when there's nothing meaningful to say (no earlier data, or no change).
-function trend(current, previous) {
-  if (previous <= 0) return current > 0 ? { text: "New", up: true } : null;
-  const percent = ((current - previous) / previous) * 100;
-  const shown = Math.abs(percent) < 10 ? percent.toFixed(1) : String(Math.round(percent));
-  if (Number(shown) === 0) return null;
-  return { text: `${percent > 0 ? "+" : ""}${shown}%`, up: percent > 0 };
+// What changed since the period before, as an amount: "+10 orders", "−450,000 IQD"
+// (a percent looks odd after a small week: 1 order to 11 is +1000%). null with no change.
+function trend(current, previous, series) {
+  const difference = current - previous;
+  if (difference === 0) return null;
+  return {
+    text: `${difference > 0 ? "+" : "−"}${series.format(Math.abs(difference))}`,
+    up: difference > 0
+  };
 }
 
 function trendIcon(up) {
@@ -335,7 +337,7 @@ class SellerAnalytics {
       const now = this.data.totals[series.key];
       const then = this.data.beforeTotals[series.key];
       total.textContent = series.short(now);
-      showTrend(badge, trend(now, then), beforeName);
+      showTrend(badge, trend(now, then, series), beforeName);
       before.textContent = `${series.format(then)} ${beforeName}`;
     }
     if (this.selected === "sales" && !showSales) {
@@ -380,7 +382,7 @@ class SellerAnalytics {
     );
     const now = this.data.totals[series.key];
     const then = this.data.beforeTotals[series.key];
-    showTrend(field("trend"), trend(now, then), beforeName);
+    showTrend(field("trend"), trend(now, then, series), beforeName);
     field("total").textContent =
       `${series.format(now)} in ${this.data.name} \u00b7 ${series.format(then)} ${beforeName}`;
 
