@@ -4,10 +4,12 @@ banners may also be GIFs, checked and kept as they are."""
 import asyncio
 import io
 import unittest
+from unittest import mock
 
 from fastapi import HTTPException
 from PIL import Image
 
+from backend import photo_store
 from backend.photos import MAX_GIF_FRAMES, MAX_SIDE, check_gif, prepare_photo, read_photo_upload
 from backend.store_helpers import photo_response
 
@@ -98,12 +100,13 @@ class GifTests(unittest.TestCase):
                 check_gif(data)
 
     def test_a_gif_can_be_sent(self):
-        response = photo_response(
-            (None, moving_gif(2), "image/gif", "v1"),
-            requested_version="v1",
-            if_none_match=None,
-            not_found="",
-        )
+        with mock.patch.object(photo_store, "load", return_value=moving_gif(2)):
+            response = photo_response(
+                ("test/banners/" + "a" * 32, "image/gif", "v1"),
+                requested_version="v1",
+                if_none_match=None,
+                not_found="",
+            )
         self.assertEqual(response.media_type, "image/gif")
 
 

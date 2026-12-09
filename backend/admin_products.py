@@ -125,7 +125,7 @@ def product_photo(store_id: str, product_id: str, _admin: str = Depends(require_
         with connection.cursor() as cursor:
             cursor.execute(
                 """
-                SELECT photo_key, photo_bytes, photo_content_type, photo_version
+                SELECT photo_key, photo_content_type, photo_version
                 FROM wasl_products WHERE store_id = %s AND id = %s
                 """,
                 (store_id, product_id),

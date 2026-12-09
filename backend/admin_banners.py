@@ -243,7 +243,7 @@ def get_banner_photo(
         with connection.cursor() as cursor:
             cursor.execute(
                 """
-                SELECT photo_key, photo_bytes, photo_content_type, photo_version
+                SELECT photo_key, photo_content_type, photo_version
                 FROM wasl_banners WHERE id = %s
                 """,
                 (banner_id,),
@@ -265,8 +265,7 @@ async def update_banner_photo(
             cursor.execute(
                 """
                 UPDATE wasl_banners
-                SET photo_key = %s, photo_bytes = NULL, photo_content_type = %s,
-                    photo_version = %s
+                SET photo_key = %s, photo_content_type = %s, photo_version = %s
                 WHERE id = %s
                 RETURNING id
                 """,

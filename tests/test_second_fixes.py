@@ -35,8 +35,8 @@ class PretendDatabase:
                         for store, product, version in database.products
                         if product not in database.saved
                     ]
-                elif "SELECT photo_key, photo_bytes" in sql:
-                    self.result = [(None, b"photo of " + values[1].encode())]
+                elif "SELECT photo_key FROM" in sql:
+                    self.result = [("key of " + values[1],)]
                 else:
                     database.saved.append(values[1])
                     self.result = []
@@ -72,6 +72,12 @@ class LooksJobTests(unittest.TestCase):
         patches = [
             mock.patch.object(looks, "open_database", self.database.open),
             mock.patch.object(looks, "fingerprints", side_effect=voyage),
+            # Each product's photo, from R2.
+            mock.patch.object(
+                looks.photo_store,
+                "load",
+                side_effect=lambda key: b"photo of " + key.removeprefix("key of ").encode(),
+            ),
         ]
         for patch in patches:
             patch.start()

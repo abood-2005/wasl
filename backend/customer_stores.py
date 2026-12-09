@@ -407,7 +407,7 @@ def get_store_photo(
         with connection.cursor() as cursor:
             cursor.execute(
                 """
-                SELECT photo_key, photo_bytes, photo_content_type, photo_version
+                SELECT photo_key, photo_content_type, photo_version
                 FROM wasl_stores WHERE id = %s AND deleted_at IS NULL
                 """,
                 (store_id,),
@@ -433,7 +433,7 @@ def get_product_photo(
         with connection.cursor() as cursor:
             cursor.execute(
                 """
-                SELECT p.photo_key, p.photo_bytes, p.photo_content_type, p.photo_version
+                SELECT p.photo_key, p.photo_content_type, p.photo_version
                 FROM wasl_products AS p JOIN wasl_stores AS s ON s.id = p.store_id
                 WHERE p.store_id = %s AND p.id = %s
                   AND p.deleted_at IS NULL AND s.deleted_at IS NULL AND p.hidden_at IS NULL
@@ -462,7 +462,7 @@ def get_product_color_photo(
         with connection.cursor() as cursor:
             cursor.execute(
                 """
-                SELECT c.photo_key, c.photo_bytes, c.photo_content_type, c.photo_version
+                SELECT c.photo_key, c.photo_content_type, c.photo_version
                 FROM wasl_product_color_photos AS c
                 JOIN wasl_products AS p ON p.store_id = c.store_id AND p.id = c.product_id
                 JOIN wasl_stores AS s ON s.id = p.store_id

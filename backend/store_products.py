@@ -606,7 +606,7 @@ def get_product_photo(
         with connection.cursor() as cursor:
             cursor.execute(
                 """
-                SELECT photo_key, photo_bytes, photo_content_type, photo_version
+                SELECT photo_key, photo_content_type, photo_version
                 FROM wasl_products
                 WHERE store_id = %s
                   AND id = %s
@@ -638,8 +638,7 @@ async def update_product_photo(
             cursor.execute(
                 """
                 UPDATE wasl_products AS p
-                SET photo_key = %s, photo_bytes = NULL, photo_content_type = %s,
-                    photo_version = %s
+                SET photo_key = %s, photo_content_type = %s, photo_version = %s
                 FROM wasl_stores AS s
                 WHERE p.store_id = s.id
                   AND s.deleted_at IS NULL
@@ -691,7 +690,7 @@ def get_product_color_photo(
         with connection.cursor() as cursor:
             cursor.execute(
                 """
-                SELECT c.photo_key, c.photo_bytes, c.photo_content_type, c.photo_version
+                SELECT c.photo_key, c.photo_content_type, c.photo_version
                 FROM wasl_product_color_photos AS c
                 JOIN wasl_products AS p ON p.store_id = c.store_id AND p.id = c.product_id
                 WHERE c.store_id = %s AND c.product_id = %s AND c.color = %s
@@ -731,7 +730,6 @@ async def update_product_color_photo(
                 VALUES (%s, %s, %s, %s, %s, %s)
                 ON CONFLICT (store_id, product_id, color) DO UPDATE
                 SET photo_key = EXCLUDED.photo_key,
-                    photo_bytes = NULL,
                     photo_content_type = EXCLUDED.photo_content_type,
                     photo_version = EXCLUDED.photo_version
                 """,

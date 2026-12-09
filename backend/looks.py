@@ -198,7 +198,7 @@ def fingerprint_some(limit: int = PER_RUN) -> int:
             with connection.cursor() as cursor:
                 cursor.execute(
                     """
-                    SELECT photo_key, photo_bytes FROM wasl_products
+                    SELECT photo_key FROM wasl_products
                     WHERE store_id = %s AND id = %s AND photo_version = %s
                       AND deleted_at IS NULL
                     """,
@@ -208,7 +208,7 @@ def fingerprint_some(limit: int = PER_RUN) -> int:
         if found is None:
             continue  # Deleted or changed since; the next run sees the new photo.
         try:
-            image = photo_store.load(found[0]) if found[0] is not None else found[1]
+            image = photo_store.load(found[0])
         except r2.R2Error as error:
             # R2 away: the rest wait for the next run, like Voyage being away.
             logger.warning("Product look skipped: %s", error)

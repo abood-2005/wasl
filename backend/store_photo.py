@@ -20,7 +20,7 @@ def get_store_photo(
         with connection.cursor() as cursor:
             cursor.execute(
                 """
-                SELECT photo_key, photo_bytes, photo_content_type, photo_version
+                SELECT photo_key, photo_content_type, photo_version
                 FROM wasl_stores
                 WHERE id = %s AND deleted_at IS NULL
                 """,
@@ -47,8 +47,7 @@ async def update_store_photo(
             cursor.execute(
                 """
                 UPDATE wasl_stores AS s
-                SET photo_key = %s, photo_bytes = NULL, photo_content_type = %s,
-                    photo_version = %s
+                SET photo_key = %s, photo_content_type = %s, photo_version = %s
                 WHERE s.id = %s AND s.deleted_at IS NULL
                   AND EXISTS (
                       SELECT 1 FROM wasl_store_accounts AS a

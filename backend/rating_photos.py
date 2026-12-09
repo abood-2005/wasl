@@ -72,10 +72,10 @@ def save_rating_photo(
 
 
 def shown_photo(cursor, store_id: str, reference: str, extra: str = "", values: tuple = ()):
-    """The (key, bytes, kind, version) of the order's photo while it isn't hidden, or None."""
+    """The (key, kind, version) of the order's photo while it isn't hidden, or None."""
     cursor.execute(
         f"""
-        SELECT ph.photo_key, ph.photo_bytes, ph.photo_content_type, ph.photo_version
+        SELECT ph.photo_key, ph.photo_content_type, ph.photo_version
         FROM wasl_rating_photos AS ph
         JOIN wasl_orders AS o ON o.store_id = ph.store_id AND o.reference = ph.order_reference
         WHERE ph.store_id = %s AND ph.order_reference = %s AND ph.hidden_at IS NULL

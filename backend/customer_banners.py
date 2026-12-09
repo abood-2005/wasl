@@ -85,7 +85,7 @@ def get_banner_photo(
         with connection.cursor() as cursor:
             cursor.execute(
                 f"""
-                SELECT b.photo_key, b.photo_bytes, b.photo_content_type, b.photo_version
+                SELECT b.photo_key, b.photo_content_type, b.photo_version
                 FROM wasl_banners AS b WHERE b.id = %s AND {SHOWN}
                 """,
                 (banner_id,),

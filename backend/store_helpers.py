@@ -387,9 +387,8 @@ def photo_response(
     not_found: str,
     public: bool = False,
 ):
-    """Send a stored photo. `photo` is a (key, bytes, content_type, version) row or None:
-    the photo is in R2 under `key` (backend/photo_store.py), or, for one saved before
-    migration 0061 and not copied yet, in `bytes`.
+    """Send a stored photo. `photo` is a (key, content_type, version) row or None: the
+    photo is in R2 under `key` (backend/photo_store.py).
 
     An address with the current version (?v=...) can be kept by the browser for
     a year: a new photo gets a new version, so a new address. Without it the
@@ -402,16 +401,13 @@ def photo_response(
     # GIFs: Home banners only (backend/admin_banners.py).
     if (
         photo is None
-        or (photo[0] is None and photo[1] is None)
-        or photo[2] not in ("image/png", "image/jpeg", "image/gif")
+        or photo[0] is None
+        or not photo[2]
+        or photo[1] not in ("image/png", "image/jpeg", "image/gif")
     ):
         raise HTTPException(status_code=404, detail=not_found)
 
-    key, image, content_type, version = photo
-    if not version:
-        if image is None:
-            raise HTTPException(status_code=404, detail=not_found)
-        version = photo_version(bytes(image))
+    key, content_type, version = photo
     etag = f'"{version}"'
     headers = {
         "Cache-Control": f"{'public' if public else 'private'}, max-age=31536000, immutable"
@@ -423,19 +419,18 @@ def photo_response(
     if if_none_match == etag:
         # The browser's copy is current: R2 isn't asked at all.
         return Response(status_code=304, headers=headers)
-    if key is not None:
-        try:
-            image = photo_store.load(key)
-        except r2.R2Error as error:
-            logger.warning(
-                "Photo not read from R2: %s", error, extra={"fields": {"event": "photo_not_read"}}
-            )
-            raise HTTPException(
-                status_code=503,
-                detail="The photo can't be shown right now.",
-                headers={"Cache-Control": "no-store", "Retry-After": "30"},
-            ) from None
-        if image is None:
-            logger.warning("Photo missing in R2", extra={"fields": {"event": "photo_missing"}})
-            raise HTTPException(status_code=404, detail=not_found)
+    try:
+        image = photo_store.load(key)
+    except r2.R2Error as error:
+        logger.warning(
+            "Photo not read from R2: %s", error, extra={"fields": {"event": "photo_not_read"}}
+        )
+        raise HTTPException(
+            status_code=503,
+            detail="The photo can't be shown right now.",
+            headers={"Cache-Control": "no-store", "Retry-After": "30"},
+        ) from None
+    if image is None:
+        logger.warning("Photo missing in R2", extra={"fields": {"event": "photo_missing"}})
+        raise HTTPException(status_code=404, detail=not_found)
     return Response(content=bytes(image), media_type=content_type, headers=headers)

@@ -6,9 +6,8 @@ key in photo_key, with the photo's kind and version as before (migration 0061). 
 addresses the app and the websites use don't change: the API reads the photo from R2 and
 sends it, and Cloudflare keeps the public ones, as before.
 
-Moving in (migration 0061): photos saved before it are still in photo_bytes. A background
-job copies them to R2, about one a second, and keeps the bytes for now; while a row has no
-key yet its bytes are shown. A later migration removes photo_bytes once every photo has a key.
+Moving in: photos saved before migration 0061 were copied to R2 in the background, and
+migration 0064 then removed the photo_bytes column; every photo is in R2 now.
 
 Cleaning up: a changed or deleted photo leaves its old file in R2, so a backup restored
 from the last KEEP_DAYS days (backups are kept that long) still finds its photos. Once a
@@ -20,7 +19,6 @@ A rating photo the customer deletes (or their account) is deleted from R2 straig
 import os
 import re
 import threading
-import time
 import uuid
 from datetime import datetime, timedelta, timezone
 
@@ -40,8 +38,6 @@ TABLES = {
     "ratings": ("wasl_rating_photos", ("store_id", "order_reference")),
 }
 KEEP_DAYS = 10  # as long as backups are kept (the mooda-backups bucket's lifecycle rule)
-COPY_SECONDS = 60
-COPY_PER_RUN = 60
 SWEEP_SECONDS = 24 * 3600
 FIRST_SWEEP_SECONDS = 3600
 MOST_DELETED_PER_SWEEP = 2000
@@ -121,70 +117,6 @@ def forget(keys) -> None:
             )
 
 
-# --- Moving in: photos still in photo_bytes are copied to R2 ---------------------------
-
-
-def copy_some(limit: int = COPY_PER_RUN) -> tuple[int, int]:
-    """Copies up to `limit` photos that have bytes but no key yet. Returns (copied, left)."""
-    copied = 0
-    for kind, (table, columns) in TABLES.items():
-        if copied >= limit:
-            break
-        where_row = " AND ".join(f"{column} = %s" for column in columns)
-        with open_database() as connection:
-            with connection.cursor() as cursor:
-                cursor.execute(
-                    f"""
-                    SELECT {", ".join(columns)}, photo_version FROM {table}
-                    WHERE photo_key IS NULL AND photo_bytes IS NOT NULL
-                    LIMIT %s
-                    """,
-                    (limit - copied,),
-                )
-                rows = cursor.fetchall()
-        for row in rows:
-            ids, version = row[:-1], row[-1]
-            with open_database() as connection:
-                with connection.cursor() as cursor:
-                    cursor.execute(
-                        f"""
-                        SELECT photo_bytes, photo_content_type FROM {table}
-                        WHERE {where_row} AND photo_key IS NULL AND photo_bytes IS NOT NULL
-                        """,
-                        ids,
-                    )
-                    found = cursor.fetchone()
-            if found is None:
-                continue  # changed or deleted since
-            key = save(kind, bytes(found[0]), found[1] or "application/octet-stream")
-            with open_database() as connection:
-                with connection.cursor() as cursor:
-                    # Only if it's still the same photo: a new upload since has its own key.
-                    cursor.execute(
-                        f"""
-                        UPDATE {table} SET photo_key = %s
-                        WHERE {where_row} AND photo_key IS NULL
-                          AND photo_version IS NOT DISTINCT FROM %s
-                        """,
-                        (key, *ids, version),
-                    )
-            copied += 1
-    return copied, count_left()
-
-
-def count_left() -> int:
-    """How many photos are still only in the database."""
-    with open_database() as connection:
-        with connection.cursor() as cursor:
-            counts = " + ".join(
-                f"(SELECT count(*) FROM {table}"
-                " WHERE photo_key IS NULL AND photo_bytes IS NOT NULL)"
-                for table, _ in TABLES.values()
-            )
-            cursor.execute(f"SELECT {counts}")
-            return cursor.fetchone()[0]
-
-
 # --- Cleaning up: files no row names any more ------------------------------------------
 
 
@@ -261,43 +193,22 @@ def sweep(now: datetime | None = None) -> int:
 
 
 def start_photo_jobs() -> threading.Event:
-    """Copies photos still in the database to R2 about once a minute until none is left, and
-    deletes unused R2 photos once a day, until the returned event is set. Does nothing while
-    R2 isn't set up."""
+    """Deletes unused R2 photos (sweep) an hour after starting, then once a day, until the
+    returned event is set. Does nothing while R2 isn't set up."""
     stop = threading.Event()
 
     def run() -> None:
-        copying = True
-        next_sweep = time.monotonic() + FIRST_SWEEP_SECONDS
-        while not stop.wait(COPY_SECONDS):
+        wait = FIRST_SWEEP_SECONDS
+        while not stop.wait(wait):
+            wait = SWEEP_SECONDS
             if r2.settings() is None:
                 continue
-            if copying:
-                try:
-                    copied, left = copy_some()
-                    if copied:
-                        log_event(
-                            "photos_copied",
-                            "Photos copied to R2",
-                            copied=copied,
-                            left=left,
-                        )
-                    if left == 0:
-                        copying = False
-                        log_event("photos_all_copied", "Every photo is in R2")
-                except Exception:
-                    logger.exception(
-                        "Copying photos to R2 failed",
-                        extra={"fields": {"event": "photos_copy_failed"}},
-                    )
-            if time.monotonic() >= next_sweep:
-                next_sweep = time.monotonic() + SWEEP_SECONDS
-                try:
-                    sweep()
-                except Exception:
-                    logger.exception(
-                        "Photo sweep failed", extra={"fields": {"event": "photo_sweep_failed"}}
-                    )
+            try:
+                sweep()
+            except Exception:
+                logger.exception(
+                    "Photo sweep failed", extra={"fields": {"event": "photo_sweep_failed"}}
+                )
 
     threading.Thread(target=run, name="photo-store", daemon=True).start()
     return stop

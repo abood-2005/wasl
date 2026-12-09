@@ -188,38 +188,32 @@ class SendingTests(unittest.TestCase):
 
     def test_read_from_r2(self):
         with mock.patch.object(photo_store, "load", return_value=b"jpeg") as load:
-            response = self.send((KEY, None, "image/jpeg", "v1"))
+            response = self.send((KEY, "image/jpeg", "v1"))
         load.assert_called_once_with(KEY)
         self.assertEqual(response.body, b"jpeg")
         self.assertEqual(response.headers["ETag"], '"v1"')
 
     def test_a_current_copy_never_asks_r2(self):
         with mock.patch.object(photo_store, "load") as load:
-            response = self.send((KEY, None, "image/jpeg", "v1"), if_none_match='"v1"')
+            response = self.send((KEY, "image/jpeg", "v1"), if_none_match='"v1"')
         load.assert_not_called()
         self.assertEqual(response.status_code, 304)
-
-    def test_not_copied_yet_is_sent_from_the_database(self):
-        with mock.patch.object(photo_store, "load") as load:
-            response = self.send((None, b"old", "image/png", "v1"))
-        load.assert_not_called()
-        self.assertEqual(response.body, b"old")
 
     def test_r2_away_is_a_503_never_kept(self):
         with mock.patch.object(photo_store, "load", side_effect=r2.R2Error("down")):
             with self.assertRaises(HTTPException) as caught:
-                self.send((KEY, None, "image/jpeg", "v1"))
+                self.send((KEY, "image/jpeg", "v1"))
         self.assertEqual(caught.exception.status_code, 503)
         self.assertEqual(caught.exception.headers["Cache-Control"], "no-store")
 
     def test_missing_in_r2(self):
         with mock.patch.object(photo_store, "load", return_value=None):
             with self.assertRaises(HTTPException) as caught:
-                self.send((KEY, None, "image/jpeg", "v1"))
+                self.send((KEY, "image/jpeg", "v1"))
         self.assertEqual(caught.exception.status_code, 404)
 
     def test_no_photo(self):
-        for photo in (None, (None, None, None, None)):
+        for photo in (None, (None, None, None), (KEY, None, "v1"), (KEY, "image/jpeg", None)):
             with self.assertRaises(HTTPException) as caught:
                 self.send(photo)
             self.assertEqual(caught.exception.status_code, 404)
@@ -279,31 +273,21 @@ class PretendDatabase:
         yield Connection()
 
 
-class CopyTests(unittest.TestCase):
-    def test_old_photos_are_copied_and_keep_their_bytes(self):
-        def answer(sql, values):
-            if "photo_version FROM wasl_products" in sql:
-                return [("s1", "p1", "v1")]
-            if sql.startswith("SELECT photo_bytes, photo_content_type FROM wasl_products"):
-                return [(b"jpeg", "image/jpeg")]
-            if "count(*)" in sql:
-                return [(0,)]
-            return []
-
-        database = PretendDatabase(answer)
+class JobTests(unittest.TestCase):
+    def test_the_job_only_sweeps(self):
+        self.assertFalse(hasattr(photo_store, "copy_some"))
         with (
-            mock.patch.object(photo_store, "open_database", database.open),
-            mock.patch.object(photo_store, "save", return_value=KEY) as save,
+            mock.patch.object(photo_store, "FIRST_SWEEP_SECONDS", 0.01),
+            mock.patch.object(photo_store, "sweep") as swept,
+            mock.patch.object(r2, "settings", return_value=object()),
         ):
-            copied, left = photo_store.copy_some()
-        self.assertEqual((copied, left), (1, 0))
-        save.assert_called_once_with("products", b"jpeg", "image/jpeg")
-        update = next(s for s in database.statements if s[0].startswith("UPDATE wasl_products"))
-        # Only the key is set, and only if it's still the same photo.
-        self.assertIn("SET photo_key = %s", update[0])
-        self.assertNotIn("photo_bytes =", update[0])
-        self.assertIn("photo_key IS NULL AND photo_version IS NOT DISTINCT FROM %s", update[0])
-        self.assertEqual(update[1], (KEY, "s1", "p1", "v1"))
+            stop = photo_store.start_photo_jobs()
+            for _ in range(200):
+                if swept.called:
+                    break
+                stop.wait(0.01)
+            stop.set()
+        swept.assert_called_once_with()
 
 
 KEPT, REPLACED, DELETED = ("test/products/" + ch * 32 for ch in "abc")
