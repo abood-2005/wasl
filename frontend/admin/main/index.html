@@ -28,6 +28,7 @@
     <link rel="modulepreload" href="./overview-service.js" />
     <link rel="modulepreload" href="./overview-view.js" />
     <link rel="modulepreload" href="./store-form-view.js" />
+    <link rel="modulepreload" href="./delivery-fees-view.js" />
     <link rel="modulepreload" href="./profile-view.js" />
     <link rel="modulepreload" href="./two-factor-view.js" />
     <link rel="modulepreload" href="./database-preview-view.js" />
@@ -321,7 +322,16 @@
                 Subscription amount (IQD)
                 <input name="amountIqd" type="number" min="1" step="1" required />
               </label>
+
+              <label>
+                Delivery fee (IQD)
+                <input name="deliveryFeeIqd" type="number" min="0" max="1000000" step="1" required />
+              </label>
             </div>
+            <p class="store-form-note">
+              The default delivery fee for every governorate. A different fee for some governorates
+              is set on the store's page after it is created.
+            </p>
 
             <div class="store-form-actions">
               <button class="table-action" type="submit">Create store</button>
@@ -359,6 +369,46 @@
             <p id="store-accounts"></p>
             <p id="store-total-orders"></p>
             <p id="store-active-products"></p>
+
+            <section id="store-delivery-fees" class="store-delivery-fees">
+              <h4>Delivery fees</h4>
+              <p class="store-form-note">
+                Only Mooda sets them. New orders pay the fee of their address's governorate;
+                orders already placed keep their fee.
+              </p>
+              <div class="fee-editor">
+                <label
+                  >Default fee (IQD)<input
+                    id="store-default-fee"
+                    type="number"
+                    min="0"
+                    max="1000000"
+                    step="1"
+                /></label>
+                <button id="save-store-default-fee" class="table-action" type="button">
+                  Save
+                </button>
+              </div>
+              <div class="fee-editor">
+                <label
+                  >A different fee for<select id="store-fee-governorate">
+                    <option value="">Choose a governorate</option>
+                  </select></label
+                >
+                <label
+                  >Fee (IQD)<input
+                    id="store-fee-amount"
+                    type="number"
+                    min="0"
+                    max="1000000"
+                    step="1"
+                /></label>
+                <button id="save-store-fee" class="table-action" type="button">Save</button>
+              </div>
+              <ul id="store-fee-list" class="store-fee-list" hidden></ul>
+              <p id="store-fees-message" class="store-fees-message" role="status"></p>
+            </section>
+
             <h4>Store accounts</h4>
             <button id="show-account-form" class="table-action" type="button">Add account</button>
 

@@ -407,6 +407,76 @@ h2 {
   display: flex;
   gap: 8px;
 }
+.store-form-note {
+  margin: 0 0 16px;
+  color: #6b6458;
+  font-size: 0.9em;
+}
+
+/* A store's delivery fees (delivery-fees-view.js). */
+.store-delivery-fees {
+  margin: 24px 0;
+  padding: 18px 20px;
+  border: 1px solid #e4e0d6;
+  border-radius: 10px;
+  background: white;
+}
+.store-delivery-fees h4 {
+  margin: 0 0 6px;
+}
+.fee-editor {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px;
+  margin: 12px 0;
+}
+.fee-editor label {
+  display: grid;
+  gap: 6px;
+}
+.fee-editor input,
+.fee-editor select {
+  min-height: 40px;
+  padding: 8px 10px;
+  border: 1px solid #e4e0d6;
+  border-radius: 8px;
+  background: white;
+  font: inherit;
+}
+.fee-editor select {
+  min-width: 220px;
+}
+.store-fee-list {
+  display: grid;
+  gap: 8px;
+  max-width: 560px;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.store-fee-list[hidden] {
+  display: none;
+}
+.store-fee-list li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border: 1px solid #e4e0d6;
+  border-radius: 8px;
+}
+.store-fee-list strong {
+  margin-inline-start: auto;
+}
+.store-fees-message {
+  min-height: 1.2em;
+  margin: 12px 0 0;
+  color: #0c1736;
+}
+.store-fees-message.error {
+  color: #b3261e;
+}
 .profile-card {
   display: flex;
   align-items: center;

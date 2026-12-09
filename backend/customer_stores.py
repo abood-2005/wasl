@@ -85,8 +85,8 @@ def store_json(row) -> dict:
     store_id, name, profile, has_photo, version, rating, rating_count, free_delivery = row
     profile = profile if isinstance(profile, dict) else {}
     area = profile.get("area")
-    # The store's default delivery fee (seller site, Settlements); null until it sets one,
-    # and until then the store can't take orders. Some governorates may cost differently.
+    # The store's default delivery fee (set by Mooda, admin site); null until it is set, and
+    # until then the store can't take orders. Some governorates may cost differently.
     fee = default_fee(profile)
     # Closed to orders until a day (backend/store_pause.py): no delivery fee meanwhile, so
     # app versions that don't know about pausing show it as not taking orders.

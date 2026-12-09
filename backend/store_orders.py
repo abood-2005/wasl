@@ -157,7 +157,7 @@ def create_store_order(
             if delivery_fee is None:
                 raise HTTPException(
                     status_code=409,
-                    detail="Set the store delivery fee in Settlements before creating orders.",
+                    detail="Mooda hasn't set this store's delivery fee yet. Contact Mooda.",
                 )
 
             cursor.execute(

@@ -11,7 +11,6 @@ export class SellerPortal {
 
     this.store = {
       name: profile.storeName,
-      deliveryFeeIqd: null,
       photoUrl: null,
       hasPhoto: Boolean(profile.hasPhoto),
       photoVersion: profile.photoVersion ?? null
@@ -31,7 +30,7 @@ export class SellerPortal {
     this.ordersLoading = false;
     this.ordersLoadError = "";
 
-    // The delivery fees and governorates (settlements.js); null until loaded.
+    // The delivery fees and governorates (settlements.js, read only); null until loaded.
     this.deliveryFees = null;
 
     this.overview = null;

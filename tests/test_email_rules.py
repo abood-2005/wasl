@@ -56,7 +56,11 @@ class RecipientsTests(unittest.TestCase):
 class NewAccountTests(unittest.TestCase):
     def test_a_new_store_needs_a_real_owner_email(self):
         request = CreateStoreRequest(
-            name="Rose", owner_name="Sara", owner_email="sara@example.com", amount_iqd=1000
+            name="Rose",
+            owner_name="Sara",
+            owner_email="sara@example.com",
+            amount_iqd=1000,
+            delivery_fee_iqd=5000,
         )
         with mock.patch.object(admin_stores, "open_database") as database:
             with self.assertRaises(HTTPException) as refused:

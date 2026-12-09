@@ -49,6 +49,7 @@ from backend.customer_push import router as customer_push_router
 from backend.customer_reviews import router as customer_reviews_router
 from backend.customer_stores import router as customer_stores_router
 from backend.database import close_pool, database_is_available, open_pool
+from backend.delivery_fees import admin_router as admin_delivery_fees_router
 from backend.delivery_fees import router as delivery_fees_router
 from backend.invites import router as invites_router
 from backend.looks import router as looks_router
@@ -220,6 +221,7 @@ app.include_router(store_products_router)
 app.include_router(store_product_sheet_router)
 app.include_router(store_settings_router)
 app.include_router(delivery_fees_router)
+app.include_router(admin_delivery_fees_router)
 app.include_router(store_orders_router)
 app.include_router(store_overview_router)
 app.include_router(store_analytics_router)

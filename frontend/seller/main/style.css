@@ -1185,46 +1185,6 @@ input[type="file"] {
 .coupon-section {
   margin: 36px 0;
 }
-/* Settlements: a fee box for each governorate. */
-#delivery-fees-card h3 {
-  margin: 22px 0 4px;
-  font-size: 16px;
-}
-.fee-editor {
-  margin: 10px 0;
-}
-/* Governorates with a fee different from the default, each with "Use default fee". */
-.governorate-fee-list {
-  display: grid;
-  gap: 8px;
-  max-width: 560px;
-  margin: 14px 0 0;
-  padding: 0;
-  list-style: none;
-}
-.governorate-fee-list[hidden] {
-  display: none;
-}
-.governorate-fee-list li {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 10px 14px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: white;
-}
-.governorate-fee-list strong {
-  margin-inline-start: auto;
-}
-.fee-editor select,
-.fee-editor input {
-  min-height: 40px;
-}
-.fee-editor select {
-  min-width: 260px;
-}
 .coupon-section h3 {
   margin: 28px 0 12px;
 }

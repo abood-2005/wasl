@@ -331,7 +331,7 @@ export const orderMethods = {
     const fee = this.deliveryFeeFor(governorateId);
     if (!Number.isInteger(fee) || fee < 0) {
       preview.textContent =
-        "Delivery fee unavailable. Ask an Owner or Admin to set it on the Settlements page.";
+        "Delivery fee unavailable: Mooda hasn't set this store's delivery fee yet. Contact Mooda.";
       return;
     }
     if (!governorateId) {

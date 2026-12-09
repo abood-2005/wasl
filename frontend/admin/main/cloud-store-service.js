@@ -27,7 +27,8 @@ export class CloudStoreService {
         name: data.name.trim(),
         owner_name: data.ownerName.trim(),
         owner_email: data.ownerEmail.trim(),
-        amount_iqd: Number(data.amountIqd)
+        amount_iqd: Number(data.amountIqd),
+        delivery_fee_iqd: Number(data.deliveryFeeIqd)
       }
     });
     await this.load();

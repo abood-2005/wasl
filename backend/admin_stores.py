@@ -15,6 +15,7 @@ from backend.login_limits import clear_store_failures, end_expired_blocks
 from backend.security import hash_password
 from backend.store_helpers import (
     TEMPORARY_PASSWORD_MINUTES,
+    iqd,
     lock_active_store,
     reset_two_factor,
 )
@@ -180,8 +181,8 @@ def create_store(
                 cursor.execute(
                     """
                     INSERT INTO wasl_stores
-                        (id, name, owner_name, created_at, subscription)
-                    VALUES (%s, %s, %s, %s, %s)
+                        (id, name, owner_name, created_at, subscription, seller_profile)
+                    VALUES (%s, %s, %s, %s, %s, %s)
                     """,
                     (
                         store_id,
@@ -189,6 +190,7 @@ def create_store(
                         request.owner_name,
                         today,
                         Jsonb(subscription),
+                        Jsonb({"deliveryFeeIqd": request.delivery_fee_iqd}),
                     ),
                 )
             except UniqueViolation:
@@ -214,7 +216,7 @@ def create_store(
                 store_id,
                 actor_email,
                 "Store created",
-                f"Owner account: {owner_email}",
+                f"Owner account: {owner_email}; delivery fee {iqd(request.delivery_fee_iqd)}",
             )
 
     return {"id": store_id}

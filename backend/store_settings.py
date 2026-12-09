@@ -3,12 +3,12 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, HTTPException
 from psycopg.errors import UniqueViolation
 from psycopg.types.json import Jsonb
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, StringConstraints
 
 from backend.auth import require_permission, require_ready_store
 from backend.database import open_database
 from backend.permissions import Permission
-from backend.store_helpers import iqd, lock_active_store, record_store_activity
+from backend.store_helpers import lock_active_store, record_store_activity
 
 router = APIRouter(prefix="/api/store", tags=["store"])
 
@@ -24,9 +24,6 @@ class UpdateStoreSettingsRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     storeName: StoreName
-    # The default delivery fee; left out: unchanged. Set on the Settlements page now
-    # (PUT /api/store/delivery-fees), with a fee per governorate.
-    deliveryFeeIqd: int | None = Field(default=None, strict=True, ge=0)
     # Every account of the store must use two-step sign-in. Left out: unchanged.
     requireTwoFactor: bool | None = None
     # Where in Baghdad the store is, shown in the Mooda app. Left out: unchanged.
@@ -51,14 +48,9 @@ def get_store_settings(identity: dict = Depends(require_ready_store)):
         raise HTTPException(status_code=404, detail="Store not found.")
 
     profile = row[1] if isinstance(row[1], dict) else {}
-    fee = profile.get("deliveryFeeIqd")
-    if isinstance(fee, bool) or not isinstance(fee, int) or fee < 0:
-        fee = None
-
     area = profile.get("area")
     return {
         "storeName": row[0],
-        "deliveryFeeIqd": fee,
         "requireTwoFactor": row[2],
         "area": area if area in ("karkh", "risafa") else None,
     }
@@ -77,13 +69,9 @@ def update_store_settings(
                 lock="update",
                 columns="name, seller_profile, two_factor_required",
             )
-            old_fee = (old_profile or {}).get("deliveryFeeIqd")
             old_area = (old_profile or {}).get("area")
             area = request.area if request.area is not None else old_area
-            fee = request.deliveryFeeIqd if request.deliveryFeeIqd is not None else old_fee
             profile_change = {}
-            if request.deliveryFeeIqd is not None:
-                profile_change["deliveryFeeIqd"] = request.deliveryFeeIqd
             if request.area is not None:
                 profile_change["area"] = request.area
             required = (
@@ -147,9 +135,6 @@ def update_store_settings(
             what_changed = []
             if old_name != request.storeName:
                 what_changed.append(f"name {old_name} → {request.storeName}")
-            if request.deliveryFeeIqd is not None and old_fee != request.deliveryFeeIqd:
-                before = iqd(old_fee) if isinstance(old_fee, int) else "not set"
-                what_changed.append(f"delivery fee {before} → {iqd(request.deliveryFeeIqd)}")
             if area != old_area:
                 names = {"karkh": "Karkh", "risafa": "Risafa"}
                 what_changed.append(
@@ -168,7 +153,6 @@ def update_store_settings(
 
     return {
         "storeName": request.storeName,
-        "deliveryFeeIqd": fee if isinstance(fee, int) and not isinstance(fee, bool) else None,
         "requireTwoFactor": required,
         "area": area if area in ("karkh", "risafa") else None,
     }

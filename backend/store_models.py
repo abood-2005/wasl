@@ -15,6 +15,8 @@ class CreateStoreRequest(BaseModel):
     owner_name: StoreName
     owner_email: EmailStr
     amount_iqd: int = Field(strict=True, gt=0)
+    # The store's default delivery fee; a fee per governorate is set on its page later.
+    delivery_fee_iqd: int = Field(strict=True, ge=0, le=1_000_000)
 
 
 AccountRole = Literal["Owner", "Admin", "Seller", "Accountant"]

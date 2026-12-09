@@ -629,51 +629,10 @@
         <section data-view="settlements" hidden>
           <h1>Settlements</h1>
           <p class="page-description">
-            Your delivery fees and coupons, and Excel reports of your delivered orders. An order is
+            Your coupons, and Excel reports of your delivered orders. An order is
             added to the report of the day it is marked Delivered, and leaves it if its status
             changes from Delivered.
           </p>
-          <div id="delivery-fees-card" class="content-card settlement-card">
-            <h2>Delivery fees</h2>
-            <p class="muted">
-              New orders pay the fee of their address's governorate; orders already placed keep
-              their fee.
-            </p>
-
-            <h3>Default fee</h3>
-            <p class="muted">For every governorate without a different fee.</p>
-            <div class="settlement-report-controls fee-editor">
-              <label
-                >Default delivery fee (IQD)<input
-                  id="default-fee-amount"
-                  type="number"
-                  min="0"
-                  step="1"
-              /></label>
-              <button id="save-default-fee" class="action-button" type="button">Save</button>
-            </div>
-
-            <h3>A different fee for a governorate</h3>
-            <p class="muted">
-              For example Baghdad 5,000 IQD while the default fee is 7,000 IQD.
-            </p>
-            <div class="settlement-report-controls fee-editor">
-              <label
-                >Governorate<select id="fee-governorate">
-                  <option value="">Choose a governorate</option>
-                </select></label
-              >
-              <label
-                >Delivery fee (IQD)<input id="fee-amount" type="number" min="0" step="1"
-              /></label>
-              <button id="save-fee" class="action-button" type="button">Save</button>
-            </div>
-            <ul id="governorate-fee-list" class="governorate-fee-list" hidden></ul>
-            <p id="delivery-fees-read-only" class="muted" hidden>
-              Only Owners and Admins can change the delivery fees.
-            </p>
-            <p id="delivery-fees-message" class="form-message" role="status"></p>
-          </div>
           <section id="coupon-section" class="coupon-section" aria-labelledby="coupons-heading">
             <div class="section-heading">
               <div>
@@ -1285,7 +1244,7 @@
           <p class="page-description">
             The sound for new orders and contacting Mooda. Owners and Admins also update the
             store name, its area and two-step sign-in, or close the store to orders for a while.
-            Delivery fees and coupons are on the Settlements page.
+            Coupons are on the Settlements page. Mooda sets the delivery fees.
           </p>
           <div class="content-card editor-form settings-form settings-help">
             <h2>Sound and help</h2>

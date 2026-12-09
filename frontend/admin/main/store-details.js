@@ -1,4 +1,5 @@
 import { AccountListView } from "./account-list.js";
+import { DeliveryFeesView } from "./delivery-fees-view.js";
 
 export class StoreDetailsView {
   constructor(panel, accountService, onDeleteStore, onAccountsChanged) {
@@ -23,6 +24,10 @@ export class StoreDetailsView {
     this.passwordValue = panel.querySelector("#temporary-password-value");
     this.passwordMessage = panel.querySelector("#temporary-password-message");
     this.passwordRequestPending = false;
+    // Saving the fees records "Delivery fees changed" in the activity log.
+    this.deliveryFees = new DeliveryFeesView(panel.querySelector("#store-delivery-fees"), () =>
+      this.onAccountsChanged(this.currentStore)
+    );
     this.accountList = new AccountListView(
       panel.querySelector("#account-table-body"),
 
@@ -228,6 +233,7 @@ export class StoreDetailsView {
     this.accountList.render(this.activeAccounts());
     this.accountForm.reset();
     this.accountForm.hidden = true;
+    this.deliveryFees.show(store.id);
 
     this.storeForm.hidden = true;
     this.addStoreButton.hidden = true;

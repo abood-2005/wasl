@@ -1,8 +1,8 @@
 """Orders the customer places in the Mooda app, and what they can do with them.
 
 An order is one store's products. The server, not the app, decides the prices (the
-products' prices now) and the delivery fee (the store's own, from the seller site's
-Settings), takes the pieces from stock, and gives the order the store's next reference
+products' prices now) and the delivery fee (the store's, set by Mooda in the admin site),
+takes the pieces from stock, and gives the order the store's next reference
 (ORD-1001, ...). The store sees it on the seller site like the orders it makes itself.
 
 With a coupon (backend/customer_coupons.py), the order keeps the products' full price in
