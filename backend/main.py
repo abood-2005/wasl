@@ -34,9 +34,9 @@ from backend.ai import router as ai_router
 from backend.ai_chat import router as ai_chat_router
 from backend.ai_photo import router as ai_photo_router
 from backend.auth import router as auth_router
+from backend.background_jobs import run_in_api, start_all, stop_all
 from backend.body_limit import BodyLimitMiddleware
 from backend.contact import router as contact_router
-from backend.courier_orders_email import start_courier_emails
 from backend.customer_auth import router as customer_auth_router
 from backend.customer_banners import router as customer_banners_router
 from backend.customer_coupons import router as customer_coupons_router
@@ -52,20 +52,15 @@ from backend.database import close_pool, database_is_available, open_pool
 from backend.delivery_fees import router as delivery_fees_router
 from backend.invites import router as invites_router
 from backend.looks import router as looks_router
-from backend.looks import start_looks_job
 from backend.observability import (
     RequestContextMiddleware,
     configure_logging,
     log_context,
     logger,
 )
-from backend.order_areas import start_order_areas
 from backend.order_exchanges import customer_router as exchanges_customer_router
 from backend.order_exchanges import store_router as exchanges_store_router
-from backend.order_reminders import start_order_reminders
 from backend.origin_guard import OriginGuardMiddleware
-from backend.photo_store import start_photo_jobs
-from backend.push import start_low_stock_alerts
 from backend.r2 import SETTINGS as R2_SETTINGS
 from backend.rating_photos import customer_router as customer_rating_photos_router
 from backend.rating_photos import store_router as store_rating_photos_router
@@ -121,19 +116,15 @@ async def lifespan(app: FastAPI):
     # runs as the pre-deploy command before this process starts.
     open_pool()
     logger.info("Startup complete: database pool open")
-    stop_low_stock_alerts = start_low_stock_alerts()
-    stop_looks_job = start_looks_job()
-    stop_order_reminders = start_order_reminders()
-    stop_courier_emails = start_courier_emails()
-    stop_order_areas = start_order_areas()
-    stop_photo_jobs = start_photo_jobs()
+    # The background jobs run here unless the worker service runs them (BACKGROUND_JOBS=worker,
+    # backend/background_jobs.py).
+    if run_in_api():
+        stops = start_all()
+    else:
+        stops = []
+        logger.info("Background jobs run in the worker service, not here")
     yield
-    stop_photo_jobs.set()
-    stop_order_areas.set()
-    stop_courier_emails.set()
-    stop_order_reminders.set()
-    stop_looks_job.set()
-    stop_low_stock_alerts.set()
+    stop_all(stops)
     close_pool()
     logger.info("Shutdown complete: database pool closed")
 
