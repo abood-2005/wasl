@@ -187,6 +187,10 @@ class WhoSetsTheFeesTests(unittest.TestCase):
         self.assertIn("seller_profile", insert[0])
         self.assertEqual(insert[1][-1].obj, {"deliveryFeeIqd": 5000})
         self.assertIn("delivery fee 5,000 IQD", activity.call_args.args[4])
+        # The Owner account has the store's day as its creation day (seller site, Profile).
+        owner = next(s for s in statements if s[0].startswith("INSERT INTO wasl_store_accounts"))
+        self.assertIn("created_at", owner[0])
+        self.assertEqual(owner[1][-1], "2026-12-09")
 
 
 if __name__ == "__main__":

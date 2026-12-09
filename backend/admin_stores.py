@@ -201,14 +201,16 @@ def create_store(
             cursor.execute(
                 """
                 INSERT INTO wasl_store_accounts
-                    (store_id, email, name, role, source)
-                VALUES (%s, %s, %s, 'Owner', %s)
+                    (store_id, email, name, role, source, created_at)
+                VALUES (%s, %s, %s, 'Owner', %s, %s)
                 """,
                 (
                     store_id,
                     owner_email,
                     request.owner_name,
                     ["admin"],
+                    # Made today, with the store (the seller site's Profile shows it).
+                    today,
                 ),
             )
             record_admin_activity(
