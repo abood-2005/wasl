@@ -171,10 +171,10 @@ const HOVER_LINE = {
 
 // The seller Analytics page: an Orders card and (for roles that may see money) a Sales card,
 // each with its total and trend; choosing a card shows its chart (Chart.js, loaded by
-// index.html as window.Chart). "Past week" also draws the week before as a dashed line;
-// "Past 2 weeks" and "Past 3 weeks" draw each week as its own line over the same 7 days
-// (the latest dark navy, the week before it teal, the oldest gold dashed), with a small
-// legend beside the chart saying which line is which.
+// index.html as window.Chart). "Past week" draws the last 7 days only; "Past 2 weeks" and
+// "Past 3 weeks" draw each week as its own line over the same 7 days (the latest dark navy,
+// the week before it teal, the oldest gold dashed). A small legend beside the chart says
+// which line is which. The cards compare with the period before in words.
 class SellerAnalytics {
   constructor(portal) {
     this.portal = portal;
@@ -502,10 +502,10 @@ class SellerAnalytics {
   }
 
   // The chart's lines, newest first: { meaning, range, dates, values, color, dashed }.
-  // Past week: the 7 days and the 7 days before (dashed). Past 2 or 3 weeks: each week of
+  // Past week: the last 7 days only. Past 2 or 3 weeks: each week of
   // the range as its own line over the same 7 days. Month views: the chosen months only.
   lines(series) {
-    const { mode, weeks, buckets: current, before } = this.data;
+    const { mode, weeks, buckets: current } = this.data;
     const line = (meaning, list, color, dashed = false) => ({
       meaning,
       range: list.length ? rangeName(list[0].date, list.at(-1).date, false) : "",
@@ -518,12 +518,7 @@ class SellerAnalytics {
     if (mode !== "week") {
       return [{ ...line(this.data.name, current, COLORS.line), range: this.data.name }];
     }
-    if (weeks === 1) {
-      const earlier = line("The week before", before.slice(0, current.length), COLORS.before, true);
-      // The week before can't be longer than the chart.
-      earlier.values = current.map((_, index) => earlier.values[index] ?? null);
-      return [line("Last 7 days", current, COLORS.line), earlier];
-    }
+    if (weeks === 1) return [line("Last 7 days", current, COLORS.line)];
     // Newest week first: the last 7 days, the 7 before them, and so on.
     const week = (index) =>
       current.slice(Math.max(0, current.length - 7 * (index + 1)), current.length - 7 * index);
@@ -541,7 +536,8 @@ class SellerAnalytics {
   renderLegend(lines, series) {
     const legend = this.$("chart-legend");
     legend.replaceChildren();
-    legend.hidden = lines.length < 2;
+    // Only the Week views: a month view's one line is named in the heading.
+    legend.hidden = this.data.mode !== "week";
     for (const line of lines) {
       const item = document.createElement("li");
       const swatch = document.createElement("span");
