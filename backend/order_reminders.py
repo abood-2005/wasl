@@ -29,6 +29,7 @@ import urllib.request
 from datetime import timedelta, timezone
 
 from backend.database import open_database
+from backend.email_rules import undeliverable
 
 logger = logging.getLogger("wasl")
 
@@ -164,8 +165,9 @@ def email_failure(error: Exception) -> dict:
 
 
 def store_recipients(cursor, store_ids: list[str]) -> dict[str, tuple[str, list[str]]]:
-    """Each store's name and the emails of its active Owner, Admin and Seller accounts.
-    A store with none of them is left out."""
+    """Each store's name and the emails of its active Owner, Admin and Seller accounts,
+    without addresses no mail can reach (backend/email_rules.py): Resend would refuse the
+    whole email for one of them. A store with none left is left out."""
     cursor.execute(
         """
         SELECT s.id, s.name, array_agg(a.email ORDER BY a.email)
@@ -176,7 +178,12 @@ def store_recipients(cursor, store_ids: list[str]) -> dict[str, tuple[str, list[
         """,
         (store_ids, ROLES),
     )
-    return {store_id: (name, emails) for store_id, name, emails in cursor.fetchall()}
+    stores = {}
+    for store_id, name, emails in cursor.fetchall():
+        reachable = [email for email in emails if not undeliverable(email)]
+        if reachable:
+            stores[store_id] = (name, reachable)
+    return stores
 
 
 def send_reminders() -> int:

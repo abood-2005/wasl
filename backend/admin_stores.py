@@ -10,6 +10,7 @@ from psycopg.types.json import Jsonb
 from backend.admin_activity import record_admin_activity
 from backend.auth import require_admin
 from backend.database import open_database
+from backend.email_rules import NOT_DELIVERABLE, undeliverable
 from backend.login_limits import clear_store_failures, end_expired_blocks
 from backend.security import hash_password
 from backend.store_helpers import (
@@ -147,6 +148,8 @@ def create_store(
 ):
     store_id = str(uuid4())
     owner_email = str(request.owner_email).lower()
+    if undeliverable(owner_email):
+        raise HTTPException(status_code=422, detail=NOT_DELIVERABLE)
 
     with open_database() as connection:
         with connection.cursor() as cursor:
@@ -323,6 +326,8 @@ def create_account(
     actor_email: str = Depends(require_admin),
 ):
     email = str(request.email).lower()
+    if undeliverable(email):
+        raise HTTPException(status_code=422, detail=NOT_DELIVERABLE)
 
     with open_database() as connection:
         with connection.cursor() as cursor:
