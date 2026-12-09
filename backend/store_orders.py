@@ -377,7 +377,10 @@ def update_store_order_status(
                 SET data = data || %s,
                     -- When it became Delivered: the settlement report uses it (see
                     -- store_reports); changing the status away clears it.
-                    delivered_at = CASE WHEN %s THEN now() END
+                    delivered_at = CASE WHEN %s THEN now() END,
+                    -- When it went With courier: the courier email waits 2 days from it
+                    -- (backend/courier_orders_email.py); changing the status away clears it.
+                    with_courier_at = CASE WHEN %s THEN now() END
                 WHERE store_id = %s AND reference = %s
                 """,
                 (
@@ -392,6 +395,7 @@ def update_store_order_status(
                         else {"status": request.status}
                     ),
                     request.status == "Delivered",
+                    request.status == "With courier",
                     identity["store_id"],
                     reference,
                 ),

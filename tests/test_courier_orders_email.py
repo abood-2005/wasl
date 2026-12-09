@@ -25,15 +25,31 @@ REFUSED = {
 
 
 class ClaimTests(unittest.TestCase):
-    def test_once_a_day_from_10_for_stores_with_courier_orders(self):
+    def test_once_a_day_from_10_for_orders_2_days_with_the_courier(self):
         cursor = mock.Mock()
         cursor.fetchall.return_value = [("store-1",)]
         self.assertEqual(courier_orders_email.claim_stores(cursor), ["store-1"])
         sql, params = cursor.execute.call_args.args
-        self.assertEqual(params, (10,))
+        self.assertEqual(params, {"hour": 10, "days": 2})
         self.assertIn("o.status = 'With courier'", sql)
         self.assertIn("o.deleted_at IS NULL", sql)
+        self.assertIn("o.with_courier_at <= now() - make_interval(days => %(days)s)", sql)
         self.assertIn("s.courier_email_on < (now() AT TIME ZONE 'Asia/Baghdad')::date", sql)
+
+    def test_the_email_lists_only_those_orders(self):
+        cursor = mock.MagicMock()
+        connection = mock.MagicMock()
+        connection.__enter__.return_value.cursor.return_value.__enter__.return_value = cursor
+        cursor.fetchall.return_value = []
+        with (
+            mock.patch.object(courier_orders_email, "open_database", return_value=connection),
+            mock.patch.object(courier_orders_email, "claim_stores", return_value=["store-1"]),
+            mock.patch.object(courier_orders_email, "store_recipients", return_value={}),
+        ):
+            courier_orders_email.send_courier_emails()
+        sql, params = cursor.execute.call_args_list[0].args
+        self.assertIn(courier_orders_email.LONG_WITH_COURIER, sql)
+        self.assertEqual(params, {"stores": ["store-1"], "days": 2})
 
 
 class EmailTextTests(unittest.TestCase):
@@ -43,17 +59,19 @@ class EmailTextTests(unittest.TestCase):
         subject, text = courier_orders_email.email_text(
             "Rose", [("ORD-1031", second), ("ORD-1028", first)]
         )
-        self.assertEqual(subject, "Mooda: 2 orders are with the courier")
-        self.assertIn("- ORD-1028 (placed 28/11/2026)", text)
-        self.assertIn("- ORD-1031 (placed 29/11/2026)", text)
+        self.assertEqual(subject, "Mooda: 2 orders are still with the courier")
+        self.assertIn("These orders have been with the courier for 2 days or more:", text)
+        self.assertIn("- ORD-1028 (with the courier since 28/11/2026)", text)
+        self.assertIn("- ORD-1031 (with the courier since 29/11/2026)", text)
         self.assertLess(text.index("ORD-1028"), text.index("ORD-1031"))
-        self.assertIn("Total with the courier: 2", text)
+        self.assertIn("Total: 2", text)
 
     def test_one_order(self):
-        placed = datetime(2026, 11, 29, 9, 0, tzinfo=timezone.utc)
-        subject, text = courier_orders_email.email_text("Rose", [("ORD-1031", placed)])
-        self.assertEqual(subject, "Mooda: 1 order is with the courier")
-        self.assertIn("Total with the courier: 1", text)
+        since = datetime(2026, 11, 29, 9, 0, tzinfo=timezone.utc)
+        subject, text = courier_orders_email.email_text("Rose", [("ORD-1031", since)])
+        self.assertEqual(subject, "Mooda: 1 order is still with the courier")
+        self.assertIn("This order has been with the courier for 2 days or more:", text)
+        self.assertIn("Total: 1", text)
 
 
 class SendTests(unittest.TestCase):

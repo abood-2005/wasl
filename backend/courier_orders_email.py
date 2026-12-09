@@ -1,7 +1,9 @@
-"""Once a day, email each store the list of its orders that are With courier.
+"""Once a day, email each store the list of its orders still With courier after 2 days.
 
-From SEND_HOUR (Baghdad time), every store with at least one order With courier gets one
-email: each order's number and when it was placed, and how many there are in all. It goes to
+From SEND_HOUR (Baghdad time), every store with at least one order that has been With courier
+for COURIER_DAYS days or more (wasl_orders.with_courier_at, migration 0063) gets one email:
+each such order's number and since when it is with the courier, and how many there are in
+all. An order handed to the courier less than COURIER_DAYS days ago isn't in it. It goes to
 the store's active Owner, Admin and Seller accounts (backend/order_reminders.py), not to
 Mooda. wasl_stores.courier_email_on (migration 0039) holds the day it was sent, so a store
 gets it once a day however often this runs or the API restarts. Nothing on the orders
@@ -32,6 +34,12 @@ logger = logging.getLogger("wasl")
 
 SEND_HOUR = 10
 RUN_SECONDS = 300
+COURIER_DAYS = 2
+# The orders the email is about (alias o): With courier for COURIER_DAYS days or more.
+LONG_WITH_COURIER = (
+    "o.deleted_at IS NULL AND o.status = 'With courier'"
+    " AND o.with_courier_at <= now() - make_interval(days => %(days)s)"
+)
 
 
 def claim_stores(cursor) -> list[str]:
@@ -42,37 +50,37 @@ def claim_stores(cursor) -> list[str]:
         UPDATE wasl_stores AS s
         SET courier_email_on = (now() AT TIME ZONE 'Asia/Baghdad')::date
         WHERE s.deleted_at IS NULL
-          AND extract(hour FROM now() AT TIME ZONE 'Asia/Baghdad') >= %s
+          AND extract(hour FROM now() AT TIME ZONE 'Asia/Baghdad') >= %(hour)s
           AND (s.courier_email_on IS NULL
                OR s.courier_email_on < (now() AT TIME ZONE 'Asia/Baghdad')::date)
           AND EXISTS (
-              SELECT 1 FROM wasl_orders AS o
-              WHERE o.store_id = s.id AND o.deleted_at IS NULL AND o.status = 'With courier'
+              SELECT 1 FROM wasl_orders AS o WHERE o.store_id = s.id AND """
+        + LONG_WITH_COURIER
+        + """
           )
         RETURNING s.id
         """,
-        (SEND_HOUR,),
+        {"hour": SEND_HOUR, "days": COURIER_DAYS},
     )
     return [row[0] for row in cursor.fetchall()]
 
 
 def email_text(store_name: str, orders: list[tuple]) -> tuple[str, str]:
-    """The subject and text of a store's email; orders are (reference, created_at)."""
+    """The subject and text of a store's email; orders are (reference, with_courier_at)."""
     count = len(orders)
     subject = (
-        "Mooda: 1 order is with the courier"
+        "Mooda: 1 order is still with the courier"
         if count == 1
-        else f"Mooda: {count} orders are with the courier"
+        else f"Mooda: {count} orders are still with the courier"
     )
     lines = [
-        f"- {reference} (placed {created_at.astimezone(BAGHDAD):%d/%m/%Y})"
-        for reference, created_at in sorted(orders, key=lambda order: order[1])
+        f"- {reference} (with the courier since {since.astimezone(BAGHDAD):%d/%m/%Y})"
+        for reference, since in sorted(orders, key=lambda order: order[1])
     ]
     text = (
         f"Hello {store_name},\n\n"
-        f"{'This order is' if count == 1 else 'These orders are'} with the courier now:\n\n"
-        + "\n".join(lines)
-        + f"\n\nTotal with the courier: {count}\n\n"
+        f"{'This order has' if count == 1 else 'These orders have'} been with the courier"
+        f" for {COURIER_DAYS} days or more:\n\n" + "\n".join(lines) + f"\n\nTotal: {count}\n\n"
         "When an order is delivered, mark it Delivered on the seller site: "
         f"{seller_site()}\n\n"
         "Mooda"
@@ -90,11 +98,9 @@ def send_courier_emails() -> int:
             if not store_ids:
                 return 0
             cursor.execute(
-                """
-                SELECT store_id, reference, created_at FROM wasl_orders
-                WHERE store_id = ANY(%s) AND deleted_at IS NULL AND status = 'With courier'
-                """,
-                (store_ids,),
+                "SELECT o.store_id, o.reference, o.with_courier_at FROM wasl_orders AS o"
+                " WHERE o.store_id = ANY(%(stores)s) AND " + LONG_WITH_COURIER,
+                {"stores": store_ids, "days": COURIER_DAYS},
             )
             orders = cursor.fetchall()
             stores = store_recipients(cursor, store_ids)
