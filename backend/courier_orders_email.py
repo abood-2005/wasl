@@ -8,7 +8,9 @@ gets it once a day however often this runs or the API restarts. Nothing on the o
 changes.
 
 Uses the same Resend settings as the other emails (RESEND_API_KEY and ALERT_EMAIL_FROM);
-without them nothing is sent.
+without them nothing is sent. A failed email is tried again next time, or, when Resend refused
+it (such as an address it won't send to), the next day; its log line says why
+(order_reminders.email_failure) and for which store.
 """
 
 import logging
@@ -19,6 +21,8 @@ from backend.database import open_database
 from backend.order_reminders import (
     BAGHDAD,
     configured,
+    email_failure,
+    refused,
     seller_site,
     send_email,
     store_recipients,
@@ -78,7 +82,8 @@ def email_text(store_name: str, orders: list[tuple]) -> tuple[str, str]:
 
 def send_courier_emails() -> int:
     """Send today's email to every store that needs it; answers how many were emailed.
-    A store whose email fails is unmarked, to try again next time."""
+    A store whose email fails is unmarked, to try again next time, unless Resend refused it
+    (then it stays marked: tried again tomorrow)."""
     with open_database() as connection:
         with connection.cursor() as cursor:
             store_ids = claim_stores(cursor)
@@ -105,8 +110,14 @@ def send_courier_emails() -> int:
             send_email(emails, subject, text)
             emailed += 1
         except (urllib.error.URLError, OSError, ValueError) as error:
-            logger.warning("Courier email not sent (status %s)", getattr(error, "code", None))
-            failed.append(store_id)
+            fields = email_failure(error)
+            logger.warning(
+                "Courier email not sent (status %s)",
+                fields["status"],
+                extra={"fields": {"event": "courier_email_failed", "storeId": store_id, **fields}},
+            )
+            if not refused(error):
+                failed.append(store_id)
 
     if failed:
         with open_database() as connection:

@@ -1,7 +1,9 @@
 """Reminder emails for orders still New after 5 hours (backend/order_reminders.py)."""
 
+import io
 import os
 import unittest
+import urllib.error
 from datetime import datetime, timezone
 from unittest import mock
 
@@ -60,6 +62,44 @@ class EmailTextTests(unittest.TestCase):
         )
         self.assertEqual(subject, "Mooda: 2 orders are still waiting for confirmation")
         self.assertLess(text.index("ORD-1028"), text.index("ORD-1030"))
+
+
+class FailureTests(unittest.TestCase):
+    def send(self, failure):
+        cursor = mock.MagicMock()
+        connection = mock.MagicMock()
+        connection.__enter__.return_value.cursor.return_value.__enter__.return_value = cursor
+        claimed = [("store-1", "ORD-1", datetime(2026, 12, 8, 9, 0, tzinfo=timezone.utc))]
+        with (
+            mock.patch.object(order_reminders, "open_database", return_value=connection),
+            mock.patch.object(order_reminders, "claim_waiting_orders", return_value=claimed),
+            mock.patch.object(
+                order_reminders, "store_recipients", return_value={"store-1": ("Rose", ["a@b"])}
+            ),
+            mock.patch.object(order_reminders, "send_email", side_effect=failure),
+            mock.patch.object(order_reminders.logger, "warning") as warned,
+        ):
+            order_reminders.send_reminders()
+        unmarked = [
+            c for c in cursor.execute.call_args_list if "new_reminder_at = NULL" in c.args[0]
+        ]
+        return warned.call_args.kwargs["extra"]["fields"], unmarked
+
+    def refusal(self, code):
+        body = io.BytesIO(b'{"name": "validation_error", "message": "Bad: x@y"}')
+        return urllib.error.HTTPError("u", code, "x", {}, body)
+
+    def test_refused_is_not_tried_again(self):
+        fields, unmarked = self.send(self.refusal(422))
+        self.assertEqual(fields["event"], "reminder_email_failed")
+        self.assertEqual(fields["reason"], "validation_error")
+        self.assertEqual(fields["detail"], "Bad: <address>")
+        self.assertEqual(unmarked, [])
+
+    def test_a_passing_failure_is_tried_again(self):
+        fields, unmarked = self.send(self.refusal(500))
+        self.assertEqual(fields["status"], 500)
+        self.assertEqual(len(unmarked), 1)
 
 
 if __name__ == "__main__":

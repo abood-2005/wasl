@@ -13,11 +13,16 @@ staying in it for good. That runs even without the email settings.
 Uses the Resend settings of the security alerts (backend/security_watch.py): RESEND_API_KEY
 and ALERT_EMAIL_FROM. Without them nothing is sent or marked. SELLER_SITE_URL is the
 seller site in the email (https://seller.mooda.company unless set).
+
+A failed email is logged with Resend's reason (email_failure, no address in it) and the
+store's id. One Resend refuses (refused: a 4xx other than 429, such as an address it won't
+send to) isn't tried again, since it would only be refused again; any other failure is.
 """
 
 import json
 import logging
 import os
+import re
 import threading
 import urllib.error
 import urllib.request
@@ -32,6 +37,8 @@ SKIP_AFTER_HOURS = 48
 RUN_SECONDS = 300
 ROLES = ["Owner", "Admin", "Seller"]
 BAGHDAD = timezone(timedelta(hours=3))
+# Anything shaped like an email address, kept out of the logs.
+ADDRESS = re.compile(r"\S+@\S+")
 
 
 def configured() -> bool:
@@ -130,6 +137,32 @@ def send_email(recipients: list[str], subject: str, text: str) -> None:
         response.read()
 
 
+def refused(error: Exception) -> bool:
+    """Resend refused the email itself (a 4xx other than 429, too many at once): sending it
+    again would be refused again."""
+    code = getattr(error, "code", None)
+    return isinstance(code, int) and 400 <= code < 500 and code != 429
+
+
+def email_failure(error: Exception) -> dict:
+    """What to log about a failed email: the status and, from Resend's answer, its reason
+    (such as validation_error) and message, with any email address in it replaced."""
+    fields = {"status": getattr(error, "code", None), "error": type(error).__name__}
+    if isinstance(error, urllib.error.HTTPError):
+        try:
+            answer = json.loads(error.read() or b"{}")
+        except (ValueError, OSError):
+            answer = {}
+        finally:
+            error.close()
+        if isinstance(answer, dict):
+            if isinstance(answer.get("name"), str):
+                fields["reason"] = answer["name"][:60]
+            if isinstance(answer.get("message"), str):
+                fields["detail"] = ADDRESS.sub("<address>", answer["message"])[:200]
+    return fields
+
+
 def store_recipients(cursor, store_ids: list[str]) -> dict[str, tuple[str, list[str]]]:
     """Each store's name and the emails of its active Owner, Admin and Seller accounts.
     A store with none of them is left out."""
@@ -148,7 +181,8 @@ def store_recipients(cursor, store_ids: list[str]) -> dict[str, tuple[str, list[
 
 def send_reminders() -> int:
     """Email every store with orders waiting too long; answers how many stores were emailed.
-    A store whose email fails has its orders unmarked, to try again next time."""
+    A store whose email fails has its orders unmarked, to try again next time, unless Resend
+    refused it (refused)."""
     with open_database() as connection:
         with connection.cursor() as cursor:
             claimed = claim_waiting_orders(cursor)
@@ -169,10 +203,14 @@ def send_reminders() -> int:
             send_email(emails, subject, text)
             emailed += 1
         except (urllib.error.URLError, OSError, ValueError) as error:
+            fields = email_failure(error)
             logger.warning(
-                "Order reminder email not sent (status %s)", getattr(error, "code", None)
+                "Order reminder email not sent (status %s)",
+                fields["status"],
+                extra={"fields": {"event": "reminder_email_failed", "storeId": store_id, **fields}},
             )
-            failed += [(store_id, reference) for reference, _ in orders]
+            if not refused(error):
+                failed += [(store_id, reference) for reference, _ in orders]
 
     if failed:
         with open_database() as connection:
