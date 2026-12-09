@@ -99,7 +99,7 @@ def store_json(row) -> dict:
         "photoUrl": photo_url(f"/api/customer/stores/{store_id}/photo", has_photo, version),
         "rating": stars(rating),
         "ratingCount": rating_count,
-        # Karkh or Risafa, once the store sets it on the seller site; null until then.
+        # Karkh or Risafa, once Mooda sets it (admin site); null until then.
         "area": area if area in ("karkh", "risafa") else None,
         "deliveryFee": fee,
         "deliveryFees": fees_by_governorate(profile) if fee is not None else {},

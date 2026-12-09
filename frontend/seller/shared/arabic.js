@@ -263,8 +263,8 @@ window.moodaArabic = {
     "Choose a size.": "اختر مقاساً.",
     "Product value": "قيمة المنتجات",
     "Delivery fee": "أجور التوصيل",
-    "Delivery fee unavailable. Ask an Owner or Admin to set it on the Settlements page.":
-      "أجور التوصيل غير متاحة. اطلب من المالك أو المدير تحديدها في صفحة التسويات.",
+    "Delivery fee unavailable: Mooda hasn't set this store's delivery fee yet. Contact Mooda.":
+      "أجور التوصيل غير متاحة: لم تحدد مودة أجور توصيل هذا المتجر بعد. تواصل مع مودة.",
     "Choose the governorate to see its delivery fee.": "اختر المحافظة لترى أجور التوصيل.",
     "Save order": "حفظ الطلب",
     "Create order": "إنشاء الطلب",
@@ -446,8 +446,8 @@ window.moodaArabic = {
     "1 problem": "مشكلة واحدة",
 
     // Settlements.
-    "Your delivery fees and coupons, and Excel reports of your delivered orders. An order is added to the report of the day it is marked Delivered, and leaves it if its status changes from Delivered.":
-      "أجور التوصيل والكوبونات، وتقارير Excel لطلباتك الموصلة. يُضاف الطلب إلى تقرير اليوم الذي تصبح فيه حالته \"تم التوصيل\"، ويخرج منه إذا تغيرت حالته.",
+    "Your coupons, and Excel reports of your delivered orders. An order is added to the report of the day it is marked Delivered, and leaves it if its status changes from Delivered.":
+      "الكوبونات، وتقارير Excel لطلباتك الموصلة. يُضاف الطلب إلى تقرير اليوم الذي تصبح فيه حالته \"تم التوصيل\"، ويخرج منه إذا تغيرت حالته.",
     "Delivery fees": "أجور التوصيل",
     "Default delivery fee (IQD)": "أجور التوصيل الافتراضية (د.ع)",
     "Default fee": "الأجور الافتراضية",
@@ -559,6 +559,10 @@ window.moodaArabic = {
     "each month": "كل شهر",
     "each day": "كل يوم",
     "the week before": "الأسبوع السابق",
+    // The chart's legend (analytics.js): what each line is.
+    "Last 7 days": "آخر 7 أيام",
+    "The week before": "الأسبوع السابق",
+    "2 weeks before": "قبل أسبوعين",
     "the month before": "الشهر السابق",
     "The end of the range is before its start.": "نهاية المدة قبل بدايتها.",
     "Invalid analytics response.": "رد غير صالح للإحصائيات.",
@@ -652,8 +656,8 @@ window.moodaArabic = {
     "Could not reset the password.": "تعذر إعادة تعيين كلمة المرور.",
 
     // Settings.
-    "The sound for new orders and contacting Mooda. Owners and Admins also update the store name, its area and two-step sign-in, or close the store to orders for a while. Delivery fees and coupons are on the Settlements page.":
-      "صوت الطلبات الجديدة والتواصل مع مودة. ويستطيع المالك والمدير أيضاً تحديث اسم المتجر ومنطقته والتحقق بخطوتين، أو إغلاق المتجر أمام الطلبات لفترة. أجور التوصيل والكوبونات في صفحة التسويات.",
+    "The sound for new orders and contacting Mooda. Owners and Admins also update the store name and two-step sign-in, or close the store to orders for a while. Coupons are on the Settlements page. Mooda sets the delivery fees and the store's area.":
+      "صوت الطلبات الجديدة والتواصل مع مودة. ويستطيع المالك والمدير أيضاً تحديث اسم المتجر والتحقق بخطوتين، أو إغلاق المتجر أمام الطلبات لفترة. الكوبونات في صفحة التسويات. ومودة هي من تحدد أجور التوصيل ومنطقة المتجر.",
     "Sound and help": "الصوت والمساعدة",
     "The sound plays on this computer when a new order arrives; each computer keeps its own choice. Contact Mooda opens a WhatsApp chat with Mooda's support.":
       "يعمل الصوت على هذا الحاسوب عند وصول طلب جديد؛ ولكل حاسوب اختياره. زر تواصل مع مودة يفتح محادثة واتساب مع دعم مودة.",
@@ -794,6 +798,8 @@ window.moodaArabic = {
     "Session expired or invalid": "انتهت الجلسة أو أنها غير صالحة",
     "Set the store delivery fee in Settlements before creating orders.":
       "حدد أجور توصيل المتجر في التسويات قبل إنشاء الطلبات.",
+    "Mooda hasn't set this store's delivery fee yet. Contact Mooda.":
+      "لم تحدد مودة أجور توصيل هذا المتجر بعد. تواصل مع مودة.",
     "Restore the product first.": "استعد المنتج أولاً.",
     "Product stock is invalid.": "مخزون المنتج غير صالح.",
     "Product sizes are invalid.": "مقاسات المنتج غير صالحة.",

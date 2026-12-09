@@ -20,8 +20,10 @@ from backend.store_helpers import (
     reset_two_factor,
 )
 from backend.store_models import (
+    AREA_NAMES,
     CreateAccountRequest,
     CreateStoreRequest,
+    SetStoreAreaRequest,
     SetSubscriptionPaymentRequest,
     UpdateAccountRequest,
 )
@@ -46,7 +48,8 @@ def list_stores():
 
             cursor.execute(
                 """
-                SELECT id, name, owner_name, created_at, subscription, deleted_at
+                SELECT id, name, owner_name, created_at, subscription, deleted_at,
+                       seller_profile ->> 'area'
                 FROM wasl_stores
                 ORDER BY created_at DESC, id
                 """
@@ -97,7 +100,7 @@ def list_stores():
             active_products = dict(cursor.fetchall())
 
     stores = {}
-    for store_id, name, owner, created_at, subscription, deleted_at in store_rows:
+    for store_id, name, owner, created_at, subscription, deleted_at, area in store_rows:
         total_orders, orders_today = order_counts.get(store_id, (0, 0))
         stores[store_id] = {
             "id": store_id,
@@ -110,6 +113,8 @@ def list_stores():
             "totalOrders": total_orders,
             "ordersToday": orders_today,
             "activeProducts": active_products.get(store_id, 0),
+            # Where in Baghdad the store is (shown in the Mooda app); null: not set.
+            "area": area if area in AREA_NAMES else None,
             "accounts": [],
         }
 
@@ -190,7 +195,10 @@ def create_store(
                         request.owner_name,
                         today,
                         Jsonb(subscription),
-                        Jsonb({"deliveryFeeIqd": request.delivery_fee_iqd}),
+                        Jsonb(
+                            {"deliveryFeeIqd": request.delivery_fee_iqd}
+                            | ({"area": request.area} if request.area else {})
+                        ),
                     ),
                 )
             except UniqueViolation:
@@ -218,7 +226,8 @@ def create_store(
                 store_id,
                 actor_email,
                 "Store created",
-                f"Owner account: {owner_email}; delivery fee {iqd(request.delivery_fee_iqd)}",
+                f"Owner account: {owner_email}; delivery fee {iqd(request.delivery_fee_iqd)}"
+                + (f"; area {AREA_NAMES[request.area]}" if request.area else ""),
             )
 
     return {"id": store_id}
@@ -667,6 +676,46 @@ def reset_store_account_two_factor(
             )
 
     return {"email": saved_email, "twoFactorEnabled": False}
+
+
+@router.put("/stores/{store_id}/area")
+def set_store_area(
+    store_id: str,
+    request: SetStoreAreaRequest,
+    actor_email: str = Depends(require_admin),
+):
+    """Where in Baghdad the store is, shown in the Mooda app. Only Mooda sets it."""
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            (old_profile,) = lock_active_store(
+                cursor, store_id, lock="update", columns="seller_profile"
+            )
+            old_area = (old_profile or {}).get("area")
+            old_area = old_area if old_area in AREA_NAMES else None
+            if request.area:
+                cursor.execute(
+                    """
+                    UPDATE wasl_stores
+                    SET seller_profile = COALESCE(seller_profile, '{}'::jsonb) || %s
+                    WHERE id = %s
+                    """,
+                    (Jsonb({"area": request.area}), store_id),
+                )
+            else:
+                cursor.execute(
+                    "UPDATE wasl_stores SET seller_profile = seller_profile - 'area' WHERE id = %s",
+                    (store_id,),
+                )
+            if old_area != request.area:
+                record_admin_activity(
+                    cursor,
+                    store_id,
+                    actor_email,
+                    "Store area changed",
+                    f"{AREA_NAMES.get(old_area, 'not set')} → "
+                    f"{AREA_NAMES.get(request.area, 'not set')}.",
+                )
+    return {"area": request.area}
 
 
 @router.patch("/stores/{store_id}/subscription")

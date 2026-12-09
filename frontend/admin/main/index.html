@@ -327,6 +327,15 @@
                 Delivery fee (IQD)
                 <input name="deliveryFeeIqd" type="number" min="0" max="1000000" step="1" required />
               </label>
+
+              <label>
+                Area (shown in the Mooda app)
+                <select name="area">
+                  <option value="">Not set</option>
+                  <option value="karkh">Karkh</option>
+                  <option value="risafa">Risafa</option>
+                </select>
+              </label>
             </div>
             <p class="store-form-note">
               The default delivery fee for every governorate. A different fee for some governorates
@@ -369,6 +378,24 @@
             <p id="store-accounts"></p>
             <p id="store-total-orders"></p>
             <p id="store-active-products"></p>
+
+            <section class="store-delivery-fees" aria-labelledby="store-area-heading">
+              <h4 id="store-area-heading">Area</h4>
+              <p class="store-form-note">
+                Where in Baghdad the store is, shown in the Mooda app. Only Mooda sets it.
+              </p>
+              <div class="fee-editor">
+                <label
+                  >Area<select id="store-area">
+                    <option value="">Not set</option>
+                    <option value="karkh">Karkh</option>
+                    <option value="risafa">Risafa</option>
+                  </select></label
+                >
+                <button id="save-store-area" class="table-action" type="button">Save</button>
+              </div>
+              <p id="store-area-message" class="store-fees-message" role="status"></p>
+            </section>
 
             <section id="store-delivery-fees" class="store-delivery-fees">
               <h4>Delivery fees</h4>

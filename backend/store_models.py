@@ -8,6 +8,11 @@ StoreName = Annotated[
 ]
 
 
+# Where in Baghdad a store is, shown in the Mooda app. Only Mooda sets it (admin site).
+StoreArea = Literal["karkh", "risafa"]
+AREA_NAMES = {"karkh": "Karkh", "risafa": "Risafa"}
+
+
 class CreateStoreRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -17,6 +22,8 @@ class CreateStoreRequest(BaseModel):
     amount_iqd: int = Field(strict=True, gt=0)
     # The store's default delivery fee; a fee per governorate is set on its page later.
     delivery_fee_iqd: int = Field(strict=True, ge=0, le=1_000_000)
+    # Where in Baghdad the store is (shown in the Mooda app); can be set later.
+    area: StoreArea | None = None
 
 
 AccountRole = Literal["Owner", "Admin", "Seller", "Accountant"]
@@ -35,6 +42,13 @@ class UpdateAccountRequest(BaseModel):
 
     role: AccountRole | None = None
     blocked: bool | None = None
+
+
+class SetStoreAreaRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # null: not set (the app shows no area).
+    area: StoreArea | None
 
 
 class SetSubscriptionPaymentRequest(BaseModel):

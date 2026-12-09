@@ -2,7 +2,7 @@ import { AccountListView } from "./account-list.js";
 import { DeliveryFeesView } from "./delivery-fees-view.js";
 
 export class StoreDetailsView {
-  constructor(panel, accountService, onDeleteStore, onAccountsChanged) {
+  constructor(panel, accountService, onDeleteStore, onAccountsChanged, onSetArea) {
     this.panel = panel;
     this.storeSection = panel.closest('[data-view="stores"]');
     this.addStoreButton = this.storeSection.querySelector("#show-store-form");
@@ -24,6 +24,10 @@ export class StoreDetailsView {
     this.passwordValue = panel.querySelector("#temporary-password-value");
     this.passwordMessage = panel.querySelector("#temporary-password-message");
     this.passwordRequestPending = false;
+    this.area = panel.querySelector("#store-area");
+    this.areaMessage = panel.querySelector("#store-area-message");
+    panel.querySelector("#save-store-area").addEventListener("click", () => this.saveArea());
+    this.onSetArea = onSetArea;
     // Saving the fees records "Delivery fees changed" in the activity log.
     this.deliveryFees = new DeliveryFeesView(panel.querySelector("#store-delivery-fees"), () =>
       this.onAccountsChanged(this.currentStore)
@@ -187,6 +191,26 @@ export class StoreDetailsView {
       .addEventListener("click", () => this.onDeleteStore(this.currentStore));
   }
 
+  // The store's area (shown in the Mooda app); saving records "Store area changed".
+  async saveArea() {
+    const store = this.currentStore;
+    const button = this.panel.querySelector("#save-store-area");
+    button.disabled = true;
+    this.areaMessage.classList.remove("error");
+    this.areaMessage.textContent = "Saving the area...";
+    try {
+      const updated = await this.onSetArea(store, this.area.value || null);
+      if (this.currentStore?.id !== store.id) return;
+      if (updated) this.currentStore = updated;
+      this.areaMessage.textContent = "Area saved. The Mooda app shows it.";
+    } catch (error) {
+      this.areaMessage.classList.add("error");
+      this.areaMessage.textContent = error.message || "Could not save the area.";
+    } finally {
+      button.disabled = false;
+    }
+  }
+
   clearTemporaryPassword() {
     this.passwordValue.value = "";
     this.passwordAccount.textContent = "";
@@ -234,6 +258,8 @@ export class StoreDetailsView {
     this.accountForm.reset();
     this.accountForm.hidden = true;
     this.deliveryFees.show(store.id);
+    this.area.value = store.area ?? "";
+    this.areaMessage.textContent = "";
 
     this.storeForm.hidden = true;
     this.addStoreButton.hidden = true;

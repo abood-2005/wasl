@@ -28,13 +28,23 @@ export class CloudStoreService {
         owner_name: data.ownerName.trim(),
         owner_email: data.ownerEmail.trim(),
         amount_iqd: Number(data.amountIqd),
-        delivery_fee_iqd: Number(data.deliveryFeeIqd)
+        delivery_fee_iqd: Number(data.deliveryFeeIqd),
+        area: data.area || null
       }
     });
     await this.load();
     const store = this.stores.find((item) => item.id === result.id);
     if (!store) throw new Error("Store was created but could not be loaded.");
     return { ok: true, store };
+  }
+
+  // Where in Baghdad the store is (shown in the Mooda app); null: not set.
+  async setArea(storeId, area) {
+    await apiRequest(`/api/admin/stores/${encodeURIComponent(storeId)}/area`, {
+      method: "PUT",
+      body: { area: area || null }
+    });
+    await this.load();
   }
 
   async deleteStore(storeId) {

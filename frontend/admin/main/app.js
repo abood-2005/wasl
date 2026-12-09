@@ -266,6 +266,13 @@ const storeDetailsView = new StoreDetailsView(
     activityLogView.render(storeService.listStores());
     databasePreviewView.render();
     refreshOverview();
+  },
+  // The store's area: the API saves it and records "Store area changed".
+  async (store, area) => {
+    await storeService.setArea(store.id, area);
+    activityLogView.render(storeService.listStores());
+    databasePreviewView.render();
+    return storeService.listAllStores().find((item) => item.id === store.id);
   }
 );
 

@@ -11,7 +11,6 @@ export const settingsMethods = {
 
       const form = document.querySelector("#settings-form");
       form.elements.namedItem("storeName").value = settings.storeName;
-      form.elements.namedItem("area").value = settings.area ?? "";
       form.elements.namedItem("requireTwoFactor").checked = Boolean(settings.requireTwoFactor);
     } catch (error) {
       if (this.can("editStore")) {
@@ -89,8 +88,6 @@ export const settingsMethods = {
     const data = new FormData(form);
     const storeName = String(data.get("storeName")).trim();
     const requireTwoFactor = data.get("requireTwoFactor") === "on";
-    // Left out while "Not set" is chosen, so the API keeps what is saved.
-    const area = String(data.get("area") || "") || undefined;
     if (!storeName) {
       return showMessage("#settings-message", "Enter a store name.", true);
     }
@@ -100,7 +97,7 @@ export const settingsMethods = {
     try {
       const settings = await sellerApi.request("/api/store/settings", {
         method: "PUT",
-        body: { storeName, requireTwoFactor, area }
+        body: { storeName, requireTwoFactor }
       });
       this.applySettings(settings);
       this.twoFactor.requiredByStore = settings.requireTwoFactor;
