@@ -1054,6 +1054,56 @@ input[type="file"] {
   position: relative;
   height: 340px;
 }
+/* The chart and, beside it, what each line is (analytics.js, renderLegend). */
+.analytics-chart-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 18px;
+}
+.analytics-legend {
+  display: grid;
+  gap: 12px;
+  width: 190px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+.analytics-legend[hidden] {
+  display: none;
+}
+.analytics-legend li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.analytics-legend-line {
+  flex: none;
+  width: 26px;
+  margin-top: 8px;
+  border-top: 3px solid currentColor;
+}
+.analytics-legend-line.is-dashed {
+  border-top-style: dashed;
+}
+.analytics-legend-text {
+  display: grid;
+  gap: 1px;
+  color: #6b615a;
+}
+.analytics-legend-text strong {
+  color: #33261f;
+}
+@media (max-width: 760px) {
+  .analytics-chart-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .analytics-legend {
+    width: auto;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  }
+}
 .trend-icon {
   width: 14px;
   height: 14px;

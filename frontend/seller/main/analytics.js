@@ -25,7 +25,13 @@ const WEEKDAYS = ARABIC
   : ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const NS = "http://www.w3.org/2000/svg";
 const FONT = "Georgia, 'Times New Roman', serif";
-const COLORS = { line: "#0c1736", fill: "rgba(12, 23, 54, 0.14)", before: "#b08d57", grid: "#ece8df" };
+const COLORS = {
+  line: "#0c1736",
+  fill: "rgba(12, 23, 54, 0.14)",
+  middle: "#2f7d6d",
+  before: "#b08d57",
+  grid: "#ece8df"
+};
 
 const pad = (number) => String(number).padStart(2, "0");
 const monthValue = (date = new Date()) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}`;
@@ -165,7 +171,10 @@ const HOVER_LINE = {
 
 // The seller Analytics page: an Orders card and (for roles that may see money) a Sales card,
 // each with its total and trend; choosing a card shows its chart (Chart.js, loaded by
-// index.html as window.Chart). The Week view also draws the weeks before as a dashed line.
+// index.html as window.Chart). "Past week" also draws the week before as a dashed line;
+// "Past 2 weeks" and "Past 3 weeks" draw each week as its own line over the same 7 days
+// (the latest dark navy, the week before it teal, the oldest gold dashed), with a small
+// legend beside the chart saying which line is which.
 class SellerAnalytics {
   constructor(portal) {
     this.portal = portal;
@@ -364,7 +373,7 @@ class SellerAnalytics {
       field("description").textContent = "Loading...";
       return;
     }
-    const { unit, buckets: current, before } = this.data;
+    const { unit, buckets: current } = this.data;
     const beforeName = this.beforeName();
     field("description").textContent = series.describe(
       unit === "month" ? "each month" : "each day"
@@ -385,51 +394,52 @@ class SellerAnalytics {
     note.hidden = true;
     canvas.parentElement.hidden = false;
 
-    const labels = current.map((bucket) => bucketLabel(bucket.date, unit));
+    const lines = this.lines(series);
+    const overlay = this.data.mode === "week" && this.data.weeks > 1;
+    // Weeks on top of each other share the weekdays; otherwise each point is its own day.
+    const labels = overlay
+      ? lines[0].dates.map((date) => WEEKDAYS[parseIso(date).getDay()])
+      : current.map((bucket) => bucketLabel(bucket.date, unit));
     const data = {
       labels,
-      datasets: [
-        {
-          label: this.data.name,
-          data: current.map((bucket) => bucket[series.key]),
-          borderColor: COLORS.line,
-          backgroundColor: COLORS.fill,
-          fill: "origin",
-          // Smooth, but never above or below the real numbers between two days.
-          cubicInterpolationMode: "monotone",
-          borderWidth: 2.5,
-          pointRadius: current.length > 40 ? 0 : 3,
-          pointHoverRadius: 6,
-          pointBackgroundColor: COLORS.line
-        }
-      ]
-    };
-    // Only the Week view compares on the chart; month views show just the chosen months.
-    const compare = this.data.mode === "week";
-    if (compare) {
-      data.datasets.push({
-        label: this.data.beforeRange,
-        data: current.map((_, index) => before[index]?.[series.key] ?? null),
-        borderColor: COLORS.before,
-        borderDash: [6, 5],
-        borderWidth: 2,
-        fill: false,
+      datasets: lines.map((line, index) => ({
+        label: line.range,
+        dates: line.dates,
+        data: line.values,
+        borderColor: line.color,
+        backgroundColor: index === 0 ? COLORS.fill : line.color,
+        fill: index === 0 ? "origin" : false,
+        borderDash: line.dashed ? [6, 5] : [],
+        // Smooth, but never above or below the real numbers between two days.
         cubicInterpolationMode: "monotone",
-        pointRadius: 0,
-        pointHoverRadius: 5,
-        pointHoverBackgroundColor: COLORS.before
-      });
-    }
+        borderWidth: index === 0 ? 2.5 : 2,
+        pointRadius: index === 0 ? (line.values.length > 40 ? 0 : 3) : overlay ? 2 : 0,
+        pointHoverRadius: index === 0 ? 6 : 5,
+        pointBackgroundColor: line.color,
+        pointHoverBackgroundColor: line.color
+      }))
+    };
+    this.renderLegend(lines, series);
     canvas.setAttribute(
       "aria-label",
-      `${series.title}: ${labels.map((label, index) => `${label} ${series.format(data.datasets[0].data[index])}`).join(", ")}`
+      `${series.title}: ` +
+        lines
+          .map(
+            (line) =>
+              `${line.meaning} (${line.range}): ${line.values
+                .map((value, index) =>
+                  value === null ? "" : `${labels[index]} ${series.format(value)}`
+                )
+                .filter(Boolean)
+                .join(", ")}`
+          )
+          .join("; ")
     );
 
     if (this.chart) {
       this.chart.data = data;
       this.chart.options.plugins.tooltip.callbacks.title = this.tooltipTitle(series);
       this.chart.options.plugins.tooltip.callbacks.label = this.tooltipLabel(series);
-      this.chart.options.plugins.legend.display = compare;
       this.chart.options.scales.y.ticks.callback = series.axis;
       this.chart.update();
       return;
@@ -445,17 +455,8 @@ class SellerAnalytics {
         plugins: {
           filler: { propagate: false },
           title: { display: false },
-          legend: {
-            display: compare,
-            position: "bottom",
-            labels: {
-              usePointStyle: true,
-              pointStyle: "line",
-              padding: 16,
-              color: "#33261f",
-              font: { family: FONT, size: 13 }
-            }
-          },
+          // The legend is beside the chart (renderLegend).
+          legend: { display: false },
           tooltip: {
             backgroundColor: "white",
             borderColor: "#e4e0d6",
@@ -500,7 +501,69 @@ class SellerAnalytics {
     });
   }
 
-  // The hover box: "Mon 2 Nov · Orders" over "4 orders", then "Mon 26 Oct: 6 orders" in Week.
+  // The chart's lines, newest first: { meaning, range, dates, values, color, dashed }.
+  // Past week: the 7 days and the 7 days before (dashed). Past 2 or 3 weeks: each week of
+  // the range as its own line over the same 7 days. Month views: the chosen months only.
+  lines(series) {
+    const { mode, weeks, buckets: current, before } = this.data;
+    const line = (meaning, list, color, dashed = false) => ({
+      meaning,
+      range: list.length ? rangeName(list[0].date, list.at(-1).date, false) : "",
+      dates: list.map((bucket) => bucket.date),
+      values: list.map((bucket) => bucket[series.key]),
+      total: list.reduce((sum, bucket) => sum + bucket[series.key], 0),
+      color,
+      dashed
+    });
+    if (mode !== "week") {
+      return [{ ...line(this.data.name, current, COLORS.line), range: this.data.name }];
+    }
+    if (weeks === 1) {
+      const earlier = line("The week before", before.slice(0, current.length), COLORS.before, true);
+      // The week before can't be longer than the chart.
+      earlier.values = current.map((_, index) => earlier.values[index] ?? null);
+      return [line("Last 7 days", current, COLORS.line), earlier];
+    }
+    // Newest week first: the last 7 days, the 7 before them, and so on.
+    const week = (index) =>
+      current.slice(Math.max(0, current.length - 7 * (index + 1)), current.length - 7 * index);
+    const styles = [
+      ["Last 7 days", COLORS.line, false],
+      ["The week before", weeks === 2 ? COLORS.before : COLORS.middle, weeks === 2],
+      ["2 weeks before", COLORS.before, true]
+    ];
+    return styles
+      .slice(0, weeks)
+      .map(([meaning, color, dashed], index) => line(meaning, week(index), color, dashed));
+  }
+
+  // The small list beside the chart: each line's look, what it is, its days and its total.
+  renderLegend(lines, series) {
+    const legend = this.$("chart-legend");
+    legend.replaceChildren();
+    legend.hidden = lines.length < 2;
+    for (const line of lines) {
+      const item = document.createElement("li");
+      const swatch = document.createElement("span");
+      swatch.className = `analytics-legend-line${line.dashed ? " is-dashed" : ""}`;
+      swatch.style.color = line.color;
+      swatch.setAttribute("aria-hidden", "true");
+      const text = document.createElement("span");
+      text.className = "analytics-legend-text";
+      const meaning = document.createElement("strong");
+      meaning.textContent = line.meaning;
+      const range = document.createElement("span");
+      range.textContent = line.range;
+      const total = document.createElement("span");
+      total.textContent = series.format(line.total);
+      text.append(meaning, range, total);
+      item.append(swatch, text);
+      legend.append(item);
+    }
+  }
+
+  // The hover box: "Mon 2 Nov · Orders" over "4 orders", then "Mon 26 Oct: 6 orders" for the
+  // week before. With the weeks on top of each other: "Mon · Orders", then each week's day.
   tooltipTitle(series) {
     return (items) => (items[0] ? `${items[0].label} \u00b7 ${series.title}` : "");
   }
@@ -508,9 +571,11 @@ class SellerAnalytics {
   tooltipLabel(series) {
     return (item) => {
       const value = series.format(item.raw);
-      if (item.datasetIndex === 0) return ` ${value}`;
-      const earlier = this.data?.before[item.dataIndex];
-      return earlier ? ` ${bucketLabel(earlier.date, this.data.unit)}: ${value}` : ` ${value}`;
+      const overlay = this.data?.mode === "week" && this.data.weeks > 1;
+      if (item.datasetIndex === 0 && !overlay) return ` ${value}`;
+      const date = item.dataset.dates?.[item.dataIndex];
+      if (!date) return ` ${value}`;
+      return ` ${overlay ? shortDate(parseIso(date)) : bucketLabel(date, this.data.unit)}: ${value}`;
     };
   }
 }
