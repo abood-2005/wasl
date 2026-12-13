@@ -65,9 +65,36 @@
     }))
     .sort((a, b) => b.fixed - a.fixed);
   const LATIN = /[A-Za-z]/;
-  // Where one message joins another: " · ", or the end of a sentence.
-  const JOIN = /( · |[.?!]\s)/;
+  // Where one message joins another: " · ", "; " (the activity log), or the end of a sentence.
+  const JOIN = /( · |; |[.?!]\s)/;
   const cache = new Map();
+  // ", " outside brackets: "2 × T-shirt (Black, size Large), 1 × Cap" is two pieces.
+  const LIST = Symbol("list");
+  function splitList(text) {
+    const pieces = [];
+    let depth = 0;
+    let start = 0;
+    for (let index = 0; index < text.length; index += 1) {
+      const char = text[index];
+      if (char === "(") depth += 1;
+      else if (char === ")") depth = Math.max(0, depth - 1);
+      else if (depth === 0 && char === "," && text[index + 1] === " ") {
+        pieces.push(text.slice(start, index));
+        start = index + 2;
+      }
+    }
+    pieces.push(text.slice(start));
+    return pieces;
+  }
+
+  function balanced(part) {
+    let open = 0;
+    for (const char of part) {
+      if (char === "(") open += 1;
+      else if (char === ")" && --open < 0) return false;
+    }
+    return open === 0;
+  }
 
   function byPattern(text, depth, acrossJoins) {
     for (const pattern of patterns) {
@@ -76,11 +103,15 @@
       // First the patterns whose parts are single texts; a part holding two messages
       // ("{} off" around "2 orders · 4,000 IQD") is tried only after splitting fails.
       if (!acrossJoins && found.slice(1).some((part) => JOIN.test(part))) continue;
+      // Each part keeps its brackets whole: "price {} ({})" isn't "price 1 (was 2), stock 3 (...)".
+      if (!found.slice(1).every(balanced)) continue;
       const parts = found.slice(1).map((part) => lookUp(part, depth + 1) ?? part);
       // A short, general pattern ("{} in {}") only fits when its parts are numbers or
       // already Arabic, never someone's product or customer name.
       if (pattern.strict && parts.some((part) => LATIN.test(part))) continue;
-      return pattern.arabic.replace(/\{(\d)\}/g, (_, number) => parts[number - 1]);
+      const result = pattern.arabic.replace(/\{(\d)\}/g, (_, number) => parts[number - 1]);
+      // A general pattern ("{}: {}") that changed nothing leaves the text to the others.
+      if (result !== text) return result;
     }
     return null;
   }
@@ -88,18 +119,30 @@
   // The Arabic for one text, or null when it isn't known.
   function lookUp(text, depth = 0) {
     if (words.has(text)) return words.get(text);
-    if (depth > 3) return null;
+    // Deep enough for the activity log: "ORD-1001: 2 × T-shirt (Black, size Large), ...".
+    if (depth > 12) return null;
     const single = byPattern(text, depth, false);
     if (single !== null) return single;
-    // "Black 3": a known word and a number.
-    const counted = /^(.*\D) (\d[\d,]*)$/.exec(text);
-    if (counted && words.has(counted[1])) return `${words.get(counted[1])} ${counted[2]}`;
-    // Joined parts: "Active · two-step on", or several sentences in one message.
+    // "Black 3": a known word and a number; "Baghdad 5,000 IQD": and an amount.
+    const counted = /^(.*\D) (\d[\d,]*)( IQD)?$/.exec(text);
+    if (counted && words.has(counted[1])) {
+      return `${words.get(counted[1])} ${counted[2]}${counted[3] ? " د.ع" : ""}`;
+    }
+    // A known text with a full stop after it.
+    if (text.length > 1 && text.endsWith(".") && !text.endsWith("..")) {
+      const inner = lookUp(text.slice(0, -1), depth + 1);
+      if (inner !== null && inner !== text.slice(0, -1)) return `${inner}.`;
+    }
+    // Joined parts: "Active · two-step on", "stock 0 → 6; sizes ...", several sentences in one
+    // message, and, inside a longer text, a list: "Black, size Large" (not inside brackets).
     for (const [splitter, joiner] of [
       [" · ", " · "],
-      [/(?<=[.?!])\s+(?=\S)/, " "]
+      ["; ", "؛ "],
+      [/(?<=[.?!])\s+(?=\S)/, " "],
+      [depth > 0 ? LIST : null, "، "]
     ]) {
-      const pieces = text.split(splitter);
+      if (!splitter) continue;
+      const pieces = splitter === LIST ? splitList(text) : text.split(splitter);
       if (pieces.length < 2) continue;
       const done = pieces.map((piece) => lookUp(piece, depth + 1));
       if (done.some((piece) => piece !== null)) {

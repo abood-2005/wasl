@@ -1815,3 +1815,13 @@ input[type="file"] {
   font-size: 12pt;
   font-weight: bold;
 }
+
+/* Arabic: a cell that follows its own text's direction (a name in English) still lines up on
+   the right like its column's heading; customers' phone numbers sit in the middle. */
+html[dir="rtl"] td[dir="auto"] {
+  text-align: right;
+}
+
+html[dir="rtl"] .customer-phone {
+  text-align: center;
+}

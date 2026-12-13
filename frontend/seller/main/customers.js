@@ -92,7 +92,7 @@ export const customerMethods = {
       row.setAttribute("role", "button");
       row.setAttribute("aria-expanded", String(this.openCustomerKey === customer.key));
       cell(row, customer.name || "—").dir = "auto";
-      cell(row, customer.phone || "—").dir = "ltr";
+      cell(row, customer.phone || "—", "customer-phone").dir = "ltr";
       cell(row, String(customer.orders), customer.orders >= 2 ? "customer-repeat" : "");
       cell(row, formatIqd(customer.spentIqd));
       cell(row, shortDate(customer.firstOrderAt));
