@@ -19,6 +19,9 @@ export type Address = {
   location?: Coords;
   // The area's name around the pin, such as "Karrada, Baghdad".
   placeName?: string;
+  // The customer's name for it: 'home', 'work', or their own words ("Mum's house"). Kept on
+  // the phone only: orders never send it to the store.
+  label?: string;
 };
 
 export type NewAddress = Omit<Address, 'id'>;
@@ -38,7 +41,11 @@ function isAddress(value: unknown): value is Address {
   if (typeof value !== 'object' || value === null) return false;
   const a = value as Record<string, unknown>;
   if (!['id', 'street', 'landmark'].every((field) => typeof a[field] === 'string')) return false;
-  if (!['governorateId', 'regionId', 'placeName'].every((field) => a[field] === undefined || typeof a[field] === 'string')) {
+  if (
+    !['governorateId', 'regionId', 'placeName', 'label'].every(
+      (field) => a[field] === undefined || typeof a[field] === 'string',
+    )
+  ) {
     return false;
   }
   if (a.location !== undefined) return isCoords(a.location);
@@ -83,7 +90,15 @@ export function AddressesProvider({ children }: PropsWithChildren) {
 
   function addAddress(address: NewAddress): Address {
     const existing = addresses.find((saved) => sameAddress(saved, address));
-    if (existing) return existing;
+    if (existing) {
+      // The same place saved again with a name: the saved one takes the name.
+      if (address.label && address.label !== existing.label) {
+        const named = { ...existing, label: address.label };
+        setAddresses((current) => current.map((saved) => (saved.id === existing.id ? named : saved)));
+        return named;
+      }
+      return existing;
+    }
     const added = { ...address, id: Date.now().toString(36) };
     // Newest first, so it is chosen first next time.
     setAddresses((current) => [added, ...current]);

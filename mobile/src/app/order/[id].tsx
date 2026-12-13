@@ -9,7 +9,7 @@ import { useAuth } from '@/auth/auth-context';
 import { addressText, addressTitle } from '@/components/address-form';
 import AddressSheet from '@/components/address-sheet';
 import HoldToConfirm from '@/components/hold-to-confirm';
-import StatusBadge, { formatDate, formatOrderDate, STATUS_LABELS } from '@/components/order-status';
+import StatusBadge, { formatDate, formatDateTime, formatOrderDate, STATUS_LABELS } from '@/components/order-status';
 import StarPicker from '@/components/star-picker';
 import UndoNotice from '@/components/undo-notice';
 import { fetchCheckoutInfo, type Governorate } from '@/data/checkout-api';
@@ -112,6 +112,9 @@ export default function OrderScreen() {
 
   const key = orderKey(order);
   const stepIndex = STEPS.indexOf(order.status);
+  // The store cancelled it (the customer's own cancel has its note below): when, for the timeline.
+  const cancelledAt = order.statusTimes?.cancelled;
+  const cancelledByStore = cancelledAt && cancelledAt !== order.cancelledAt ? cancelledAt : null;
   const place = addressTitle(order.address, governorates, language, t('pinnedLocation'));
   const changeable = canChangeAddress(order);
 
@@ -161,9 +164,16 @@ export default function OrderScreen() {
           <>
             <View style={styles.stepRow}>
               <Ionicons name="close-circle" size={24} color={colors.danger} />
-              <Text style={[styles.stepLabel, { color: colors.danger, textAlign: 'left' }]}>{t('statusCancelled')}</Text>
+              <View style={styles.stepText}>
+                <Text style={[styles.stepLabel, { color: colors.danger, textAlign: 'left' }]}>{t('statusCancelled')}</Text>
+                {cancelledByStore && (
+                  <Text style={[styles.stepTime, { color: colors.muted, textAlign: 'left' }]}>
+                    {formatDateTime(cancelledByStore, language)}
+                  </Text>
+                )}
+              </View>
             </View>
-            {order.cancelledAt && (
+            {order.cancelledAt && !cancelledByStore && (
               <Text style={[styles.note, { color: colors.muted, textAlign: 'left' }]}>
                 {t('cancelledNote').replace('{date}', formatDate(order.cancelledAt, language))}
               </Text>
@@ -172,6 +182,7 @@ export default function OrderScreen() {
         ) : (
           STEPS.map((step, index) => {
             const done = index <= stepIndex;
+            const at = done ? order.statusTimes?.[step] : undefined;
             return (
               <View key={step} style={styles.stepRow}>
                 <View style={styles.stepMarker}>
@@ -184,14 +195,21 @@ export default function OrderScreen() {
                     <View style={[styles.stepLine, { backgroundColor: index < stepIndex ? colors.tint : colors.border }]} />
                   )}
                 </View>
-                <Text
-                  style={[
-                    styles.stepLabel,
-                    { color: done ? colors.text : colors.muted, textAlign: 'left' },
-                    index === stepIndex && styles.stepCurrent,
-                  ]}>
-                  {t(STATUS_LABELS[step])}
-                </Text>
+                <View style={styles.stepText}>
+                  <Text
+                    style={[
+                      styles.stepLabel,
+                      { color: done ? colors.text : colors.muted, textAlign: 'left' },
+                      index === stepIndex && styles.stepCurrent,
+                    ]}>
+                    {t(STATUS_LABELS[step])}
+                  </Text>
+                  {at && (
+                    <Text style={[styles.stepTime, { color: colors.muted, textAlign: 'left' }]}>
+                      {formatDateTime(at, language)}
+                    </Text>
+                  )}
+                </View>
               </View>
             );
           })
@@ -723,16 +741,25 @@ const styles = StyleSheet.create({
   },
   stepMarker: {
     alignItems: 'center',
+    alignSelf: 'stretch',
   },
   stepLine: {
     width: 2,
-    height: 18,
+    flexGrow: 1,
+    minHeight: 18,
     marginVertical: 2,
   },
-  stepLabel: {
+  stepText: {
     flex: 1,
+    gap: 2,
+    paddingBottom: 6,
+  },
+  stepLabel: {
     fontSize: 15,
     paddingTop: 2,
+  },
+  stepTime: {
+    fontSize: 13,
   },
   stepCurrent: {
     fontWeight: '700',

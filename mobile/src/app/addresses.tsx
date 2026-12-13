@@ -5,7 +5,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAddresses, type Address } from '@/checkout/addresses-context';
 import AddressEditSheet from '@/components/address-edit-sheet';
-import { addressTitle, draftFrom, EMPTY_DRAFT } from '@/components/address-form';
+import { addressTitle, draftFrom, EMPTY_DRAFT, labelIcon, labelText } from '@/components/address-form';
+import AddressMapSheet from '@/components/address-map-sheet';
 import EmptyState from '@/components/empty-state';
 import HoldToConfirm from '@/components/hold-to-confirm';
 import UndoNotice from '@/components/undo-notice';
@@ -22,6 +23,8 @@ export default function AddressesScreen() {
   const [governorates, setGovernorates] = useState<Governorate[]>([]);
   // The address being edited, 'new' while adding one, or null when the sheet is closed.
   const [editing, setEditing] = useState<Address | 'new' | null>(null);
+  // The address shown on the map, or null.
+  const [viewing, setViewing] = useState<Address | null>(null);
   // The address held to delete: it shows "Address deleted · Undo" for a few seconds and is
   // only removed when that runs out (or when the page is left).
   const [deleting, setDeleting] = useState<string | null>(null);
@@ -74,12 +77,21 @@ export default function AddressesScreen() {
             />
           ) : (
           <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
-            <View style={styles.cardTop}>
-              <Ionicons name="location-outline" size={22} color={colors.tint} />
+            <Pressable
+              onPress={() => setViewing(item)}
+              accessibilityRole="button"
+              accessibilityHint={t('seeOnMap')}
+              style={styles.cardTop}>
+              <Ionicons name={labelIcon(item.label)} size={22} color={colors.tint} />
               <View style={styles.cardText}>
                 <Text style={[styles.place, { color: colors.text, textAlign: 'left' }]}>
-                  {addressTitle(item, governorates, language, t('pinnedLocation'))}
+                  {labelText(item.label, t) ?? addressTitle(item, governorates, language, t('pinnedLocation'))}
                 </Text>
+                {item.label && (
+                  <Text style={[styles.detail, { color: colors.text, textAlign: 'left' }]}>
+                    {addressTitle(item, governorates, language, t('pinnedLocation'))}
+                  </Text>
+                )}
                 {item.street !== '' && (
                   <Text style={[styles.detail, { color: colors.muted, textAlign: 'left' }]}>{item.street}</Text>
                 )}
@@ -87,7 +99,8 @@ export default function AddressesScreen() {
                   <Text style={[styles.detail, { color: colors.muted, textAlign: 'left' }]}>{item.landmark}</Text>
                 )}
               </View>
-            </View>
+              <Ionicons name="map-outline" size={20} color={colors.muted} />
+            </Pressable>
             <View style={styles.actions}>
               <Pressable
                 onPress={() => setEditing(item)}
@@ -117,6 +130,18 @@ export default function AddressesScreen() {
           <Text style={styles.buttonText}>{t('addAddress')}</Text>
         </Pressable>
       </View>
+
+      {viewing && (
+        <AddressMapSheet
+          address={viewing}
+          governorates={governorates}
+          onEdit={() => {
+            setViewing(null);
+            setEditing(viewing);
+          }}
+          onClose={() => setViewing(null)}
+        />
+      )}
 
       {editing && (
         <AddressEditSheet

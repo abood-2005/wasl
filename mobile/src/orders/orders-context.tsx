@@ -99,6 +99,9 @@ export type Order = {
   status: OrderStatus;
   // ISO date and time.
   createdAt: string;
+  // When the order reached each status (ISO), for the timeline; a step from before the API
+  // saved these, or not reached, has none.
+  statusTimes?: Partial<Record<OrderStatus, string>>;
 };
 
 type Orders = {

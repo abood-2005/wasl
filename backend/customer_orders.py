@@ -161,6 +161,21 @@ def exchange_until(data: dict, days: int | None) -> datetime | None:
     return delivered + timedelta(days=days)
 
 
+def status_times(data: dict) -> dict:
+    """When the order reached each step, for the app's timeline; null for a step not reached
+    or from before the times were saved (only placed, delivered and cancelled are known then)."""
+    times = data.get("statusTimes") if isinstance(data.get("statusTimes"), dict) else {}
+    # The customer's own cancel saves cancelledAt, the store's saves statusTimes: the later one.
+    cancelled = [at for at in (times.get("Cancelled"), data.get("cancelledAt")) if at]
+    return {
+        "pending": times.get("New") or data.get("createdAt"),
+        "confirmed": times.get("Confirmed"),
+        "onTheWay": times.get("With courier"),
+        "delivered": times.get("Delivered") or data.get("deliveredAt"),
+        "cancelled": max(cancelled) if cancelled else None,
+    }
+
+
 def order_json(row) -> dict:
     """An order for the app. `row` is (store_id, store name, store has photo, photo
     version, reference, data, the store's exchange days or None), as ORDER_SELECT reads it."""
@@ -199,6 +214,7 @@ def order_json(row) -> dict:
         "createdAt": data.get("createdAt"),
         "addressChangedAt": data.get("addressChangedAt"),
         "cancelledAt": data.get("cancelledAt"),
+        "statusTimes": status_times(data),
         "rating": rating,
         # The latest exchange request, and until when one can be asked for.
         "exchange": data.get("exchange"),

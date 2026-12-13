@@ -27,6 +27,9 @@ type ApiAddress = {
 
 export type ApiOrder = {
   reference: string;
+  // When each step happened (backend/customer_orders.py status_times); missing from an
+  // older API.
+  statusTimes?: Partial<Record<OrderStatus, string | null>>;
   storeId: string;
   storeName: string;
   storePhotoUrl: string | null;
@@ -151,7 +154,16 @@ export function toOrder(order: ApiOrder): Order {
     exchangeUntil: order.exchangeUntil ?? undefined,
     status: STATUSES[order.status] ?? 'pending',
     createdAt: order.createdAt,
+    statusTimes: toStatusTimes(order.statusTimes),
   };
+}
+
+function toStatusTimes(times: ApiOrder['statusTimes']): Order['statusTimes'] {
+  const result: Partial<Record<OrderStatus, string>> = {};
+  for (const [status, at] of Object.entries(times ?? {})) {
+    if (typeof at === 'string' && !Number.isNaN(Date.parse(at))) result[status as OrderStatus] = at;
+  }
+  return result;
 }
 
 // The address as the API wants it: every part named, null for the ones it doesn't have.

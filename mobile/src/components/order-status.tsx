@@ -29,6 +29,17 @@ export function formatDate(iso: string, language: 'en' | 'ar') {
   });
 }
 
+// "13 Dec, 2:40 pm" for the order timeline, with Western digits in both languages.
+export function formatDateTime(iso: string, language: 'en' | 'ar') {
+  return new Date(iso).toLocaleString(language === 'ar' ? 'ar-u-nu-latn' : 'en-GB', {
+    day: 'numeric',
+    month: 'short',
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+  });
+}
+
 export function formatOrderDate(order: Order, language: 'en' | 'ar') {
   return formatDate(order.createdAt, language);
 }

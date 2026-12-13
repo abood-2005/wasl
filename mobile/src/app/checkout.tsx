@@ -15,6 +15,7 @@ import {
   addressText,
   completeAddress,
   EMPTY_DRAFT,
+  LabelPicker,
   NEW_ADDRESS,
   type AddressDraft,
 } from '@/components/address-form';
@@ -326,6 +327,7 @@ export default function CheckoutScreen() {
                 <Text style={[styles.switchLabel, { color: colors.text, textAlign: 'left' }]}>{t('saveAddress')}</Text>
                 <Switch value={saveAddress} onValueChange={setSaveAddress} {...switchColors} />
               </View>
+              {saveAddress && <LabelPicker label={draft.label} onChange={(label) => setDraft({ ...draft, label })} />}
             </>
           )}
         </Section>

@@ -6,7 +6,7 @@ import type { Address, Coords, NewAddress } from '@/checkout/addresses-context';
 import LocationPicker, { askForLocation, PinPreview, placeNameAt } from '@/components/location-picker';
 import OptionPicker from '@/components/option-picker';
 import { placeNames, type Governorate } from '@/data/checkout-api';
-import type { Language } from '@/i18n/strings';
+import type { Language, StringKey } from '@/i18n/strings';
 import { useSettings } from '@/settings/settings-context';
 
 // The address parts used by Checkout, Saved addresses and by "Change address" on an order.
@@ -24,6 +24,8 @@ export type AddressDraft = {
   landmark: string;
   location?: Coords;
   placeName?: string;
+  // 'home', 'work', the customer's own words, or undefined for no name.
+  label?: string;
 };
 
 export const EMPTY_DRAFT: AddressDraft = { governorateId: null, regionId: null, street: '', landmark: '' };
@@ -37,7 +39,16 @@ export function draftFrom(address: NewAddress): AddressDraft {
     landmark: address.landmark,
     location: address.location,
     placeName: address.placeName,
+    label: address.label,
   };
+}
+
+// The longest name a customer can give an address.
+export const LABEL_MAX = 30;
+
+function cleanLabel(label: string | undefined): string | undefined {
+  const clean = label?.trim().slice(0, LABEL_MAX);
+  return clean ? clean : undefined;
 }
 
 // The finished address, or null while something is still missing.
@@ -45,15 +56,99 @@ export function completeAddress(draft: AddressDraft): NewAddress | null {
   const street = draft.street.trim();
 
   // A pin is enough on its own; the details only help the driver find the door.
+  const label = cleanLabel(draft.label);
   if (draft.location) {
     const pinned: NewAddress = { street, landmark: '', location: draft.location };
     if (draft.placeName) pinned.placeName = draft.placeName;
+    if (label) pinned.label = label;
     return pinned;
   }
 
   const landmark = draft.landmark.trim();
   if (!draft.governorateId || !draft.regionId || street.length < 3 || landmark.length < 2) return null;
-  return { governorateId: draft.governorateId, regionId: draft.regionId, street, landmark };
+  const typed: NewAddress = { governorateId: draft.governorateId, regionId: draft.regionId, street, landmark };
+  if (label) typed.label = label;
+  return typed;
+}
+
+// The address's name as the customer reads it: "Home", "Work" or their own words.
+export function labelText(label: string | undefined, t: (key: StringKey) => string): string | undefined {
+  if (label === 'home') return t('labelHome');
+  if (label === 'work') return t('labelWork');
+  return label || undefined;
+}
+
+export function labelIcon(label: string | undefined): keyof typeof Ionicons.glyphMap {
+  if (label === 'home') return 'home-outline';
+  if (label === 'work') return 'briefcase-outline';
+  return label ? 'bookmark-outline' : 'location-outline';
+}
+
+// Name this address: Home, Work, or Other with the customer's own words. Tapping the chosen one
+// again takes the name away.
+export function LabelPicker({ label, onChange }: { label?: string; onChange: (label: string | undefined) => void }) {
+  const { colors, t } = useSettings();
+  const own = label !== undefined && label !== 'home' && label !== 'work';
+  // "Other" stays open while its box is empty, until another choice is picked.
+  const [other, setOther] = useState(own);
+  const chosen = own || other ? 'other' : label;
+  const options: { id: string; text: string }[] = [
+    { id: 'home', text: t('labelHome') },
+    { id: 'work', text: t('labelWork') },
+    { id: 'other', text: t('labelOther') },
+  ];
+
+  function choose(id: string) {
+    if (id === chosen) {
+      setOther(false);
+      onChange(undefined);
+    } else if (id === 'other') {
+      setOther(true);
+      onChange(undefined);
+    } else {
+      setOther(false);
+      onChange(id);
+    }
+  }
+
+  return (
+    <View style={styles.form}>
+      <Text style={[styles.label, { color: colors.text, textAlign: 'left' }]}>{t('addressNameTitle')}</Text>
+      <View style={styles.labelRow}>
+        {options.map((option) => {
+          const selected = chosen === option.id;
+          return (
+            <Pressable
+              key={option.id}
+              onPress={() => choose(option.id)}
+              accessibilityState={{ selected }}
+              style={[
+                styles.labelChip,
+                { borderColor: selected ? colors.tint : colors.border, backgroundColor: selected ? colors.tint : 'transparent' },
+              ]}>
+              <Ionicons
+                name={option.id === 'other' ? 'bookmark-outline' : labelIcon(option.id)}
+                size={16}
+                color={selected ? '#FFFFFF' : colors.text}
+              />
+              <Text style={[styles.labelChipText, { color: selected ? '#FFFFFF' : colors.text }]}>{option.text}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+      {chosen === 'other' && (
+        <TextInput
+          value={own ? label : ''}
+          onChangeText={(text) => onChange(text === '' ? undefined : text)}
+          placeholder={t('addressNameHint')}
+          placeholderTextColor={colors.muted}
+          maxLength={LABEL_MAX}
+          autoFocus={!own}
+          style={[styles.input, { color: colors.text, backgroundColor: colors.surface, textAlign: 'left' }]}
+        />
+      )}
+    </View>
+  );
 }
 
 // The address's first line: "Baghdad, Karrada" for a typed address, the area's name for a pinned one.
@@ -124,11 +219,22 @@ export function AddressChoices({
             />
             <View style={styles.choiceText}>
               <View style={styles.choiceTitleRow}>
-                {address?.location && <Ionicons name="location" size={15} color={colors.tint} />}
+                {address?.label ? (
+                  <Ionicons name={labelIcon(address.label)} size={15} color={colors.tint} />
+                ) : (
+                  address?.location && <Ionicons name="location" size={15} color={colors.tint} />
+                )}
                 <Text style={[styles.choiceTitle, { color: colors.text, textAlign: 'left' }]}>
-                  {address ? addressTitle(address, governorates, language, t('pinnedLocation')) : t('newAddress')}
+                  {address
+                    ? (labelText(address.label, t) ?? addressTitle(address, governorates, language, t('pinnedLocation')))
+                    : t('newAddress')}
                 </Text>
               </View>
+              {address?.label && (
+                <Text style={[styles.choiceDetail, { color: colors.muted, textAlign: 'left' }]}>
+                  {addressTitle(address, governorates, language, t('pinnedLocation'))}
+                </Text>
+              )}
               {address && address.street !== '' && (
                 <Text style={[styles.choiceDetail, { color: colors.muted, textAlign: 'left' }]}>{address.street}</Text>
               )}
@@ -397,6 +503,24 @@ const styles = StyleSheet.create({
   },
   disabled: {
     opacity: 0.5,
+  },
+  labelRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  labelChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    borderWidth: 1,
+    borderRadius: 18,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+  },
+  labelChipText: {
+    fontSize: 15,
+    fontWeight: '600',
   },
   input: {
     borderRadius: 12,

@@ -291,6 +291,24 @@ def create_store_order(
     return {"reference": reference, **order_data}
 
 
+# The steps an order goes through, in order. Cancelled can follow any of them.
+STEPS = ("New", "Confirmed", "With courier", "Delivered")
+
+
+def next_status_times(times: dict | None, status: str, now: str) -> dict:
+    """When each status happened, for the app's order timeline, after the order becomes
+    `status` at `now`: going back a step (Delivered to With courier, say) forgets the
+    later steps' times, and reopening a cancelled order forgets when it was cancelled."""
+    times = {name: at for name, at in (times or {}).items() if isinstance(at, str)}
+    if status != "Cancelled" and status in STEPS:
+        later = STEPS[STEPS.index(status) + 1 :]
+        times = {
+            name: at for name, at in times.items() if name not in later and name != "Cancelled"
+        }
+    times[status] = now
+    return times
+
+
 @router.patch("/orders/{reference}/status")
 def update_store_order_status(
     reference: str,
@@ -371,6 +389,7 @@ def update_store_order_status(
                     else:
                         kept.append(pieces)
 
+            now = datetime.now(timezone.utc).isoformat()
             cursor.execute(
                 """
                 UPDATE wasl_orders
@@ -386,13 +405,15 @@ def update_store_order_status(
                 (
                     # deliveredAt: the customer can ask for an exchange for the store's days
                     # after it (backend/order_exchanges.py).
+                    # statusTimes: when each status happened, for the app's order timeline.
                     Jsonb(
                         {
                             "status": request.status,
-                            "deliveredAt": datetime.now(timezone.utc).isoformat(),
+                            "statusTimes": next_status_times(
+                                order.get("statusTimes"), request.status, now
+                            ),
                         }
-                        if request.status == "Delivered"
-                        else {"status": request.status}
+                        | ({"deliveredAt": now} if request.status == "Delivered" else {})
                     ),
                     request.status == "Delivered",
                     request.status == "With courier",
