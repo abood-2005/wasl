@@ -1,10 +1,14 @@
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { FlatList, StyleSheet, useWindowDimensions } from 'react-native';
+import { FlatList, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import EmptyState from '@/components/empty-state';
 import ErrorState from '@/components/error-state';
+import { timeLeft } from '@/components/flash-countdown';
+import FlashSaleHeader from '@/components/flash-sale-header';
+import { FLASH_BLACK, FLASH_YELLOW } from '@/components/home-banners';
+import { SALE_COLOR } from '@/components/price-tag';
 import ProductCard from '@/components/product-card';
 import { SkeletonGrid } from '@/components/skeleton';
 import {
@@ -24,6 +28,8 @@ const GUTTER = 16;
 const GAP = 14;
 // How many products the full list shows (the most the API sends for one row).
 const FULL_LIST = 20;
+// Flash sale cards say "Only 3 left" from this many pieces down.
+const LOW_LEFT = 10;
 
 // The sections on Home that have a full list (the round arrow on each section's box).
 export type SectionKind = 'trending' | 'saved-stores' | 'new-arrivals' | 'sale' | 'flash-sale';
@@ -52,6 +58,14 @@ export default function SectionScreen() {
   const [attempt, setAttempt] = useState(0);
   // New arrivals and Sale come in random order; the order is picked once when the page opens.
   const [seed] = useState(() => Date.now());
+  // Flash sale: one clock for the header and every card's countdown.
+  const flash = kind === 'flash-sale';
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!flash) return;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [flash]);
 
   useEffect(() => {
     let current = true;
@@ -96,7 +110,30 @@ export default function SectionScreen() {
         columnWrapperStyle={styles.row}
         contentContainerStyle={[styles.grid, { paddingTop: GUTTER + top, paddingBottom: insets.bottom + 24 }]}
         scrollIndicatorInsets={{ top }}
-        renderItem={({ item }) => <ProductCard product={item} width={cardWidth} />}
+        ListHeaderComponent={flash && products.length > 0 ? <FlashSaleHeader products={products} now={now} /> : undefined}
+        renderItem={({ item }) => {
+          if (!flash || !item.flashSale) return <ProductCard product={item} width={cardWidth} />;
+          // Under each flash sale card: its own countdown, and how few are left at this price.
+          const ends = timeLeft(item.flashSale.endsAt, now);
+          const left = item.flashSale.left;
+          return (
+            <View style={{ width: cardWidth }}>
+              <ProductCard product={item} width={cardWidth} />
+              <View style={styles.flashLine}>
+                {ends && (
+                  <View style={styles.flashChip}>
+                    <Text style={styles.flashChipText}>{`\u2066${ends}\u2069`}</Text>
+                  </View>
+                )}
+                {left !== null && left <= LOW_LEFT && (
+                  <Text numberOfLines={1} style={styles.flashLeft}>
+                    {t('flashLeftShort').replace('{n}', String(left))}
+                  </Text>
+                )}
+              </View>
+            </View>
+          );
+        }}
         ListEmptyComponent={
           loading ? (
             <SkeletonGrid cardWidth={cardWidth} />
@@ -118,5 +155,30 @@ const styles = StyleSheet.create({
   },
   row: {
     gap: GAP,
+  },
+  flashLine: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 8,
+    paddingHorizontal: 4,
+  },
+  flashChip: {
+    paddingVertical: 4,
+    paddingHorizontal: 8,
+    borderRadius: 8,
+    backgroundColor: FLASH_BLACK,
+  },
+  flashChipText: {
+    color: FLASH_YELLOW,
+    fontSize: 13,
+    fontWeight: '800',
+    fontVariant: ['tabular-nums'],
+  },
+  flashLeft: {
+    color: SALE_COLOR,
+    fontSize: 13,
+    fontWeight: '700',
   },
 });

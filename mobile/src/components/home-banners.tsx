@@ -27,15 +27,16 @@ const DOT_SHOWN = 18;
 // The "Shop now" pill: white with dark text, readable on any picture, light or dark mode.
 const PILL_TEXT = '#33261F';
 // The flash sale banner: streetwear yellow and black.
-const FLASH_YELLOW = '#FFD60A';
-const FLASH_BLACK = '#111111';
+// Also the Flash sale page's (flash-sale-header.tsx).
+export const FLASH_YELLOW = '#FFD60A';
+export const FLASH_BLACK = '#111111';
 // The black strip along its top, and how fast its words move (points a second).
 const STRIP_HEIGHT = 24;
 const STRIP_SPEED = 30;
 const STRIP_COPIES = 8;
 
 // "FLASH SALE · FLASH SALE · ..." moving along the top, or still for Reduce Motion.
-function FlashStrip({ moving }: { moving: boolean }) {
+export function FlashStrip({ moving }: { moving: boolean }) {
   const { t } = useSettings();
   const [segment, setSegment] = useState(0);
   const [offset] = useState(() => new Animated.Value(0));
@@ -106,7 +107,7 @@ type Props = {
 type Slide = { kind: 'banner'; id: string; banner: Banner } | { kind: 'flash'; id: string };
 
 // The biggest saving in the flash sale, in whole percent (0 when none is known).
-function biggestPercent(products: ProductCardItem[]): number {
+export function biggestPercent(products: ProductCardItem[]): number {
   let best = 0;
   for (const product of products) {
     if (product.wasPrice && product.wasPrice > product.price) {
