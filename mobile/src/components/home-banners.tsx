@@ -37,7 +37,7 @@ const STRIP_COPIES = 8;
 
 // "FLASH SALE · FLASH SALE · ..." moving along the top, or still for Reduce Motion.
 export function FlashStrip({ moving }: { moving: boolean }) {
-  const { t } = useSettings();
+  const { language, t } = useSettings();
   const [segment, setSegment] = useState(0);
   const [offset] = useState(() => new Animated.Value(0));
   useEffect(() => {
@@ -63,7 +63,7 @@ export function FlashStrip({ moving }: { moving: boolean }) {
           <Text
             key={index}
             numberOfLines={1}
-            style={styles.stripText}
+            style={[styles.stripText, language === 'ar' && styles.joined]}
             onLayout={index === 0 ? (event) => setSegment(event.nativeEvent.layout.width) : undefined}>
             {word}
           </Text>
@@ -403,6 +403,10 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '800',
     letterSpacing: 2,
+  },
+  // Arabic letters join up: space between them breaks the words apart.
+  joined: {
+    letterSpacing: 0,
   },
   flashBody: {
     flex: 1,

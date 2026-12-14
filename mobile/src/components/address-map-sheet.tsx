@@ -91,9 +91,18 @@ export default function AddressMapSheet({ address, governorates, onEdit, onClose
             <Text style={[styles.buttonText, { color: colors.text }]}>{t('edit')}</Text>
           </Pressable>
           {pin && (
-            <Pressable onPress={openInMaps} style={[styles.button, { backgroundColor: colors.tint }]}>
+            <Pressable
+              onPress={openInMaps}
+              style={[styles.button, styles.wide, { backgroundColor: colors.tint }]}>
               <Ionicons name="navigate-outline" size={18} color="#FFFFFF" />
-              <Text style={[styles.buttonText, { color: '#FFFFFF' }]}>{t('openInMaps')}</Text>
+              {/* Smaller letters rather than out of the button on a narrow phone. */}
+              <Text
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.7}
+                style={[styles.buttonText, styles.shrink, { color: '#FFFFFF' }]}>
+                {t('openInMaps')}
+              </Text>
             </Pressable>
           )}
         </View>
@@ -171,6 +180,14 @@ const styles = StyleSheet.create({
   },
   outline: {
     borderWidth: 1,
+  },
+  // "Open in Google Maps" is longer than "Edit": more of the row.
+  wide: {
+    flex: 1.6,
+    paddingHorizontal: 14,
+  },
+  shrink: {
+    flexShrink: 1,
   },
   buttonText: {
     fontSize: 16,

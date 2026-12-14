@@ -96,7 +96,7 @@ OFFER_COLUMNS = {"flash": "flash_sent_at", "bundle": "bundle_sent_at", "coupon":
 OFFER_TEXT = {
     "flash": {
         "en": ("Flash sale at {store}", '"{product}" is {discount} off for a short time. Hurry!'),
-        "ar": ("عرض خاطف في {store}", "«{product}» بخصم {discount} لفترة قصيرة. أسرع!"),
+        "ar": ("عروض مؤقتة في {store}", "«{product}» بخصم {discount} لفترة قصيرة. أسرع!"),
     },
     "bundle": {
         "en": ("Bundle deal at {store}", "Buy {pieces} or more and get {discount} off."),

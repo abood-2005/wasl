@@ -17,7 +17,7 @@ type Props = {
 // The top of the Flash sale page, in the same yellow and black as Home's flash sale banner:
 // the moving "FLASH SALE" strip, the biggest saving, and a big countdown to the soonest end.
 export default function FlashSaleHeader({ products, now }: Props) {
-  const { t, isRTL } = useSettings();
+  const { language, t, isRTL } = useSettings();
   const [focused, setFocused] = useState(true);
   const [reduceMotion, setReduceMotion] = useState(false);
   useFocusEffect(
@@ -78,7 +78,7 @@ export default function FlashSaleHeader({ products, now }: Props) {
                   {index > 0 && <Text style={styles.colon}>:</Text>}
                   <View style={styles.block}>
                     <Text style={styles.blockValue}>{value}</Text>
-                    <Text style={styles.blockLabel}>{label}</Text>
+                    <Text style={[styles.blockLabel, language === 'ar' && styles.joined]}>{label}</Text>
                   </View>
                 </View>
               ))}
@@ -174,6 +174,10 @@ const styles = StyleSheet.create({
     fontSize: 18,
     fontWeight: '800',
     fontVariant: ['tabular-nums'],
+  },
+  // Arabic letters join up: space between them breaks the words apart.
+  joined: {
+    letterSpacing: 0,
   },
   blockLabel: {
     color: '#FFFFFF',
