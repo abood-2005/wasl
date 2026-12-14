@@ -1,4 +1,14 @@
+import { apiRequest } from "../api.js";
 import { discountText, rulesText, usesText, whoPays } from "./coupons-view.js";
+import { when } from "./customers-view.js";
+
+// A phone's digits as the Customers page searches it: "0770 123 4567" -> "7701234567".
+const phoneDigits = (text) =>
+  String(text)
+    .replace(/[٠-٩]/g, (digit) => String(digit.charCodeAt(0) - 0x0660))
+    .replace(/[^0-9]/g, "")
+    .replace(/^(00)?964/, "")
+    .replace(/^0/, "");
 
 export class DatabasePreviewView {
   constructor(
@@ -29,6 +39,13 @@ export class DatabasePreviewView {
     this.storeBody = panel.querySelector("#database-store-body");
     this.accountBody = panel.querySelector("#database-account-body");
     this.couponBody = panel.querySelector("#database-coupon-body");
+    this.customerSection = panel.querySelector("#database-customers");
+    this.customerBody = panel.querySelector("#database-customer-body");
+    this.customerSummary = panel.querySelector("#database-customer-summary");
+    // Every app customer, loaded from the API the first time they are shown.
+    this.customers = null;
+    this.customersLimited = false;
+    this.customersState = "idle";
     this.mode = "none";
 
     this.search.addEventListener("input", () => {
@@ -48,6 +65,29 @@ export class DatabasePreviewView {
     panel
       .querySelector("#database-all-coupons")
       .addEventListener("click", () => this.showAll("coupons"));
+    panel
+      .querySelector("#database-all-customers")
+      .addEventListener("click", () => {
+        // Asked for again: the newest list, blocks and new sign-ups included.
+        if (this.customersState !== "loading") this.customersState = "idle";
+        this.showAll("customers");
+      });
+  }
+
+  async loadCustomers() {
+    if (this.customersState === "loading" || this.customersState === "ready") return;
+    this.customersState = "loading";
+    try {
+      const result = await apiRequest("/api/admin/customers/all");
+      if (!Array.isArray(result?.items)) throw new Error("Invalid customers response.");
+      this.customers = result.items;
+      this.customersLimited = Boolean(result.limited);
+      this.customersState = "ready";
+    } catch (error) {
+      this.customersState = "error";
+      this.customersError = error.message || "Could not load customers.";
+    }
+    this.render();
   }
 
   showAll(type) {
@@ -65,19 +105,29 @@ export class DatabasePreviewView {
       this.mode === "search" && this.filter.value !== "stores" && this.filter.value !== "coupons";
     const searchCoupons =
       this.mode === "search" && (this.filter.value === "all" || this.filter.value === "coupons");
+    const searchCustomers =
+      this.mode === "search" && (this.filter.value === "all" || this.filter.value === "customers");
     const showStores = this.mode === "stores" || searchStores;
     const showAccounts = this.mode === "accounts" || searchAccounts;
     const showCoupons = this.mode === "coupons" || searchCoupons;
+    const showCustomers = this.mode === "customers" || searchCustomers;
+    // Customers only: stores, accounts and coupons don't match "customers".
+    const onlyCustomers = this.mode === "search" && this.filter.value === "customers";
 
-    this.storeSection.hidden = !showStores;
-    this.accountSection.hidden = !showAccounts;
+    this.storeSection.hidden = !showStores || onlyCustomers;
+    this.accountSection.hidden = !showAccounts || onlyCustomers;
     this.couponSection.hidden = !showCoupons;
-    this.message.hidden = showStores || showAccounts || showCoupons;
+    this.customerSection.hidden = !showCustomers;
+    this.message.hidden = showStores || showAccounts || showCoupons || showCustomers;
     if (this.mode === "none") {
       this.message.textContent =
-        "Search for a record or choose All stores, All accounts or Deleted & ended coupons.";
+        "Search for a record or choose All stores, All accounts, Deleted & ended coupons or " +
+        "All customers.";
       return;
     }
+
+    if (showCustomers) this.renderCustomers(searchCustomers ? query : "");
+    if (onlyCustomers) return;
 
     if (showStores) {
       const matches = stores.filter(
@@ -108,6 +158,67 @@ export class DatabasePreviewView {
         (coupon) => !searchCoupons || coupon.code.toLowerCase().includes(query)
       );
       this.renderCoupons(matches, Boolean(query));
+    }
+  }
+
+  // Every customer, or with `query` those whose name, phone (any form) or ID matches.
+  renderCustomers(query) {
+    this.customerBody.replaceChildren();
+    if (this.customersState !== "ready") {
+      this.loadCustomers();
+      this.customerSummary.textContent = "App customers, blocked ones too, newest first.";
+      this.emptyRow(
+        this.customerBody,
+        6,
+        this.customersState === "error" ? this.customersError : "Loading customers..."
+      );
+      return;
+    }
+    const digits = phoneDigits(query);
+    const matches = this.customers.filter(
+      (customer) =>
+        !query ||
+        customer.name.toLowerCase().includes(query) ||
+        customer.id.toLowerCase().includes(query) ||
+        (digits.length >= 4 && phoneDigits(customer.phone).includes(digits))
+    );
+    const blocked = this.customers.filter((customer) => customer.blocked).length;
+    this.customerSummary.textContent =
+      `${this.customers.length}${this.customersLimited ? " (the newest)" : ""} customers, ` +
+      `${blocked} blocked. Newest first.`;
+    if (!matches.length) {
+      this.emptyRow(
+        this.customerBody,
+        6,
+        query ? "No customers match this search." : "No customers yet."
+      );
+      return;
+    }
+    for (const customer of matches) {
+      const row = this.customerBody.insertRow();
+      const name = row.insertCell();
+      name.dir = "auto";
+      name.textContent = customer.name || "(no name yet)";
+      const phone = row.insertCell();
+      phone.dir = "ltr";
+      phone.textContent = customer.phone;
+      row.insertCell().textContent = when(customer.joinedAt);
+      row.insertCell().textContent = when(customer.lastSeenAt);
+      row.insertCell().textContent = String(customer.orders);
+      const status = row.insertCell();
+      if (customer.blocked) {
+        status.textContent = "Blocked";
+        status.className = "database-customer-blocked";
+        status.title =
+          `Blocked on ${when(customer.blocked.at)}` +
+          (customer.blocked.reason ? `: ${customer.blocked.reason}` : "");
+        const reason = document.createElement("small");
+        reason.dir = "auto";
+        reason.textContent = customer.blocked.reason;
+        status.append(reason);
+      } else {
+        status.textContent = "Active";
+      }
     }
   }
 

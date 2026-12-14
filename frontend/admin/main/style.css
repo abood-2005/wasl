@@ -1769,3 +1769,14 @@ textarea {
 .owed-orders {
   margin: 4px 0;
 }
+
+/* Database > Customers: a blocked customer's status in red, with the reason under it. */
+.database-customer-blocked {
+  color: #b3261e;
+  font-weight: 600;
+}
+.database-customer-blocked small {
+  display: block;
+  color: inherit;
+  font-weight: 400;
+}

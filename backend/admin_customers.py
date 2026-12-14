@@ -3,6 +3,8 @@ unblock them, and delete their account when they ask.
 
 GET  /api/admin/customers?q=&offset=  Every customer, newest first, 20 at a time; with q, only
                                       those matching the phone (any part, any form) or name.
+GET  /api/admin/customers/all         Every customer at once, blocked ones too, newest first (at
+                                      most MAX_ALL), for the admin Database page.
 GET  /api/admin/customers/{id}        Their account, their orders in every store, and each
                                       of those stores' Owner emails, to contact the store.
 GET  /api/admin/customers/orders/timeline?storeId=&reference=
@@ -37,6 +39,8 @@ MAX_RESULTS = 20
 # The most "Show more" can skip: past this, search by phone or name.
 MAX_OFFSET = 10_000
 MAX_ORDERS = 200
+# The most customers the Database page lists at once.
+MAX_ALL = 5000
 NOT_FOUND = "Customer not found."
 
 
@@ -101,6 +105,47 @@ def search_customers(
                 "orders": orders,
             }
             for customer_id, name, phone, joined, blocked, orders in rows
+        ],
+    }
+
+
+@router.get("/all")
+def all_customers(_admin: str = Depends(require_admin)):
+    """Every customer, blocked ones too, newest first: the admin Database page."""
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT c.id, c.name, c.phone, c.created_at, c.blocked_at, c.blocked_reason,
+                       (SELECT count(*) FROM wasl_orders AS o
+                        WHERE o.customer_id = c.id AND o.deleted_at IS NULL),
+                       (SELECT max(s.last_used_at) FROM wasl_customer_sessions AS s
+                        WHERE s.customer_id = c.id)
+                FROM wasl_customers AS c
+                WHERE c.deleted_at IS NULL
+                ORDER BY c.created_at DESC, c.id DESC
+                LIMIT %s
+                """,
+                (MAX_ALL + 1,),
+            )
+            rows = cursor.fetchall()
+    return {
+        "limited": len(rows) > MAX_ALL,
+        "items": [
+            {
+                "id": customer_id,
+                "name": name or "",
+                "phone": phone,
+                "joinedAt": when(joined),
+                "blocked": (
+                    {"at": when(blocked_at), "reason": reason or ""} if blocked_at else None
+                ),
+                "orders": orders,
+                "lastSeenAt": when(last_seen),
+            }
+            for customer_id, name, phone, joined, blocked_at, reason, orders, last_seen in rows[
+                :MAX_ALL
+            ]
         ],
     }
 

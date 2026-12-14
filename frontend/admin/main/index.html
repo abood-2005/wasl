@@ -1687,17 +1687,18 @@
               <input
                 id="database-search"
                 type="search"
-                placeholder="Store, owner, account, email, or ID"
+                placeholder="Store, owner, account, email, customer, phone, or ID"
                 autocomplete="off"
               />
             </label>
             <label for="database-search-filter"
               >Search in
               <select id="database-search-filter">
-                <option value="all">Stores, accounts and coupons</option>
+                <option value="all">Stores, accounts, coupons and customers</option>
                 <option value="stores">Stores</option>
                 <option value="accounts">Accounts</option>
                 <option value="coupons">Coupons</option>
+                <option value="customers">Customers</option>
               </select>
             </label>
           </div>
@@ -1709,9 +1710,13 @@
             <button id="database-all-coupons" class="table-action" type="button">
               Deleted &amp; ended coupons
             </button>
+            <button id="database-all-customers" class="table-action" type="button">
+              All customers
+            </button>
           </div>
           <p id="database-message" role="status">
-            Search for a record or choose All stores, All accounts or Deleted &amp; ended coupons.
+            Search for a record or choose All stores, All accounts, Deleted &amp; ended coupons or
+            All customers.
           </p>
 
           <div id="database-stores" hidden>
@@ -1770,6 +1775,26 @@
                   </tr>
                 </thead>
                 <tbody id="database-coupon-body"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div id="database-customers" hidden>
+            <h3>Customers</h3>
+            <p id="database-customer-summary">App customers, blocked ones too, newest first.</p>
+            <div class="table-scroll">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Name</th>
+                    <th scope="col">Phone</th>
+                    <th scope="col">Joined</th>
+                    <th scope="col">Last used the app</th>
+                    <th scope="col">Orders</th>
+                    <th scope="col">Status</th>
+                  </tr>
+                </thead>
+                <tbody id="database-customer-body"></tbody>
               </table>
             </div>
           </div>
