@@ -11,7 +11,7 @@ longer has, and deleted products, are left out.
 """
 
 import math
-from typing import Literal
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Response
 
@@ -83,7 +83,8 @@ def restock_items(sold_rows: list[tuple], products: dict, days: int) -> list[dic
 @router.get("/restock")
 def get_restock(
     response: Response,
-    days: Literal[7, 30, 90] = Query(30),
+    # The site offers 7, 30 or 90. A plain number: a query string never matches Literal[7, 30].
+    days: Annotated[int, Query(ge=1, le=90)] = 30,
     identity: dict = Depends(require_permission(Permission.VIEW_PRODUCTS)),
 ):
     response.headers["Cache-Control"] = "private, no-store"

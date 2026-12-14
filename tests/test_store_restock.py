@@ -5,8 +5,11 @@ from contextlib import contextmanager
 from unittest import mock
 
 from fastapi import Response
+from fastapi.testclient import TestClient
 
 from backend import store_restock
+from backend.auth import require_ready_store
+from backend.main import app
 
 SIZES = {"Small": 0, "Medium": 3, "Large": 40, "XLarge": 0}
 TEE = ("Tee", "TS-1", {"sizeStock": SIZES}, 43)
@@ -91,6 +94,24 @@ class EndpointTests(unittest.TestCase):
         self.assertIn("'Cancelled'", statements[0][0])
         self.assertEqual(statements[0][1], ("s1", 30))
         self.assertEqual(statements[1][1], ("s1", ["tee"]))
+
+    def test_the_sites_request_is_accepted(self):
+        # Through HTTP, as the seller site asks: "?days=30" comes as text.
+        app.dependency_overrides[require_ready_store] = lambda: {
+            "store_id": "s1",
+            "role": "Accountant",
+        }
+        self.addCleanup(app.dependency_overrides.clear)
+        client = TestClient(app)
+        with mock.patch.object(store_restock, "restock_items", return_value=[]):
+            with mock.patch.object(store_restock, "open_database") as database:
+                cursor = database.return_value.__enter__.return_value.cursor.return_value
+                cursor.__enter__.return_value.fetchall.return_value = []
+                for days in ("7", "30", "90"):
+                    answer = client.get(f"/api/store/restock?days={days}")
+                    self.assertEqual(answer.status_code, 200, answer.text)
+                    self.assertEqual(answer.json()["days"], int(days))
+                self.assertEqual(client.get("/api/store/restock?days=500").status_code, 422)
 
 
 if __name__ == "__main__":
