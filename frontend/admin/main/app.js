@@ -505,14 +505,18 @@ document.querySelector('[data-page="coupons"]').addEventListener("click", () => 
 });
 
 const analyticsView = new AnalyticsView(document.querySelector('[data-view="analytics"]'));
-const moneyReportView = new MoneyReportView(document.querySelector('[data-view="analytics"]'));
 const searchReportView = new SearchReportView(document.querySelector('[data-view="analytics"]'));
 // Fresh numbers each time the page is opened.
 document.querySelector('[data-page="analytics"]').addEventListener("click", () => {
   analyticsView.load();
-  moneyReportView.load();
   searchReportView.load();
 });
+
+// Settlements: money by month or week (money-report-view.js).
+const moneyReportView = new MoneyReportView(document.querySelector('[data-view="settlements"]'));
+document
+  .querySelector('[data-page="settlements"]')
+  .addEventListener("click", () => moneyReportView.load());
 
 const securityView = new SecurityView(document.querySelector('[data-view="security"]'));
 // Fresh lists each time the page is opened.
