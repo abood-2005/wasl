@@ -1,5 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import type { ComponentProps } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import ProductCard from '@/components/product-card';
@@ -20,10 +20,12 @@ type Props = {
   onSeeAll?: () => void;
   // Off on Home, where the cards show no stars.
   showRating?: boolean;
+  // Under the title, such as the Flash sale's countdown.
+  note?: ReactNode;
 };
 
 // A titled row of products that scrolls sideways, placed between the rows of Home's grid.
-export default function ProductRail({ icon, title, products, onSeeAll, showRating = true }: Props) {
+export default function ProductRail({ icon, title, products, onSeeAll, showRating = true, note }: Props) {
   const { isRTL } = useSettings();
 
   if (products.length === 0) {
@@ -36,7 +38,10 @@ export default function ProductRail({ icon, title, products, onSeeAll, showRatin
         <View style={styles.icon}>
           <Ionicons name={icon} size={20} color="#FFFFFF" />
         </View>
-        <Text style={[styles.title, { textAlign: 'left' }]}>{title}</Text>
+        <View style={styles.titleBox}>
+          <Text style={[styles.title, { textAlign: 'left' }]}>{title}</Text>
+          {note}
+        </View>
         {onSeeAll && (
           <Pressable onPress={onSeeAll} hitSlop={8} accessibilityLabel={title} style={styles.arrow}>
             <Ionicons name={isRTL ? 'arrow-back' : 'arrow-forward'} size={20} color="#FFFFFF" />
@@ -91,8 +96,11 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     backgroundColor: 'rgba(255, 255, 255, 0.2)',
   },
-  title: {
+  titleBox: {
     flex: 1,
+    gap: 2,
+  },
+  title: {
     color: '#FFFFFF',
     fontSize: 22,
     fontWeight: '800',

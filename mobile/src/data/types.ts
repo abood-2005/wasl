@@ -69,6 +69,9 @@ export type Product = {
   // On sale: the price before the sale, shown crossed out (more than `price`); null or missing
   // when it isn't on sale.
   wasPrice?: number | null;
+  // In a flash sale: when it ends, and how many are left at this price (null: no limit).
+  // Missing from an older API.
+  flashSale?: { endsAt: string; left: number | null } | null;
   // The seller's words about the product, shown on its page ('' when there are none).
   description: string;
   // The main photo, shown on cards (null when there is none); `photos` holds it first, then any others.

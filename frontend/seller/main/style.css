@@ -1877,3 +1877,24 @@ html[dir="rtl"] .customer-phone {
   font-weight: normal;
   white-space: nowrap;
 }
+
+/* Flash sales on the product cards and their pop-up (flash-sales.js). */
+.flash-sale-line {
+  margin: 4px 0 8px;
+  font-weight: bold;
+}
+.flash-sale-running {
+  color: #c62828;
+}
+.flash-sale-scheduled {
+  color: #8a5a00;
+}
+.flash-sale-preview {
+  font-weight: bold;
+}
+.flash-sale-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+}

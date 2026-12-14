@@ -20,6 +20,7 @@ from backend.admin_coupons import router as admin_coupons_router
 from backend.admin_customers import router as admin_customers_router
 from backend.admin_events import router as admin_events_router
 from backend.admin_exchanges import router as admin_exchanges_router
+from backend.admin_flash_sales import router as admin_flash_sales_router
 from backend.admin_free_delivery import router as admin_free_delivery_router
 from backend.admin_invites import router as admin_invites_router
 from backend.admin_orders import router as admin_orders_router
@@ -78,6 +79,7 @@ from backend.store_analytics import router as store_analytics_router
 from backend.store_coupons import router as store_coupons_router
 from backend.store_customers import router as store_customers_router
 from backend.store_events import router as store_events_router
+from backend.store_flash_sales import router as store_flash_sales_router
 from backend.store_orders import router as store_orders_router
 from backend.store_overview import router as store_overview_router
 from backend.store_pause import router as store_pause_router
@@ -218,6 +220,7 @@ app.include_router(admin_categories_router)
 app.include_router(admin_announcements_router)
 app.include_router(admin_banners_router)
 app.include_router(admin_events_router)
+app.include_router(admin_flash_sales_router)
 app.include_router(admin_products_router)
 app.include_router(admin_videos_router)
 app.include_router(admin_rating_comments_router)
@@ -234,6 +237,7 @@ app.include_router(store_orders_router)
 app.include_router(store_overview_router)
 app.include_router(store_analytics_router)
 app.include_router(store_restock_router)
+app.include_router(store_flash_sales_router)
 app.include_router(store_ratings_router)
 app.include_router(store_rating_photos_router)
 app.include_router(store_customers_router)

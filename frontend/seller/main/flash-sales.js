@@ -1,0 +1,192 @@
+import { sellerApi } from "../api.js";
+import { formatIqd, showMessage } from "./helpers.js";
+
+// Flash sales on the Products page (backend/store_flash_sales.py): a discount on one
+// product for a set time, optionally only for a set number of pieces. Each product card shows
+// its running or coming sale with a button to end it, or a "Flash sale" button.
+const LONGEST_HOURS = 7 * 24;
+const PRICE_STEP = 250;
+
+const pad = (number) => String(number).padStart(2, "0");
+// For <input type="datetime-local">: the computer's own time.
+const inputValue = (date) =>
+  `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}` +
+  `T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+
+// "15/12 20:00", in Baghdad time, the same in English and Arabic.
+function when(iso) {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Asia/Baghdad",
+      day: "2-digit",
+      month: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23"
+    })
+      .formatToParts(new Date(iso))
+      .map((part) => [part.type, part.value])
+  );
+  return `${parts.day}/${parts.month} ${parts.hour}:${parts.minute}`;
+}
+
+// The same rule as the API (flash_sales.flash_price): rounded down to 250 IQD.
+function flashPrice(price, percent) {
+  const cut = Math.floor((price * (100 - percent)) / 100 / PRICE_STEP) * PRICE_STEP;
+  return cut > 0 && cut < price ? cut : null;
+}
+
+function saleLine(sale) {
+  const text =
+    sale.state === "running"
+      ? `Flash sale ${sale.percent}% off until ${when(sale.endsAt)}`
+      : `Flash sale ${sale.percent}% off from ${when(sale.startsAt)} to ${when(sale.endsAt)}`;
+  return sale.quantity
+    ? `${text} · ${sale.quantity - sale.sold} of ${sale.quantity} left at this price`
+    : text;
+}
+
+export const flashSaleMethods = {
+  async loadFlashSales() {
+    try {
+      const sales = await sellerApi.request("/api/store/flash-sales");
+      if (!Array.isArray(sales)) return;
+      this.flashSales = sales.filter((sale) => ["scheduled", "running"].includes(sale.state));
+      this.renderProducts();
+    } catch {
+      // The cards show no flash sales; the rest of the page works.
+    }
+  },
+
+  // On a product card: its running or coming sale and a button to end it, or a button to
+  // make one.
+  appendFlashSale(copy, product) {
+    if (product.deletedAt) return;
+    const sale = (this.flashSales ?? []).find((item) => item.productId === product.id);
+    if (sale) {
+      const line = document.createElement("p");
+      line.className = `flash-sale-line flash-sale-${sale.state}`;
+      line.textContent = saleLine(sale);
+      copy.append(line);
+    }
+    if (!this.can("productWrite")) return;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "table-action";
+    if (sale) {
+      button.textContent = sale.state === "running" ? "End flash sale" : "Cancel flash sale";
+      button.addEventListener("click", () => this.endFlashSale(sale, product));
+    } else {
+      button.textContent = "Flash sale";
+      button.addEventListener("click", () => this.openFlashSaleForm(product));
+    }
+    copy.append(button);
+  },
+
+  openFlashSaleForm(product) {
+    const dialog = document.querySelector("#flash-sale-dialog");
+    const form = document.querySelector("#flash-sale-form");
+    form.reset();
+    this.flashSaleProduct = product;
+    document.querySelector("#flash-sale-product").textContent = product.name;
+    const now = new Date();
+    form.elements.namedItem("startsAt").value = inputValue(now);
+    form.elements.namedItem("endsAt").value = inputValue(
+      new Date(now.getTime() + 24 * 60 * 60 * 1000)
+    );
+    showMessage("#flash-sale-message", "");
+    this.showFlashPrice();
+    dialog.showModal();
+  },
+
+  showFlashPrice() {
+    const product = this.flashSaleProduct;
+    const percent = Number(document.querySelector("#flash-sale-form").elements.namedItem("percent").value);
+    const price = product && Number.isInteger(percent) ? flashPrice(product.priceIqd, percent) : null;
+    document.querySelector("#flash-sale-preview").textContent =
+      price === null
+        ? `Price now: ${formatIqd(product?.priceIqd ?? 0)}`
+        : `Flash price: ${formatIqd(price)} (was ${formatIqd(product.priceIqd)})`;
+  },
+
+  async saveFlashSale(event) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    const percent = Number(data.get("percent"));
+    const startsAt = new Date(String(data.get("startsAt") ?? ""));
+    const endsAt = new Date(String(data.get("endsAt") ?? ""));
+    const quantityText = String(data.get("quantity") ?? "").trim();
+    const quantity = quantityText ? Number(quantityText) : null;
+    const product = this.flashSaleProduct;
+
+    let problem = "";
+    if (!Number.isInteger(percent) || percent < 5 || percent > 90)
+      problem = "Choose a discount from 5% to 90%.";
+    else if (flashPrice(product.priceIqd, percent) === null)
+      problem = "This discount leaves no price. Choose a smaller discount.";
+    else if (Number.isNaN(startsAt.getTime()) || Number.isNaN(endsAt.getTime()))
+      problem = "Choose when it starts and ends.";
+    else if (endsAt <= startsAt || endsAt <= new Date())
+      problem = "The end must be after the start, and still to come.";
+    else if (endsAt - startsAt > LONGEST_HOURS * 60 * 60 * 1000)
+      problem = "A flash sale can last at most 7 days.";
+    else if (quantity !== null && (!Number.isInteger(quantity) || quantity < 1))
+      problem = "The limited quantity must be a whole number, 1 or more.";
+    if (problem) {
+      showMessage("#flash-sale-message", problem, true);
+      return;
+    }
+
+    const button = form.querySelector('button[type="submit"]');
+    button.disabled = true;
+    showMessage("#flash-sale-message", "Saving...");
+    try {
+      await sellerApi.request("/api/store/flash-sales", {
+        method: "POST",
+        body: {
+          productId: product.id,
+          percent,
+          startsAt: startsAt.toISOString(),
+          endsAt: endsAt.toISOString(),
+          quantity
+        }
+      });
+      document.querySelector("#flash-sale-dialog").close();
+      await this.loadProducts();
+    } catch (error) {
+      showMessage("#flash-sale-message", error.message || "Could not save the flash sale.", true);
+    } finally {
+      button.disabled = false;
+    }
+  },
+
+  async endFlashSale(sale, product) {
+    const question =
+      sale.state === "running"
+        ? `End the flash sale on ${product.name} now? Its price goes back to what it was.`
+        : `Cancel the flash sale on ${product.name}?`;
+    if (!window.confirm(question)) return;
+    try {
+      await sellerApi.request(`/api/store/flash-sales/${encodeURIComponent(sale.id)}/end`, {
+        method: "POST"
+      });
+    } catch (error) {
+      window.alert(error.message || "Could not end the flash sale.");
+    }
+    await this.loadProducts();
+  }
+};
+
+export function bindFlashSales(portal) {
+  const dialog = document.querySelector("#flash-sale-dialog");
+  const form = document.querySelector("#flash-sale-form");
+  form.addEventListener("submit", (event) => portal.saveFlashSale(event));
+  form.elements.namedItem("percent").addEventListener("input", () => portal.showFlashPrice());
+  for (const id of ["#flash-sale-close", "#flash-sale-cancel"]) {
+    document.querySelector(id).addEventListener("click", () => dialog.close());
+  }
+  dialog.addEventListener("click", (event) => {
+    if (event.target === dialog) dialog.close();
+  });
+}

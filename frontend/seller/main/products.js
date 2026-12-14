@@ -513,6 +513,7 @@ export const productMethods = {
 
   async loadProducts() {
     this.loadStoreEvents();
+    this.loadFlashSales();
     try {
       const products = await sellerApi.request("/api/store/products");
       if (!Array.isArray(products)) throw new Error("Invalid products response.");
@@ -673,6 +674,8 @@ export const productMethods = {
         copy.append(waiting);
       }
       copy.append(facts);
+      // A running or coming flash sale, and its button (flash-sales.js).
+      this.appendFlashSale(copy, product);
       if (this.can("productWrite")) {
         const editButton = document.createElement("button");
         editButton.type = "button";

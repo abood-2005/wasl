@@ -38,6 +38,7 @@ from backend.customer_reviews import add_reviews
 from backend.customer_stores import photo_url
 from backend.database import open_database
 from backend.delivery_fees import fee_for
+from backend.flash_sales import FlashLimit, take_flash_pieces
 from backend.free_delivery import baghdad_today, free_delivery_for
 from backend.loyalty_points import plan_spending, points_for, settle_order
 from backend.observability import log_event
@@ -288,7 +289,21 @@ def take_from_stock(cursor, store_id: str, wanted: dict) -> list[dict]:
         photo = photo_url(
             f"/api/customer/stores/{store_id}/products/{product_id}/photo", has_photo, version
         )
-        price = product.get("priceIqd")
+        # In a flash sale: its pieces counted, and the price it charges (flash_sales.py).
+        pieces = sum(
+            amount for (wanted_id, _, _), amount in wanted.items() if wanted_id == product_id
+        )
+        try:
+            flash_price, flash_change = take_flash_pieces(cursor, store_id, product, pieces)
+        except FlashLimit as limit:
+            raise problem(
+                409,
+                "flash_sale_limit",
+                f"Only {limit.left} left of {name} at the flash sale price.",
+                productId=product_id,
+                available=limit.left,
+            ) from None
+        price = product.get("priceIqd") if flash_price is None else flash_price
         stock = product.get("stock")
         if (
             isinstance(price, bool)
@@ -314,7 +329,7 @@ def take_from_stock(cursor, store_id: str, wanted: dict) -> list[dict]:
         )
         color_photos = dict(cursor.fetchall())
 
-        change: dict = {}
+        change: dict = dict(flash_change)
         for (line_product, size, color), quantity in wanted.items():
             if line_product != product_id:
                 continue

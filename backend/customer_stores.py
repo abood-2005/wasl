@@ -11,6 +11,7 @@ from fastapi import APIRouter, Header, HTTPException, Query
 
 from backend.database import open_database
 from backend.delivery_fees import default_fee, fees_by_governorate
+from backend.flash_sales import flash_json
 from backend.free_delivery import baghdad_today, offer_now
 from backend.product_videos import VIDEO_COLUMN, customer_video_json
 from backend.short_cache import remembered
@@ -207,6 +208,8 @@ def product_json(row) -> dict:
         "price": price,
         # On sale: the price before it (more than `price`, which is what the customer pays).
         "wasPrice": was_price(data, price),
+        # In a running flash sale: {"endsAt", "left"} (left: null without a limit).
+        "flashSale": flash_json(data, price),
         "description": data.get("description") or "",
         "photoUrl": photo,
         "photos": [photo] if photo else [],

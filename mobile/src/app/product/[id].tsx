@@ -21,6 +21,7 @@ import Chip from '@/components/chip';
 import ColorPicker from '@/components/color-picker';
 import ErrorState from '@/components/error-state';
 import PhotoCarousel from '@/components/photo-carousel';
+import FlashCountdown from '@/components/flash-countdown';
 import PriceTag from '@/components/price-tag';
 import ProductRail from '@/components/product-rail';
 import QuantityStepper from '@/components/quantity-stepper';
@@ -448,6 +449,19 @@ export default function ProductScreen() {
           showPercent
         />
 
+        {product.flashSale && (
+          <View style={styles.flashSale}>
+            <Ionicons name="flash" size={16} color={colors.danger} />
+            <FlashCountdown endsAt={product.flashSale.endsAt} style={[styles.flashText, { color: colors.danger }]} />
+            {product.flashSale.left !== null && (
+              <Text style={[styles.flashText, { color: colors.danger }]}>
+                {'· '}
+                {t('flashLeft').replace('{n}', String(product.flashSale.left))}
+              </Text>
+            )}
+          </View>
+        )}
+
         {lowStock && (
           <View style={styles.lowStock}>
             <Ionicons name="flame-outline" size={16} color={colors.danger} />
@@ -657,6 +671,17 @@ const styles = StyleSheet.create({
   price: {
     fontSize: 26,
     fontWeight: '800',
+  },
+  flashSale: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: -4,
+  },
+  flashText: {
+    fontSize: 15,
+    fontWeight: '700',
   },
   lowStock: {
     flexDirection: 'row',

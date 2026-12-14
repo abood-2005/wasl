@@ -36,6 +36,7 @@ from zoneinfo import ZoneInfo
 
 from backend import cart_reminders
 from backend.database import open_database
+from backend.flash_sales import run_flash_sales
 from backend.observability import log_event, logger
 from backend.push_receipts import check_receipts, remember_tickets
 from backend.stock_alerts import piece_stock
@@ -861,8 +862,8 @@ def put_back_cart_reminders(tokens: list[str], claimed_at: datetime | None) -> N
 
 
 def start_low_stock_alerts() -> threading.Event:
-    """Send the queued low-stock alerts, the back-in-stock alerts and the cart reminders,
-    and read the push
+    """Start and end flash sales (backend/flash_sales.py), send the queued low-stock alerts,
+    the back-in-stock alerts and the cart reminders, and read the push
     delivery reports that are due, about once a minute, until the returned event is set."""
     stop = threading.Event()
 
@@ -880,6 +881,12 @@ def start_low_stock_alerts() -> threading.Event:
                 logger.exception(
                     "Back-in-stock notifications failed",
                     extra={"fields": {"event": "push_failed"}},
+                )
+            try:
+                run_flash_sales()
+            except Exception:
+                logger.exception(
+                    "Flash sales failed", extra={"fields": {"event": "flash_sales_failed"}}
                 )
             try:
                 send_cart_reminders()

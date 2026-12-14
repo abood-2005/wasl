@@ -22,6 +22,7 @@ import { restockMethods, bindRestock } from "./restock.js";
 import { ratingsMethods, bindRatings } from "./ratings.js";
 import { customerMethods, bindCustomers } from "./customers.js";
 import { eventMethods, bindEvents } from "./events.js";
+import { flashSaleMethods, bindFlashSales } from "./flash-sales.js";
 import {
   datePicker,
   dateRangePicker,
@@ -46,7 +47,8 @@ Object.assign(
   restockMethods,
   ratingsMethods,
   customerMethods,
-  eventMethods
+  eventMethods,
+  flashSaleMethods
 );
 
 const navigation = new SellerNavigation();
@@ -69,7 +71,8 @@ for (const bind of [
   bindRestock,
   bindRatings,
   bindCustomers,
-  bindEvents
+  bindEvents,
+  bindFlashSales
 ]) {
   bind(portal);
 }
@@ -86,6 +89,11 @@ dateRangePicker(
   { placeholder: "All dates", withTime: true }
 );
 monthPicker(document.querySelector("#analytics-month"));
+dateRangePicker(
+  document.querySelector("#flash-sale-starts"),
+  document.querySelector("#flash-sale-ends"),
+  { placeholder: "Choose when", withTime: true }
+);
 monthRangePicker(
   document.querySelector("#analytics-from-month"),
   document.querySelector("#analytics-to-month")

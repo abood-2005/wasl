@@ -7,7 +7,13 @@ import EmptyState from '@/components/empty-state';
 import ErrorState from '@/components/error-state';
 import ProductCard from '@/components/product-card';
 import { SkeletonGrid } from '@/components/skeleton';
-import { fetchFromSavedStores, fetchNewArrivals, fetchOnSale, fetchTrending } from '@/data/products-api';
+import {
+  fetchFlashSale,
+  fetchFromSavedStores,
+  fetchNewArrivals,
+  fetchOnSale,
+  fetchTrending,
+} from '@/data/products-api';
 import type { ProductCardItem } from '@/data/types';
 import { useFavorites } from '@/favorites/favorites-context';
 import type { StringKey } from '@/i18n/strings';
@@ -20,13 +26,14 @@ const GAP = 14;
 const FULL_LIST = 20;
 
 // The sections on Home that have a full list (the round arrow on each section's box).
-export type SectionKind = 'trending' | 'saved-stores' | 'new-arrivals' | 'sale';
+export type SectionKind = 'trending' | 'saved-stores' | 'new-arrivals' | 'sale' | 'flash-sale';
 
 const TITLES: Record<SectionKind, StringKey> = {
   trending: 'trendingTitle',
   'saved-stores': 'savedStoresTitle',
   'new-arrivals': 'newArrivalsTitle',
   sale: 'saleTitle',
+  'flash-sale': 'flashSaleTitle',
 };
 
 // One page for every Home section: the same products as the sideways row, but all of them in a grid.
@@ -57,7 +64,9 @@ export default function SectionScreen() {
           ? fetchNewArrivals(seed, FULL_LIST)
           : kind === 'sale'
             ? fetchOnSale(seed, FULL_LIST)
-            : fetchFromSavedStores(storeIds, FULL_LIST);
+            : kind === 'flash-sale'
+              ? fetchFlashSale(FULL_LIST)
+              : fetchFromSavedStores(storeIds, FULL_LIST);
     load
       .then((found) => {
         if (!current) return;

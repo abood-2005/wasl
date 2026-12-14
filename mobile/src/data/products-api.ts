@@ -201,6 +201,12 @@ export async function fetchTrending(limit = 10): Promise<ProductCardItem[]> {
 }
 
 // Home's "Sale": products with a price before the sale, the biggest sales first.
+// Home's "Flash sale": products in a running flash sale, the soonest to end first; none while
+// Mooda has the row off.
+export async function fetchFlashSale(limit = 10): Promise<ProductCardItem[]> {
+  return (await apiGet<ApiProduct[]>('/api/customer/products/flash-sale', { limit })).map(toProduct);
+}
+
 export async function fetchOnSale(seed: number, limit = 10): Promise<ProductCardItem[]> {
   return (await apiGet<ApiProduct[]>('/api/customer/products/on-sale', { seed, limit })).map(toProduct);
 }

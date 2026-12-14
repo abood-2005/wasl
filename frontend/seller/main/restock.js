@@ -83,7 +83,7 @@ export const restockMethods = {
   async loadRestock() {
     const days = document.querySelector("#restock-days").value;
     const message = document.querySelector("#restock-message");
-    message.textContent = "Loading…";
+    message.textContent = "Loading...";
     try {
       const result = await sellerApi.request(`/api/store/restock?days=${encodeURIComponent(days)}`);
       if (!Array.isArray(result?.products)) throw new Error("Could not load the products' sales.");

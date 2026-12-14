@@ -33,6 +33,7 @@
     <link rel="modulepreload" href="./exchanges.js" />
     <link rel="modulepreload" href="./analytics.js" />
     <link rel="modulepreload" href="./restock.js" />
+    <link rel="modulepreload" href="./flash-sales.js" />
     <link rel="modulepreload" href="../shared/date-picker.js" />
     <link rel="modulepreload" href="./helpers.js" />
     <link rel="modulepreload" href="./contact.js" />
@@ -593,6 +594,58 @@
             </label>
           </div>
           <div id="products-grid" class="product-grid"></div>
+
+          <dialog
+            id="flash-sale-dialog"
+            class="order-details-dialog"
+            aria-labelledby="flash-sale-title"
+          >
+            <form id="flash-sale-form" class="order-details-content" novalidate>
+              <div class="order-details-heading">
+                <h2 id="flash-sale-title">Flash sale</h2>
+                <button
+                  id="flash-sale-close"
+                  class="order-details-close"
+                  type="button"
+                  aria-label="Close"
+                >
+                  &times;
+                </button>
+              </div>
+              <p id="flash-sale-product" class="muted" translate="no"></p>
+              <p class="muted">
+                A discount for a set time. The price changes by itself when it starts and goes
+                back when it ends. Customers who saved the product get a notification, and the
+                app shows a countdown.
+              </p>
+              <div class="form-grid">
+                <label
+                  >Discount (%)
+                  <input name="percent" type="number" min="5" max="90" step="1" required
+                /></label>
+                <label
+                  >Limited quantity (optional)
+                  <input name="quantity" type="number" min="1" step="1" placeholder="No limit"
+                /></label>
+                <label class="full-width"
+                  >Starts and ends
+                  <input id="flash-sale-starts" name="startsAt" type="datetime-local" required />
+                  <input id="flash-sale-ends" name="endsAt" type="datetime-local" required />
+                </label>
+              </div>
+              <p id="flash-sale-preview" class="flash-sale-preview"></p>
+              <p class="muted">
+                With a limited quantity, the sale ends as soon as that many pieces are ordered in
+                the app. A flash sale lasts at most 7 days, and the price can't be edited while
+                it runs.
+              </p>
+              <p id="flash-sale-message" class="form-message" role="status"></p>
+              <div class="flash-sale-buttons">
+                <button class="action-button" type="submit">Save flash sale</button>
+                <button id="flash-sale-cancel" class="table-action" type="button">Cancel</button>
+              </div>
+            </form>
+          </dialog>
         </section>
 
         <section data-view="events" hidden>

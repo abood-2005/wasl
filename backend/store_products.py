@@ -25,6 +25,7 @@ from pydantic import (
 
 from backend.auth import require_permission
 from backend.database import open_database
+from backend.flash_sales import in_flash_sale
 from backend.observability import log_event
 from backend.permissions import Permission
 from backend.photo_store import save_upload
@@ -495,6 +496,18 @@ def update_product(
                 raise HTTPException(status_code=404, detail="Product not found.")
 
             old = row[0]
+            # A running flash sale holds the price until it ends (backend/flash_sales.py).
+            if in_flash_sale(old) and (
+                request.priceIqd != old.get("priceIqd")
+                or (
+                    "wasPriceIqd" in request.model_fields_set
+                    and request.wasPriceIqd != old.get("wasPriceIqd")
+                )
+            ):
+                raise HTTPException(
+                    status_code=409,
+                    detail="This product is in a flash sale. End the flash sale to change its price.",
+                )
             current = (old.get("stock"), old.get("sizeStock"), old.get("colorStock"))
             expected = (
                 request.expectedStock,

@@ -22,6 +22,7 @@ import AssistantButton from '@/components/assistant-button';
 import { useTabBarSpace } from '@/components/floating-tab-bar';
 import MarkLoader from '@/components/mark-loader';
 import ProductCard from '@/components/product-card';
+import FlashCountdown from '@/components/flash-countdown';
 import ProductRail from '@/components/product-rail';
 import RecentlyViewed from '@/components/recently-viewed';
 import { SkeletonGrid } from '@/components/skeleton';
@@ -31,6 +32,7 @@ import {
   fetchBanners,
   fetchFromSavedStores,
   fetchNewArrivals,
+  fetchFlashSale,
   fetchOnSale,
   fetchProducts,
   type ForYouSignals,
@@ -51,6 +53,8 @@ const GAP = 14;
 // The sideways rows sit between the grid's rows instead of one after another:
 // "Trending" after the 3rd row of products, "Sale" after the 5th, "From stores you saved"
 // after the 7th, "New arrivals" after the 20th.
+// The Flash sale row comes first: its prices don't last.
+const FLASH_SALE_AFTER_ROW = 1;
 const TRENDING_AFTER_ROW = 3;
 const SALE_AFTER_ROW = 5;
 const SAVED_STORES_AFTER_ROW = 7;
@@ -70,7 +74,7 @@ function same(a: unknown, b: unknown) {
 
 type Row =
   | { kind: 'products'; key: string; items: ProductCardItem[] }
-  | { kind: 'trending' | 'sale' | 'savedStores' | 'newArrivals'; key: string };
+  | { kind: 'flashSale' | 'trending' | 'sale' | 'savedStores' | 'newArrivals'; key: string };
 
 function buildRows(items: ProductCardItem[], withRails: boolean): Row[] {
   const rows: Row[] = [];
@@ -79,6 +83,7 @@ function buildRows(items: ProductCardItem[], withRails: boolean): Row[] {
     const pair = items.slice(i, i + 2);
     rows.push({ kind: 'products', key: pair.map((p) => p.id).join('-'), items: pair });
     productRows += 1;
+    if (withRails && productRows === FLASH_SALE_AFTER_ROW) rows.push({ kind: 'flashSale', key: 'flashSale' });
     if (withRails && productRows === TRENDING_AFTER_ROW) rows.push({ kind: 'trending', key: 'trending' });
     if (withRails && productRows === SALE_AFTER_ROW) rows.push({ kind: 'sale', key: 'sale' });
     if (withRails && productRows === SAVED_STORES_AFTER_ROW) rows.push({ kind: 'savedStores', key: 'savedStores' });
@@ -120,6 +125,8 @@ export default function HomeScreen() {
   const [fromSavedStores, setFromSavedStores] = useState<ProductCardItem[]>([]);
   const [newArrivals, setNewArrivals] = useState<ProductCardItem[]>([]);
   const [sale, setSale] = useState<ProductCardItem[]>([]);
+  // Not kept on the phone: its prices and countdown are only right for a while.
+  const [flashSale, setFlashSale] = useState<ProductCardItem[]>([]);
   const [banners, setBanners] = useState<Banner[]>([]);
   const [nextPage, setNextPage] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
@@ -220,6 +227,19 @@ export default function HomeScreen() {
       current = false;
     };
   }, [seed, keptRead]);
+
+  // "Flash sale", loaded again when the list is pulled to refresh.
+  useEffect(() => {
+    let current = true;
+    fetchFlashSale()
+      .then((fresh) => {
+        if (current) setFlashSale((shown) => (same(shown, fresh) ? shown : fresh));
+      })
+      .catch(() => {});
+    return () => {
+      current = false;
+    };
+  }, [seed]);
 
   // The banners at the top (from the admin site), loaded again when the list is pulled to refresh.
   useEffect(() => {
@@ -331,6 +351,21 @@ export default function HomeScreen() {
           products={newArrivals}
           onSeeAll={() => openSection('new-arrivals')}
           showRating={false}
+        />
+      );
+    }
+
+    if (row.kind === 'flashSale') {
+      // The soonest to end is first.
+      const endsAt = flashSale[0]?.flashSale?.endsAt;
+      return (
+        <ProductRail
+          icon="flash"
+          title={t('flashSaleTitle')}
+          products={flashSale}
+          onSeeAll={() => openSection('flash-sale')}
+          showRating={false}
+          note={endsAt ? <FlashCountdown endsAt={endsAt} style={styles.flashNote} /> : null}
         />
       );
     }
@@ -457,6 +492,13 @@ export default function HomeScreen() {
 }
 
 const styles = StyleSheet.create({
+  // The Flash sale row's countdown, white on the green box like its title.
+  flashNote: {
+    color: '#FFFFFF',
+    fontSize: 15,
+    fontWeight: '700',
+    textAlign: 'left',
+  },
   screen: {
     flex: 1,
   },

@@ -21,6 +21,7 @@ from backend.customer_stores import (
 )
 from backend.database import open_database
 from backend.events import in_event_condition
+from backend.flash_sales import home_section_on
 from backend.for_you import Candidate, build_profile, rank
 from backend.product_search import text_condition
 from backend.short_cache import remembered
@@ -350,6 +351,31 @@ def list_on_sale(seed: Seed = 0, limit: RowLimit = 10):
         [SHOWN_PRODUCT, ON_SALE],
         [str(seed)],
         f"round(p.price_iqd::numeric / {WAS_PRICE}, 1), {SHUFFLED}, p.id",
+        limit,
+    )
+
+
+# In a running flash sale (backend/flash_sales.py): its price is the product's price, and its
+# end is still ahead.
+IN_FLASH_SALE = (
+    "jsonb_typeof(p.data -> 'flashSale') = 'object'"
+    " AND wasl_json_bigint(p.data -> 'flashSale' -> 'price') = p.price_iqd"
+    " AND (p.data -> 'flashSale' ->> 'endsAt')::timestamptz > now()"
+)
+
+
+@router.get("/products/flash-sale")
+def list_flash_sale(limit: RowLimit = 10):
+    """Home's "Flash sale": products in a running flash sale from all stores, the soonest to
+    end first. None while Mooda has the row off (backend/admin_flash_sales.py)."""
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            if not home_section_on(cursor):
+                return []
+    return fetch_products(
+        [SHOWN_PRODUCT, IN_FLASH_SALE],
+        [],
+        "(p.data -> 'flashSale' ->> 'endsAt')::timestamptz, p.id",
         limit,
     )
 
