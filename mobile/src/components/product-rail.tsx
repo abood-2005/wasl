@@ -22,11 +22,13 @@ type Props = {
   showRating?: boolean;
   // Under the title, such as the Flash sale's countdown.
   note?: ReactNode;
+  // A round "add to cart" button on each card in stock ("Complete the look").
+  onQuickAdd?: (product: ProductCardItem) => void;
 };
 
 // A titled row of products that scrolls sideways, placed between the rows of Home's grid.
-export default function ProductRail({ icon, title, products, onSeeAll, showRating = true, note }: Props) {
-  const { isRTL } = useSettings();
+export default function ProductRail({ icon, title, products, onSeeAll, showRating = true, note, onQuickAdd }: Props) {
+  const { isRTL, t } = useSettings();
 
   if (products.length === 0) {
     return null;
@@ -61,6 +63,16 @@ export default function ProductRail({ icon, title, products, onSeeAll, showRatin
         renderItem={({ item }) => (
           <View style={{ direction: isRTL ? 'rtl' : 'ltr' }}>
             <ProductCard product={item} width={CARD_WIDTH} onDark showRating={showRating} />
+            {onQuickAdd && item.stock > 0 && (
+              <Pressable
+                onPress={() => onQuickAdd(item)}
+                hitSlop={6}
+                accessibilityRole="button"
+                accessibilityLabel={`${t('addToCart')}: ${item.name}`}
+                style={styles.quickAdd}>
+                <Ionicons name="bag-add" size={20} color="#FFFFFF" />
+              </Pressable>
+            )}
           </View>
         )}
       />
@@ -112,6 +124,21 @@ const styles = StyleSheet.create({
     height: 38,
     borderRadius: 19,
     backgroundColor: 'rgba(255, 255, 255, 0.2)',
+  },
+  // On the card's photo, at its top end: the sale badge is at the top start, the heart at the
+  // bottom end.
+  quickAdd: {
+    position: 'absolute',
+    top: 10,
+    end: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: BOX_COLOR,
+    borderWidth: 2,
+    borderColor: '#FFFFFF',
   },
   list: {
     direction: 'ltr',

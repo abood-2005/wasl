@@ -24,6 +24,7 @@ import PhotoCarousel from '@/components/photo-carousel';
 import FlashCountdown from '@/components/flash-countdown';
 import { dealFor } from '@/data/bundle-deals';
 import PriceTag from '@/components/price-tag';
+import QuickAddSheet from '@/components/quick-add-sheet';
 import ProductRail from '@/components/product-rail';
 import QuantityStepper from '@/components/quantity-stepper';
 import RatingStars from '@/components/rating-stars';
@@ -90,6 +91,10 @@ export default function ProductScreen() {
   const [more, setMore] = useState<ProductCardItem[]>([]);
   // "Complete the look": shown instead of "More from this store" when there is one.
   const [look, setLook] = useState<ProductCardItem[]>([]);
+  // The "Complete the look" product whose quick-add sheet is open.
+  const [quickAdd, setQuickAdd] = useState<ProductCardItem | null>(null);
+  // A look product went into the cart: the footer keeps its "View cart" button.
+  const [lookAdded, setLookAdded] = useState(false);
   const [alike, setAlike] = useState<ProductCardItem[]>([]);
   const [failed, setFailed] = useState(false);
   // Raised by Try again, to load once more.
@@ -542,6 +547,7 @@ export default function ProductScreen() {
             title={t('completeTheLook')}
             products={look}
             onSeeAll={() => router.push({ pathname: '/store/[id]', params: { id: store.id } })}
+            onQuickAdd={store.paused ? undefined : setQuickAdd}
           />
         ) : (
           <ProductRail
@@ -554,6 +560,16 @@ export default function ProductScreen() {
 
       </ScrollView>
 
+      <QuickAddSheet
+        product={quickAdd}
+        storeClosed={Boolean(store.paused)}
+        onClose={() => setQuickAdd(null)}
+        onAdded={() => {
+          setQuickAdd(null);
+          setLookAdded(true);
+        }}
+      />
+
       <View
         style={[
           styles.footer,
@@ -561,7 +577,7 @@ export default function ProductScreen() {
         ]}>
         <View style={styles.footerRow}>
           {/* Just added: the way to the cart, so the customer doesn't have to look for it. */}
-          {added && (
+          {(added || lookAdded) && (
             <Pressable
               onPress={() => router.push('/cart')}
               accessibilityRole="button"
