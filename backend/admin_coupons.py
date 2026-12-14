@@ -10,6 +10,11 @@ The page also shows what Mooda owes each store for those discounts: on delivered
 lists that store's orders behind it, each with its reasons (a Mooda coupon, an invite code or
 reward, Mooda points, free delivery) and Mooda's part of each.
 
+POST /api/admin/coupons/owed/{store_id}/pay records that Mooda paid a store: it covers every
+delivered order still owed (wasl_orders.mooda_payout_id), so those leave what Mooda owes.
+DELETE /api/admin/coupons/payouts/{id} undoes a payment saved by mistake. The store sees
+the same amounts and its payments on the seller site (backend/store_mooda_payments.py).
+
 A deleted coupon, or one whose last day has passed, drops off the main list and shows in
 the Database page instead (archivedItems).
 
@@ -19,15 +24,17 @@ events), not a store's activity log.
 """
 
 import uuid
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from psycopg.errors import UniqueViolation
-from pydantic import Field, StringConstraints, model_validator
+from pydantic import BaseModel, Field, StringConstraints, model_validator
 
+from backend.admin_activity import record_admin_activity
 from backend.auth import require_admin
 from backend.database import open_database
+from backend.free_delivery import baghdad_today
 from backend.observability import log_event
 from backend.store_coupons import (
     CODE_TAKEN,
@@ -115,6 +122,12 @@ MOODA_PAYS = """(
     + coalesce((o.data -> 'points' ->> 'moodaPaysIqd')::bigint, 0)
     + coalesce((o.data -> 'freeDelivery' ->> 'moodaPaysIqd')::bigint, 0)
 )"""
+# The orders Mooda still owes a store for: a Mooda part, not cancelled, not paid yet.
+OWED = f"""(o.coupon_id IS NOT NULL OR o.data ? 'points' OR o.data ? 'freeDelivery')
+      AND {MOODA_PAYS} > 0
+      AND o.deleted_at IS NULL
+      AND o.status IS DISTINCT FROM 'Cancelled'
+      AND o.mooda_payout_id IS NULL"""
 OWED_SQL = f"""
     SELECT o.store_id, s.name, s.deleted_at IS NOT NULL,
            count(*) FILTER (WHERE o.status = 'Delivered'),
@@ -123,10 +136,7 @@ OWED_SQL = f"""
            coalesce(sum({MOODA_PAYS}) FILTER (WHERE o.status IS DISTINCT FROM 'Delivered'), 0)
     FROM wasl_orders AS o
     JOIN wasl_stores AS s ON s.id = o.store_id
-    WHERE (o.coupon_id IS NOT NULL OR o.data ? 'points' OR o.data ? 'freeDelivery')
-      AND {MOODA_PAYS} > 0
-      AND o.deleted_at IS NULL
-      AND o.status IS DISTINCT FROM 'Cancelled'
+    WHERE {OWED}
     GROUP BY o.store_id, s.name, s.deleted_at
     ORDER BY s.name
 """
@@ -137,14 +147,51 @@ OWED_ORDERS_SQL = f"""
     SELECT o.reference, o.status, o.data, c.invite_of IS NOT NULL, c.for_customer IS NOT NULL
     FROM wasl_orders AS o
     LEFT JOIN wasl_coupons AS c ON c.id = o.coupon_id
-    WHERE o.store_id = %s
-      AND (o.coupon_id IS NOT NULL OR o.data ? 'points' OR o.data ? 'freeDelivery')
-      AND {MOODA_PAYS} > 0
-      AND o.deleted_at IS NULL
-      AND o.status IS DISTINCT FROM 'Cancelled'
+    WHERE o.store_id = %s AND {OWED}
     ORDER BY o.created_at DESC NULLS LAST, o.reference DESC
     LIMIT {MOST_OWED_ORDERS}
 """
+
+# What a payment covers: the store's delivered orders still owed, locked while it is saved.
+PAYABLE_SQL = f"""
+    SELECT o.reference, {MOODA_PAYS}
+    FROM wasl_orders AS o
+    WHERE o.store_id = %s AND o.status = 'Delivered' AND {OWED}
+    ORDER BY o.reference
+    FOR UPDATE OF o
+"""
+# The newest payments shown on the admin site.
+MOST_PAYOUTS = 100
+PAYOUTS_SQL = f"""
+    SELECT p.id, p.store_id, s.name, p.amount_iqd, p.orders, p.paid_on, p.note, p.created_by,
+           p.created_at
+    FROM wasl_store_payouts AS p
+    JOIN wasl_stores AS s ON s.id = p.store_id
+    ORDER BY p.paid_on DESC, p.created_at DESC
+    LIMIT {MOST_PAYOUTS}
+"""
+
+
+def payout_json(row) -> dict:
+    payout_id, store_id, store_name, amount, orders, paid_on, note, created_by, created_at = row
+    return {
+        "id": payout_id,
+        "storeId": store_id,
+        "storeName": store_name,
+        "amountIqd": amount,
+        "orders": orders,
+        "paidOn": paid_on.isoformat(),
+        "note": note or "",
+        "createdBy": created_by or "",
+        "createdAt": created_at.isoformat() if created_at else None,
+    }
+
+
+class PayStoreRequest(BaseModel):
+    # The amount the admin saw: if orders were delivered or paid since, it is asked again.
+    expectedIqd: int = Field(ge=1, le=10**12)
+    paidOn: date
+    note: Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)] = ""
 
 
 def mooda_part(part) -> int:
@@ -283,6 +330,8 @@ def list_mooda_coupons(email: str = Depends(require_admin)):
         with connection.cursor() as cursor:
             cursor.execute(LIST_SQL)
             coupons = [coupon_json(row) for row in cursor.fetchall()]
+            cursor.execute(PAYOUTS_SQL)
+            payouts = [payout_json(row) for row in cursor.fetchall()]
             cursor.execute(OWED_SQL)
             owed = [
                 {
@@ -302,6 +351,7 @@ def list_mooda_coupons(email: str = Depends(require_admin)):
         "items": [coupon for coupon in coupons if not coupon["deleted"] and not coupon["expired"]],
         "archivedItems": [coupon for coupon in coupons if coupon["deleted"] or coupon["expired"]],
         "owed": owed,
+        "payouts": payouts,
     }
 
 
@@ -313,6 +363,113 @@ def list_owed_orders(store_id: str, email: str = Depends(require_admin)):
             cursor.execute(OWED_ORDERS_SQL, (store_id,))
             orders = [owed_order_json(row) for row in cursor.fetchall()]
     return {"orders": orders, "limited": len(orders) == MOST_OWED_ORDERS}
+
+
+@router.post("/coupons/owed/{store_id}/pay", status_code=status.HTTP_201_CREATED)
+def pay_store(store_id: str, request: PayStoreRequest, email: str = Depends(require_admin)):
+    """Mooda paid a store: every delivered order it still owes the store for is covered."""
+    if request.paidOn > baghdad_today():
+        raise HTTPException(status_code=422, detail="The payment day can't be in the future.")
+    payout_id = str(uuid.uuid4())
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            # One payment at a time for a store.
+            cursor.execute("SELECT name FROM wasl_stores WHERE id = %s FOR UPDATE", (store_id,))
+            store = cursor.fetchone()
+            if store is None:
+                raise HTTPException(status_code=404, detail="Store not found.")
+            cursor.execute(PAYABLE_SQL, (store_id,))
+            orders = cursor.fetchall()
+            total = sum(amount for _reference, amount in orders)
+            if not orders:
+                raise HTTPException(
+                    status_code=409, detail="Mooda owes this store nothing for delivered orders."
+                )
+            if total != request.expectedIqd:
+                raise HTTPException(
+                    status_code=409,
+                    detail=f"The amount is now {total:,} IQD. Check it and save again.",
+                )
+            cursor.execute(
+                """
+                INSERT INTO wasl_store_payouts
+                    (id, store_id, amount_iqd, orders, paid_on, note, created_by)
+                VALUES (%s, %s, %s, %s, %s, %s, %s)
+                RETURNING created_at
+                """,
+                (payout_id, store_id, total, len(orders), request.paidOn, request.note, email),
+            )
+            created_at = cursor.fetchone()[0]
+            cursor.execute(
+                """
+                UPDATE wasl_orders SET mooda_payout_id = %s
+                WHERE store_id = %s AND reference = ANY(%s)
+                """,
+                (payout_id, store_id, [reference for reference, _amount in orders]),
+            )
+            record_admin_activity(
+                cursor,
+                store_id,
+                email,
+                "Mooda paid the store",
+                f"{total:,} IQD for {len(orders)} delivered order(s), paid on "
+                f"{request.paidOn.isoformat()}." + (f" {request.note}" if request.note else ""),
+            )
+    log_event(
+        "store_payout_recorded",
+        "Admin recorded a payment to a store",
+        actor="admin",
+        storeId=store_id,
+        amountIqd=total,
+        orders=len(orders),
+    )
+    return payout_json(
+        (
+            payout_id,
+            store_id,
+            store[0],
+            total,
+            len(orders),
+            request.paidOn,
+            request.note,
+            email,
+            created_at,
+        )
+    )
+
+
+@router.delete("/coupons/payouts/{payout_id}", status_code=status.HTTP_204_NO_CONTENT)
+def undo_payout(payout_id: str, email: str = Depends(require_admin)):
+    """A payment saved by mistake: its orders are owed again."""
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT store_id, amount_iqd FROM wasl_store_payouts WHERE id = %s FOR UPDATE",
+                (payout_id,),
+            )
+            row = cursor.fetchone()
+            if row is None:
+                raise HTTPException(status_code=404, detail="Payment not found.")
+            store_id, amount = row
+            cursor.execute(
+                "UPDATE wasl_orders SET mooda_payout_id = NULL WHERE mooda_payout_id = %s",
+                (payout_id,),
+            )
+            cursor.execute("DELETE FROM wasl_store_payouts WHERE id = %s", (payout_id,))
+            record_admin_activity(
+                cursor,
+                store_id,
+                email,
+                "Mooda payment undone",
+                f"The payment of {amount:,} IQD was removed; its orders are owed again.",
+            )
+    log_event(
+        "store_payout_undone",
+        "Admin undid a payment to a store",
+        actor="admin",
+        storeId=store_id,
+        amountIqd=amount,
+    )
 
 
 @router.post("/coupons", status_code=status.HTTP_201_CREATED)

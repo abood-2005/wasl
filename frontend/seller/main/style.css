@@ -1935,3 +1935,18 @@ html[dir="rtl"] .customer-phone {
   gap: 12px;
   align-items: center;
 }
+
+/* Settlements > What Mooda owes you: the two amounts side by side. */
+.mooda-owes-figures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 40px;
+  margin: 12px 0 20px;
+}
+.mooda-owes-figures div {
+  display: grid;
+  gap: 4px;
+}
+.mooda-owes-figures strong {
+  font-size: 1.25rem;
+}

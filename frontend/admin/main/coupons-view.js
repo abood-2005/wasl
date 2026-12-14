@@ -137,6 +137,8 @@ export class CouponsView {
     this.showButton = section.querySelector("#show-coupon-form");
     this.body = section.querySelector("#coupon-table-body");
     this.owedBody = section.querySelector("#coupon-owed-body");
+    this.payoutBody = section.querySelector("#coupon-payout-body");
+    this.payouts = [];
     this.message = section.querySelector("#coupon-message");
     this.formMessage = section.querySelector("#coupon-form-message");
     this.coupons = [];
@@ -193,6 +195,7 @@ export class CouponsView {
       this.snapshot = snapshot;
       this.coupons = result.items;
       this.owed = result.owed;
+      this.payouts = Array.isArray(result.payouts) ? result.payouts : [];
       this.state = "ready";
     } catch (error) {
       this.showMessage(error.message || "Could not load coupons.", true);
@@ -206,10 +209,12 @@ export class CouponsView {
   render() {
     this.body.replaceChildren();
     this.owedBody.replaceChildren();
+    this.payoutBody.replaceChildren();
     if (this.state !== "ready") {
       const text = this.state === "error" ? "Could not load coupons." : "Loading coupons...";
       emptyRow(this.body, 7, text);
       emptyRow(this.owedBody, 3, text);
+      emptyRow(this.payoutBody, 6, text);
       return;
     }
 
@@ -267,15 +272,129 @@ export class CouponsView {
       why.addEventListener("click", () => this.toggleOwed(store, row, why));
       nameCell.append(" ", why);
       const orders = (count) => (count === 1 ? "1 order" : `${count} orders`);
-      row.insertCell().textContent = store.deliveredOrders
-        ? `${iqd(store.deliveredIqd)} · ${orders(store.deliveredOrders)}`
-        : "—";
+      const delivered = row.insertCell();
+      delivered.className = "owed-store";
+      delivered.append(
+        store.deliveredOrders ? `${iqd(store.deliveredIqd)} · ${orders(store.deliveredOrders)}` : "—"
+      );
+      if (store.deliveredOrders && !store.storeDeleted) {
+        // "Mark paid": Mooda paid the store for these delivered orders.
+        const pay = document.createElement("button");
+        pay.type = "button";
+        pay.className = "table-action";
+        pay.textContent = "Mark paid";
+        pay.setAttribute("aria-label", `Mark ${store.storeName} paid`);
+        pay.addEventListener("click", () => this.openPayForm(store, row));
+        delivered.append(" ", pay);
+      }
       row.insertCell().textContent = store.openOrders
         ? `${iqd(store.openIqd)} · ${orders(store.openOrders)}`
         : "—";
     }
     if (!this.owed.length) {
       emptyRow(this.owedBody, 3, "Mooda doesn't owe any store for coupons or points.");
+    }
+
+    for (const payout of this.payouts) {
+      const row = this.payoutBody.insertRow();
+      row.insertCell().textContent = payout.paidOn;
+      row.insertCell().textContent = payout.storeName;
+      row.insertCell().textContent =
+        `${iqd(payout.amountIqd)} · ${payout.orders === 1 ? "1 order" : `${payout.orders} orders`}`;
+      const note = row.insertCell();
+      note.dir = "auto";
+      note.textContent = payout.note || "—";
+      row.insertCell().textContent = payout.createdBy || "—";
+      const undo = document.createElement("button");
+      undo.type = "button";
+      undo.className = "table-action danger";
+      undo.textContent = "Undo";
+      undo.setAttribute("aria-label", `Undo the payment to ${payout.storeName}`);
+      undo.addEventListener("click", () => this.undoPayout(payout, undo));
+      row.insertCell().append(undo);
+    }
+    if (!this.payouts.length) emptyRow(this.payoutBody, 6, "No payments to stores yet.");
+  }
+
+  // Under the store's row: the day Mooda paid and a note, then Save payment.
+  openPayForm(store, row) {
+    const next = row.nextElementSibling;
+    if (next?.classList.contains("owed-detail")) next.remove();
+    const detail = this.owedBody.insertRow(row.sectionRowIndex + 1);
+    detail.className = "owed-detail";
+    const space = detail.insertCell();
+    space.colSpan = 3;
+    const form = document.createElement("form");
+    form.className = "owed-pay-form";
+    const count = store.deliveredOrders === 1 ? "1 delivered order" : `${store.deliveredOrders} delivered orders`;
+    const title = document.createElement("strong");
+    title.textContent = `Pay ${store.storeName} ${iqd(store.deliveredIqd)} for ${count}`;
+    const dayLabel = document.createElement("label");
+    dayLabel.textContent = "Paid on ";
+    const day = document.createElement("input");
+    day.type = "date";
+    day.required = true;
+    day.value = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Baghdad" });
+    day.max = day.value;
+    dayLabel.append(day);
+    const noteLabel = document.createElement("label");
+    noteLabel.textContent = "Note ";
+    const note = document.createElement("input");
+    note.type = "text";
+    note.maxLength = 200;
+    note.placeholder = "For example: ZainCash transfer";
+    noteLabel.append(note);
+    const save = document.createElement("button");
+    save.type = "submit";
+    save.className = "table-action";
+    save.textContent = "Save payment";
+    const cancel = document.createElement("button");
+    cancel.type = "button";
+    cancel.className = "table-action";
+    cancel.textContent = "Cancel";
+    cancel.addEventListener("click", () => detail.remove());
+    const message = document.createElement("p");
+    message.setAttribute("role", "status");
+    form.append(title, dayLabel, noteLabel, save, cancel, message);
+    space.append(form);
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      save.disabled = true;
+      message.textContent = "Saving...";
+      try {
+        await apiRequest(`/api/admin/coupons/owed/${encodeURIComponent(store.storeId)}/pay`, {
+          method: "POST",
+          body: { expectedIqd: store.deliveredIqd, paidOn: day.value, note: note.value.trim() }
+        });
+        this.showMessage(`Saved: ${iqd(store.deliveredIqd)} paid to ${store.storeName}.`);
+        await this.load();
+      } catch (error) {
+        message.textContent = error.message || "Could not save the payment.";
+        save.disabled = false;
+      }
+    });
+    day.focus();
+  }
+
+  async undoPayout(payout, button) {
+    if (
+      !window.confirm(
+        `Undo the payment of ${iqd(payout.amountIqd)} to ${payout.storeName} on ${payout.paidOn}? ` +
+          "Its orders are owed again."
+      )
+    ) {
+      return;
+    }
+    button.disabled = true;
+    try {
+      await apiRequest(`/api/admin/coupons/payouts/${encodeURIComponent(payout.id)}`, {
+        method: "DELETE"
+      });
+      this.showMessage(`The payment to ${payout.storeName} was undone.`);
+      await this.load();
+    } catch (error) {
+      this.showMessage(error.message || "Could not undo the payment.", true);
+      button.disabled = false;
     }
   }
 

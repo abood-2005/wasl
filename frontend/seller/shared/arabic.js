@@ -413,6 +413,17 @@ window.moodaArabic = {
     "No file chosen": "لم يُختر ملف",
     "Keep current photo unless you choose another": "تبقى الصورة الحالية ما لم تختر غيرها",
     "Flash sale": "عروض مؤقتة",
+    // Settlements > What Mooda owes you.
+    "What Mooda owes you": "ما تدين به مودة لك",
+    "When a customer uses a Mooda coupon, an invite code, Mooda points or free delivery paid by Mooda, Mooda pays you its part. Delivered orders are ready to be paid; orders on their way are added once delivered.":
+      "عندما يستخدم الزبون كوبون مودة أو رمز دعوة أو نقاط مودة أو توصيلاً مجانياً تدفعه مودة، تدفع لك مودة حصتها. الطلبات المسلَّمة جاهزة للدفع، والطلبات في الطريق تُضاف بعد تسليمها.",
+    "Delivered orders": "الطلبات المسلَّمة",
+    "On their way": "في الطريق",
+    "Payments from Mooda": "دفعات مودة",
+    "Paid on": "تاريخ الدفع",
+    Amount: "المبلغ",
+    "No payments from Mooda yet.": "لا توجد دفعات من مودة بعد.",
+    "Could not load what Mooda owes you.": "تعذّر تحميل ما تدين به مودة لك.",
     "Saving...": "جارٍ الحفظ...",
     "End flash sale": "إنهاء العرض المؤقت",
     "Cancel flash sale": "إلغاء العرض المؤقت",
@@ -1087,6 +1098,8 @@ window.moodaArabic = {
   patterns: [
     ["{}/{} left", "بقي {1}/{2}"],
     ["Flash sale until {}", "عرض مؤقت حتى {1}"],
+    ["{} · {} orders", "{1} · {2} طلبات"],
+    ["{} · 1 order", "{1} · طلب واحد"],
     ["Flash price: {} (was {})", "سعر العرض: {1} (كان {2})"],
     ["Price now: {}", "السعر الآن: {1}"],
     ["End the flash sale on {} now? Its price goes back to what it was.", "إنهاء العرض المؤقت على {1} الآن؟ يعود سعره كما كان."],

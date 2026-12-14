@@ -766,6 +766,22 @@ def set_subscription_payment(
                 """,
                 (Jsonb(subscription), store_id),
             )
+            # Each paid cycle, with the amount at the time, for the monthly money report.
+            if request.paid and not was_paid:
+                cursor.execute(
+                    """
+                    INSERT INTO wasl_subscription_payments
+                        (store_id, cycle, amount_iqd, paid_on, created_by)
+                    VALUES (%s, %s, %s, %s, %s)
+                    ON CONFLICT (store_id, cycle) DO NOTHING
+                    """,
+                    (store_id, cycle, int(subscription.get("amountIqd") or 0), today, actor_email),
+                )
+            elif not request.paid:
+                cursor.execute(
+                    "DELETE FROM wasl_subscription_payments WHERE store_id = %s AND cycle = %s",
+                    (store_id, cycle),
+                )
             if request.paid != was_paid:
                 record_admin_activity(
                     cursor,

@@ -970,6 +970,40 @@
           </p>
 
           <div class="content-card settlement-card">
+            <h2>What Mooda owes you</h2>
+            <p class="muted">
+              When a customer uses a Mooda coupon, an invite code, Mooda points or free delivery
+              paid by Mooda, Mooda pays you its part. Delivered orders are ready to be paid;
+              orders on their way are added once delivered.
+            </p>
+            <div class="mooda-owes-figures">
+              <div>
+                <span class="muted">Delivered orders</span>
+                <strong id="mooda-owes-delivered">—</strong>
+              </div>
+              <div>
+                <span class="muted">On their way</span>
+                <strong id="mooda-owes-open">—</strong>
+              </div>
+            </div>
+            <h3>Payments from Mooda</h3>
+            <div class="table-scroll">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Paid on</th>
+                    <th scope="col">Amount</th>
+                    <th scope="col">Orders</th>
+                    <th scope="col">Note</th>
+                  </tr>
+                </thead>
+                <tbody id="mooda-payments-body"></tbody>
+              </table>
+            </div>
+            <p id="mooda-payments-message" class="form-message" role="status"></p>
+          </div>
+
+          <div class="content-card settlement-card">
             <h2>Excel settlement reports</h2>
             <p class="muted">
               Choose a date, then download that day, its Saturday–Friday week, or its calendar

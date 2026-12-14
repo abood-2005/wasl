@@ -683,6 +683,28 @@
               <tbody id="coupon-owed-body"></tbody>
             </table>
           </div>
+          <p>
+            Mark paid records that Mooda paid a store its part of delivered orders; those orders
+            then leave what Mooda owes. The store sees the same amounts and its payments on the
+            seller site (Settlements).
+          </p>
+
+          <h3>Payments to stores</h3>
+          <div class="table-scroll">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th scope="col">Paid on</th>
+                  <th scope="col">Store</th>
+                  <th scope="col">Amount</th>
+                  <th scope="col">Note</th>
+                  <th scope="col">Saved by</th>
+                  <th scope="col">Action</th>
+                </tr>
+              </thead>
+              <tbody id="coupon-payout-body"></tbody>
+            </table>
+          </div>
 
           <details class="collapsible-section">
           <summary><h3>Mooda points</h3></summary>
@@ -1489,6 +1511,48 @@
               The chart could not load. Refresh the page to try again.
             </p>
             <p id="admin-analytics-chart-total" class="chart-total"></p>
+          </div>
+        
+          <div class="money-report" id="money-report">
+            <div class="money-report-heading">
+              <h3>Money by month</h3>
+              <label
+                >Months
+                <select id="money-report-months" class="role-select">
+                  <option value="6">Last 6</option>
+                  <option value="12" selected>Last 12</option>
+                  <option value="24">Last 24</option>
+                </select>
+              </label>
+              <button id="money-report-csv" class="table-action" type="button" disabled>
+                Download CSV
+              </button>
+            </div>
+            <p>
+              Orders marked Delivered in each month (Baghdad time), from the app and the seller
+              sites. Sales: what customers paid for products, after every discount. Discounts are
+              split by who pays them. Subscriptions: cycles marked paid that month. Paid to
+              stores: Mooda's part of discounts, paid with Mark paid on the Mooda coupons page.
+            </p>
+            <p id="money-report-owed" role="status"></p>
+            <div class="table-scroll">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Month</th>
+                    <th scope="col">Delivered orders</th>
+                    <th scope="col">Sales</th>
+                    <th scope="col">Delivery fees</th>
+                    <th scope="col">Discounts</th>
+                    <th scope="col">Stores paid</th>
+                    <th scope="col">Mooda paid</th>
+                    <th scope="col">Subscriptions</th>
+                    <th scope="col">Paid to stores</th>
+                  </tr>
+                </thead>
+                <tbody id="money-report-body"></tbody>
+              </table>
+            </div>
           </div>
         </section>
 

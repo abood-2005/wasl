@@ -14,6 +14,7 @@ import { apiRequest } from "../api.js";
 import { CloudStoreService } from "./cloud-store-service.js";
 import { CouponsView } from "./coupons-view.js";
 import { AnalyticsView } from "./analytics-view.js";
+import { MoneyReportView } from "./money-report-view.js";
 import { SecurityView } from "./security-view.js";
 import { CustomersView } from "./customers-view.js";
 import { StoreHealthView } from "./store-health-view.js";
@@ -503,10 +504,12 @@ document.querySelector('[data-page="coupons"]').addEventListener("click", () => 
 });
 
 const analyticsView = new AnalyticsView(document.querySelector('[data-view="analytics"]'));
+const moneyReportView = new MoneyReportView(document.querySelector('[data-view="analytics"]'));
 // Fresh numbers each time the page is opened.
-document
-  .querySelector('[data-page="analytics"]')
-  .addEventListener("click", () => analyticsView.load());
+document.querySelector('[data-page="analytics"]').addEventListener("click", () => {
+  analyticsView.load();
+  moneyReportView.load();
+});
 
 const securityView = new SecurityView(document.querySelector('[data-view="security"]'));
 // Fresh lists each time the page is opened.

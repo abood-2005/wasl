@@ -1,10 +1,48 @@
 import { sellerApi } from "../api.js";
-import { localDate, showMessage } from "./helpers.js";
+import { formatIqd, localDate, showMessage } from "./helpers.js";
+
+const orderCount = (count) => (count === 1 ? "1 order" : `${count} orders`);
 
 // Settlements: the store's coupons (coupons.js) and the Excel settlement reports. A report
 // lists the orders marked Delivered in the chosen day, week or month; an order whose status
 // changes away from Delivered leaves the report by itself.
 export const settlementMethods = {
+  // What Mooda owes the store for its part of discounts, and Mooda's payments
+  // (GET /api/store/mooda-payments). Loaded each time Settlements is opened.
+  async loadMoodaPayments() {
+    const body = document.querySelector("#mooda-payments-body");
+    showMessage("#mooda-payments-message", "");
+    try {
+      const result = await sellerApi.request("/api/store/mooda-payments");
+      if (!Array.isArray(result?.payments)) throw new Error("Invalid payments response.");
+      document.querySelector("#mooda-owes-delivered").textContent =
+        `${formatIqd(result.deliveredIqd)} · ${orderCount(result.deliveredOrders)}`;
+      document.querySelector("#mooda-owes-open").textContent =
+        `${formatIqd(result.openIqd)} · ${orderCount(result.openOrders)}`;
+      body.replaceChildren();
+      for (const payment of result.payments) {
+        const row = body.insertRow();
+        row.insertCell().textContent = payment.paidOn;
+        row.insertCell().textContent = formatIqd(payment.amountIqd);
+        row.insertCell().textContent = String(payment.orders);
+        const note = row.insertCell();
+        note.dir = "auto";
+        note.textContent = payment.note || "—";
+      }
+      if (!result.payments.length) {
+        const cell = body.insertRow().insertCell();
+        cell.colSpan = 4;
+        cell.textContent = "No payments from Mooda yet.";
+      }
+    } catch (error) {
+      showMessage(
+        "#mooda-payments-message",
+        error.message || "Could not load what Mooda owes you.",
+        true
+      );
+    }
+  },
+
   // The delivery fees (GET /api/store/delivery-fees, read only: Mooda sets them in the admin
   // site): a default fee, and a fee for each governorate that costs differently. Every role
   // loads them: the New order form shows the fee of the governorate chosen.
@@ -77,6 +115,9 @@ export const settlementMethods = {
 
 export function bindSettlements(portal) {
   document.querySelector("#settlement-report-date").value = localDate(new Date());
+  document
+    .querySelector('[data-page="settlements"]')
+    .addEventListener("click", () => portal.loadMoodaPayments());
   const reportButtons = [...document.querySelectorAll("[data-settlement-report]")];
   reportButtons.forEach((button) => {
     button.addEventListener("click", async () => {

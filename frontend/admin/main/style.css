@@ -1780,3 +1780,33 @@ textarea {
   color: inherit;
   font-weight: 400;
 }
+
+/* Mooda coupons > Mark paid: the day and note, under the store's row. */
+.owed-pay-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+}
+.owed-pay-form strong {
+  flex-basis: 100%;
+}
+.owed-pay-form p {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+/* Analytics > Money by month. */
+.money-report {
+  margin-top: 32px;
+}
+.money-report-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px 16px;
+}
+.money-report-heading h3 {
+  margin: 0;
+  margin-inline-end: auto;
+}
