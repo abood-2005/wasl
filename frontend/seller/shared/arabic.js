@@ -412,6 +412,21 @@ window.moodaArabic = {
     "Could not load the video.": "تعذّر تحميل الفيديو.",
     "No file chosen": "لم يُختر ملف",
     "Keep current photo unless you choose another": "تبقى الصورة الحالية ما لم تختر غيرها",
+    "Restock suggestions": "ماذا تطلب من جديد",
+    "Sales from": "المبيعات خلال",
+    Sold: "المُباع",
+    Left: "المتبقي",
+    Lasts: "يكفي لـ",
+    Enough: "يكفي",
+    "To order": "الكمية المقترحة",
+    'Each size and colour you sold, how many are left, and how long they last at the same pace. "To order" is how many to add so the stock lasts about 30 days. Sold out and running out first.':
+      "كل مقاس ولون بعته، وكم بقي منه، وكم يكفي بنفس سرعة البيع. «الكمية المقترحة» هي ما تضيفه ليكفي المخزون نحو 30 يوماً. النافد وما سينفد قريباً أولاً.",
+    "Sold out": "نفد",
+    "Runs out soon": "سينفد قريباً",
+    "Enough for now": "يكفي حالياً",
+    "Under a day": "أقل من يوم",
+    "Nothing sold in these days yet.": "لم يُبع شيء في هذه الأيام بعد.",
+    "Could not load the restock suggestions.": "تعذّر تحميل اقتراحات الطلب.",
     "This product has sizes (Small, Medium, Large, XLarge)":
       "لهذا المنتج مقاسات (صغير، وسط، كبير، كبير جداً)",
     "This product has shoe sizes (35 to 46)": "لهذا المنتج مقاسات أحذية (35 إلى 46)",
@@ -990,6 +1005,8 @@ window.moodaArabic = {
   },
 
   patterns: [
+    ["Order {}", "اطلب {1}"],
+    ["{} days", "{1} يوماً"],
     ["({}) Mooda Seller", "({1}) مودة للبائعين"],
     ["This product has a video ({} s).", "لهذا المنتج فيديو ({1} ث)."],
     ["Uploading the video… {}%", "جارٍ رفع الفيديو… {1}%"],

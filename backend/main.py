@@ -86,6 +86,7 @@ from backend.store_product_sheet import router as store_product_sheet_router
 from backend.store_products import router as store_products_router
 from backend.store_ratings import router as store_ratings_router
 from backend.store_reports import router as store_reports_router
+from backend.store_restock import router as store_restock_router
 from backend.store_settings import router as store_settings_router
 from backend.store_two_factor import router as store_two_factor_router
 
@@ -232,6 +233,7 @@ app.include_router(admin_delivery_fees_router)
 app.include_router(store_orders_router)
 app.include_router(store_overview_router)
 app.include_router(store_analytics_router)
+app.include_router(store_restock_router)
 app.include_router(store_ratings_router)
 app.include_router(store_rating_photos_router)
 app.include_router(store_customers_router)

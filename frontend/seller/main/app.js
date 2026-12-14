@@ -18,6 +18,7 @@ import { twoFactorMethods, bindTwoFactor } from "./two-factor.js";
 import { couponMethods, bindCoupons } from "./coupons.js";
 import { bindOrderDetails } from "./order-details.js";
 import { analyticsMethods, bindAnalytics } from "./analytics.js";
+import { restockMethods, bindRestock } from "./restock.js";
 import { ratingsMethods, bindRatings } from "./ratings.js";
 import { customerMethods, bindCustomers } from "./customers.js";
 import { eventMethods, bindEvents } from "./events.js";
@@ -42,6 +43,7 @@ Object.assign(
   twoFactorMethods,
   couponMethods,
   analyticsMethods,
+  restockMethods,
   ratingsMethods,
   customerMethods,
   eventMethods
@@ -64,6 +66,7 @@ for (const bind of [
   bindCoupons,
   bindOrderDetails,
   bindAnalytics,
+  bindRestock,
   bindRatings,
   bindCustomers,
   bindEvents

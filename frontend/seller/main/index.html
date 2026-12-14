@@ -32,6 +32,7 @@
     <link rel="modulepreload" href="./order-details.js" />
     <link rel="modulepreload" href="./exchanges.js" />
     <link rel="modulepreload" href="./analytics.js" />
+    <link rel="modulepreload" href="./restock.js" />
     <link rel="modulepreload" href="../shared/date-picker.js" />
     <link rel="modulepreload" href="./helpers.js" />
     <link rel="modulepreload" href="./contact.js" />
@@ -973,6 +974,42 @@
               The chart could not load. Refresh the page to try again.
             </p>
             <p id="analytics-chart-total" class="muted chart-total"></p>
+          </div>
+
+          <div class="content-card restock-card">
+            <div class="form-heading">
+              <h2>Restock suggestions</h2>
+              <label
+                >Sales from
+                <select id="restock-days">
+                  <option value="7">Last 7 days</option>
+                  <option value="30" selected>Last 30 days</option>
+                  <option value="90">Last 90 days</option>
+                </select></label
+              >
+            </div>
+            <p class="muted">
+              Each size and colour you sold, how many are left, and how long they last at the
+              same pace. "To order" is how many to add so the stock lasts about 30 days. Sold out
+              and running out first.
+            </p>
+            <div class="table-scroll">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Product</th>
+                    <th scope="col">Colour</th>
+                    <th scope="col">Size</th>
+                    <th scope="col">Sold</th>
+                    <th scope="col">Left</th>
+                    <th scope="col">Lasts</th>
+                    <th scope="col">To order</th>
+                  </tr>
+                </thead>
+                <tbody id="restock-body"></tbody>
+              </table>
+            </div>
+            <p id="restock-message" class="form-message" role="status"></p>
           </div>
         </section>
 
