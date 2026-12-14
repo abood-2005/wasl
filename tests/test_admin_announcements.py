@@ -104,6 +104,42 @@ class SendTests(unittest.TestCase):
                         announcements.target(cursor, "s1"), ("/store/s1", "Rose's store page")
                     )
 
+    def test_an_event_or_the_flash_sale_page(self):
+        database = PretendDatabase(one=[("Eid",)])
+        with mock.patch.object(announcements, "open_database", database.open):
+            with database.open() as connection:
+                with connection.cursor() as cursor:
+                    self.assertEqual(
+                        announcements.target(cursor, event_id="e1"),
+                        ("/event/e1", "The Eid event page"),
+                    )
+                    self.assertEqual(
+                        announcements.target(cursor, flash_sale=True),
+                        ("/section/flash-sale", "The Flash sale page"),
+                    )
+        self.assertEqual(announcements.opened("/section/flash-sale", None), "Flash sale page")
+        self.assertEqual(announcements.opened("/event/e1", "Eid"), "Eid event")
+
+    def test_an_event_that_isnt_running(self):
+        database = PretendDatabase(one=[None])
+        with mock.patch.object(announcements, "open_database", database.open):
+            with database.open() as connection:
+                with connection.cursor() as cursor:
+                    with self.assertRaises(announcements.HTTPException) as caught:
+                        announcements.target(cursor, event_id="old")
+        self.assertEqual(caught.exception.status_code, 404)
+
+    def test_only_one_page(self):
+        with self.assertRaises(ValueError):
+            announcements.Announcement(
+                titleEn="Eid offers",
+                bodyEn="Up to 30% off",
+                titleAr="عروض العيد",
+                bodyAr="خصومات",
+                storeId="s1",
+                flashSale=True,
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -35,6 +35,14 @@ function notificationCard(language, text) {
 
 // The admin Announcements page (backend/admin_announcements.py): write the notification in
 // English and Arabic, preview it, then send it to every phone with the app.
+// The "A tap opens" choice as the API takes it: nothing for the home page.
+function opensBody(value) {
+  if (value === "flash-sale") return { flashSale: true };
+  if (value.startsWith("event:")) return { eventId: value.slice("event:".length) };
+  if (value.startsWith("store:")) return { storeId: value.slice("store:".length) };
+  return {};
+}
+
 export class AnnouncementsView {
   constructor(panel) {
     this.panel = panel;
@@ -45,7 +53,7 @@ export class AnnouncementsView {
     this.status = panel.querySelector("#announce-status");
     this.history = panel.querySelector("#announce-history-body");
     this.previewed = null;
-    this.storesLoaded = false;
+    this.pagesLoaded = false;
 
     this.form.addEventListener("submit", (event) => {
       event.preventDefault();
@@ -56,18 +64,34 @@ export class AnnouncementsView {
     this.sendButton.addEventListener("click", () => this.send());
   }
 
+  // "A tap opens": the home page and the Flash sale page, then the events running now and the
+  // stores' pages, each in its own group.
   async open() {
     this.load();
-    if (this.storesLoaded) return;
-    try {
-      const stores = await apiRequest("/api/admin/stores");
-      const select = this.form.elements.storeId;
-      for (const store of stores.filter((item) => !item.deletedAt)) {
-        select.append(new Option(`${store.name}'s store page`, store.id));
+    if (this.pagesLoaded) return;
+    const [eventGroup, storeGroup] = this.form.elements.opens.querySelectorAll("optgroup");
+    const [events, stores] = await Promise.allSettled([
+      apiRequest("/api/admin/events"),
+      apiRequest("/api/admin/stores")
+    ]);
+    if (events.status === "fulfilled" && Array.isArray(events.value?.items)) {
+      // An event's page opens in the app only while the event runs.
+      for (const event of events.value.items.filter((item) => item.state === "running")) {
+        eventGroup.append(new Option(`${event.nameEn} event page`, `event:${event.id}`));
       }
-      this.storesLoaded = true;
-    } catch {
-      // The home page stays the only choice.
+      eventGroup.hidden = !eventGroup.children.length;
+    }
+    if (stores.status === "fulfilled" && Array.isArray(stores.value)) {
+      for (const store of stores.value.filter((item) => !item.deletedAt)) {
+        storeGroup.append(new Option(`${store.name}'s store page`, `store:${store.id}`));
+      }
+      storeGroup.hidden = !storeGroup.children.length;
+    }
+    this.pagesLoaded = events.status === "fulfilled" && stores.status === "fulfilled";
+    if (!this.pagesLoaded) {
+      // Opened again later, the lists are filled from the start.
+      eventGroup.replaceChildren();
+      storeGroup.replaceChildren();
     }
   }
 
@@ -90,7 +114,7 @@ export class AnnouncementsView {
         arabic.dir = "rtl";
         arabic.textContent = `${item.ar.title}: ${item.ar.body}`;
         text.append(arabic);
-        cell(row, item.opens || "A store");
+        cell(row, item.opens || "A page since deleted");
         cell(row, String(item.phones));
         cell(row, item.sentBy);
       }
@@ -112,7 +136,7 @@ export class AnnouncementsView {
       bodyEn: fields.bodyEn.value.trim(),
       titleAr: fields.titleAr.value.trim(),
       bodyAr: fields.bodyAr.value.trim(),
-      storeId: fields.storeId.value || null
+      ...opensBody(fields.opens.value)
     };
   }
 

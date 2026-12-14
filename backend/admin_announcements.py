@@ -8,7 +8,8 @@ POST /api/admin/announcements/preview  What each phone will show, and to how man
 POST /api/admin/announcements/send     Sends it ({..., "confirm": true}).
 
 Each phone gets the text in its app language, so both the English and the Arabic text are
-needed. A tap opens the app's home page, or a store's page.
+needed. A tap opens the app's home page, a store's page, a running event's page or the Flash
+sale page.
 
 There is no limit on how often: the preview and the confirm step are the care.
 The phones get it from a background task after the answer; the log has how many, never a
@@ -18,7 +19,7 @@ push token.
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
-from pydantic import BaseModel, ConfigDict, StringConstraints
+from pydantic import BaseModel, ConfigDict, StringConstraints, model_validator
 
 from backend import push
 from backend.auth import require_admin
@@ -38,8 +39,17 @@ class Announcement(BaseModel):
     bodyEn: Body
     titleAr: Title
     bodyAr: Body
-    # The store whose page a tap opens; none: the app's home page.
+    # What a tap opens, at most one: a store's page, a running event's page or the Flash sale
+    # page; none: the app's home page.
     storeId: Annotated[str, StringConstraints(min_length=1, max_length=128)] | None = None
+    eventId: Annotated[str, StringConstraints(min_length=1, max_length=128)] | None = None
+    flashSale: bool = False
+
+    @model_validator(mode="after")
+    def one_page(self):
+        if sum([self.storeId is not None, self.eventId is not None, self.flashSale]) > 1:
+            raise ValueError("Choose one page for a tap to open.")
+        return self
 
 
 class SendRequest(Announcement):
@@ -57,8 +67,29 @@ def phone_counts(cursor) -> dict:
     return {"en": english, "ar": arabic, "total": english + arabic}
 
 
-def target(cursor, store_id: str | None) -> tuple[str, str]:
+FLASH_SALE_URL = "/section/flash-sale"
+
+
+def target(
+    cursor, store_id: str | None = None, event_id: str | None = None, flash_sale: bool = False
+) -> tuple[str, str]:
     """The app page a tap opens, and its name for the preview."""
+    if flash_sale:
+        return FLASH_SALE_URL, "The Flash sale page"
+    if event_id is not None:
+        # The app opens an event's page only while it runs (Baghdad days).
+        cursor.execute(
+            """
+            SELECT name_en FROM wasl_events
+            WHERE id = %s
+              AND (now() AT TIME ZONE 'Asia/Baghdad')::date BETWEEN starts_on AND ends_on
+            """,
+            (event_id,),
+        )
+        row = cursor.fetchone()
+        if row is None:
+            raise HTTPException(status_code=404, detail="That event isn't running now.")
+        return f"/event/{event_id}", f"The {row[0]} event page"
     if store_id is None:
         return "/", "The app's home page"
     cursor.execute("SELECT name FROM wasl_stores WHERE id = %s AND deleted_at IS NULL", (store_id,))
@@ -68,16 +99,28 @@ def target(cursor, store_id: str | None) -> tuple[str, str]:
     return f"/store/{store_id}", f"{row[0]}'s store page"
 
 
+def opened(url: str, page_name: str | None) -> str | None:
+    """What a sent announcement opened, for the list: None for a store or event since deleted."""
+    if url == "/":
+        return "Home page"
+    if url == FLASH_SALE_URL:
+        return "Flash sale page"
+    if url.startswith("/event/"):
+        return f"{page_name} event" if page_name else None
+    return page_name
+
+
 @router.get("")
 def list_announcements(_admin: str = Depends(require_admin)):
     with open_database() as connection:
         with connection.cursor() as cursor:
             cursor.execute(
                 """
-                SELECT a.id, a.title_en, a.body_en, a.title_ar, a.body_ar, a.url, s.name,
-                       a.sent_by, a.sent_at, a.phones
+                SELECT a.id, a.title_en, a.body_en, a.title_ar, a.body_ar, a.url,
+                       coalesce(s.name, ev.name_en), a.sent_by, a.sent_at, a.phones
                 FROM wasl_announcements AS a
                 LEFT JOIN wasl_stores AS s ON a.url = '/store/' || s.id
+                LEFT JOIN wasl_events AS ev ON a.url = '/event/' || ev.id
                 ORDER BY a.sent_at DESC, a.id DESC
                 LIMIT 20
                 """
@@ -90,7 +133,7 @@ def list_announcements(_admin: str = Depends(require_admin)):
                 "id": announcement_id,
                 "en": {"title": title_en, "body": body_en},
                 "ar": {"title": title_ar, "body": body_ar},
-                "opens": store_name if url != "/" else "Home page",
+                "opens": opened(url, page_name),
                 "sentBy": sent_by,
                 "sentAt": when(sent_at),
                 "phones": count,
@@ -102,7 +145,7 @@ def list_announcements(_admin: str = Depends(require_admin)):
                 title_ar,
                 body_ar,
                 url,
-                store_name,
+                page_name,
                 sent_by,
                 sent_at,
                 count,
@@ -116,7 +159,7 @@ def list_announcements(_admin: str = Depends(require_admin)):
 def preview_announcement(request: Announcement, _admin: str = Depends(require_admin)):
     with open_database() as connection:
         with connection.cursor() as cursor:
-            _url, opens = target(cursor, request.storeId)
+            _url, opens = target(cursor, request.storeId, request.eventId, request.flashSale)
             phones = phone_counts(cursor)
     return {
         "en": {"title": request.titleEn, "body": request.bodyEn},
@@ -162,7 +205,7 @@ def send_now(
 ):
     with open_database() as connection:
         with connection.cursor() as cursor:
-            url, _opens = target(cursor, request.storeId)
+            url, _opens = target(cursor, request.storeId, request.eventId, request.flashSale)
             cursor.execute("SELECT token, language FROM wasl_push_devices ORDER BY token")
             devices = cursor.fetchall()
             if not devices:
