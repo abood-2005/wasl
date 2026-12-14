@@ -67,6 +67,10 @@
         <path d="M3 10h18M8 3v4M16 3v4" />
         <path d="m12 12.6.9 1.8 2 .3-1.45 1.4.35 2-1.8-.95-1.8.95.35-2-1.45-1.4 2-.3z" />
       </symbol>
+      <symbol id="icon-discounts" viewBox="0 0 24 24">
+        <path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9z" />
+        <circle cx="7.5" cy="7.5" r="1.5" />
+      </symbol>
       <symbol id="icon-settlements" viewBox="0 0 24 24">
         <rect x="3" y="5" width="18" height="14" rx="2" />
         <path d="M3 10h18M16 15h2" />
@@ -140,6 +144,10 @@
           <button class="nav-button" type="button" data-page="events" hidden>
             <svg class="nav-icon" aria-hidden="true"><use href="#icon-events" /></svg
             ><span>Events</span>
+          </button>
+          <button class="nav-button" type="button" data-page="discounts">
+            <svg class="nav-icon" aria-hidden="true"><use href="#icon-discounts" /></svg
+            ><span>Discounts</span>
           </button>
           <button class="nav-button" type="button" data-page="settlements">
             <svg class="nav-icon" aria-hidden="true"><use href="#icon-settlements" /></svg
@@ -595,64 +603,6 @@
             </label>
           </div>
           <div id="products-grid" class="product-grid"></div>
-
-          <dialog
-            id="flash-sale-dialog"
-            class="order-details-dialog"
-            aria-labelledby="flash-sale-title"
-          >
-            <form id="flash-sale-form" class="order-details-content" novalidate>
-              <div class="order-details-heading">
-                <h2 id="flash-sale-title">Flash sale</h2>
-                <button
-                  id="flash-sale-close"
-                  class="order-details-close"
-                  type="button"
-                  aria-label="Close"
-                >
-                  &times;
-                </button>
-              </div>
-              <p id="flash-sale-product" class="muted" translate="no"></p>
-              <p class="muted">
-                A discount for a set time. The price changes by itself when it starts and goes
-                back when it ends. Customers who saved the product get a notification, and the
-                app shows a countdown.
-              </p>
-              <div class="form-grid">
-                <label
-                  >Discount<select name="kind">
-                    <option value="percent">Percent off</option>
-                    <option value="amount">Amount off (IQD)</option>
-                  </select></label
-                >
-                <label
-                  ><span id="flash-sale-value-label">Percent off (5 to 90)</span
-                  ><input name="value" type="number" min="5" max="90" step="1" required
-                /></label>
-                <label
-                  >Limited quantity (optional)
-                  <input name="quantity" type="number" min="1" step="1" placeholder="No limit"
-                /></label>
-                <label class="full-width"
-                  >Starts and ends
-                  <input id="flash-sale-starts" name="startsAt" type="datetime-local" required />
-                  <input id="flash-sale-ends" name="endsAt" type="datetime-local" required />
-                </label>
-              </div>
-              <p id="flash-sale-preview" class="flash-sale-preview"></p>
-              <p class="muted">
-                With a limited quantity, the sale ends as soon as that many pieces are ordered in
-                the app. A flash sale lasts at most 7 days, and the price can't be edited while
-                it runs.
-              </p>
-              <p id="flash-sale-message" class="form-message" role="status"></p>
-              <div class="flash-sale-buttons">
-                <button class="action-button" type="submit">Save flash sale</button>
-                <button id="flash-sale-cancel" class="table-action" type="button">Cancel</button>
-              </div>
-            </form>
-          </dialog>
         </section>
 
         <section data-view="events" hidden>
@@ -706,13 +656,44 @@
           </div>
         </section>
 
-        <section data-view="settlements" hidden>
-          <h1>Settlements</h1>
+        <section data-view="discounts" hidden>
+          <h1>Discounts</h1>
           <p class="page-description">
-            Your coupons, and Excel reports of your delivered orders. An order is
-            added to the report of the day it is marked Delivered, and leaves it if its status
-            changes from Delivered.
+            Flash sales, coupons and bundle deals for the Mooda app. Customers who saved your
+            store get a notification when one starts (at most one a day from your store).
           </p>
+          <section id="flash-section" class="coupon-section" aria-labelledby="flash-heading">
+            <div class="section-heading">
+              <div>
+                <h2 id="flash-heading">Flash sales</h2>
+                <p class="page-description">
+                  A discount on one product for a set time, up to 7 days, optionally only for a
+                  number of pieces. The price changes by itself when it starts and goes back when
+                  it ends, and the app shows a countdown.
+                </p>
+              </div>
+              <button id="show-flash-form" class="action-button" type="button">
+                New flash sale
+              </button>
+            </div>
+            <p id="flash-sales-message" class="form-message" role="status"></p>
+            <div class="content-card table-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Product</th>
+                    <th scope="col">Discount</th>
+                    <th scope="col">When</th>
+                    <th scope="col">Pieces</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="flash-sales-body"></tbody>
+              </table>
+            </div>
+          </section>
+
           <section id="coupon-section" class="coupon-section" aria-labelledby="coupons-heading">
             <div class="section-heading">
               <div>
@@ -779,9 +760,17 @@
                     type="date"
                 /></label>
               </div>
+              <label id="coupon-notify-field" class="check-row"
+                ><input name="notifySaved" type="checkbox" checked />
+                <span>Tell customers who saved my store</span></label
+              >
               <p class="muted">
                 Empty means no limit. Days are Baghdad days: the coupon works until the end of its
                 last day. Orders already placed keep their discount when you change a coupon.
+              </p>
+              <p class="muted">
+                Untick "Tell customers" for a code meant for a few people only. A coupon that
+                starts on a later day isn't announced.
               </p>
               <button class="action-button" type="submit">Save coupon</button>
               <p id="coupon-form-message" class="form-message" role="status"></p>
@@ -910,6 +899,75 @@
             </div>
           </section>
 
+          <dialog
+            id="flash-sale-dialog"
+            class="order-details-dialog"
+            aria-labelledby="flash-sale-title"
+          >
+            <form id="flash-sale-form" class="order-details-content" novalidate>
+              <div class="order-details-heading">
+                <h2 id="flash-sale-title">Flash sale</h2>
+                <button
+                  id="flash-sale-close"
+                  class="order-details-close"
+                  type="button"
+                  aria-label="Close"
+                >
+                  &times;
+                </button>
+              </div>
+              <label class="flash-sale-product"
+                >Product<select id="flash-sale-product" name="productId" required></select
+              ></label>
+              <p class="muted">
+                A discount for a set time. The price changes by itself when it starts and goes
+                back when it ends. Customers who saved the product get a notification, and the
+                app shows a countdown.
+              </p>
+              <div class="form-grid">
+                <label
+                  >Discount<select name="kind">
+                    <option value="percent">Percent off</option>
+                    <option value="amount">Amount off (IQD)</option>
+                  </select></label
+                >
+                <label
+                  ><span id="flash-sale-value-label">Percent off (5 to 90)</span
+                  ><input name="value" type="number" min="5" max="90" step="1" required
+                /></label>
+                <label
+                  >Limited quantity (optional)
+                  <input name="quantity" type="number" min="1" step="1" placeholder="No limit"
+                /></label>
+                <label class="full-width"
+                  >Starts and ends
+                  <input id="flash-sale-starts" name="startsAt" type="datetime-local" required />
+                  <input id="flash-sale-ends" name="endsAt" type="datetime-local" required />
+                </label>
+              </div>
+              <p id="flash-sale-preview" class="flash-sale-preview"></p>
+              <p class="muted">
+                With a limited quantity, the sale ends as soon as that many pieces are ordered in
+                the app. A flash sale lasts at most 7 days, and the price can't be edited while
+                it runs.
+              </p>
+              <p id="flash-sale-message" class="form-message" role="status"></p>
+              <div class="flash-sale-buttons">
+                <button class="action-button" type="submit">Save flash sale</button>
+                <button id="flash-sale-cancel" class="table-action" type="button">Cancel</button>
+              </div>
+            </form>
+          </dialog>
+        </section>
+
+        <section data-view="settlements" hidden>
+          <h1>Settlements</h1>
+          <p class="page-description">
+            Excel reports of your delivered orders. An order is
+            added to the report of the day it is marked Delivered, and leaves it if its status
+            changes from Delivered.
+          </p>
+
           <div class="content-card settlement-card">
             <h2>Excel settlement reports</h2>
             <p class="muted">
@@ -1035,7 +1093,7 @@
             <h2>Deleted &amp; ended coupons</h2>
             <p class="page-description">
               Coupons no longer working: deleted ones, and ones whose last day has passed. Working
-              coupons are in Settings.
+              coupons are in Discounts.
             </p>
             <div class="table-scroll">
               <table>

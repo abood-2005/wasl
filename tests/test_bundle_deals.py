@@ -96,12 +96,14 @@ class SellerTests(unittest.TestCase):
         with (
             mock.patch.object(store_bundle_deals, "open_database") as database,
             mock.patch.object(store_bundle_deals, "record_store_activity") as activity,
+            mock.patch.object(store_bundle_deals, "notify_bundle") as notify,
         ):
             cursor = database.return_value.__enter__.return_value.cursor.return_value
             cursor = cursor.__enter__.return_value
             cursor.fetchall.return_value = [(product,) for product in products]
             cursor.fetchone.return_value = (None,)
             answer = TestClient(app).put("/api/store/bundle-deals", json={"deals": deals})
+        self.notify = notify
         return answer, activity
 
     def test_saves_with_new_ids(self):
@@ -111,6 +113,12 @@ class SellerTests(unittest.TestCase):
         self.assertTrue(deal["id"] and deal["on"])
         self.assertIsNone(deal["productIds"])
         self.assertIn("buy 2, get 10% off, all products", activity.call_args.args[3])
+        # A deal on now: the phones that saved the store hear about it.
+        self.notify.assert_called_once_with("s1", 2, 10)
+
+    def test_turned_off_deal_sends_nothing(self):
+        self.put([{"minPieces": 2, "percent": 10, "on": False}])
+        self.notify.assert_not_called()
 
     def test_limits(self):
         for deal in (

@@ -1,9 +1,9 @@
 import { sellerApi } from "../api.js";
-import { formatIqd, showMessage } from "./helpers.js";
+import { emptyRow, formatIqd, showMessage } from "./helpers.js";
 
-// Flash sales on the Products page (backend/store_flash_sales.py): a discount on one
-// product for a set time, optionally only for a set number of pieces. Each product card shows
-// its running or coming sale with a button to end it, or a "Flash sale" button.
+// Flash sales on the Discounts page (backend/store_flash_sales.py): a discount on one
+// product for a set time, optionally only for a set number of pieces. The page lists them
+// with a button to end each; the product cards on Products show a short line for theirs.
 const LONGEST_HOURS = 7 * 24;
 const PRICE_STEP = 250;
 
@@ -55,15 +55,61 @@ export const flashSaleMethods = {
     try {
       const sales = await sellerApi.request("/api/store/flash-sales");
       if (!Array.isArray(sales)) return;
+      this.allFlashSales = sales;
       this.flashSales = sales.filter((sale) => ["scheduled", "running"].includes(sale.state));
+      showMessage("#flash-sales-message", "");
       this.renderProducts();
-    } catch {
+    } catch (error) {
       // The cards show no flash sales; the rest of the page works.
+      showMessage("#flash-sales-message", error.message || "Could not load flash sales.", true);
     }
+    this.renderFlashSales();
   },
 
-  // On a product card: its running or coming sale and a button to end it, or a button to
-  // make one.
+  // The Discounts page's table: coming and running sales first, then the last 30 days' ended
+  // ones.
+  renderFlashSales() {
+    const body = document.querySelector("#flash-sales-body");
+    body.replaceChildren();
+    document.querySelector("#show-flash-form").hidden = !this.can("productWrite");
+    const sales = this.allFlashSales;
+    if (!sales) {
+      emptyRow(body, 6, "Loading...");
+      return;
+    }
+    const statusText = {
+      scheduled: "Not started",
+      running: "Running",
+      ended: "Ended",
+      cancelled: "Cancelled"
+    };
+    sales.forEach((sale) => {
+      const row = body.insertRow();
+      const name = row.insertCell();
+      name.textContent = sale.sku ? `${sale.productName} (${sale.sku})` : sale.productName;
+      name.setAttribute("translate", "no");
+      row.insertCell().textContent = sale.amountIqd
+        ? `−${formatIqd(sale.amountIqd)}`
+        : `−${sale.percent}%`;
+      row.insertCell().textContent = `${when(sale.startsAt)} to ${when(sale.endsAt)}`;
+      row.insertCell().textContent = sale.quantity
+        ? `${sale.sold}/${sale.quantity} sold`
+        : `${sale.sold} sold`;
+      row.insertCell().textContent = statusText[sale.state] ?? sale.state;
+      const actions = row.insertCell();
+      if (this.can("productWrite") && ["scheduled", "running"].includes(sale.state)) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "table-action account-delete";
+        button.textContent = sale.state === "running" ? "End" : "Cancel";
+        button.addEventListener("click", () => this.endFlashSale(sale));
+        actions.append(button);
+      }
+    });
+    if (!sales.length) emptyRow(body, 6, "No flash sales yet.");
+  },
+
+  // On a product card: a short line for its running or coming sale.
   appendFlashSale(copy, product) {
     if (product.deletedAt) return;
     const sale = (this.flashSales ?? []).find((item) => item.productId === product.id);
@@ -75,26 +121,32 @@ export const flashSaleMethods = {
         sale.state === "running" ? "Flash sale running" : `Flash sale until ${when(sale.endsAt)}`;
       copy.append(line);
     }
-    if (!this.can("productWrite")) return;
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "table-action";
-    if (sale) {
-      button.textContent = sale.state === "running" ? "End flash sale" : "Cancel flash sale";
-      button.addEventListener("click", () => this.endFlashSale(sale, product));
-    } else {
-      button.textContent = "Flash sale";
-      button.addEventListener("click", () => this.openFlashSaleForm(product));
-    }
-    copy.append(button);
   },
 
-  openFlashSaleForm(product) {
+  // The products a sale can be on: not deleted, priced, and without a coming or running sale.
+  openFlashSaleForm() {
     const dialog = document.querySelector("#flash-sale-dialog");
     const form = document.querySelector("#flash-sale-form");
     form.reset();
-    this.flashSaleProduct = product;
-    document.querySelector("#flash-sale-product").textContent = product.name;
+    const busy = new Set((this.flashSales ?? []).map((sale) => sale.productId));
+    const choices = (this.products ?? [])
+      .filter((product) => !product.deletedAt && product.priceIqd > 0 && !busy.has(product.id))
+      .sort((a, b) => a.name.localeCompare(b.name));
+    if (!choices.length) {
+      showMessage("#flash-sales-message", "No product can have a flash sale now.", true);
+      return;
+    }
+    const select = document.querySelector("#flash-sale-product");
+    select.replaceChildren(
+      ...choices.map((product) => {
+        const option = document.createElement("option");
+        option.value = product.id;
+        option.textContent = product.sku ? `${product.name} (${product.sku})` : product.name;
+        return option;
+      })
+    );
+    select.setAttribute("translate", "no");
+    this.flashSaleProduct = choices[0];
     const now = new Date();
     form.elements.namedItem("startsAt").value = inputValue(now);
     form.elements.namedItem("endsAt").value = inputValue(
@@ -189,11 +241,11 @@ export const flashSaleMethods = {
     }
   },
 
-  async endFlashSale(sale, product) {
+  async endFlashSale(sale) {
     const question =
       sale.state === "running"
-        ? `End the flash sale on ${product.name} now? Its price goes back to what it was.`
-        : `Cancel the flash sale on ${product.name}?`;
+        ? `End the flash sale on ${sale.productName} now? Its price goes back to what it was.`
+        : `Cancel the flash sale on ${sale.productName}?`;
     if (!window.confirm(question)) return;
     try {
       await sellerApi.request(`/api/store/flash-sales/${encodeURIComponent(sale.id)}/end`, {
@@ -211,6 +263,16 @@ export function bindFlashSales(portal) {
   const form = document.querySelector("#flash-sale-form");
   form.addEventListener("submit", (event) => portal.saveFlashSale(event));
   form.elements.namedItem("kind").addEventListener("change", () => portal.showFlashKind());
+  form.elements.namedItem("productId").addEventListener("change", (event) => {
+    portal.flashSaleProduct = portal.product(event.currentTarget.value);
+    portal.showFlashPrice();
+  });
+  document.querySelector("#show-flash-form").addEventListener("click", () => {
+    portal.openFlashSaleForm();
+  });
+  document
+    .querySelector('[data-page="discounts"]')
+    .addEventListener("click", () => portal.loadFlashSales());
   form.elements.namedItem("value").addEventListener("input", () => portal.showFlashPrice());
   for (const id of ["#flash-sale-close", "#flash-sale-cancel"]) {
     document.querySelector(id).addEventListener("click", () => dialog.close());

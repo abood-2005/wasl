@@ -1923,6 +1923,12 @@ html[dir="rtl"] .customer-phone {
 .flash-sale-preview {
   font-weight: bold;
 }
+.flash-sale-product {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 12px;
+  font-weight: 600;
+}
 .flash-sale-buttons {
   display: flex;
   flex-wrap: wrap;

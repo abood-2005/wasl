@@ -27,7 +27,7 @@ from backend import flash_sales
 from backend.auth import require_permission
 from backend.database import open_database
 from backend.permissions import Permission
-from backend.push import notify_price_drop
+from backend.push import notify_flash_sale, notify_price_drop
 from backend.store_helpers import iqd, record_store_activity
 
 router = APIRouter(prefix="/api/store/flash-sales", tags=["store"])
@@ -204,6 +204,7 @@ def create_flash_sale(
         started = flash_sales.start_quietly(sale_id)
         if started:
             background_tasks.add_task(notify_price_drop, *started)
+            background_tasks.add_task(notify_flash_sale, sale_id)
     return read_sale(identity["store_id"], sale_id)
 
 

@@ -1,4 +1,4 @@
-// Coupons, on the Settings page: the store's own (made, changed, paused and deleted here)
+// Coupons, on the Discounts page: the store's own (made, changed, paused and deleted here)
 // and the Mooda coupons that work in this store (only Wasl changes those).
 import { sellerApi } from "../api.js";
 import { emptyRow, formatIqd, showMessage } from "./helpers.js";
@@ -177,6 +177,8 @@ export const couponMethods = {
       : "New coupon";
     const field = (name) => form.elements.namedItem(name);
     field("code").disabled = Boolean(coupon);
+    // Only a new coupon can be announced.
+    document.querySelector("#coupon-notify-field").hidden = Boolean(coupon);
     if (coupon) {
       field("code").value = coupon.code;
       field("kind").value = coupon.kind;
@@ -269,7 +271,7 @@ export const couponMethods = {
       } else {
         await sellerApi.request("/api/store/coupons", {
           method: "POST",
-          body: { code, ...fields }
+          body: { code, ...fields, notifySaved: data.get("notifySaved") === "on" }
         });
       }
       this.closeCouponForm();
@@ -343,9 +345,9 @@ export function bindCoupons(portal) {
     event.preventDefault();
     portal.saveCoupon(event.currentTarget);
   });
-  // Coupons are on the Settlements page; Accountants see that page, but not the coupons.
+  // Coupons are on the Discounts page, for Owners and Admins.
   document.querySelector("#coupon-section").hidden = !portal.can("manageCoupons");
   document
-    .querySelector('[data-page="settlements"]')
+    .querySelector('[data-page="discounts"]')
     .addEventListener("click", () => portal.loadCoupons());
 }

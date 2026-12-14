@@ -524,8 +524,8 @@ window.moodaArabic = {
     "1 problem": "مشكلة واحدة",
 
     // Settlements.
-    "Your coupons, and Excel reports of your delivered orders. An order is added to the report of the day it is marked Delivered, and leaves it if its status changes from Delivered.":
-      "الكوبونات، وتقارير Excel لطلباتك الموصلة. يُضاف الطلب إلى تقرير اليوم الذي تصبح فيه حالته \"تم التوصيل\"، ويخرج منه إذا تغيرت حالته.",
+    "Excel reports of your delivered orders. An order is added to the report of the day it is marked Delivered, and leaves it if its status changes from Delivered.":
+      "تقارير Excel لطلباتك الموصلة. يُضاف الطلب إلى تقرير اليوم الذي تصبح فيه حالته \"تم التوصيل\"، ويخرج منه إذا تغيرت حالته.",
     "Delivery fees": "أجور التوصيل",
     "Default delivery fee (IQD)": "أجور التوصيل الافتراضية (د.ع)",
     "Default fee": "الأجور الافتراضية",
@@ -606,8 +606,8 @@ window.moodaArabic = {
     "Loading coupons...": "جارٍ تحميل الكوبونات...",
     "Could not load coupons.": "تعذر تحميل الكوبونات.",
     "Deleted & ended coupons": "الكوبونات المحذوفة والمنتهية",
-    "Coupons no longer working: deleted ones, and ones whose last day has passed. Working coupons are in Settings.":
-      "كوبونات لم تعد تعمل: المحذوفة، والتي مضى آخر يوم لها. الكوبونات العاملة في الإعدادات.",
+    "Coupons no longer working: deleted ones, and ones whose last day has passed. Working coupons are in Discounts.":
+      "كوبونات لم تعد تعمل: المحذوفة، والتي مضى آخر يوم لها. الكوبونات العاملة في الخصومات.",
     "No deleted or ended coupons found.": "لا توجد كوبونات محذوفة أو منتهية.",
     "1 order": "طلب واحد",
 
@@ -1067,7 +1067,21 @@ window.moodaArabic = {
     "Bundle discount": "خصم الكمية",
     "Only one deal on all products can be on at a time.": "يمكن تفعيل عرض واحد فقط على كل المنتجات في نفس الوقت.",
     "A product can be in only one deal that is on.": "يمكن أن يكون المنتج في عرض مفعّل واحد فقط.",
-    "A deal has no products left. Choose its products again or delete it.": "لم يبقَ أي منتج في أحد العروض. اختر منتجاته مرة أخرى أو احذفه."
+    "A deal has no products left. Choose its products again or delete it.": "لم يبقَ أي منتج في أحد العروض. اختر منتجاته مرة أخرى أو احذفه.",
+    "Discounts": "خصومات",
+    "Flash sales, coupons and bundle deals for the Mooda app. Customers who saved your store get a notification when one starts (at most one a day from your store).": "العروض الخاطفة والكوبونات وعروض الكمية لتطبيق مودة. يصل إشعار للزبائن الذين حفظوا متجرك عندما يبدأ أحدها (إشعار واحد في اليوم على الأكثر من متجرك).",
+    "Flash sales": "العروض الخاطفة",
+    "A discount on one product for a set time, up to 7 days, optionally only for a number of pieces.": "خصم على منتج واحد لمدة محددة، حتى 7 أيام، ويمكن تحديده بعدد من القطع.",
+    "The price changes by itself when it starts and goes back when it ends, and the app shows a countdown.": "يتغير السعر تلقائياً عند البدء ويعود عند الانتهاء، ويعرض التطبيق عداً تنازلياً.",
+    "New flash sale": "عرض خاطف جديد",
+    "Pieces": "القطع",
+    "Running": "يعمل",
+    "End": "إنهاء",
+    "No flash sales yet.": "لا توجد عروض خاطفة بعد.",
+    "Could not load flash sales.": "تعذّر تحميل العروض الخاطفة.",
+    "No product can have a flash sale now.": "لا يوجد منتج يمكن وضعه في عرض خاطف الآن.",
+    "Tell customers who saved my store": "أبلغ الزبائن الذين حفظوا متجري",
+    "Untick \"Tell customers\" for a code meant for a few people only. A coupon that starts on a later day isn't announced.": "ألغِ تحديد \"أبلغ الزبائن\" للكود المخصص لعدد قليل من الأشخاص. الكوبون الذي يبدأ في يوم لاحق لا يُعلن عنه."
   },
 
   patterns: [
@@ -1108,6 +1122,7 @@ window.moodaArabic = {
     ["{} in stock", "{1} في المخزون", "strict"],
     ["{} ({} in stock)", "{1} ({2} في المخزون)"],
     ["{} ({} left)", "{1} (بقي {2})"],
+    ["{}/{} sold", "بيع {1}/{2}"],
     ["{} sold", "بيع {1}", "strict"],
     ["{} orders", "{1} طلب", "strict"],
     ["{} products", "{1} منتج", "strict"],

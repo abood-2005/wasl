@@ -287,12 +287,14 @@ def start_quietly(sale_id: str) -> tuple[str, str, int] | None:
 
 
 def start_now(sale_id: str) -> None:
-    """Starts one sale, then sends its price-drop alert to the phones that saved it."""
-    from backend.push import notify_price_drop
+    """Starts one sale, then sends its price-drop alert to the phones that saved the product,
+    and its flash sale notification to the phones that saved the store."""
+    from backend.push import notify_flash_sale, notify_price_drop
 
     started = start_quietly(sale_id)
     if started:
         notify_price_drop(*started)
+        notify_flash_sale(sale_id)
 
 
 def run_flash_sales() -> None:

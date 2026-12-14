@@ -12,14 +12,16 @@ import uuid
 from datetime import date
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Response
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 from backend import bundle_deals
 from backend.auth import require_permission
 from backend.database import open_database
+from backend.free_delivery import baghdad_today
 from backend.permissions import Permission
+from backend.push import notify_bundle
 from backend.store_helpers import record_store_activity
 
 router = APIRouter(prefix="/api/store/bundle-deals", tags=["store"])
@@ -83,6 +85,7 @@ def get_bundle_deals(
 @router.put("")
 def save_bundle_deals(
     request: DealsRequest,
+    background_tasks: BackgroundTasks,
     identity: dict = Depends(require_permission(Permission.MANAGE_COUPONS)),
 ):
     deals = []
@@ -143,4 +146,14 @@ def save_bundle_deals(
                     "Bundle deals changed",
                     ("; ".join(deal_text(deal) for deal in deals) or "none") + ".",
                 )
+    # A deal that runs today and didn't before (new, turned on, or its days came): the
+    # phones that saved the store hear about the biggest one.
+    today = baghdad_today()
+    ran = {deal["id"] for deal in bundle_deals.deals_now(before, today)}
+    fresh = [deal for deal in bundle_deals.deals_now(deals, today) if deal["id"] not in ran]
+    if fresh:
+        best = max(fresh, key=lambda deal: deal["percent"])
+        background_tasks.add_task(
+            notify_bundle, identity["store_id"], best["minPieces"], best["percent"]
+        )
     return {"deals": deals}

@@ -283,6 +283,6 @@ export function bindBundleDeals(portal) {
     portal.submitBundleForm(event.currentTarget);
   });
   document
-    .querySelector('[data-page="settlements"]')
+    .querySelector('[data-page="discounts"]')
     .addEventListener("click", () => portal.loadBundleDeals());
 }

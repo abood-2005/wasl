@@ -11,7 +11,10 @@ Phones register in backend/customer_push.py. This module sends:
   - "price drop" for a product, to the phones that saved it in Favorites, when the seller
     lowers its price (at most once a day per product, see migration 0045);
   - "still in your cart", once per product, a few hours after it went into the cart, with
-    its price drop or how few are left (backend/cart_reminders.py).
+    its price drop or how few are left (backend/cart_reminders.py);
+  - a store's new discount (a flash sale starting, a bundle deal turned on, a coupon the
+    store chose to announce), to the phones that saved that store, at most once a day per
+    store (notify_store_offer).
 
 The endpoints hand the first two and price drops to FastAPI's background tasks, so they run after the
 seller's request has been answered: a slow or failing push service never slows or breaks
@@ -80,6 +83,22 @@ ORDER_TEXT = {
 NEW_PRODUCTS_TEXT = {
     "en": ("New in a store you saved", "{store} added new products. Come and check them out!"),
     "ar": ("جديد في متجر محفوظ لديك", "أضاف {store} منتجات جديدة، تعال واطّلع عليها!"),
+}
+
+# A store's new discount, to the phones that saved the store.
+OFFER_TEXT = {
+    "flash": {
+        "en": ("Flash sale at {store}", '"{product}" is {discount} off for a short time. Hurry!'),
+        "ar": ("عرض خاطف في {store}", "«{product}» بخصم {discount} لفترة قصيرة. أسرع!"),
+    },
+    "bundle": {
+        "en": ("Bundle deal at {store}", "Buy {pieces} or more and get {discount} off."),
+        "ar": ("عرض كمية في {store}", "اشترِ {pieces} قطع أو أكثر واحصل على خصم {discount}."),
+    },
+    "coupon": {
+        "en": ("New coupon from {store}", "Use code {code} at checkout for {discount} off."),
+        "ar": ("كوبون جديد من {store}", "استخدم الكود {code} عند الطلب لخصم {discount}."),
+    },
 }
 
 LOW_STOCK_TEXT = {
@@ -153,7 +172,7 @@ def message(token: str, language: str, text: dict, url: str, **values) -> dict:
     title, body = text.get(language, text["en"])
     return {
         "to": token,
-        "title": title,
+        "title": title.format(**values),
         "body": body.format(**values),
         "data": {"url": url},
         "sound": "default",
@@ -438,6 +457,147 @@ def notify_new_products(store_id: str) -> None:
         logger.exception(
             "New product notification failed", extra={"fields": {"event": "push_failed"}}
         )
+
+
+def notify_store_offer(
+    store_id: str,
+    kind: str,
+    url: str,
+    *,
+    percent: int | None = None,
+    amount: int | None = None,
+    **values,
+) -> None:
+    """Tell the phones that saved the store about its new discount (OFFER_TEXT[kind]): `percent`
+    or `amount` IQD off. At most one a day per store, whatever the kind; none while the store
+    is closed to orders."""
+    from backend.store_pause import pause_of
+
+    try:
+        with open_database() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    "SELECT name, seller_profile FROM wasl_stores WHERE id = %s AND deleted_at IS NULL",
+                    (store_id,),
+                )
+                store = cursor.fetchone()
+                if store is None or pause_of(store[1] if isinstance(store[1], dict) else None):
+                    return
+                cursor.execute(
+                    "SELECT token, language FROM wasl_push_devices WHERE store_ids @> ARRAY[%s]::text[]",
+                    (store_id,),
+                )
+                devices = cursor.fetchall()
+                if not devices:
+                    return
+                # Claims today's notification; nothing comes back when the store sent one in
+                # the last 24 hours. A new row gets no "new products" time (-infinity).
+                cursor.execute(
+                    """
+                    INSERT INTO wasl_push_store_notices (store_id, last_sent_at, offer_sent_at)
+                    VALUES (%s, '-infinity', now())
+                    ON CONFLICT (store_id) DO UPDATE SET offer_sent_at = now()
+                    WHERE wasl_push_store_notices.offer_sent_at IS NULL
+                       OR wasl_push_store_notices.offer_sent_at <= now() - interval '1 day'
+                    RETURNING store_id
+                    """,
+                    (store_id,),
+                )
+                if cursor.fetchone() is None:
+                    return
+
+        def discount(language: str) -> str:
+            return money(language, amount) if amount is not None else f"{percent}%"
+
+        sent = send(
+            [
+                message(
+                    token,
+                    language,
+                    OFFER_TEXT[kind],
+                    url,
+                    store=store[0],
+                    discount=discount(language),
+                    **values,
+                )
+                for token, language in devices
+            ]
+        )
+        log_event(
+            "store_offer_notified",
+            f"Store {kind} notification sent",
+            storeId=store_id,
+            kind=kind,
+            phones=sent,
+        )
+    except Exception:
+        logger.exception(
+            "Store offer notification failed", extra={"fields": {"event": "push_failed"}}
+        )
+
+
+def notify_flash_sale(sale_id: str) -> None:
+    """A flash sale that has just started, to the phones that saved its store."""
+    try:
+        with open_database() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    """
+                    SELECT f.store_id, f.product_id, f.percent, f.amount_iqd, p.name
+                    FROM wasl_flash_sales AS f
+                    JOIN wasl_products AS p ON p.store_id = f.store_id AND p.id = f.product_id
+                    WHERE f.id = %s AND f.state = 'running'
+                      AND p.deleted_at IS NULL AND p.hidden_at IS NULL
+                    """,
+                    (sale_id,),
+                )
+                sale = cursor.fetchone()
+    except Exception:
+        logger.exception("Flash sale notification failed", extra={"fields": {"saleId": sale_id}})
+        return
+    if sale is None:
+        return
+    store_id, product_id, percent, amount, name = sale
+    notify_store_offer(
+        store_id, "flash", f"/product/{product_id}", percent=percent, amount=amount, product=name
+    )
+
+
+def notify_coupon(store_id: str, coupon_id: str) -> None:
+    """A coupon the store chose to announce, while it works (not paused, started, not
+    ended or deleted)."""
+    try:
+        with open_database() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    """
+                    SELECT code, kind, value FROM wasl_coupons
+                    WHERE id = %s AND store_id = %s AND deleted_at IS NULL AND NOT paused
+                      AND (starts_at IS NULL OR starts_at <= now())
+                      AND (ends_at IS NULL OR ends_at > now())
+                    """,
+                    (coupon_id, store_id),
+                )
+                coupon = cursor.fetchone()
+    except Exception:
+        logger.exception("Coupon notification failed", extra={"fields": {"event": "push_failed"}})
+        return
+    if coupon is None:
+        return
+    code, kind, value = coupon
+    notify_store_offer(
+        store_id,
+        "coupon",
+        f"/store/{store_id}",
+        percent=value if kind == "percent" else None,
+        amount=value if kind == "amount" else None,
+        code=code,
+    )
+
+
+def notify_bundle(store_id: str, pieces: int, percent: int) -> None:
+    """A bundle deal that is on now, to the phones that saved the store."""
+    notify_store_offer(store_id, "bundle", f"/store/{store_id}", percent=percent, pieces=pieces)
 
 
 def notify_price_drop(store_id: str, product_id: str, old_price: int) -> None:
