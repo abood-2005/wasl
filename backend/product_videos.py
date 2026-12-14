@@ -26,6 +26,7 @@ Migration 0066 adds the video's columns to wasl_products. Old video files stay i
 the photo sweep (backend/photo_store.py), like old photos.
 """
 
+import re
 import struct
 from typing import Literal
 
@@ -70,8 +71,10 @@ NOT_READY = "The video couldn't be saved right now. Try again in a minute."
 
 # --- Reading the length written inside an MP4 or MOV file ------------------------------
 
-# Boxes found at the top of a phone's MP4/MOV file.
-TOP_BOXES = {b"ftyp", b"wide", b"free", b"skip", b"mdat", b"moov", b"uuid", b"pnot", b"meta"}
+# How an MP4/MOV file starts: its first box. The boxes after it may be any (WhatsApp adds
+# "beam", Samsung "sefd"...), as long as each has a name of 4 letters, digits, spaces or ©.
+FIRST_BOXES = {b"ftyp", b"wide", b"free", b"skip", b"mdat", b"moov", b"pnot"}
+BOX_NAME = re.compile(rb"[A-Za-z0-9 \xa9]{4}")
 
 
 def movie_seconds(read, size: int) -> float | None:
@@ -94,7 +97,9 @@ def movie_seconds(read, size: int) -> float | None:
             header = 16
         elif box_size == 0:
             box_size = size - offset
-        if kind not in TOP_BOXES or box_size < header or offset + box_size > size:
+        if offset == 0 and kind not in FIRST_BOXES:
+            return None
+        if not BOX_NAME.fullmatch(kind) or box_size < header or offset + box_size > size:
             return None
         if kind == b"moov":
             return movie_header_seconds(

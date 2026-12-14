@@ -130,6 +130,14 @@ class LengthTests(unittest.TestCase):
         read, _ = reader(data)
         self.assertAlmostEqual(product_videos.movie_seconds(read, len(data)), 19.9, places=2)
 
+    def test_a_whatsapp_video(self):
+        # WhatsApp puts a "beam" box between ftyp and moov.
+        ftyp = box(b"ftyp", b"mp42\x00\x00\x00\x00mp42isom")
+        moov = box(b"moov", movie_header(13.4))
+        data = ftyp + box(b"beam", b"\x00" * 16) + moov + box(b"mdat", b"\x00" * 3000)
+        read, _ = reader(data)
+        self.assertAlmostEqual(product_videos.movie_seconds(read, len(data)), 13.4, places=2)
+
     def test_not_a_video(self):
         for data in (b"\x89PNG\r\n\x1a\n" + b"\x00" * 100, b"", b"\x00\x00\x00\x08ftyp"):
             read, _ = reader(data)
