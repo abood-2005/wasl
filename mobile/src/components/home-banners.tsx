@@ -4,8 +4,10 @@ import { router, useFocusEffect, type Href } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { SOFT_SHADOW } from '@/constants/colors';
+import FlashCountdown from '@/components/flash-countdown';
+import { SECTION, SOFT_SHADOW } from '@/constants/colors';
 import type { Banner } from '@/data/products-api';
+import type { ProductCardItem } from '@/data/types';
 import { useSettings } from '@/settings/settings-context';
 
 const GAP = 10;
@@ -24,20 +26,43 @@ const DOT = 6;
 const DOT_SHOWN = 18;
 // The "Shop now" pill: white with dark text, readable on any picture, light or dark mode.
 const PILL_TEXT = '#33261F';
+// The flash sale banner's lightning, warm on its green.
+const FLASH_YELLOW = '#F4C95D';
+
+// The flash sale's own banner shows up to this many of its products.
+const FLASH_PHOTOS = 3;
 
 type Props = {
   banners: Banner[];
+  // The products in a flash sale now, soonest to end first: a banner of its own, first, that
+  // opens the Flash sale page. Empty: no flash sale banner.
+  flashSale?: ProductCardItem[];
   // How wide one banner is: the screen minus Home's side spaces.
   width: number;
 };
 
-// The pictures at the top of Home, such as "Eid collection" (added on the admin site's
-// Banners page). They move on by themselves every 4 seconds; swipe sideways to move yourself.
-// A tap opens a store's page, a Home section or an event.
-export default function HomeBanners({ banners, width }: Props) {
+// One picture in the row: a banner from the admin site, or the flash sale's.
+type Slide = { kind: 'banner'; id: string; banner: Banner } | { kind: 'flash'; id: string };
+
+// The biggest saving in the flash sale, in whole percent (0 when none is known).
+function biggestPercent(products: ProductCardItem[]): number {
+  let best = 0;
+  for (const product of products) {
+    if (product.wasPrice && product.wasPrice > product.price) {
+      best = Math.max(best, Math.round((1 - product.price / product.wasPrice) * 100));
+    }
+  }
+  return best;
+}
+
+// The pictures at the top of Home: a flash sale while there is one, then the admin site's
+// banners, such as "Eid collection". They move on by themselves every 4 seconds; swipe
+// sideways to move yourself. A tap opens the Flash sale page, a store's page, a Home section
+// or an event.
+export default function HomeBanners({ banners, flashSale = [], width }: Props) {
   const { colors, isRTL, language, t } = useSettings();
   const [shown, setShown] = useState(0);
-  const listRef = useRef<FlatList<Banner>>(null);
+  const listRef = useRef<FlatList<Slide>>(null);
   // How far the row has scrolled, so the dots follow it as it moves (a swipe or by itself).
   const [scrollX] = useState(() => new Animated.Value(0));
   // Moving on by themselves waits while a finger is on them, while another page covers Home,
@@ -65,7 +90,11 @@ export default function HomeBanners({ banners, width }: Props) {
     };
   }, []);
 
-  const count = banners.length;
+  const slides: Slide[] = [
+    ...(flashSale.length ? [{ kind: 'flash' as const, id: 'flash-sale' }] : []),
+    ...banners.map((banner) => ({ kind: 'banner' as const, id: banner.id, banner })),
+  ];
+  const count = slides.length;
   const step = width + GAP;
   // The banner on screen (the list can get shorter after a refresh).
   const current = Math.min(shown, Math.max(count - 1, 0));
@@ -92,7 +121,7 @@ export default function HomeBanners({ banners, width }: Props) {
         ref={listRef}
         horizontal
         inverted={isRTL}
-        data={banners}
+        data={slides}
         keyExtractor={(item) => item.id}
         showsHorizontalScrollIndicator={false}
         style={styles.list}
@@ -108,45 +137,97 @@ export default function HomeBanners({ banners, width }: Props) {
         onScrollEndDrag={() => setDragging(false)}
         onMomentumScrollEnd={(event) => {
           const index = Math.round(event.nativeEvent.contentOffset.x / step);
-          setShown(Math.max(0, Math.min(banners.length - 1, index)));
+          setShown(Math.max(0, Math.min(count - 1, index)));
         }}
         ItemSeparatorComponent={() => <View style={{ width: GAP }} />}
-        renderItem={({ item }) => (
-          <Pressable
-            disabled={!item.url}
-            onPress={() => item.url && router.push(item.url as Href)}
-            accessibilityRole={item.url ? 'button' : 'image'}
-            accessibilityLabel={item.title[language]}
-            style={({ pressed }) => [
-              styles.banner,
-              { width, height: width / ASPECT, backgroundColor: colors.surface },
-              pressed && styles.pressed,
-            ]}>
-            {/* Rounded and cut to shape inside, so the shadow outside isn't cut off. */}
-            <View style={styles.inside}>
-              <Image source={item.photo} style={styles.photo} contentFit="cover" transition={200} />
-              {/* Shows that a tap opens something, like a button on the picture. */}
-              {item.url && (
-                <View
-                  style={[styles.pill, isRTL ? styles.pillLeft : styles.pillRight, isRTL && styles.pillRTL]}>
-                  <Text style={styles.pillText}>{t('bannerOpen')}</Text>
-                  <Ionicons name={isRTL ? 'arrow-back' : 'arrow-forward'} size={15} color={PILL_TEXT} />
-                </View>
-              )}
+        renderItem={({ item: slide }) => {
+          // Shows that a tap opens something, like a button on the picture.
+          const pill = (
+            <View style={[styles.pill, isRTL ? styles.pillLeft : styles.pillRight, isRTL && styles.pillRTL]}>
+              <Text style={styles.pillText}>{t('bannerOpen')}</Text>
+              <Ionicons name={isRTL ? 'arrow-back' : 'arrow-forward'} size={15} color={PILL_TEXT} />
             </View>
-          </Pressable>
-        )}
+          );
+          if (slide.kind === 'flash') {
+            const percent = biggestPercent(flashSale);
+            const endsAt = flashSale[0]?.flashSale?.endsAt;
+            const photos = flashSale.filter((product) => product.photo).slice(0, FLASH_PHOTOS);
+            return (
+              <Pressable
+                onPress={() => router.push({ pathname: '/section/[kind]', params: { kind: 'flash-sale' } })}
+                accessibilityRole="button"
+                accessibilityLabel={t('flashSaleTitle')}
+                style={({ pressed }) => [
+                  styles.banner,
+                  { width, height: width / ASPECT, backgroundColor: SECTION },
+                  pressed && styles.pressed,
+                ]}>
+                <View style={[styles.inside, styles.flash, { direction: isRTL ? 'rtl' : 'ltr' }]}>
+                  <View style={styles.flashText}>
+                    <View style={styles.flashTitleRow}>
+                      <Ionicons name="flash" size={22} color={FLASH_YELLOW} />
+                      <Text numberOfLines={1} style={styles.flashTitle}>
+                        {t('flashSaleTitle')}
+                      </Text>
+                    </View>
+                    {percent > 0 && (
+                      <Text numberOfLines={1} style={styles.flashPercent}>
+                        {t('flashUpTo').replace('{percent}', String(percent))}
+                      </Text>
+                    )}
+                    {endsAt && <FlashCountdown endsAt={endsAt} style={styles.flashCountdown} />}
+                  </View>
+                  <View style={styles.flashPhotos}>
+                    {photos.map((product, index) => (
+                      <Image
+                        key={product.id}
+                        source={product.photo}
+                        style={[
+                          styles.flashPhoto,
+                          { width: width * 0.2, height: width * 0.27 },
+                          index > 0 && styles.flashPhotoNext,
+                        ]}
+                        contentFit="cover"
+                        transition={200}
+                      />
+                    ))}
+                  </View>
+                </View>
+                {pill}
+              </Pressable>
+            );
+          }
+          const item = slide.banner;
+          return (
+            <Pressable
+              disabled={!item.url}
+              onPress={() => item.url && router.push(item.url as Href)}
+              accessibilityRole={item.url ? 'button' : 'image'}
+              accessibilityLabel={item.title[language]}
+              style={({ pressed }) => [
+                styles.banner,
+                { width, height: width / ASPECT, backgroundColor: colors.surface },
+                pressed && styles.pressed,
+              ]}>
+              {/* Rounded and cut to shape inside, so the shadow outside isn't cut off. */}
+              <View style={styles.inside}>
+                <Image source={item.photo} style={styles.photo} contentFit="cover" transition={200} />
+                {item.url && pill}
+              </View>
+            </Pressable>
+          );
+        }}
       />
-      {banners.length > 1 && (
+      {count > 1 && (
         <View
           style={[styles.dots, { flexDirection: isRTL ? 'row-reverse' : 'row' }]}
           accessibilityLabel={`${current + 1} / ${count}`}>
-          {banners.map((banner, index) => {
+          {slides.map((slide, index) => {
             // Grows and takes the main color as its banner slides in, and shrinks as it leaves.
             const range = [(index - 1) * step, index * step, (index + 1) * step];
             return (
               <Animated.View
-                key={banner.id}
+                key={slide.id}
                 style={[
                   styles.dot,
                   {
@@ -233,6 +314,57 @@ const styles = StyleSheet.create({
   photo: {
     width: '100%',
     height: '100%',
+  },
+  // The flash sale's banner: its words at the start, its products' photos at the end.
+  flash: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 18,
+  },
+  flashText: {
+    flex: 1,
+    gap: 6,
+    // Clear of the "Shop now" pill at the bottom.
+    paddingBottom: 26,
+  },
+  flashTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  flashTitle: {
+    flexShrink: 1,
+    color: '#FFFFFF',
+    fontSize: 24,
+    fontWeight: '800',
+    textAlign: 'left',
+  },
+  flashPercent: {
+    color: FLASH_YELLOW,
+    fontSize: 17,
+    fontWeight: '800',
+    textAlign: 'left',
+  },
+  flashCountdown: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '700',
+    textAlign: 'left',
+  },
+  flashPhotos: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingBottom: 26,
+  },
+  flashPhoto: {
+    borderRadius: 10,
+    borderWidth: 2,
+    borderColor: '#FFFFFF',
+  },
+  // Each next photo overlaps the one before, like a fanned stack.
+  flashPhotoNext: {
+    marginStart: -18,
   },
   dots: {
     justifyContent: 'center',
