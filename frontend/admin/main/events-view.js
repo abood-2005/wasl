@@ -41,6 +41,11 @@ export class EventsView {
     this.reviewMessage = panel.querySelector("#event-review-message");
     this.reviewBody = panel.querySelector("#event-review-body");
     this.reviewMore = panel.querySelector("#event-review-more");
+    this.ordersPanel = panel.querySelector("#event-orders");
+    this.ordersTitle = panel.querySelector("#event-orders-title");
+    this.ordersMessage = panel.querySelector("#event-orders-message");
+    this.ordersBody = panel.querySelector("#event-orders-body");
+    this.ordersRequest = 0;
     // Where "Show more" goes on from (the last product shown), or null: all shown.
     this.next = null;
     this.requestId = 0;
@@ -80,7 +85,7 @@ export class EventsView {
     this.body.replaceChildren();
     if (!this.items.length) {
       const empty = this.body.insertRow().insertCell();
-      empty.colSpan = 6;
+      empty.colSpan = 7;
       empty.textContent = "No events yet.";
     }
     for (const item of this.items) {
@@ -95,6 +100,7 @@ export class EventsView {
       const waiting = cell(row, String(item.waiting));
       if (item.waiting) waiting.className = "event-waiting";
       cell(row, String(item.approved));
+      cell(row, String(item.orders ?? 0));
       // A box inside the cell keeps the table's row line straight.
       const actions = document.createElement("div");
       actions.className = "category-actions";
@@ -102,6 +108,7 @@ export class EventsView {
       actionButton(actions, "Review products", `Review products for ${item.nameEn}`, () =>
         this.startReview(item)
       );
+      actionButton(actions, "Orders", `Orders from ${item.nameEn}`, () => this.showOrders(item));
       actionButton(actions, "Edit", `Edit ${item.nameEn}`, () => this.edit(item));
       actionButton(actions, "Delete", `Delete ${item.nameEn}`, () => this.remove(item), true);
     }
@@ -184,6 +191,57 @@ export class EventsView {
       this.message.textContent = "Event deleted.";
     } catch (error) {
       this.message.textContent = error.message || "Could not delete.";
+    }
+  }
+
+  // The event's orders: order number, store, its event products, amount, when, status.
+  async showOrders(item) {
+    const requestId = ++this.ordersRequest;
+    this.ordersTitle.textContent = `Orders from ${item.nameEn}`;
+    this.ordersMessage.textContent = "Loading...";
+    this.ordersBody.replaceChildren();
+    this.ordersPanel.hidden = false;
+    this.ordersPanel.scrollIntoView({ behavior: "smooth", block: "start" });
+    try {
+      const result = await apiRequest(`/api/admin/events/${encodeURIComponent(item.id)}/orders`);
+      if (requestId !== this.ordersRequest) return;
+      if (!Array.isArray(result?.items)) throw new Error("Invalid orders response.");
+      this.ordersMessage.textContent = result.orders
+        ? `${result.orders} ${result.orders === 1 ? "order" : "orders"}, ` +
+          `${iqd(result.productsIqd)} of the event's products` +
+          (result.limited ? " (the newest 1,000 products shown)." : ".")
+        : "No orders from this event yet.";
+      for (const order of result.items) {
+        const row = this.ordersBody.insertRow();
+        cell(row, order.reference);
+        cell(row, order.storeName);
+        const products = row.insertCell();
+        for (const product of order.products) {
+          const line = document.createElement("div");
+          line.dir = "auto";
+          const details = [product.size, product.color].filter(Boolean).join(", ");
+          line.textContent =
+            `${product.name}${details ? ` (${details})` : ""} × ${product.pieces}`;
+          products.append(line);
+        }
+        cell(row, iqd(order.productsIqd));
+        cell(
+          row,
+          order.createdAt
+            ? new Date(order.createdAt).toLocaleString("en-GB", {
+                timeZone: "Asia/Baghdad",
+                day: "numeric",
+                month: "short",
+                hour: "2-digit",
+                minute: "2-digit"
+              })
+            : "—"
+        );
+        cell(row, order.status);
+      }
+    } catch (error) {
+      if (requestId !== this.ordersRequest) return;
+      this.ordersMessage.textContent = error.message || "Could not load the orders.";
     }
   }
 

@@ -12,6 +12,7 @@ GET    /api/admin/events/{id}/products?status=waiting|approved|refused
                                                (or null) is sent back as afterAskedAt,
                                                afterStore and afterProduct for the next ones.
 POST   /api/admin/events/{id}/products/{store_id}/{product_id}   {decision: approve | refuse}
+GET    /api/admin/events/{id}/orders           The event's orders, newest first (EVENT_LINES).
 
 Sellers ask to add their products on the seller site (backend/store_events.py) from the
 moment an event is made until its last day. A product shows in the app only once approved
@@ -34,6 +35,22 @@ from backend.short_cache import forget_all
 router = APIRouter(prefix="/api/admin/events", tags=["admin"])
 
 NOT_FOUND = "Event not found."
+# An event's order lines: app orders placed on the event's days (Baghdad time) with a product
+# approved for it; only those products' lines. `ev` is the event.
+EVENT_LINES = """
+    FROM wasl_orders AS o
+    CROSS JOIN LATERAL jsonb_array_elements(
+        CASE WHEN jsonb_typeof(o.data -> 'lines') = 'array' THEN o.data -> 'lines'
+             ELSE '[]'::jsonb END
+    ) AS line
+    JOIN wasl_event_products AS ep
+      ON ep.event_id = ev.id AND ep.store_id = o.store_id
+     AND ep.product_id = line ->> 'productId' AND ep.status = 'approved'
+    WHERE o.deleted_at IS NULL AND o.data ->> 'source' = 'app'
+      AND (o.created_at AT TIME ZONE 'Asia/Baghdad')::date BETWEEN ev.starts_on AND ev.ends_on
+"""
+# Order lines shown at most (the newest).
+MAX_ORDER_LINES = 1000
 # Products shown at a time on the review list; "Show more" adds the next ones.
 PAGE_SIZE = 100
 
@@ -95,7 +112,74 @@ def list_events(_admin: str = Depends(require_admin)):
                 """
             )
             rows = cursor.fetchall()
-    return {"items": [event_json(row) for row in rows]}
+            # Each event's orders, cancelled ones left out.
+            cursor.execute(
+                f"""
+                SELECT ev.id, count(DISTINCT (o.store_id, o.reference))
+                FROM wasl_events AS ev
+                CROSS JOIN LATERAL (SELECT o.store_id, o.reference, o.status {EVENT_LINES}) AS o
+                WHERE o.status IS DISTINCT FROM 'Cancelled'
+                GROUP BY ev.id
+                """
+            )
+            orders = dict(cursor.fetchall())
+    return {"items": [{**event_json(row), "orders": orders.get(row[0], 0)} for row in rows]}
+
+
+@router.get("/{event_id}/orders")
+def list_event_orders(event_id: str, _admin: str = Depends(require_admin)):
+    """Each order with the event's products in it: store, order number, when, status and
+    those products (name, size, colour, pieces, price)."""
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT 1 FROM wasl_events WHERE id = %s", (event_id,))
+            if cursor.fetchone() is None:
+                raise HTTPException(status_code=404, detail=NOT_FOUND)
+            cursor.execute(
+                f"""
+                SELECT o.store_id, s.name, o.reference, o.created_at, o.status,
+                       line ->> 'name', line ->> 'size', line ->> 'color',
+                       coalesce((line ->> 'quantity')::int, 0),
+                       coalesce((line ->> 'priceIqd')::int, 0)
+                FROM wasl_events AS ev
+                CROSS JOIN LATERAL (
+                    SELECT o.store_id, o.reference, o.created_at, o.status, line {EVENT_LINES}
+                ) AS o
+                JOIN wasl_stores AS s ON s.id = o.store_id
+                WHERE ev.id = %s
+                ORDER BY o.created_at DESC, o.store_id, o.reference
+                LIMIT %s
+                """,
+                (event_id, MAX_ORDER_LINES + 1),
+            )
+            rows = cursor.fetchall()
+    orders: dict = {}
+    for row in rows[:MAX_ORDER_LINES]:
+        store_id, store, reference, created_at, status, name, size, color, pieces, price = row
+        order = orders.setdefault(
+            (store_id, reference),
+            {
+                "storeId": store_id,
+                "storeName": store,
+                "reference": reference,
+                "createdAt": created_at.isoformat() if created_at else None,
+                "status": status,
+                "products": [],
+                "productsIqd": 0,
+            },
+        )
+        order["products"].append(
+            {"name": name or "Product", "size": size, "color": color, "pieces": pieces}
+        )
+        order["productsIqd"] += pieces * price
+    items = list(orders.values())
+    counted = [order for order in items if order["status"] != "Cancelled"]
+    return {
+        "items": items,
+        "orders": len(counted),
+        "productsIqd": sum(order["productsIqd"] for order in counted),
+        "limited": len(rows) > MAX_ORDER_LINES,
+    }
 
 
 @router.post("", status_code=201)
