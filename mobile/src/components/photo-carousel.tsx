@@ -22,7 +22,7 @@ type Props = {
   video?: ProductVideo | null;
   // False while another screen is in front: the video then pauses.
   focused?: boolean;
-  // The width of the photos with their border; the photos are square.
+  // The width of the photos with their border; they are TALL times as high as wide.
   size: number;
 };
 
@@ -31,14 +31,17 @@ type Slide = { kind: 'photo'; uri: string; photoIndex: number } | { kind: 'video
 // The coloured border around the photos (PHOTO_BORDER), and the photos' round corners.
 const BORDER = 3;
 const RADIUS = 14;
+// The photos' height for their width: a little taller than square (5:6), as clothes are.
+const TALL = 1.2;
 
-// Big square photos that swipe sideways one at a time, with a dot for each photo.
+// Big photos, a little taller than wide, that swipe sideways one at a time, with a dot for each photo.
 // Tapping a photo opens it full screen, where it can be zoomed. The video plays without
 // sound while it's in view; tapping it opens it full screen with sound.
 export default function PhotoCarousel({ photos, video, focused = true, size: outer }: Props) {
   const { colors, isRTL } = useSettings();
   // One photo's width inside the border.
   const size = outer - BORDER * 2;
+  const height = Math.round(size * TALL);
   const [index, setIndex] = useState(0);
   // The photo opened full screen, or null.
   const [viewing, setViewing] = useState<number | null>(null);
@@ -58,7 +61,7 @@ export default function PhotoCarousel({ photos, video, focused = true, size: out
   return (
     <View style={styles.wrapper}>
       {/* Like the Recently viewed row: left-to-right, mirrored ("inverted") for Arabic. */}
-      <View style={[styles.frame, { width: outer, height: outer }]}>
+      <View style={[styles.frame, { width: outer, height: height + BORDER * 2 }]}>
         <FlatList
           horizontal
           pagingEnabled
@@ -67,18 +70,19 @@ export default function PhotoCarousel({ photos, video, focused = true, size: out
           keyExtractor={(slide) => `${slide.kind}:${slide.uri}`}
           showsHorizontalScrollIndicator={false}
           onMomentumScrollEnd={onScrollEnd}
-          style={[styles.list, { width: size, height: size, backgroundColor: colors.surface }]}
+          style={[styles.list, { width: size, height, backgroundColor: colors.surface }]}
           renderItem={({ item, index: slideIndex }) =>
             item.kind === 'video' && video ? (
               <VideoSlide
                 video={video}
-                size={size}
+                width={size}
+                height={height}
                 active={focused && slideIndex === index && watchingFrom === null && viewing === null}
                 onOpen={setWatchingFrom}
               />
             ) : item.kind === 'photo' ? (
               <Pressable onPress={() => setViewing(item.photoIndex)}>
-                <Image source={{ uri: item.uri }} style={{ width: size, height: size }} contentFit="cover" transition={200} />
+                <Image source={{ uri: item.uri }} style={{ width: size, height }} contentFit="cover" transition={200} />
               </Pressable>
             ) : null
           }

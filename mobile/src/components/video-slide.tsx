@@ -10,7 +10,8 @@ import { useSettings } from '@/settings/settings-context';
 
 type Props = {
   video: ProductVideo;
-  size: number;
+  width: number;
+  height: number;
   // Plays only while it's the slide in view and the screen is in front.
   active: boolean;
   // Tapped: full screen with sound (VideoViewer), from this second.
@@ -19,7 +20,7 @@ type Props = {
 
 // The product's video as one slide of the photo carousel: it plays on a loop without
 // sound while it is in view, with its cover picture until the first frame shows.
-export default function VideoSlide({ video, size, active, onOpen }: Props) {
+export default function VideoSlide({ video, width, height, active, onOpen }: Props) {
   const { t } = useSettings();
   const player = useVideoPlayer(video.url, (created) => {
     created.muted = true;
@@ -40,7 +41,7 @@ export default function VideoSlide({ video, size, active, onOpen }: Props) {
       onPress={() => onOpen(player.currentTime)}
       accessibilityRole="button"
       accessibilityLabel={t('playVideo')}
-      style={{ width: size, height: size }}>
+      style={{ width, height }}>
       <VideoView
         player={player}
         style={StyleSheet.absoluteFill}
