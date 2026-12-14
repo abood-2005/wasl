@@ -136,7 +136,7 @@ export default function EventScreen() {
         scrollIndicatorInsets={{ top }}
         onEndReached={loadMore}
         onEndReachedThreshold={0.6}
-        renderItem={({ item }) => <ProductCard product={item} width={cardWidth} />}
+        renderItem={({ item }) => <ProductCard product={item} width={cardWidth} eventId={id} />}
         ListHeaderComponent={
           <View style={styles.header}>
             <Text style={[styles.until, { color: colors.muted, textAlign: 'left' }]}>

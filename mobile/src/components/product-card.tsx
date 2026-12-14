@@ -21,6 +21,8 @@ type Props = {
   tour?: boolean;
   // Off on Home, where the cards show no stars.
   showRating?: boolean;
+  // On an event's page: the product page knows it was opened from the event.
+  eventId?: string;
 };
 
 export default function ProductCard({
@@ -30,6 +32,7 @@ export default function ProductCard({
   onDark = false,
   tour = false,
   showRating = true,
+  eventId,
 }: Props) {
   const { colors } = useSettings();
   const textColor = onDark ? '#FFFFFF' : colors.text;
@@ -37,7 +40,10 @@ export default function ProductCard({
   const peek = usePeek();
 
   function openProduct() {
-    router.push({ pathname: '/product/[id]', params: { id: product.id } });
+    router.push({
+      pathname: '/product/[id]',
+      params: eventId ? { id: product.id, eventId } : { id: product.id },
+    });
   }
 
   return (

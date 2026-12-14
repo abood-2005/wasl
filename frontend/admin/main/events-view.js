@@ -46,6 +46,10 @@ export class EventsView {
     this.ordersMessage = panel.querySelector("#event-orders-message");
     this.ordersBody = panel.querySelector("#event-orders-body");
     this.ordersRequest = 0;
+    panel.querySelector("#event-orders-close").addEventListener("click", () => {
+      this.ordersRequest += 1;
+      this.ordersPanel.hidden = true;
+    });
     // Where "Show more" goes on from (the last product shown), or null: all shown.
     this.next = null;
     this.requestId = 0;

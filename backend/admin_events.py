@@ -35,19 +35,17 @@ from backend.short_cache import forget_all
 router = APIRouter(prefix="/api/admin/events", tags=["admin"])
 
 NOT_FOUND = "Event not found."
-# An event's order lines: app orders placed on the event's days (Baghdad time) with a product
-# approved for it; only those products' lines. `ev` is the event.
+# An event's order lines: only the pieces added to the cart from the event's page (the app
+# sends it; backend/events.py mark_event_lines saves "eventId" on the line). `ev` is the event.
 EVENT_LINES = """
     FROM wasl_orders AS o
     CROSS JOIN LATERAL jsonb_array_elements(
         CASE WHEN jsonb_typeof(o.data -> 'lines') = 'array' THEN o.data -> 'lines'
              ELSE '[]'::jsonb END
     ) AS line
-    JOIN wasl_event_products AS ep
-      ON ep.event_id = ev.id AND ep.store_id = o.store_id
-     AND ep.product_id = line ->> 'productId' AND ep.status = 'approved'
     WHERE o.deleted_at IS NULL AND o.data ->> 'source' = 'app'
-      AND (o.created_at AT TIME ZONE 'Asia/Baghdad')::date BETWEEN ev.starts_on AND ev.ends_on
+      AND o.created_at >= ev.starts_on - interval '1 day'
+      AND line ->> 'eventId' = ev.id
 """
 # Order lines shown at most (the newest).
 MAX_ORDER_LINES = 1000

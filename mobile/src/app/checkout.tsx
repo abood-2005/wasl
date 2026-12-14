@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { track } from '@/analytics/analytics';
 import { useAuth } from '@/auth/auth-context';
 import { useCart, type CartItem } from '@/cart/cart-context';
+import { eventOfPick } from '@/cart/event-picks';
 import { useAddresses, type NewAddress } from '@/checkout/addresses-context';
 import {
   AddressChoices,
@@ -261,6 +262,8 @@ export default function CheckoutScreen() {
         size: item.size,
         color: item.color,
         quantity: item.quantity,
+        // Added to the cart from an event's page (admin event orders).
+        eventId: eventOfPick(item.productId),
       })),
       address: { text: addressText(address, info.governorates, language, t('pinnedLocation')), details: address },
       expectedSubtotal: subtotal,

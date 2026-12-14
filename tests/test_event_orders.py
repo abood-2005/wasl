@@ -59,8 +59,8 @@ class EventOrdersTests(unittest.TestCase):
         self.assertEqual((result["orders"], result["productsIqd"]), (1, 40000))
         self.assertFalse(result["limited"])
         sql, values = database.statements[1]
-        self.assertIn("ep.status = 'approved'", sql)
-        self.assertIn("BETWEEN ev.starts_on AND ev.ends_on", sql)
+        # Only the pieces added to the cart from the event's page.
+        self.assertIn("line ->> 'eventId' = ev.id", sql)
         self.assertIn("o.data ->> 'source' = 'app'", sql)
         self.assertEqual(values, ("e1", 1001))
 
@@ -80,6 +80,35 @@ class EventOrdersTests(unittest.TestCase):
             result = admin_events.list_events(_admin="a@b.c")
         self.assertEqual(result["items"][0]["orders"], 5)
         self.assertIn("IS DISTINCT FROM 'Cancelled'", database.statements[1][0])
+
+
+class MarkEventLinesTests(unittest.TestCase):
+    def test_only_approved_products_of_a_running_event(self):
+        from backend import events
+
+        lines = [
+            {"productId": "p1", "size": "M", "color": None},
+            {"productId": "p2", "size": None, "color": "red"},
+            {"productId": "p3", "size": None, "color": None},
+        ]
+        asked = {("p1", "M", None): "e1", ("p2", None, "red"): "e1"}
+        database = Database(many=[[("e1", "p1")]])
+        with database.open() as connection:
+            with connection.cursor() as cursor:
+                events.mark_event_lines(cursor, "s1", lines, asked)
+        self.assertEqual([line.get("eventId") for line in lines], ["e1", None, None])
+        sql, values = database.statements[0]
+        self.assertIn("ep.status = 'approved'", sql)
+        self.assertEqual(values, ("s1", ["e1"]))
+
+    def test_nothing_asked_reads_nothing(self):
+        from backend import events
+
+        database = Database()
+        with database.open() as connection:
+            with connection.cursor() as cursor:
+                events.mark_event_lines(cursor, "s1", [{"productId": "p1"}], {})
+        self.assertEqual(database.statements, [])
 
 
 if __name__ == "__main__":

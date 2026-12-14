@@ -42,6 +42,7 @@ from backend.customer_reviews import add_reviews
 from backend.customer_stores import photo_url
 from backend.database import open_database
 from backend.delivery_fees import fee_for
+from backend.events import mark_event_lines
 from backend.flash_sales import FlashLimit, take_flash_pieces
 from backend.free_delivery import baghdad_today, free_delivery_for
 from backend.loyalty_points import plan_spending, points_for, settle_order
@@ -107,6 +108,8 @@ class OrderLineRequest(ApiModel):
     # Needed for a product with colours, and only then.
     color: Color | None = None
     quantity: int = Field(strict=True, ge=1, le=MAX_PIECES)
+    # Added to the cart from this event's page (backend/events.py mark_event_lines).
+    eventId: Id | None = None
 
 
 class PlaceOrderRequest(ApiModel):
@@ -450,6 +453,16 @@ def place_order(request: PlaceOrderRequest, customer: dict = Depends(require_cus
                 raise problem(409, "store_not_ready", "This store isn't taking orders yet.")
 
             lines = take_from_stock(cursor, request.storeId, wanted)
+            mark_event_lines(
+                cursor,
+                request.storeId,
+                lines,
+                {
+                    (line.productId, line.size, line.color): line.eventId
+                    for line in request.lines
+                    if line.eventId
+                },
+            )
             # Back in the order the customer added them.
             order = list(wanted)
             lines.sort(

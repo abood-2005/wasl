@@ -99,7 +99,14 @@ export type PlaceOrderRequest = {
   // A new one for each order; sending the same one again gets the same order, never a second.
   requestId: string;
   storeId: string;
-  lines: { productId: string; size: Size | null; color: Color | null; quantity: number }[];
+  lines: {
+    productId: string;
+    size: Size | null;
+    color: Color | null;
+    quantity: number;
+    // Added to the cart from this event's page.
+    eventId?: string;
+  }[];
   address: OrderAddress;
   // The products' total the customer saw (before the coupon); the API refuses the order when
   // prices changed since.

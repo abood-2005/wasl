@@ -17,6 +17,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { track } from '@/analytics/analytics';
 import { useCart } from '@/cart/cart-context';
+import { pickFromEvent, pickedElsewhere } from '@/cart/event-picks';
 import Chip from '@/components/chip';
 import ColorPicker from '@/components/color-picker';
 import ErrorState from '@/components/error-state';
@@ -67,7 +68,8 @@ function onlyColor(product: ProductDetails | null): Color | null {
 const alertKey = (color: string, size: string) => `${color}|${size}`;
 
 export default function ProductScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  // `eventId`: opened from that event's page; adding to the cart counts for the event.
+  const { id, eventId } = useLocalSearchParams<{ id: string; eventId?: string }>();
   const { colors, isRTL, t } = useSettings();
   const { addViewed } = useRecentlyViewed();
   const { isFavoriteProduct, toggleProduct } = useFavorites();
@@ -321,6 +323,8 @@ export default function ProductScreen() {
       },
       maxQuantity,
     );
+    if (eventId) pickFromEvent(product.id, eventId);
+    else pickedElsewhere(product.id);
     successFeedback();
     setAdded(true);
   }
@@ -583,7 +587,9 @@ export default function ProductScreen() {
               accessibilityRole="button"
               style={[styles.viewCart, { borderColor: colors.tint }]}>
               <Ionicons name="cart-outline" size={20} color={colors.tint} />
-              <Text style={[styles.viewCartText, { color: colors.tint }]}>{t('viewCart')}</Text>
+              <Text numberOfLines={1} style={[styles.viewCartText, { color: colors.tint }]}>
+                {t('viewCart')}
+              </Text>
             </Pressable>
           )}
           {waitFor ? (
@@ -614,7 +620,12 @@ export default function ProductScreen() {
               disabled={!canAdd}
               style={[styles.addButton, { backgroundColor: canAdd ? colors.tint : colors.surface }]}>
               {added && <Ionicons name="checkmark" size={22} color="#FFFFFF" />}
-              <Text numberOfLines={1} style={[styles.addText, { color: canAdd ? '#FFFFFF' : colors.muted }]}>
+              {/* Beside "View cart" the label has less room: smaller letters, never cut off. */}
+              <Text
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.7}
+                style={[styles.addText, { color: canAdd ? '#FFFFFF' : colors.muted }]}>
                 {buttonLabel}
               </Text>
             </Pressable>
@@ -755,7 +766,7 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   addButton: {
-    flex: 1,
+    flex: 1.5,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -764,7 +775,9 @@ const styles = StyleSheet.create({
     borderRadius: 28,
     paddingHorizontal: 12,
   },
+  // "View cart" takes the room it needs; "Add to cart" the rest of the row.
   viewCart: {
+    flexShrink: 0,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -772,13 +785,14 @@ const styles = StyleSheet.create({
     height: 56,
     borderRadius: 28,
     borderWidth: 2,
-    paddingHorizontal: 20,
+    paddingHorizontal: 16,
   },
   viewCartText: {
-    fontSize: 17,
+    fontSize: 16,
     fontWeight: '700',
   },
   addText: {
+    flexShrink: 1,
     fontSize: 17,
     fontWeight: '700',
   },

@@ -1825,3 +1825,11 @@ textarea {
   grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
   gap: 16px 24px;
 }
+
+/* Events > an event's orders: the title with Close beside it. */
+.event-orders-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}

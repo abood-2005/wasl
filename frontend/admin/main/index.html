@@ -1406,10 +1406,14 @@
             </button>
           </div>
           <div id="event-orders" class="event-review" hidden>
-            <h3 id="event-orders-title">Orders</h3>
+            <div class="event-orders-heading">
+              <h3 id="event-orders-title">Orders</h3>
+              <button id="event-orders-close" class="table-action" type="button">Close</button>
+            </div>
             <p>
-              App orders placed on the event's days with a product approved for it. Only those
-              products are shown; cancelled orders are listed but not counted.
+              Only products added to the cart from the event's page in the app (app versions
+              after 15 Dec 2026). Other products in the same order aren't shown; cancelled
+              orders are listed but not counted.
             </p>
             <p id="event-orders-message" role="status" aria-live="polite"></p>
             <div class="table-scroll">
