@@ -9,12 +9,14 @@ Phones register in backend/customer_push.py. This module sends:
   - "back in stock" for a product, colour or size, to the phones that asked with "Notify me"
     (backend/stock_alerts.py), once it has stock again;
   - "price drop" for a product, to the phones that saved it in Favorites, when the seller
-    lowers its price (at most once a day per product, see migration 0045).
+    lowers its price (at most once a day per product, see migration 0045);
+  - "still in your cart", once per product, a few hours after it went into the cart, with
+    its price drop or how few are left (backend/cart_reminders.py).
 
 The endpoints hand the first two and price drops to FastAPI's background tasks, so they run after the
 seller's request has been answered: a slow or failing push service never slows or breaks
-it. Low-stock and back-in-stock alerts go out from a background thread about once a minute
-(start_low_stock_alerts, started with the app).
+it. Low-stock, back-in-stock and cart reminders go out from a background thread about once a
+minute (start_low_stock_alerts, started with the app).
 
 Phones that uninstalled the app or turned notifications off ("DeviceNotRegistered") are
 removed, when Expo says so at once or in its delivery report about 15 minutes later
@@ -29,7 +31,10 @@ import os
 import threading
 import urllib.error
 import urllib.request
+from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 
+from backend import cart_reminders
 from backend.database import open_database
 from backend.observability import log_event, logger
 from backend.push_receipts import check_receipts, remember_tickets
@@ -703,8 +708,161 @@ def put_back_stock_alerts(alerts: list[tuple]) -> None:
     log_event("back_in_stock_put_back", "Back-in-stock alerts kept for later", count=len(alerts))
 
 
+BAGHDAD = ZoneInfo("Asia/Baghdad")
+
+
+def reminder_time(now: datetime | None = None) -> bool:
+    """Daytime in Baghdad, when cart reminders may go out."""
+    hour = (now or datetime.now(timezone.utc)).astimezone(BAGHDAD).hour
+    return cart_reminders.REMINDER_START <= hour < cart_reminders.REMINDER_END
+
+
+def claim_cart_reminders() -> tuple[list[tuple], datetime | None]:
+    """Mark the phones whose cart reminder is due as reminded, and return their cart pieces
+    (token, product, size, colour, price then) and the time they were marked."""
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                DELETE FROM wasl_cart_reminders
+                WHERE coalesce(reminded_at, added_at) < now() - make_interval(days => %s)
+                """,
+                (cart_reminders.KEEP_DAYS,),
+            )
+            # A phone is due when a piece of a product never reminded has waited long
+            # enough; all its waiting pieces are then reminded together.
+            cursor.execute(
+                """
+                WITH due AS (
+                    SELECT DISTINCT r.token FROM wasl_cart_reminders AS r
+                    WHERE r.in_cart AND r.reminded_at IS NULL
+                      AND r.added_at <= now() - make_interval(hours => %s)
+                      AND NOT EXISTS (
+                          SELECT 1 FROM wasl_cart_reminders AS o
+                          WHERE o.token = r.token AND o.product_id = r.product_id
+                            AND o.reminded_at IS NOT NULL
+                      )
+                    LIMIT 500
+                )
+                UPDATE wasl_cart_reminders AS r SET reminded_at = now()
+                FROM due
+                WHERE r.token = due.token AND r.in_cart AND r.reminded_at IS NULL
+                RETURNING r.token, r.product_id, r.size, r.color, r.price_iqd, r.added_at,
+                          r.reminded_at
+                """,
+                (cart_reminders.REMINDER_HOURS,),
+            )
+            rows = cursor.fetchall()
+    rows.sort(key=lambda row: (row[0], row[5]))
+    return [row[:5] for row in rows], (rows[0][6] if rows else None)
+
+
+def cart_details(rows: list[tuple]) -> tuple[dict, dict]:
+    """The shown products of these pieces ({id: (name, data, stock, price)}) and the
+    phones' languages ({token: language})."""
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT p.id, p.name, p.data, p.stock, p.price_iqd
+                FROM wasl_products AS p JOIN wasl_stores AS s ON s.id = p.store_id
+                WHERE p.id = ANY(%s)
+                  AND p.deleted_at IS NULL AND s.deleted_at IS NULL AND p.hidden_at IS NULL
+                """,
+                (list({row[1] for row in rows}),),
+            )
+            products = {row[0]: row[1:] for row in cursor.fetchall()}
+            cursor.execute(
+                "SELECT token, language FROM wasl_push_devices WHERE token = ANY(%s)",
+                (list({row[0] for row in rows}),),
+            )
+            languages = dict(cursor.fetchall())
+    return products, languages
+
+
+def cart_messages(rows: list[tuple], products: dict, languages: dict) -> list[dict]:
+    """One reminder per phone, from its cart pieces as they are now."""
+    carts: dict[str, list[dict]] = {}
+    for token, product_id, size, color, price_then in rows:
+        product = products.get(product_id)
+        if product is None or token not in languages:
+            continue
+        name, data, stock, price = product
+        carts.setdefault(token, []).append(
+            {
+                "name": name,
+                "size": size,
+                "color": color,
+                "left": piece_stock(data, stock, color, size),
+                "price": price,
+                "was": price_then,
+            }
+        )
+    messages = []
+    for token, pieces in carts.items():
+        chosen = cart_reminders.pick_reminder(pieces)
+        if chosen is None:
+            continue
+        kind, piece, others = chosen
+        language = languages[token]
+        more = cart_reminders.MORE_TEXT[language].format(count=others) if others else ""
+        messages.append(
+            message(
+                token,
+                language,
+                cart_reminders.CART_TEXT[kind],
+                "/cart",
+                product=piece["name"],
+                piece=piece_words(language, piece["color"], piece["size"]),
+                price=money(language, piece["price"] or 0),
+                was=money(language, piece["was"] or 0),
+                left=piece["left"],
+                more=more,
+            )
+        )
+    return messages
+
+
+def send_cart_reminders(now: datetime | None = None) -> None:
+    """Send the cart reminders that are due (backend/cart_reminders.py), in Baghdad's
+    daytime. Those that didn't get through for a passing reason are tried again next round."""
+    if not reminder_time(now):
+        return
+    rows, claimed_at = claim_cart_reminders()
+    if not rows:
+        return
+    products, languages = cart_details(rows)
+    messages = cart_messages(rows, products, languages)
+    if not messages:
+        return
+    retry: list[dict] = []
+    try:
+        sent = send(messages, retry)
+    except Exception:
+        put_back_cart_reminders([note["to"] for note in messages], claimed_at)
+        raise
+    put_back_cart_reminders([note["to"] for note in retry], claimed_at)
+    log_event("cart_reminders_sent", "Cart reminders sent", count=sent, triedAgainLater=len(retry))
+
+
+def put_back_cart_reminders(tokens: list[str], claimed_at: datetime | None) -> None:
+    """Make these phones' just-claimed cart reminders due again."""
+    if not tokens:
+        return
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                UPDATE wasl_cart_reminders SET reminded_at = NULL
+                WHERE token = ANY(%s) AND reminded_at = %s
+                """,
+                (tokens, claimed_at),
+            )
+
+
 def start_low_stock_alerts() -> threading.Event:
-    """Send the queued low-stock alerts and the back-in-stock alerts, and read the push
+    """Send the queued low-stock alerts, the back-in-stock alerts and the cart reminders,
+    and read the push
     delivery reports that are due, about once a minute, until the returned event is set."""
     stop = threading.Event()
 
@@ -722,6 +880,12 @@ def start_low_stock_alerts() -> threading.Event:
                 logger.exception(
                     "Back-in-stock notifications failed",
                     extra={"fields": {"event": "push_failed"}},
+                )
+            try:
+                send_cart_reminders()
+            except Exception:
+                logger.exception(
+                    "Cart reminders failed", extra={"fields": {"event": "push_failed"}}
                 )
             try:
                 check_receipts(expo_headers(), forget_devices)

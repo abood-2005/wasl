@@ -36,6 +36,7 @@ from backend.ai_photo import router as ai_photo_router
 from backend.auth import router as auth_router
 from backend.background_jobs import run_in_api, start_all, stop_all
 from backend.body_limit import BodyLimitMiddleware
+from backend.cart_reminders import router as cart_reminders_router
 from backend.complete_look import router as complete_look_router
 from backend.contact import router as contact_router
 from backend.customer_auth import router as customer_auth_router
@@ -251,6 +252,7 @@ app.include_router(customer_banners_router)
 app.include_router(customer_events_router)
 app.include_router(customer_push_router)
 app.include_router(stock_alerts_router)
+app.include_router(cart_reminders_router)
 app.include_router(customer_auth_router)
 app.include_router(customer_orders_router)
 app.include_router(customer_rating_photos_router)

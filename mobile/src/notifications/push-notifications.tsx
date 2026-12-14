@@ -6,6 +6,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 
 import { useAuth } from '@/auth/auth-context';
+import { useCart } from '@/cart/cart-context';
+import { saveCartForReminders } from '@/data/cart-reminders-api';
 import { savePushDevice } from '@/data/push-api';
 import { rememberPushToken } from '@/notifications/push-token';
 import { useFavorites } from '@/favorites/favorites-context';
@@ -55,6 +57,7 @@ export default function PushNotifications() {
   const { language } = useSettings();
   const { storeIds, productIds } = useFavorites();
   const { reload } = useOrders();
+  const { items } = useCart();
   const [pushToken, setPushToken] = useState<string | null>(null);
   // The latest `reload`, for the tap listener below, which is set up only once.
   const reloadRef = useRef(reload);
@@ -92,6 +95,20 @@ export default function PushNotifications() {
     }, 1000);
     return () => clearTimeout(timer);
   }, [pushToken, language, savedStores, savedProducts, signInToken]);
+
+  // The cart for the API's smart reminder, two seconds after the last change (also once it's
+  // empty, after an order or sign-out). Sent again after the phone is registered above.
+  const cartPieces = JSON.stringify(
+    items.map((item) => ({ productId: item.productId, size: item.size, color: item.color })),
+  );
+  useEffect(() => {
+    if (!pushToken) return;
+    const timer = setTimeout(() => {
+      saveCartForReminders(pushToken, JSON.parse(cartPieces)).catch(() => {});
+    }, 2000);
+    return () => clearTimeout(timer);
+  }, [pushToken, cartPieces]);
+
   // An order's notification means its status changed: load the orders again.
   useEffect(() => {
     const subscription = Notifications.addNotificationReceivedListener((notification) => {
