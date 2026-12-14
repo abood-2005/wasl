@@ -7,10 +7,12 @@ import Chip from '@/components/chip';
 import { fetchCategories } from '@/data/products-api';
 import {
   EMPTY_FILTERS,
+  SHOE_SIZES,
   SIZES,
   type Category,
   type Gender,
   type ProductFilters,
+  type Size,
   type SortOrder,
 } from '@/data/types';
 import { sizeLabel } from '@/data/size-labels';
@@ -129,18 +131,34 @@ export default function FilterSheet({ filters, onApply, onClose }: Props) {
             ))}
           </View>
 
-          <Text style={[styles.label, { color: colors.text, textAlign }]}>{t('size')}</Text>
-          <View style={styles.chips}>
-            <Chip label={t('all')} selected={sizes.length === 0} onPress={() => setSizes([])} />
-            {SIZES.map((option) => (
-              <Chip
-                key={option}
-                label={sizeLabel(option, t)}
-                selected={sizes.includes(option)}
-                onPress={() => setSizes(toggle(sizes, option))}
-              />
-            ))}
-          </View>
+          {/* Clothes sizes and shoe sizes (35 to 46): a product shows when it has stock in any
+              chosen size. Each row's "All" clears only that row's sizes. */}
+          {[
+            { title: t('clothesSize'), options: SIZES },
+            { title: t('shoeSize'), options: SHOE_SIZES },
+          ].map(({ title, options }) => {
+            const inRow = (size: Size) => (options as readonly Size[]).includes(size);
+            return (
+              <View key={title} style={styles.group}>
+                <Text style={[styles.label, { color: colors.text, textAlign }]}>{title}</Text>
+                <View style={styles.chips}>
+                  <Chip
+                    label={t('all')}
+                    selected={!sizes.some(inRow)}
+                    onPress={() => setSizes(sizes.filter((size) => !inRow(size)))}
+                  />
+                  {options.map((option) => (
+                    <Chip
+                      key={option}
+                      label={sizeLabel(option, t)}
+                      selected={sizes.includes(option)}
+                      onPress={() => setSizes(toggle(sizes, option))}
+                    />
+                  ))}
+                </View>
+              </View>
+            );
+          })}
 
           <Text style={[styles.label, { color: colors.text, textAlign }]}>{t('category')}</Text>
           <View style={styles.chips}>
@@ -210,6 +228,10 @@ const styles = StyleSheet.create({
   body: {
     gap: 12,
     padding: 16,
+  },
+  // A title with its chips, spaced like the rest of the sheet.
+  group: {
+    gap: 12,
   },
   hint: {
     fontSize: 14,
