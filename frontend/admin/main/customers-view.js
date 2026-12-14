@@ -389,7 +389,15 @@ export class CustomersView {
     ) {
       return;
     }
-    if (await this.act("block", { reason }, "Blocked.")) await this.refresh();
+    if (await this.act("block", { reason }, "Blocked.")) {
+      // Out of this page: blocked customers are only in Database > All customers.
+      const customerId = this.customer.id;
+      this.detail.hidden = true;
+      this.customer = null;
+      this.items = this.items.filter((item) => item.id !== customerId);
+      this.renderResults(this.items);
+      this.message.textContent = "Blocked. They are now in Database > All customers.";
+    }
   }
 
   async unblock() {

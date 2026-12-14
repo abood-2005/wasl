@@ -69,7 +69,10 @@ class SearchTests(unittest.TestCase):
         rows = [(f"c{n}", "Sara", "+9647701234567", JOINED, None, 0) for n in range(21)]
         database, result = self.search("", rows, offset=20)
         sql, values = database.statements[0]
-        self.assertIn("WHERE c.deleted_at IS NULL AND TRUE", " ".join(sql.split()))
+        # Blocked customers are only on the Database page.
+        self.assertIn(
+            "WHERE c.deleted_at IS NULL AND c.blocked_at IS NULL AND TRUE", " ".join(sql.split())
+        )
         self.assertEqual((values["limit"], values["offset"]), (21, 20))
         self.assertEqual(len(result["items"]), 20)
         self.assertTrue(result["more"])

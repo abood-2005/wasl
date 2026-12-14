@@ -1,8 +1,9 @@
 """The admin Customers page: find an app customer, see their orders in every store, block or
 unblock them, and delete their account when they ask.
 
-GET  /api/admin/customers?q=&offset=  Every customer, newest first, 20 at a time; with q, only
-                                      those matching the phone (any part, any form) or name.
+GET  /api/admin/customers?q=&offset=  Every customer not blocked, newest first, 20 at a time;
+                                      with q, only those matching the phone (any part, any form)
+                                      or name. Blocked ones are in /all (the Database page).
 GET  /api/admin/customers/all         Every customer at once, blocked ones too, newest first (at
                                       most MAX_ALL), for the admin Database page.
 GET  /api/admin/customers/{id}        Their account, their orders in every store, and each
@@ -84,7 +85,7 @@ def search_customers(
                        (SELECT count(*) FROM wasl_orders AS o
                         WHERE o.customer_id = c.id AND o.deleted_at IS NULL)
                 FROM wasl_customers AS c
-                WHERE c.deleted_at IS NULL AND {condition}
+                WHERE c.deleted_at IS NULL AND c.blocked_at IS NULL AND {condition}
                 ORDER BY c.created_at DESC, c.id DESC
                 LIMIT %(limit)s OFFSET %(offset)s
                 """,

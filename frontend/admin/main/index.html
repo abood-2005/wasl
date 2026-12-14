@@ -816,7 +816,10 @@
             orders in every store, block a number that places fake orders, or delete an account
             when the customer asks.
           </p>
-          <p>Every customer shows here, newest first; an empty search shows them all again.</p>
+          <p>
+            Every customer shows here, newest first; an empty search shows them all again. Blocked
+            customers are only in Database &gt; All customers, where you can unblock them.
+          </p>
           <form id="customer-search" class="customer-search" role="search">
             <label class="admin-search-field"
               >Phone or name
@@ -1792,6 +1795,7 @@
                     <th scope="col">Last used the app</th>
                     <th scope="col">Orders</th>
                     <th scope="col">Status</th>
+                    <th scope="col">Action</th>
                   </tr>
                 </thead>
                 <tbody id="database-customer-body"></tbody>

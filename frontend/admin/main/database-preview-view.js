@@ -169,7 +169,7 @@ export class DatabasePreviewView {
       this.customerSummary.textContent = "App customers, blocked ones too, newest first.";
       this.emptyRow(
         this.customerBody,
-        6,
+        7,
         this.customersState === "error" ? this.customersError : "Loading customers..."
       );
       return;
@@ -189,7 +189,7 @@ export class DatabasePreviewView {
     if (!matches.length) {
       this.emptyRow(
         this.customerBody,
-        6,
+        7,
         query ? "No customers match this search." : "No customers yet."
       );
       return;
@@ -218,6 +218,21 @@ export class DatabasePreviewView {
         status.append(reason);
       } else {
         status.textContent = "Active";
+      }
+      const action = row.insertCell();
+      if (customer.blocked) {
+        // Unblocked, they show on the Customers page again.
+        action.append(
+          this.actionButton("Unblock", async () => {
+            if (!window.confirm(`Unblock ${customer.phone}? They can sign in again.`)) return;
+            await apiRequest(
+              `/api/admin/customers/${encodeURIComponent(customer.id)}/unblock`,
+              { method: "POST" }
+            );
+            this.customersState = "idle";
+            this.render();
+          })
+        );
       }
     }
   }
