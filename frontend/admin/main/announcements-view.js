@@ -109,7 +109,7 @@ export class AnnouncementsView {
       const result = await apiRequest("/api/admin/announcements");
       if (!Array.isArray(result?.items)) throw new Error("Invalid announcements response.");
       this.showStatus(result.phones);
-      this.renderResults(result.items, result.afterHours ?? 24);
+      this.renderResults(result.items);
       this.history.replaceChildren();
       if (!result.items.length) {
         const empty = this.history.insertRow().insertCell();
@@ -133,8 +133,8 @@ export class AnnouncementsView {
     }
   }
 
-  // Announcement results: reached, tapped, and app orders in the hours after each one.
-  renderResults(items, hours) {
+  // Announcement results: reached, tapped, and the orders placed in the visit a tap opened.
+  renderResults(items) {
     this.results.replaceChildren();
     if (!items.length) {
       const empty = this.results.insertRow().insertCell();
@@ -151,18 +151,7 @@ export class AnnouncementsView {
       // Announcements sent before results were kept show only how many phones were sent it.
       cell(row, item.reached == null ? `${item.phones} sent` : `${item.reached} of ${item.phones}`);
       cell(row, share(item.taps ?? 0, item.reached ?? item.phones));
-      const orders = cell(
-        row,
-        item.ordersAfter ? `${item.ordersAfter} · ${iqd(item.salesAfter)}` : "0"
-      );
-      const notes = [];
-      if (item.tapperOrders) notes.push(`${item.tapperOrders} by customers who tapped`);
-      if (item.counting) notes.push(`still counting, the ${hours} hours aren't over`);
-      if (notes.length) {
-        const detail = document.createElement("small");
-        detail.textContent = notes.join("; ");
-        orders.append(document.createElement("br"), detail);
-      }
+      cell(row, item.tapOrders ? `${item.tapOrders} · ${iqd(item.tapSales)}` : "0");
     }
   }
 

@@ -2,6 +2,7 @@ import type { NewAddress } from '@/checkout/addresses-context';
 import { apiGet, apiSend, photoUrl } from '@/data/api-client';
 import { isColor, type Color } from '@/data/colors';
 import type { Size } from '@/data/types';
+import { announcementOfThisVisit } from '@/notifications/announcement-visit';
 import type { NewRating, Order, OrderExchange, OrderRating, OrderStatus } from '@/orders/orders-context';
 
 // The customer's orders on the Wasl API (backend/customer_orders.py). Every call needs the
@@ -199,7 +200,12 @@ export async function fetchMyOrders(token: string): Promise<Order[]> {
 export async function placeOrder(token: string, request: PlaceOrderRequest): Promise<Order> {
   const order = await apiSend<ApiOrder>('/api/customer/orders', {
     method: 'POST',
-    body: { ...request, address: addressBody(request.address) },
+    body: {
+      ...request,
+      address: addressBody(request.address),
+      // The announcement whose tap opened this visit, if any (admin Announcement results).
+      announcementId: announcementOfThisVisit(),
+    },
     token,
   });
   return toOrder(order as ApiOrder);

@@ -34,6 +34,7 @@ from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from backend.admin_activity import record_activity
+from backend.admin_announcements import check_announcement
 from backend.bundle_deals import bundle_discounts, bundles_text, deals_now
 from backend.customer_auth import require_customer
 from backend.customer_coupons import CouponCode, coupon_discount, find_coupon
@@ -127,6 +128,8 @@ class PlaceOrderRequest(ApiModel):
     # The bundle deals' discount the app showed (backend/bundle_deals.py). When it is
     # different now (a deal changed or ended), the order isn't placed.
     expectedBundleDiscount: int | None = Field(default=None, ge=0)
+    # The Mooda announcement whose tap opened this app visit (admin Announcement results).
+    announcementId: int | None = Field(default=None, ge=1)
 
 
 Stars = Annotated[int, Field(strict=True, ge=1, le=5)]
@@ -541,6 +544,9 @@ def place_order(request: PlaceOrderRequest, customer: dict = Depends(require_cus
                 data["bundleDiscountIqd"] = bundle_discount
             if free_delivery:
                 data["freeDelivery"] = free_delivery
+            announcement_id = check_announcement(cursor, request.announcementId)
+            if announcement_id:
+                data["announcementId"] = announcement_id
             try:
                 cursor.execute(
                     """

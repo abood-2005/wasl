@@ -9,9 +9,10 @@ POST /api/admin/announcements/send     Sends it ({..., "confirm": true}).
 POST /api/customer/announcements/{id}/tap  The app: this phone tapped it ({"token": ...}).
 
 Results, for each one sent: phones reached (Expo took it for them), phones that tapped it
-(once each; only app versions that tell the API, and only within TAP_DAYS), and app orders
-(not cancelled) placed in the AFTER_HOURS after it was sent, in all and by customers who
-tapped it.
+(once each; only app versions that tell the API, and only within TAP_DAYS), and the orders
+(not cancelled) placed in the app visit a tap opened: the app keeps the tapped announcement
+until it is closed (at most VISIT_HOURS) and sends it with each order placed meanwhile
+(wasl_orders.data.announcementId, backend/customer_orders.py).
 
 Each phone gets the text in its app language, so both the English and the Arabic text are
 needed. A tap opens the app's home page, a store's page, a running event's page or the Flash
@@ -38,7 +39,23 @@ router = APIRouter(prefix="/api/admin/announcements", tags=["admin"])
 customer_router = APIRouter(prefix="/api/customer/announcements", tags=["customer"])
 
 TAP_DAYS = 30
-AFTER_HOURS = 24
+# The app keeps a tapped announcement this long at most (mobile announcement-visit.ts).
+VISIT_HOURS = 2
+
+
+def check_announcement(cursor, announcement_id: int | None) -> int | None:
+    """The announcement an order came from, when it was sent lately (else None): the app's
+    word, saved with the order for the results."""
+    if announcement_id is None:
+        return None
+    cursor.execute(
+        "SELECT id FROM wasl_announcements"
+        " WHERE id = %s AND sent_at >= now() - make_interval(days => %s)",
+        (announcement_id, TAP_DAYS),
+    )
+    row = cursor.fetchone()
+    return row[0] if row else None
+
 
 Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=60)]
 Body = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=200)]
@@ -133,28 +150,21 @@ def list_announcements(_admin: str = Depends(require_admin)):
                        a.reached,
                        (SELECT count(*) FROM wasl_announcement_taps AS t
                         WHERE t.announcement_id = a.id),
-                       later.orders, later.sales, later.tapper_orders,
-                       a.sent_at + make_interval(hours => %(hours)s) > now()
+                       later.orders, later.sales
                 FROM wasl_announcements AS a
                 LEFT JOIN wasl_stores AS s ON a.url = '/store/' || s.id
                 LEFT JOIN wasl_events AS ev ON a.url = '/event/' || ev.id
                 CROSS JOIN LATERAL (
                     SELECT count(*) AS orders,
-                           coalesce(sum({amount("productValueIqd")}), 0) AS sales,
-                           count(*) FILTER (WHERE o.customer_id IN (
-                               SELECT t.customer_id FROM wasl_announcement_taps AS t
-                               WHERE t.announcement_id = a.id AND t.customer_id IS NOT NULL
-                           )) AS tapper_orders
+                           coalesce(sum({amount("productValueIqd")}), 0) AS sales
                     FROM wasl_orders AS o
                     WHERE o.deleted_at IS NULL AND o.data ->> 'source' = 'app'
                       AND o.status IS DISTINCT FROM 'Cancelled'
-                      AND o.created_at >= a.sent_at
-                      AND o.created_at < a.sent_at + make_interval(hours => %(hours)s)
+                      AND o.data ->> 'announcementId' = a.id::text
                 ) AS later
                 ORDER BY a.sent_at DESC, a.id DESC
                 LIMIT 20
-                """,
-                {"hours": AFTER_HOURS},
+                """
             )
             rows = cursor.fetchall()
             phones = phone_counts(cursor)
@@ -170,10 +180,8 @@ def list_announcements(_admin: str = Depends(require_admin)):
                 "phones": count,
                 "reached": reached,
                 "taps": taps,
-                "ordersAfter": orders,
-                "salesAfter": int(sales or 0),
-                "tapperOrders": tapper_orders,
-                "counting": counting,
+                "tapOrders": orders,
+                "tapSales": int(sales or 0),
             }
             for (
                 announcement_id,
@@ -190,12 +198,9 @@ def list_announcements(_admin: str = Depends(require_admin)):
                 taps,
                 orders,
                 sales,
-                tapper_orders,
-                counting,
             ) in rows
         ],
         "phones": phones,
-        "afterHours": AFTER_HOURS,
     }
 
 

@@ -168,22 +168,28 @@ class ResultTests(unittest.TestCase):
 
         sent = datetime(2026, 12, 15, 18, 0, tzinfo=timezone.utc)
         row = (3, "Eid", "Offers", "عيد", "عروض", "/", None, "a@b.c", sent, 120)
-        database = PretendDatabase(
-            rows=[[(*row, 110, 14, 6, 180000, 2, False)], [("en", 80), ("ar", 40)]]
-        )
+        database = PretendDatabase(rows=[[(*row, 110, 14, 2, 60000)], [("en", 80), ("ar", 40)]])
         with mock.patch.object(announcements, "open_database", database.open):
             result = announcements.list_announcements(_admin="a@b.c")
         item = result["items"][0]
         self.assertEqual(
-            (item["reached"], item["taps"], item["ordersAfter"], item["salesAfter"]),
-            (110, 14, 6, 180000),
+            (item["reached"], item["taps"], item["tapOrders"], item["tapSales"]),
+            (110, 14, 2, 60000),
         )
-        self.assertEqual((item["tapperOrders"], item["counting"]), (2, False))
-        self.assertEqual(result["afterHours"], 24)
-        sql, values = database.statements[0]
+        sql, _values = database.statements[0]
         self.assertIn("o.status IS DISTINCT FROM 'Cancelled'", sql)
-        self.assertIn("o.data ->> 'source' = 'app'", sql)
-        self.assertEqual(values, {"hours": 24})
+        # Only the orders placed in the app visit the tap opened.
+        self.assertIn("o.data ->> 'announcementId' = a.id::text", sql)
+
+    def test_an_order_keeps_a_recent_announcement(self):
+        database = PretendDatabase(one=[(3,), None])
+        with database.open() as connection:
+            with connection.cursor() as cursor:
+                self.assertEqual(announcements.check_announcement(cursor, 3), 3)
+                # Unknown or old: the order is placed, without it.
+                self.assertIsNone(announcements.check_announcement(cursor, 99))
+                self.assertIsNone(announcements.check_announcement(cursor, None))
+        self.assertEqual(len(database.statements), 2)
 
 
 if __name__ == "__main__":

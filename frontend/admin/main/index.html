@@ -1125,9 +1125,9 @@
           <button id="announce-send" class="table-action danger" type="button" hidden>Send</button>
           <h3>Announcement results</h3>
           <p>
-            For each one sent: the phones it reached, the phones that tapped it, and app orders
-            (not cancelled) in the 24 hours after it, in all and by customers who tapped it.
-            Taps count from app versions after 15 Dec 2026, once per phone.
+            For each one sent: the phones it reached, the phones that tapped it, and the orders
+            (not cancelled) placed right after a tap, before the app was closed (at most 2 hours).
+            Taps and their orders count from app versions after 15 Dec 2026, once per phone.
           </p>
           <div class="table-scroll">
             <table class="data-table">
@@ -1137,7 +1137,7 @@
                   <th scope="col">Announcement</th>
                   <th scope="col">Reached</th>
                   <th scope="col">Tapped</th>
-                  <th scope="col">Orders in 24 hours</th>
+                  <th scope="col">Orders from the tap</th>
                 </tr>
               </thead>
               <tbody id="announce-results-body"></tbody>

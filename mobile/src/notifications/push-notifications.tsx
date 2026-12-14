@@ -9,6 +9,7 @@ import { useAuth } from '@/auth/auth-context';
 import { useCart } from '@/cart/cart-context';
 import { saveCartForReminders } from '@/data/cart-reminders-api';
 import { reportAnnouncementTap, savePushDevice } from '@/data/push-api';
+import { rememberAnnouncementTap } from '@/notifications/announcement-visit';
 import { rememberPushToken, thisPhonesPushToken } from '@/notifications/push-token';
 import { useFavorites } from '@/favorites/favorites-context';
 import { useOrders } from '@/orders/orders-context';
@@ -55,6 +56,8 @@ function pageOf(notification: Notifications.Notification): string | null {
 function reportTap(notification: Notifications.Notification) {
   const id = notification.request.content.data?.announcementId;
   if (typeof id !== 'number') return;
+  // The orders placed in this visit count for it.
+  rememberAnnouncementTap(id);
   const send = (token: string | null) => {
     if (token) reportAnnouncementTap(id, token).catch(() => {});
   };
