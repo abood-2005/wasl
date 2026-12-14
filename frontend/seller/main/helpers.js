@@ -130,60 +130,16 @@ export function showMessage(selector, message, error = false) {
   element.classList.toggle("error", error);
 }
 
-// The products' value; with a coupon or Mooda points, the price before them and the
-// discounts underneath, and what Mooda pays the store for them.
+// The products' value, after every discount. The discounts and what Mooda pays the store
+// for them are in the order's details (order-details.js), not in the table.
 export function fillProductValue(cell, order) {
   cell.textContent = formatIqd(order.productValueIqd);
-  const pointsOff = order.points?.discountIqd ?? 0;
-  const bundleOff = order.bundleDiscountIqd ?? 0;
-  if (!order.discountIqd && !pointsOff && !bundleOff) return;
-  const note = document.createElement("small");
-  note.className = "coupon-note";
-  const parts = [];
-  if (bundleOff) {
-    parts.push(`${formatIqd(order.subtotalIqd)} − ${formatIqd(bundleOff)} bundle deal`);
-  }
-  if (order.discountIqd) {
-    const before = bundleOff ? "" : `${formatIqd(order.subtotalIqd)} `;
-    parts.push(
-      `${before}− ${formatIqd(order.discountIqd)} coupon ${order.coupon?.code ?? ""}`
-    );
-  }
-  if (pointsOff) {
-    const before = order.discountIqd || bundleOff ? "" : `${formatIqd(order.subtotalIqd)} `;
-    parts.push(`${before}− ${formatIqd(pointsOff)} for ${order.points.used} Mooda points`);
-  }
-  const moodaPays = (order.coupon?.moodaPaysIqd ?? 0) + (order.points?.moodaPaysIqd ?? 0);
-  if (moodaPays) parts.push(`Mooda pays you ${formatIqd(moodaPays)}`);
-  // Each part on its own, so the Arabic page translates each one.
-  parts.forEach((text, index) => {
-    if (index) note.append(" · ");
-    const part = document.createElement("span");
-    part.textContent = text;
-    note.append(part);
-  });
-  cell.append(note);
 }
 
-// The delivery fee the customer pays; with free delivery (backend/free_delivery.py), "Free
-// delivery" and the courier's fee, with what Mooda pays the store of it.
+// The delivery fee the customer pays, or "Free delivery" (backend/free_delivery.py). The
+// courier's fee and what Mooda pays of it are in the order's details.
 export function fillDeliveryFee(cell, order) {
-  if (!order.freeDelivery) {
-    cell.textContent = formatIqd(order.deliveryFeeIqd);
-    return;
-  }
-  cell.textContent = "Free delivery";
-  const note = document.createElement("small");
-  note.className = "coupon-note";
-  const courier = document.createElement("span");
-  courier.textContent = `Courier: ${formatIqd(order.freeDelivery.feeIqd)}`;
-  note.append(courier);
-  if (order.freeDelivery.moodaPaysIqd) {
-    const mooda = document.createElement("span");
-    mooda.textContent = `Mooda pays you ${formatIqd(order.freeDelivery.moodaPaysIqd)}`;
-    note.append(" · ", mooda);
-  }
-  cell.append(note);
+  cell.textContent = order.freeDelivery ? "Free delivery" : formatIqd(order.deliveryFeeIqd);
 }
 
 export function emptyRow(body, columns, message) {
