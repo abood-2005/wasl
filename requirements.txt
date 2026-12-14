@@ -12,7 +12,7 @@ openpyxl==3.1.5
 pillow==13.0.0
 qrcode==8.2
 # Encrypts the two-step sign-in keys in the database (backend/secret_box.py).
-cryptography==50.0.2
+cryptography==51.0.1
 # Claude, the Mooda app's AI (backend/ai.py).
 anthropic==2.17.0
 # Installed by the packages above; pinned so every build is identical.
