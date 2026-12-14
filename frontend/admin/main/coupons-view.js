@@ -70,6 +70,58 @@ export function usesText(coupon) {
   return `${orders} in ${stores} · ${iqd(coupon.discountGivenIqd)} off · Mooda's part ${iqd(coupon.moodaPaidIqd)}`;
 }
 
+// Why Mooda owes a store for one order, such as "Coupon EID10 · 5,000 IQD".
+function reasonText(reason) {
+  const amount = iqd(reason.moodaPaysIqd);
+  if (reason.kind === "coupon") return `Mooda coupon ${reason.code} · ${amount}`;
+  if (reason.kind === "invite code") return `Invite code ${reason.code} · ${amount}`;
+  if (reason.kind === "invite reward") return `Invite reward ${reason.code} · ${amount}`;
+  if (reason.kind === "points") return `Mooda points (${reason.used} used) · ${amount}`;
+  if (reason.kind === "free delivery") return `Free delivery · ${amount}`;
+  return amount;
+}
+
+// The orders behind what Mooda owes a store: order, placed, status, why, Mooda's part.
+function owedOrdersTable(orders, limited) {
+  const box = document.createElement("div");
+  if (!orders.length) {
+    box.textContent = "No orders.";
+    return box;
+  }
+  const table = document.createElement("table");
+  table.className = "data-table owed-orders";
+  const head = table.createTHead().insertRow();
+  for (const title of ["Order", "Placed", "Status", "Why", "Mooda pays"]) {
+    const th = document.createElement("th");
+    th.scope = "col";
+    th.textContent = title;
+    head.append(th);
+  }
+  const body = table.createTBody();
+  for (const order of orders) {
+    const row = body.insertRow();
+    row.insertCell().textContent = order.reference;
+    row.insertCell().textContent = order.placedAt
+      ? new Date(order.placedAt).toLocaleString("en-GB", { timeZone: "Asia/Baghdad" })
+      : "—";
+    row.insertCell().textContent = order.status || "New";
+    const why = row.insertCell();
+    for (const reason of order.reasons) {
+      const line = document.createElement("div");
+      line.textContent = reasonText(reason);
+      why.append(line);
+    }
+    row.insertCell().textContent = iqd(order.moodaPaysIqd);
+  }
+  box.append(table);
+  if (limited) {
+    const note = document.createElement("p");
+    note.textContent = "The newest 200 orders.";
+    box.append(note);
+  }
+  return box;
+}
+
 function emptyRow(body, columns, text) {
   const cell = body.insertRow().insertCell();
   cell.colSpan = columns;
@@ -202,9 +254,18 @@ export class CouponsView {
 
     for (const store of this.owed) {
       const row = this.owedBody.insertRow();
-      row.insertCell().textContent = store.storeDeleted
-        ? `${store.storeName} (deleted)`
-        : store.storeName;
+      const nameCell = row.insertCell();
+      nameCell.className = "owed-store";
+      nameCell.append(store.storeDeleted ? `${store.storeName} (deleted)` : store.storeName);
+      // "Why?": the orders behind the amounts, in a row under this one.
+      const why = document.createElement("button");
+      why.type = "button";
+      why.className = "table-action";
+      why.textContent = "Why?";
+      why.setAttribute("aria-expanded", "false");
+      why.setAttribute("aria-label", `Why Mooda owes ${store.storeName}`);
+      why.addEventListener("click", () => this.toggleOwed(store, row, why));
+      nameCell.append(" ", why);
       const orders = (count) => (count === 1 ? "1 order" : `${count} orders`);
       row.insertCell().textContent = store.deliveredOrders
         ? `${iqd(store.deliveredIqd)} · ${orders(store.deliveredOrders)}`
@@ -215,6 +276,31 @@ export class CouponsView {
     }
     if (!this.owed.length) {
       emptyRow(this.owedBody, 3, "Mooda doesn't owe any store for coupons or points.");
+    }
+  }
+
+  // Opens or closes the orders behind what Mooda owes `store`, under its row.
+  async toggleOwed(store, row, button) {
+    const open = row.nextElementSibling?.classList.contains("owed-detail");
+    if (open) {
+      row.nextElementSibling.remove();
+      button.setAttribute("aria-expanded", "false");
+      return;
+    }
+    button.setAttribute("aria-expanded", "true");
+    const detail = this.owedBody.insertRow(row.sectionRowIndex + 1);
+    detail.className = "owed-detail";
+    const space = detail.insertCell();
+    space.colSpan = 3;
+    space.textContent = "Loading the orders...";
+    try {
+      const result = await apiRequest(
+        `/api/admin/coupons/owed/${encodeURIComponent(store.storeId)}`
+      );
+      if (!Array.isArray(result?.orders)) throw new Error("Invalid orders response.");
+      space.replaceChildren(owedOrdersTable(result.orders, result.limited));
+    } catch (error) {
+      space.textContent = error.message || "Could not load the orders.";
     }
   }
 

@@ -1747,3 +1747,14 @@ textarea {
 #announce-send {
   margin: 12px 0 20px;
 }
+
+/* What Mooda owes stores: "Why?" opens the orders behind the amounts under the store's row. */
+.owed-store .table-action {
+  margin-inline-start: 8px;
+}
+.owed-detail > td {
+  background: #faf8f4;
+}
+.owed-orders {
+  margin: 4px 0;
+}

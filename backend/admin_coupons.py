@@ -6,7 +6,9 @@ store, or only in the stores Wasl chooses (one or several). Each order keeps the
 placed with, so changing it later only changes new orders.
 
 The page also shows what Mooda owes each store for those discounts: on delivered orders
-(the customer has paid), and on orders still on their way.
+(the customer has paid), and on orders still on their way. GET /api/admin/coupons/owed/{store_id}
+lists that store's orders behind it, each with its reasons (a Mooda coupon, an invite code or
+reward, Mooda points, free delivery) and Mooda's part of each.
 
 A deleted coupon, or one whose last day has passed, drops off the main list and shows in
 the Database page instead (archivedItems).
@@ -128,6 +130,53 @@ OWED_SQL = f"""
     GROUP BY o.store_id, s.name, s.deleted_at
     ORDER BY s.name
 """
+
+# The orders of one store behind what Mooda owes it, newest first (the same orders as above).
+MOST_OWED_ORDERS = 200
+OWED_ORDERS_SQL = f"""
+    SELECT o.reference, o.status, o.data, c.invite_of IS NOT NULL, c.for_customer IS NOT NULL
+    FROM wasl_orders AS o
+    LEFT JOIN wasl_coupons AS c ON c.id = o.coupon_id
+    WHERE o.store_id = %s
+      AND (o.coupon_id IS NOT NULL OR o.data ? 'points' OR o.data ? 'freeDelivery')
+      AND {MOODA_PAYS} > 0
+      AND o.deleted_at IS NULL
+      AND o.status IS DISTINCT FROM 'Cancelled'
+    ORDER BY o.created_at DESC NULLS LAST, o.reference DESC
+    LIMIT {MOST_OWED_ORDERS}
+"""
+
+
+def mooda_part(part) -> int:
+    return int((part or {}).get("moodaPaysIqd") or 0) if isinstance(part, dict) else 0
+
+
+def owed_order_json(row) -> dict:
+    """One order and why Mooda owes the store for it: each Mooda-paid discount, with its part."""
+    reference, status_text, data, invite_code, invite_reward = row
+    data = data or {}
+    reasons = []
+    coupon = data.get("coupon")
+    if mooda_part(coupon):
+        kind = "invite code" if invite_code else "invite reward" if invite_reward else "coupon"
+        reasons.append(
+            {"kind": kind, "code": coupon.get("code"), "moodaPaysIqd": mooda_part(coupon)}
+        )
+    points = data.get("points")
+    if mooda_part(points):
+        reasons.append(
+            {"kind": "points", "used": points.get("used"), "moodaPaysIqd": mooda_part(points)}
+        )
+    free = data.get("freeDelivery")
+    if mooda_part(free):
+        reasons.append({"kind": "free delivery", "moodaPaysIqd": mooda_part(free)})
+    return {
+        "reference": reference,
+        "status": status_text,
+        "placedAt": data.get("createdAt"),
+        "reasons": reasons,
+        "moodaPaysIqd": sum(reason["moodaPaysIqd"] for reason in reasons),
+    }
 
 
 def coupon_json(row) -> dict:
@@ -254,6 +303,16 @@ def list_mooda_coupons(email: str = Depends(require_admin)):
         "archivedItems": [coupon for coupon in coupons if coupon["deleted"] or coupon["expired"]],
         "owed": owed,
     }
+
+
+@router.get("/coupons/owed/{store_id}")
+def list_owed_orders(store_id: str, email: str = Depends(require_admin)):
+    """Why Mooda owes a store: its orders with a Mooda-paid discount, newest first."""
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(OWED_ORDERS_SQL, (store_id,))
+            orders = [owed_order_json(row) for row in cursor.fetchall()]
+    return {"orders": orders, "limited": len(orders) == MOST_OWED_ORDERS}
 
 
 @router.post("/coupons", status_code=status.HTTP_201_CREATED)
