@@ -26,12 +26,28 @@ const SHOWN = {
 
 const number = (value) => (value === null || value === undefined ? DASH : String(value));
 
-// Text the seller typed (names, SKUs, colours): never translated.
+// Text the seller typed (names, SKUs): never translated.
 function own(text, tag = "span") {
   const element = document.createElement(tag);
   element.setAttribute("translate", "no");
   element.textContent = text || DASH;
   return element;
+}
+
+// Colours come from the site's colour list, so the Arabic page translates them: each one in
+// its own element, as the page translates whole texts only.
+function colorsCell(cell, colors) {
+  if (!colors.length) {
+    cell.textContent = DASH;
+    return;
+  }
+  const comma = window.moodaLanguage === "ar" ? "، " : ", ";
+  colors.forEach((color, index) => {
+    const name = document.createElement("span");
+    name.textContent = color;
+    if (index) cell.append(comma);
+    cell.append(name);
+  });
 }
 
 function nameCell(cell, product) {
@@ -55,7 +71,7 @@ function openDetails(product) {
   body.replaceChildren();
   for (const piece of product.pieces) {
     const row = body.insertRow();
-    row.insertCell().append(own(piece.color));
+    colorsCell(row.insertCell(), piece.color ? [piece.color] : []);
     row.insertCell().textContent = piece.size ?? DASH;
     row.insertCell().textContent = number(piece.sold);
     row.insertCell().textContent = number(piece.left);
@@ -94,7 +110,7 @@ export const restockMethods = {
       if (product.deleted) row.className = "product-sales-gone";
       nameCell(row.insertCell(), product);
       row.insertCell().append(own(product.sku));
-      row.insertCell().append(own(product.colors.join(", ")));
+      colorsCell(row.insertCell(), product.colors);
       row.insertCell().textContent = number(product.sold);
       row.insertCell().textContent = number(product.left);
       if (product.pieces.length) {
