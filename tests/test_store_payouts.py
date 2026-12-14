@@ -152,9 +152,11 @@ class MoneyReportTests(unittest.TestCase):
             mock.patch.object(admin_money_report, "open_database", database.open),
             mock.patch.object(admin_money_report, "baghdad_today", return_value=TODAY),
         ):
-            result = admin_money_report.money_report(months=2, _admin="admin@mooda.company")
-        december, november = result["months"]
-        self.assertEqual(december["month"], "2026-12")
+            result = admin_money_report.money_report(
+                by="month", count=2, _admin="admin@mooda.company"
+            )
+        december, november = result["periods"]
+        self.assertEqual(december["period"], "2026-12")
         self.assertEqual((december["discountsIqd"], december["moodaPaidIqd"]), (30000, 9000))
         self.assertEqual(december["storesPaidIqd"], 21000)
         self.assertEqual(december["subscriptionsIqd"], 50000)
@@ -162,6 +164,31 @@ class MoneyReportTests(unittest.TestCase):
         self.assertEqual(november["deliveredOrders"], 0)
         self.assertEqual(result["owedNow"], {"deliveredIqd": 10000, "onTheWayIqd": 6000})
         self.assertEqual(database.statements[0][1], (date(2026, 11, 1),))
+
+    def test_weeks_saturday_to_friday(self):
+        # Tuesday 15 December 2026: its week started on Saturday 12 December.
+        self.assertEqual(admin_money_report.first_week(TODAY, 1), date(2026, 12, 12))
+        self.assertEqual(admin_money_report.first_week(date(2026, 12, 12), 2), date(2026, 12, 5))
+        self.assertEqual(
+            admin_money_report.week_keys(date(2026, 12, 5), 2), ["2026-12-12", "2026-12-05"]
+        )
+        self.assertIn("% 7", admin_money_report.period_of("paid_on", "week"))
+        database = Database(
+            one=[(0, 0)],
+            many=[[("2026-12-12", 2, 2, 50000, 6000, 3000, 3000)], [], [("2026-12-05", 7000)]],
+        )
+        with (
+            mock.patch.object(admin_money_report, "open_database", database.open),
+            mock.patch.object(admin_money_report, "baghdad_today", return_value=TODAY),
+        ):
+            result = admin_money_report.money_report(
+                by="week", count=2, _admin="admin@mooda.company"
+            )
+        this_week, last_week = result["periods"]
+        self.assertEqual((this_week["period"], this_week["moodaPaidIqd"]), ("2026-12-12", 3000))
+        self.assertEqual(last_week["paidToStoresIqd"], 7000)
+        self.assertEqual(result["by"], "week")
+        self.assertEqual(database.statements[0][1], (date(2026, 12, 5),))
 
 
 class SubscriptionPaymentTests(unittest.TestCase):
