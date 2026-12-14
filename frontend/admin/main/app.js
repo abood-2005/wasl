@@ -497,8 +497,10 @@ async function loadStoresFromCloud({ background = false } = {}) {
 
 loadStoresFromCloud();
 
-const couponsView = new CouponsView(document.querySelector('[data-view="coupons"]'), () =>
-  storeService.listStores()
+const couponsView = new CouponsView(
+  document.querySelector('[data-view="coupons"]'),
+  () => storeService.listStores(),
+  document.querySelector('[data-view="settlements"]')
 );
 document.querySelector('[data-page="coupons"]').addEventListener("click", () => {
   couponsView.load();
@@ -512,11 +514,13 @@ document.querySelector('[data-page="analytics"]').addEventListener("click", () =
   searchReportView.load();
 });
 
-// Settlements: money by month or week (money-report-view.js).
+// Settlements: what Mooda owes stores and the payments to them (coupons-view.js), and money
+// by month or week (money-report-view.js).
 const moneyReportView = new MoneyReportView(document.querySelector('[data-view="settlements"]'));
-document
-  .querySelector('[data-page="settlements"]')
-  .addEventListener("click", () => moneyReportView.load());
+document.querySelector('[data-page="settlements"]').addEventListener("click", () => {
+  couponsView.load(false);
+  moneyReportView.load();
+});
 
 const securityView = new SecurityView(document.querySelector('[data-view="security"]'));
 // Fresh lists each time the page is opened.

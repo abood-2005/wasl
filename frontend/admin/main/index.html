@@ -678,42 +678,6 @@
             </table>
           </div>
 
-          <h3>What Mooda owes stores</h3>
-          <div class="table-scroll">
-            <table class="data-table">
-              <thead>
-                <tr>
-                  <th scope="col">Store</th>
-                  <th scope="col">Delivered</th>
-                  <th scope="col">On the way</th>
-                </tr>
-              </thead>
-              <tbody id="coupon-owed-body"></tbody>
-            </table>
-          </div>
-          <p>
-            Mark paid records that Mooda paid a store its part of delivered orders; those orders
-            then leave what Mooda owes. The store sees the same amounts and its payments on the
-            seller site (Settlements).
-          </p>
-
-          <h3>Payments to stores</h3>
-          <div class="table-scroll">
-            <table class="data-table">
-              <thead>
-                <tr>
-                  <th scope="col">Paid on</th>
-                  <th scope="col">Store</th>
-                  <th scope="col">Amount</th>
-                  <th scope="col">Note</th>
-                  <th scope="col">Saved by</th>
-                  <th scope="col">Action</th>
-                </tr>
-              </thead>
-              <tbody id="coupon-payout-body"></tbody>
-            </table>
-          </div>
-
           <details class="collapsible-section">
           <summary><h3>Mooda points</h3></summary>
           <p id="points-summary" role="status"></p>
@@ -1601,9 +1565,46 @@
         <section data-view="settlements" class="settlements-page" hidden>
           <h2>Settlements</h2>
           <p>
-            Mooda's money by month or week: sales, delivery fees, discounts and who paid them,
-            subscriptions, and what Mooda paid to stores.
+            What Mooda owes each store for coupons and points, the payments made to stores, and
+            Mooda's money by month or week.
           </p>
+          <p id="settlement-message" role="status"></p>
+          <h3>What Mooda owes stores</h3>
+          <div class="table-scroll">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th scope="col">Store</th>
+                  <th scope="col">Delivered</th>
+                  <th scope="col">On the way</th>
+                </tr>
+              </thead>
+              <tbody id="coupon-owed-body"></tbody>
+            </table>
+          </div>
+          <p>
+            Mark paid records that Mooda paid a store its part of delivered orders; those orders
+            then leave what Mooda owes. The store sees the same amounts and its payments on the
+            seller site (Settlements).
+          </p>
+
+          <h3>Payments to stores</h3>
+          <div class="table-scroll">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th scope="col">Paid on</th>
+                  <th scope="col">Store</th>
+                  <th scope="col">Amount</th>
+                  <th scope="col">Note</th>
+                  <th scope="col">Saved by</th>
+                  <th scope="col">Action</th>
+                </tr>
+              </thead>
+              <tbody id="coupon-payout-body"></tbody>
+            </table>
+          </div>
+
           <div class="money-report" id="money-report">
             <div class="money-report-heading">
               <h3>Money by month or week</h3>
@@ -1626,7 +1627,7 @@
               Orders marked Delivered in each month or week (Baghdad time), from the app and the seller
               sites. Sales: what customers paid for products, after every discount. Discounts are
               split by who pays them. Subscriptions: cycles marked paid in it. Paid to
-              stores: Mooda's part of discounts, paid with Mark paid on the Mooda coupons page.
+              stores: Mooda's part of discounts, paid with Mark paid above.
             </p>
             <p id="money-report-owed" role="status"></p>
             <div class="table-scroll">

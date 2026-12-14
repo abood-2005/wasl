@@ -129,15 +129,17 @@ function emptyRow(body, columns, text) {
 }
 
 export class CouponsView {
-  // `getStores`: the stores a coupon can be made for (not deleted ones).
-  constructor(section, getStores) {
+  // `getStores`: the stores a coupon can be made for (not deleted ones). `settlements`: the
+  // Settlements page, with What Mooda owes stores and Payments to stores.
+  constructor(section, getStores, settlements) {
     this.section = section;
     this.getStores = getStores;
     this.form = section.querySelector("#coupon-form");
     this.showButton = section.querySelector("#show-coupon-form");
     this.body = section.querySelector("#coupon-table-body");
-    this.owedBody = section.querySelector("#coupon-owed-body");
-    this.payoutBody = section.querySelector("#coupon-payout-body");
+    this.owedBody = settlements.querySelector("#coupon-owed-body");
+    this.payoutBody = settlements.querySelector("#coupon-payout-body");
+    this.payMessage = settlements.querySelector("#settlement-message");
     this.payouts = [];
     this.message = section.querySelector("#coupon-message");
     this.formMessage = section.querySelector("#coupon-form-message");
@@ -174,13 +176,22 @@ export class CouponsView {
     this.message.classList.toggle("error", isError);
   }
 
-  async load() {
+  // Settlements: what Mooda owes stores and the payments to them.
+  showPayMessage(text, isError = false) {
+    this.payMessage.textContent = text;
+    this.payMessage.classList.toggle("error", isError);
+  }
+
+  // `withExtras`: also Mooda points, invites and free delivery (the coupons page only).
+  async load(withExtras = true) {
     // Only the first load shows "Loading coupons...". Later ones keep the list on
     // screen and redraw only when a coupon or an amount owed has changed.
     const refreshing = this.state === "ready";
-    this.points.load();
-    this.invites.load();
-    this.freeDelivery.load();
+    if (withExtras) {
+      this.points.load();
+      this.invites.load();
+      this.freeDelivery.load();
+    }
     if (!refreshing) {
       this.state = "loading";
       this.render();
@@ -199,6 +210,7 @@ export class CouponsView {
       this.state = "ready";
     } catch (error) {
       this.showMessage(error.message || "Could not load coupons.", true);
+      this.showPayMessage(error.message || "Could not load what Mooda owes stores.", true);
       // A failed refresh keeps the list already shown, with the error above it.
       if (refreshing) return;
       this.state = "error";
@@ -211,10 +223,10 @@ export class CouponsView {
     this.owedBody.replaceChildren();
     this.payoutBody.replaceChildren();
     if (this.state !== "ready") {
-      const text = this.state === "error" ? "Could not load coupons." : "Loading coupons...";
-      emptyRow(this.body, 7, text);
-      emptyRow(this.owedBody, 3, text);
-      emptyRow(this.payoutBody, 6, text);
+      const failed = this.state === "error";
+      emptyRow(this.body, 7, failed ? "Could not load coupons." : "Loading coupons...");
+      emptyRow(this.owedBody, 3, failed ? "Could not load." : "Loading...");
+      emptyRow(this.payoutBody, 6, failed ? "Could not load." : "Loading...");
       return;
     }
 
@@ -366,8 +378,8 @@ export class CouponsView {
           method: "POST",
           body: { expectedIqd: store.deliveredIqd, paidOn: day.value, note: note.value.trim() }
         });
-        this.showMessage(`Saved: ${iqd(store.deliveredIqd)} paid to ${store.storeName}.`);
-        await this.load();
+        this.showPayMessage(`Saved: ${iqd(store.deliveredIqd)} paid to ${store.storeName}.`);
+        await this.load(false);
       } catch (error) {
         message.textContent = error.message || "Could not save the payment.";
         save.disabled = false;
@@ -390,10 +402,10 @@ export class CouponsView {
       await apiRequest(`/api/admin/coupons/payouts/${encodeURIComponent(payout.id)}`, {
         method: "DELETE"
       });
-      this.showMessage(`The payment to ${payout.storeName} was undone.`);
-      await this.load();
+      this.showPayMessage(`The payment to ${payout.storeName} was undone.`);
+      await this.load(false);
     } catch (error) {
-      this.showMessage(error.message || "Could not undo the payment.", true);
+      this.showPayMessage(error.message || "Could not undo the payment.", true);
       button.disabled = false;
     }
   }
