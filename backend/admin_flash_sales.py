@@ -4,16 +4,17 @@ GET /api/admin/flash-sales  -> {"homeSection", "running", "scheduled"}
 PUT /api/admin/flash-sales  {"homeSection": true|false}
 
 Off: the app's Home hides the row. Sellers' flash sales still run and their prices still
-apply; only the row is hidden.
+apply; only the row is hidden. The switch keeps who changed it last (changed_by); the change
+goes to the API log, like the other whole-app settings (the activity log is per store).
 """
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, ConfigDict
 
-from backend.admin_activity import record_admin_activity
 from backend.auth import require_admin
 from backend.database import open_database
 from backend.flash_sales import HOME_SWITCH, home_section_on
+from backend.observability import log_event
 
 router = APIRouter(prefix="/api/admin/flash-sales", tags=["admin"])
 
@@ -55,11 +56,11 @@ def set_flash_sales_switch(request: SwitchRequest, admin: str = Depends(require_
                 """,
                 (HOME_SWITCH, request.homeSection, admin),
             )
-            record_admin_activity(
-                cursor,
-                None,
-                admin,
-                "Flash sales on Home",
-                "Turned on." if request.homeSection else "Turned off.",
-            )
-            return flash_sales_state(cursor)
+            state = flash_sales_state(cursor)
+    log_event(
+        "flash_sales_home_switch",
+        "Admin turned the Home flash sale row " + ("on" if request.homeSection else "off"),
+        actor="admin",
+        on=request.homeSection,
+    )
+    return state

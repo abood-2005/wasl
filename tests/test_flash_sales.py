@@ -246,5 +246,40 @@ class MigrationTests(unittest.TestCase):
         self.assertIn("('flash_sales_home', true)", text)
 
 
+class HomeSwitchTests(unittest.TestCase):
+    def test_turning_off_saves_without_a_store(self):
+        from backend import admin_flash_sales
+
+        statements = []
+
+        class Cursor:
+            def execute(self, sql, values=None):
+                statements.append((" ".join(sql.split()), values))
+
+            def fetchone(self):
+                return (False,) if "SELECT is_on" in statements[-1][0] else (1, 0)
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+        database = mock.MagicMock()
+        database.return_value.__enter__.return_value.cursor.return_value = Cursor()
+        request = admin_flash_sales.SwitchRequest(homeSection=False)
+        with (
+            mock.patch.object(admin_flash_sales, "open_database", database),
+            mock.patch.object(admin_flash_sales, "log_event") as logged,
+        ):
+            state = admin_flash_sales.set_flash_sales_switch(request, admin="admin@mooda.company")
+        self.assertEqual(state, {"homeSection": False, "running": 1, "scheduled": 0})
+        self.assertIn("INSERT INTO wasl_app_switches", statements[0][0])
+        self.assertEqual(statements[0][1][1:], (False, "admin@mooda.company"))
+        # Nothing for the per-store activity log, which needs a store.
+        self.assertFalse(any("wasl_admin_activity" in sql for sql, _ in statements))
+        logged.assert_called_once()
+
+
 if __name__ == "__main__":
     unittest.main()
