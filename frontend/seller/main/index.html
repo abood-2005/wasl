@@ -621,8 +621,14 @@
               </p>
               <div class="form-grid">
                 <label
-                  >Discount (%)
-                  <input name="percent" type="number" min="5" max="90" step="1" required
+                  >Discount<select name="kind">
+                    <option value="percent">Percent off</option>
+                    <option value="amount">Amount off (IQD)</option>
+                  </select></label
+                >
+                <label
+                  ><span id="flash-sale-value-label">Percent off (5 to 90)</span
+                  ><input name="value" type="number" min="5" max="90" step="1" required
                 /></label>
                 <label
                   >Limited quantity (optional)

@@ -3,7 +3,8 @@ for a set number of pieces. backend/flash_sales.py starts and ends them.
 
 GET  /api/store/flash-sales               the store's scheduled and running sales, and the
                                           ones that ended in the last 30 days
-POST /api/store/flash-sales               {productId, percent, startsAt, endsAt, quantity}
+POST /api/store/flash-sales               {productId, percent or amountIqd, startsAt, endsAt,
+                                           quantity}
 POST /api/store/flash-sales/{id}/end      ends a running sale now, or cancels a scheduled one
 """
 
@@ -13,7 +14,14 @@ from typing import Annotated
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Response, status
 from psycopg.errors import UniqueViolation
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    model_validator,
+)
 
 from backend import flash_sales
 from backend.auth import require_permission
@@ -35,11 +43,21 @@ class FlashSaleRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     productId: Id
-    percent: int = Field(strict=True, ge=flash_sales.MIN_PERCENT, le=flash_sales.MAX_PERCENT)
+    # One of them: percent off, or IQD off.
+    percent: int | None = Field(
+        default=None, strict=True, ge=flash_sales.MIN_PERCENT, le=flash_sales.MAX_PERCENT
+    )
+    amountIqd: int | None = Field(default=None, strict=True, ge=250, le=100_000_000)
     startsAt: AwareDatetime
     endsAt: AwareDatetime
     # Null: no limit, the sale runs until its end time.
     quantity: int | None = Field(default=None, strict=True, ge=1, le=100_000)
+
+    @model_validator(mode="after")
+    def one_discount(self):
+        if (self.percent is None) == (self.amountIqd is None):
+            raise ValueError("Give the discount as a percent or as an amount.")
+        return self
 
 
 def sale_json(row) -> dict:
@@ -57,6 +75,7 @@ def sale_json(row) -> dict:
         flash_price,
         price_now,
         end_reason,
+        amount,
     ) = row
     return {
         "id": sale_id,
@@ -65,6 +84,8 @@ def sale_json(row) -> dict:
         "sku": sku,
         "state": state,
         "percent": percent,
+        # IQD off instead of a percent; null for a percent sale.
+        "amountIqd": amount,
         "startsAt": starts_at.isoformat(),
         "endsAt": ends_at.isoformat(),
         "quantity": limit,
@@ -72,14 +93,14 @@ def sale_json(row) -> dict:
         # Running or ended: the price it had. Scheduled: today's price with the discount.
         "flashPriceIqd": flash_price
         if flash_price is not None
-        else flash_sales.flash_price(price_now, percent),
+        else flash_sales.flash_price(price_now, percent, amount),
         "endReason": end_reason,
     }
 
 
 SALE_SELECT = """
     SELECT f.id, f.product_id, p.name, p.sku, f.state, f.percent, f.starts_at, f.ends_at,
-           f.quantity_limit, f.sold, f.flash_price, p.price_iqd, f.end_reason
+           f.quantity_limit, f.sold, f.flash_price, p.price_iqd, f.end_reason, f.amount_iqd
     FROM wasl_flash_sales AS f
     JOIN wasl_products AS p ON p.store_id = f.store_id AND p.id = f.product_id
 """
@@ -139,7 +160,7 @@ def create_flash_sale(
             if product is None:
                 raise HTTPException(status_code=404, detail="Product not found.")
             name, sku, price = product
-            new_price = flash_sales.flash_price(price, request.percent)
+            new_price = flash_sales.flash_price(price, request.percent, request.amountIqd)
             if new_price is None:
                 raise HTTPException(
                     status_code=422,
@@ -149,14 +170,16 @@ def create_flash_sale(
                 cursor.execute(
                     """
                     INSERT INTO wasl_flash_sales
-                        (id, store_id, product_id, percent, starts_at, ends_at, quantity_limit)
-                    VALUES (%s, %s, %s, %s, %s, %s, %s)
+                        (id, store_id, product_id, percent, amount_iqd, starts_at, ends_at,
+                         quantity_limit)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
                     """,
                     (
                         sale_id,
                         identity["store_id"],
                         request.productId,
                         request.percent,
+                        request.amountIqd,
                         starts_at,
                         request.endsAt,
                         request.quantity,
@@ -171,7 +194,7 @@ def create_flash_sale(
                 cursor,
                 identity,
                 "Flash sale added",
-                f"{name} ({sku}): {request.percent}% off, {iqd(price)} → {iqd(new_price)}, "
+                f"{name} ({sku}): {flash_sales.discount_text(request.percent, request.amountIqd)}, {iqd(price)} → {iqd(new_price)}, "
                 f"{starts_at.isoformat(timespec='minutes')} to "
                 f"{request.endsAt.isoformat(timespec='minutes')}"
                 + (f", {request.quantity} pieces." if request.quantity else "."),

@@ -39,13 +39,23 @@ class FlashLimit(Exception):
         self.left = left
 
 
-def flash_price(price, percent: int) -> int | None:
-    """`percent` off `price`, rounded down to PRICE_STEP; None when that leaves no price or
-    no discount."""
+def flash_price(price, percent: int | None, amount: int | None = None) -> int | None:
+    """`percent` off `price`, or `amount` IQD off it (a sale has one of them), rounded down to
+    PRICE_STEP; None when that leaves no price or no discount."""
     if isinstance(price, bool) or not isinstance(price, int):
         return None
-    cut = price * (100 - percent) // 100 // PRICE_STEP * PRICE_STEP
+    if amount is not None:
+        cut = (price - amount) // PRICE_STEP * PRICE_STEP
+    elif percent is not None:
+        cut = price * (100 - percent) // 100 // PRICE_STEP * PRICE_STEP
+    else:
+        return None
     return cut if 0 < cut < price else None
+
+
+def discount_text(percent: int | None, amount: int | None) -> str:
+    """'20% off' or '5,000 IQD off', for activity logs."""
+    return f"{amount:,} IQD off" if amount is not None else f"{percent}% off"
 
 
 def flash_json(data: dict, price, now: datetime | None = None) -> dict | None:
@@ -111,7 +121,8 @@ def save_product(cursor, store_id: str, product_id: str, changes: dict) -> None:
 
 def lock_sale(cursor, sale_id: str):
     """The sale, locked: (store_id, product_id, state, percent, quantity_limit, sold,
-    starts_at, ends_at, original_price, original_was, flash_price). Locks its product first,
+    starts_at, ends_at, original_price, original_was, flash_price, amount_iqd). Locks its
+    product first,
     as orders do, so the two never wait for each other."""
     cursor.execute("SELECT store_id, product_id FROM wasl_flash_sales WHERE id = %s", (sale_id,))
     found = cursor.fetchone()
@@ -121,7 +132,7 @@ def lock_sale(cursor, sale_id: str):
     cursor.execute(
         """
         SELECT store_id, product_id, state, percent, quantity_limit, sold, starts_at, ends_at,
-               original_price, original_was, flash_price
+               original_price, original_was, flash_price, amount_iqd
         FROM wasl_flash_sales WHERE id = %s FOR UPDATE
         """,
         (sale_id,),
@@ -141,7 +152,7 @@ def start_sale(cursor, sale_id: str) -> tuple[str, str, int] | None:
         return None
     data, deleted_at = product
     price = data.get("priceIqd")
-    new_price = flash_price(price, percent)
+    new_price = flash_price(price, percent, sale[11])
     reason = (
         "time passed"
         if ends_at <= now

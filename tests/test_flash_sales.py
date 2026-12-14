@@ -45,6 +45,13 @@ class PriceTests(unittest.TestCase):
         self.assertEqual(flash_sales.flash_price(29900, 15), 25250)
         self.assertEqual(flash_sales.flash_price(1000, 10), 750)
 
+    def test_amount_off(self):
+        self.assertEqual(flash_sales.flash_price(30000, None, 5000), 25000)
+        # Rounded down: at least the amount comes off.
+        self.assertEqual(flash_sales.flash_price(30000, None, 4900), 25000)
+        self.assertIsNone(flash_sales.flash_price(30000, None, 30000))
+        self.assertEqual(flash_sales.flash_price(30000, None, 100), 29750)
+
     def test_no_price_or_no_discount(self):
         self.assertIsNone(flash_sales.flash_price(200, 50))
         self.assertIsNone(flash_sales.flash_price(250, 5))
@@ -79,7 +86,7 @@ def sale_row(state="scheduled", starts=PAST, ends=SOON, limit=None, sold=0):
     # store, product, state, percent, limit, sold, starts, ends, original price/was, flash
     flash = 24000 if state == "running" else None
     original = 30000 if state == "running" else None
-    return ("s1", "p1", state, 20, limit, sold, starts, ends, original, None, flash)
+    return ("s1", "p1", state, 20, limit, sold, starts, ends, original, None, flash, None)
 
 
 class StartEndTests(unittest.TestCase):
@@ -188,9 +195,14 @@ class SellerTests(unittest.TestCase):
             {"percent": 91},
             {"quantity": 0},
             {"startsAt": "2026-12-14T10:00"},
+            # One discount: a percent or an amount, not both or neither.
+            {"amountIqd": 5000},
+            {"percent": None},
+            {"percent": None, "amountIqd": 100},
         ):
             with self.assertRaises(ValidationError):
                 self.request(**wrong)
+        self.assertEqual(self.request(percent=None, amountIqd=5000).amountIqd, 5000)
         for request in (
             self.request(endsAt=SOON.isoformat()),
             self.request(endsAt=(SOON + timedelta(days=8)).isoformat()),
@@ -221,6 +233,11 @@ class AdminTests(unittest.TestCase):
 
 
 class MigrationTests(unittest.TestCase):
+    def test_amount_column(self):
+        with open("migration/versions/0072_flash_sale_amount.py", encoding="utf-8") as file:
+            text = file.read()
+        self.assertIn("CHECK ((percent IS NULL) <> (amount_iqd IS NULL))", text)
+
     def test_one_sale_per_product_and_store_rows(self):
         with open("migration/versions/0070_flash_sales.py", encoding="utf-8") as file:
             text = file.read()

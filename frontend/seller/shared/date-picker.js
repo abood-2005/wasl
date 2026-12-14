@@ -272,7 +272,10 @@ function createPicker(kind, start, end, placeholder) {
     popover.setAttribute("role", "dialog");
     popover.setAttribute("aria-label", dialogName);
     popover.addEventListener("keydown", onKeydown);
-    document.body.append(popover);
+    // Inside an open dialog (such as the flash sale form), the calendar goes in the dialog:
+    // a dialog shows above everything else on the page, so one on the page would be hidden
+    // behind it.
+    (trigger.closest("dialog[open]") ?? document.body).append(popover);
     build();
     place();
 

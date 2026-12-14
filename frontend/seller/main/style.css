@@ -1911,6 +1911,9 @@ html[dir="rtl"] .customer-phone {
   margin: 4px 0 8px;
   font-weight: bold;
 }
+.flash-sale-line::before {
+  content: "⚡ ";
+}
 .flash-sale-running {
   color: #c62828;
 }

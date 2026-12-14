@@ -30,20 +30,24 @@ function when(iso) {
   return `${parts.day}/${parts.month} ${parts.hour}:${parts.minute}`;
 }
 
-// The same rule as the API (flash_sales.flash_price): rounded down to 250 IQD.
-function flashPrice(price, percent) {
-  const cut = Math.floor((price * (100 - percent)) / 100 / PRICE_STEP) * PRICE_STEP;
+// The same rule as the API (flash_sales.flash_price): `value` percent or IQD off, rounded
+// down to 250 IQD.
+function flashPrice(price, kind, value) {
+  const cut =
+    kind === "amount"
+      ? Math.floor((price - value) / PRICE_STEP) * PRICE_STEP
+      : Math.floor((price * (100 - value)) / 100 / PRICE_STEP) * PRICE_STEP;
   return cut > 0 && cut < price ? cut : null;
 }
 
+// Short, on the card: "−20% · Until 15/12 15:31 · 7/7 left" (the ⚡ comes from the style).
 function saleLine(sale) {
-  const text =
-    sale.state === "running"
-      ? `Flash sale ${sale.percent}% off until ${when(sale.endsAt)}`
-      : `Flash sale ${sale.percent}% off from ${when(sale.startsAt)} to ${when(sale.endsAt)}`;
-  return sale.quantity
-    ? `${text} · ${sale.quantity - sale.sold} of ${sale.quantity} left at this price`
-    : text;
+  const parts = [
+    sale.amountIqd ? `−${formatIqd(sale.amountIqd)}` : `−${sale.percent}%`,
+    sale.state === "running" ? `Until ${when(sale.endsAt)}` : `From ${when(sale.startsAt)}`
+  ];
+  if (sale.quantity) parts.push(`${sale.quantity - sale.sold}/${sale.quantity} left`);
+  return parts.join(" · ");
 }
 
 export const flashSaleMethods = {
@@ -67,6 +71,8 @@ export const flashSaleMethods = {
       const line = document.createElement("p");
       line.className = `flash-sale-line flash-sale-${sale.state}`;
       line.textContent = saleLine(sale);
+      line.title =
+        sale.state === "running" ? "Flash sale running" : `Flash sale until ${when(sale.endsAt)}`;
       copy.append(line);
     }
     if (!this.can("productWrite")) return;
@@ -95,14 +101,33 @@ export const flashSaleMethods = {
       new Date(now.getTime() + 24 * 60 * 60 * 1000)
     );
     showMessage("#flash-sale-message", "");
-    this.showFlashPrice();
+    this.showFlashKind();
     dialog.showModal();
+  },
+
+  // Percent off or IQD off: the value field's label and limits follow.
+  showFlashKind() {
+    const form = document.querySelector("#flash-sale-form");
+    const amount = form.elements.namedItem("kind").value === "amount";
+    const value = form.elements.namedItem("value");
+    value.min = amount ? "250" : "5";
+    value.max = amount ? "" : "90";
+    value.step = amount ? "250" : "1";
+    document.querySelector("#flash-sale-value-label").textContent = amount
+      ? "IQD off"
+      : "Percent off (5 to 90)";
+    this.showFlashPrice();
   },
 
   showFlashPrice() {
     const product = this.flashSaleProduct;
-    const percent = Number(document.querySelector("#flash-sale-form").elements.namedItem("percent").value);
-    const price = product && Number.isInteger(percent) ? flashPrice(product.priceIqd, percent) : null;
+    const form = document.querySelector("#flash-sale-form");
+    const kind = form.elements.namedItem("kind").value;
+    const value = Number(form.elements.namedItem("value").value);
+    const price =
+      product && Number.isInteger(value) && value > 0
+        ? flashPrice(product.priceIqd, kind, value)
+        : null;
     document.querySelector("#flash-sale-preview").textContent =
       price === null
         ? `Price now: ${formatIqd(product?.priceIqd ?? 0)}`
@@ -113,7 +138,8 @@ export const flashSaleMethods = {
     event.preventDefault();
     const form = event.currentTarget;
     const data = new FormData(form);
-    const percent = Number(data.get("percent"));
+    const kind = data.get("kind") === "amount" ? "amount" : "percent";
+    const value = Number(data.get("value"));
     const startsAt = new Date(String(data.get("startsAt") ?? ""));
     const endsAt = new Date(String(data.get("endsAt") ?? ""));
     const quantityText = String(data.get("quantity") ?? "").trim();
@@ -121,9 +147,11 @@ export const flashSaleMethods = {
     const product = this.flashSaleProduct;
 
     let problem = "";
-    if (!Number.isInteger(percent) || percent < 5 || percent > 90)
+    if (kind === "percent" && (!Number.isInteger(value) || value < 5 || value > 90))
       problem = "Choose a discount from 5% to 90%.";
-    else if (flashPrice(product.priceIqd, percent) === null)
+    else if (kind === "amount" && (!Number.isInteger(value) || value < 250))
+      problem = "Enter the IQD off, 250 or more.";
+    else if (flashPrice(product.priceIqd, kind, value) === null)
       problem = "This discount leaves no price. Choose a smaller discount.";
     else if (Number.isNaN(startsAt.getTime()) || Number.isNaN(endsAt.getTime()))
       problem = "Choose when it starts and ends.";
@@ -146,7 +174,7 @@ export const flashSaleMethods = {
         method: "POST",
         body: {
           productId: product.id,
-          percent,
+          ...(kind === "amount" ? { amountIqd: value } : { percent: value }),
           startsAt: startsAt.toISOString(),
           endsAt: endsAt.toISOString(),
           quantity
@@ -182,7 +210,8 @@ export function bindFlashSales(portal) {
   const dialog = document.querySelector("#flash-sale-dialog");
   const form = document.querySelector("#flash-sale-form");
   form.addEventListener("submit", (event) => portal.saveFlashSale(event));
-  form.elements.namedItem("percent").addEventListener("input", () => portal.showFlashPrice());
+  form.elements.namedItem("kind").addEventListener("change", () => portal.showFlashKind());
+  form.elements.namedItem("value").addEventListener("input", () => portal.showFlashPrice());
   for (const id of ["#flash-sale-close", "#flash-sale-cancel"]) {
     document.querySelector(id).addEventListener("click", () => dialog.close());
   }

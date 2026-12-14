@@ -427,6 +427,9 @@ window.moodaArabic = {
     "With a limited quantity, the sale ends as soon as that many pieces are ordered in the app. A flash sale lasts at most 7 days, and the price can't be edited while it runs.":
       "مع كمية محدودة، ينتهي العرض فور طلب هذا العدد من القطع في التطبيق. يستمر العرض الخاطف 7 أيام كحد أقصى، ولا يمكن تعديل السعر أثناءه.",
     "Choose a discount from 5% to 90%.": "اختر خصماً من 5% إلى 90%.",
+    "Enter the IQD off, 250 or more.": "أدخل مبلغ الخصم بالدينار، 250 أو أكثر.",
+    "Percent off (5 to 90)": "نسبة الخصم (من 5 إلى 90)",
+    "Flash sale running": "عرض خاطف يعمل",
     "This discount leaves no price. Choose a smaller discount.": "هذا الخصم لا يترك سعراً. اختر خصماً أصغر.",
     "Choose when it starts and ends.": "اختر وقت البداية والنهاية.",
     "The end must be after the start, and still to come.": "يجب أن تكون النهاية بعد البداية ولم تأتِ بعد.",
@@ -1068,11 +1071,8 @@ window.moodaArabic = {
   },
 
   patterns: [
-    ["Flash sale {}% off until {} · {} of {} left at this price", "عرض خاطف بخصم {1}% حتى {2} · بقي {3} من {4} بهذا السعر"],
-    ["Flash sale {}% off until {}", "عرض خاطف بخصم {1}% حتى {2}"],
-    ["Flash sale {}% off from {} to {} · {} of {} left at this price", "عرض خاطف بخصم {1}% من {2} إلى {3} · {4} من {5} بهذا السعر"],
-    ["Flash sale {}% off from {} to {}", "عرض خاطف بخصم {1}% من {2} إلى {3}"],
-    ["{} of {} left at this price", "بقي {1} من {2} بهذا السعر"],
+    ["{}/{} left", "بقي {1}/{2}"],
+    ["Flash sale until {}", "عرض خاطف حتى {1}"],
     ["Flash price: {} (was {})", "سعر العرض: {1} (كان {2})"],
     ["Price now: {}", "السعر الآن: {1}"],
     ["End the flash sale on {} now? Its price goes back to what it was.", "إنهاء العرض الخاطف على {1} الآن؟ يعود سعره كما كان."],
