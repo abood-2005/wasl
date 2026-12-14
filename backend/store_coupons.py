@@ -15,7 +15,7 @@ import uuid
 from datetime import date, datetime, time, timedelta, timezone
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from psycopg.errors import UniqueViolation
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
@@ -24,7 +24,6 @@ from backend.customer_coupons import CODE_PATTERN, normal_code
 from backend.database import open_database
 from backend.observability import log_event
 from backend.permissions import Permission
-from backend.push import notify_coupon
 from backend.store_helpers import iqd, lock_active_store, record_store_activity
 
 router = APIRouter(prefix="/api/store", tags=["store"])
@@ -68,8 +67,9 @@ class CouponFields(BaseModel):
 
 class NewCouponRequest(CouponFields):
     code: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)]
-    # Send its code to the phones that saved the store (backend/push.py notify_coupon), when
-    # it works now. Off for codes meant for a few people only.
+    # Send its code to the phones that saved the store (backend/push.py announce_coupons),
+    # within a minute once it works: now, or on its first day. Off for codes meant for a few
+    # people only.
     notifySaved: bool = False
 
 
@@ -246,7 +246,6 @@ def list_store_coupons(identity: dict = Depends(require_permission(Permission.MA
 @router.post("/coupons", status_code=status.HTTP_201_CREATED)
 def create_store_coupon(
     request: NewCouponRequest,
-    background_tasks: BackgroundTasks,
     identity: dict = Depends(require_permission(Permission.MANAGE_COUPONS)),
 ):
     code = checked_code(request.code)
@@ -259,8 +258,9 @@ def create_store_coupon(
                     """
                     INSERT INTO wasl_coupons
                         (id, store_id, code, kind, value, max_discount_iqd, min_order_iqd,
-                         starts_at, ends_at, max_uses, max_uses_per_customer, paused, created_by)
-                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                         starts_at, ends_at, max_uses, max_uses_per_customer, paused, created_by,
+                         notify_saved)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                     """,
                     (
                         coupon_id,
@@ -276,6 +276,7 @@ def create_store_coupon(
                         request.maxUsesPerCustomer,
                         request.paused,
                         identity["email"],
+                        request.notifySaved,
                     ),
                 )
             except UniqueViolation:
@@ -291,10 +292,7 @@ def create_store_coupon(
                 kind=request.kind,
                 value=request.value,
             )
-            made = one_coupon(cursor, identity["store_id"], coupon_id)
-    if request.notifySaved:
-        background_tasks.add_task(notify_coupon, identity["store_id"], coupon_id)
-    return made
+            return one_coupon(cursor, identity["store_id"], coupon_id)
 
 
 @router.put("/coupons/{coupon_id}")

@@ -5,23 +5,22 @@ PUT /api/store/bundle-deals  {"deals": [...]}: the whole list, as the page shows
 
 Only one all-products deal can be on at a time, and a product can be in only one deal that
 is on, so each piece in a cart has one deal at most. Products deleted since leave their
-deals when the list is saved.
+deals when the list is saved. The phones that saved the store hear about a deal on its first
+running day (backend/push.py announce_bundle_deals).
 """
 
 import uuid
 from datetime import date
 from typing import Annotated
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Response
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 from backend import bundle_deals
 from backend.auth import require_permission
 from backend.database import open_database
-from backend.free_delivery import baghdad_today
 from backend.permissions import Permission
-from backend.push import notify_bundle
 from backend.store_helpers import record_store_activity
 
 router = APIRouter(prefix="/api/store/bundle-deals", tags=["store"])
@@ -85,7 +84,6 @@ def get_bundle_deals(
 @router.put("")
 def save_bundle_deals(
     request: DealsRequest,
-    background_tasks: BackgroundTasks,
     identity: dict = Depends(require_permission(Permission.MANAGE_COUPONS)),
 ):
     deals = []
@@ -135,6 +133,17 @@ def save_bundle_deals(
                     status_code=409, detail="A product can be in only one deal that is on."
                 )
             before = read_deals(cursor, identity["store_id"])
+            # A deal already announced stays announced while it stays on; a new one, or one
+            # turned on again, is announced on its first running day (backend/push.py
+            # announce_bundle_deals).
+            announced = {
+                deal.get("id"): deal["announcedOn"]
+                for deal in before
+                if isinstance(deal, dict) and deal.get("on") and deal.get("announcedOn")
+            }
+            for deal in deals:
+                if deal["on"] and deal["id"] in announced:
+                    deal["announcedOn"] = announced[deal["id"]]
             cursor.execute(
                 "UPDATE wasl_stores SET bundle_deals = %s WHERE id = %s",
                 (Jsonb(deals), identity["store_id"]),
@@ -146,14 +155,4 @@ def save_bundle_deals(
                     "Bundle deals changed",
                     ("; ".join(deal_text(deal) for deal in deals) or "none") + ".",
                 )
-    # A deal that runs today and didn't before (new, turned on, or its days came): the
-    # phones that saved the store hear about the biggest one.
-    today = baghdad_today()
-    ran = {deal["id"] for deal in bundle_deals.deals_now(before, today)}
-    fresh = [deal for deal in bundle_deals.deals_now(deals, today) if deal["id"] not in ran]
-    if fresh:
-        best = max(fresh, key=lambda deal: deal["percent"])
-        background_tasks.add_task(
-            notify_bundle, identity["store_id"], best["minPieces"], best["percent"]
-        )
     return {"deals": deals}

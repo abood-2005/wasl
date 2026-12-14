@@ -90,20 +90,18 @@ class DiscountTests(unittest.TestCase):
 class SellerTests(unittest.TestCase):
     identity = {"store_id": "s1", "role": "Owner", "email": "owner@example.com"}
 
-    def put(self, deals, products=()):
+    def put(self, deals, products=(), before=None):
         app.dependency_overrides[require_ready_store] = lambda: self.identity
         self.addCleanup(app.dependency_overrides.clear)
         with (
             mock.patch.object(store_bundle_deals, "open_database") as database,
             mock.patch.object(store_bundle_deals, "record_store_activity") as activity,
-            mock.patch.object(store_bundle_deals, "notify_bundle") as notify,
         ):
             cursor = database.return_value.__enter__.return_value.cursor.return_value
             cursor = cursor.__enter__.return_value
             cursor.fetchall.return_value = [(product,) for product in products]
-            cursor.fetchone.return_value = (None,)
+            cursor.fetchone.return_value = (before,)
             answer = TestClient(app).put("/api/store/bundle-deals", json={"deals": deals})
-        self.notify = notify
         return answer, activity
 
     def test_saves_with_new_ids(self):
@@ -113,12 +111,38 @@ class SellerTests(unittest.TestCase):
         self.assertTrue(deal["id"] and deal["on"])
         self.assertIsNone(deal["productIds"])
         self.assertIn("buy 2, get 10% off, all products", activity.call_args.args[3])
-        # A deal on now: the phones that saved the store hear about it.
-        self.notify.assert_called_once_with("s1", 2, 10)
 
-    def test_turned_off_deal_sends_nothing(self):
-        self.put([{"minPieces": 2, "percent": 10, "on": False}])
-        self.notify.assert_not_called()
+    def test_announced_stays_while_on(self):
+        before = [
+            {
+                "id": "a",
+                "on": True,
+                "minPieces": 2,
+                "percent": 10,
+                "productIds": None,
+                "announcedOn": "2026-12-14",
+            },
+            {
+                "id": "b",
+                "on": True,
+                "minPieces": 3,
+                "percent": 20,
+                "productIds": ["p1"],
+                "announcedOn": "2026-12-14",
+            },
+        ]
+        answer = self.put(
+            [
+                {"id": "a", "minPieces": 2, "percent": 15},
+                {"id": "b", "on": False, "minPieces": 3, "percent": 20, "productIds": ["p1"]},
+            ],
+            ["p1"],
+            before,
+        )[0]
+        a, b = answer.json()["deals"]
+        self.assertEqual(a["announcedOn"], "2026-12-14")
+        # Turned off: announced again when it is turned back on.
+        self.assertNotIn("announcedOn", b)
 
     def test_limits(self):
         for deal in (

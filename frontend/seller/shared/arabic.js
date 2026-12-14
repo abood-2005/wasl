@@ -1069,7 +1069,7 @@ window.moodaArabic = {
     "A product can be in only one deal that is on.": "يمكن أن يكون المنتج في عرض مفعّل واحد فقط.",
     "A deal has no products left. Choose its products again or delete it.": "لم يبقَ أي منتج في أحد العروض. اختر منتجاته مرة أخرى أو احذفه.",
     "Discounts": "خصومات",
-    "Flash sales, coupons and bundle deals for the Mooda app. Customers who saved your store get a notification when one starts (at most one a day from your store).": "العروض الخاطفة والكوبونات وعروض الكمية لتطبيق مودة. يصل إشعار للزبائن الذين حفظوا متجرك عندما يبدأ أحدها (إشعار واحد في اليوم على الأكثر من متجرك).",
+    "Flash sales, coupons and bundle deals for the Mooda app. Customers who saved your store get a notification when one starts (at most one a day of each kind from your store).": "العروض الخاطفة والكوبونات وعروض الكمية لتطبيق مودة. يصل إشعار للزبائن الذين حفظوا متجرك عندما يبدأ أحدها (إشعار واحد في اليوم على الأكثر من كل نوع من متجرك).",
     "Flash sales": "العروض الخاطفة",
     "A discount on one product for a set time, up to 7 days, optionally only for a number of pieces.": "خصم على منتج واحد لمدة محددة، حتى 7 أيام، ويمكن تحديده بعدد من القطع.",
     "The price changes by itself when it starts and goes back when it ends, and the app shows a countdown.": "يتغير السعر تلقائياً عند البدء ويعود عند الانتهاء، ويعرض التطبيق عداً تنازلياً.",
@@ -1081,7 +1081,7 @@ window.moodaArabic = {
     "Could not load flash sales.": "تعذّر تحميل العروض الخاطفة.",
     "No product can have a flash sale now.": "لا يوجد منتج يمكن وضعه في عرض خاطف الآن.",
     "Tell customers who saved my store": "أبلغ الزبائن الذين حفظوا متجري",
-    "Untick \"Tell customers\" for a code meant for a few people only. A coupon that starts on a later day isn't announced.": "ألغِ تحديد \"أبلغ الزبائن\" للكود المخصص لعدد قليل من الأشخاص. الكوبون الذي يبدأ في يوم لاحق لا يُعلن عنه."
+    "Untick \"Tell customers\" for a code meant for a few people only. A coupon that starts on a later day is announced on that day.": "ألغِ تحديد \"أبلغ الزبائن\" للكود المخصص لعدد قليل من الأشخاص. الكوبون الذي يبدأ في يوم لاحق يُعلن عنه في ذلك اليوم."
   },
 
   patterns: [

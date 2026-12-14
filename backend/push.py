@@ -12,9 +12,10 @@ Phones register in backend/customer_push.py. This module sends:
     lowers its price (at most once a day per product, see migration 0045);
   - "still in your cart", once per product, a few hours after it went into the cart, with
     its price drop or how few are left (backend/cart_reminders.py);
-  - a store's new discount (a flash sale starting, a bundle deal turned on, a coupon the
-    store chose to announce), to the phones that saved that store, at most once a day per
-    store (notify_store_offer).
+  - a store's new discount (a flash sale starting, a bundle deal or a coupon the store
+    chose to announce, on its first day), to the phones that saved that store, at most one a
+    day of each kind per store (notify_store_offer; coupons and deals from the once-a-minute
+    round).
 
 The endpoints hand the first two and price drops to FastAPI's background tasks, so they run after the
 seller's request has been answered: a slow or failing push service never slows or breaks
@@ -36,6 +37,8 @@ import urllib.error
 import urllib.request
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
+
+from psycopg.types.json import Jsonb
 
 from backend import cart_reminders
 from backend.database import open_database
@@ -84,6 +87,10 @@ NEW_PRODUCTS_TEXT = {
     "en": ("New in a store you saved", "{store} added new products. Come and check them out!"),
     "ar": ("جديد في متجر محفوظ لديك", "أضاف {store} منتجات جديدة، تعال واطّلع عليها!"),
 }
+
+# When each kind of discount notification was last sent by a store (migration 0074): one a
+# day of each kind.
+OFFER_COLUMNS = {"flash": "flash_sent_at", "bundle": "bundle_sent_at", "coupon": "coupon_sent_at"}
 
 # A store's new discount, to the phones that saved the store.
 OFFER_TEXT = {
@@ -469,8 +476,8 @@ def notify_store_offer(
     **values,
 ) -> None:
     """Tell the phones that saved the store about its new discount (OFFER_TEXT[kind]): `percent`
-    or `amount` IQD off. At most one a day per store, whatever the kind; none while the store
-    is closed to orders."""
+    or `amount` IQD off. At most one a day of each kind per store; none while the store is
+    closed to orders."""
     from backend.store_pause import pause_of
 
     try:
@@ -490,15 +497,17 @@ def notify_store_offer(
                 devices = cursor.fetchall()
                 if not devices:
                     return
-                # Claims today's notification; nothing comes back when the store sent one in
-                # the last 24 hours. A new row gets no "new products" time (-infinity).
+                # Claims today's notification of this kind; nothing comes back when the store
+                # sent one of this kind in the last 24 hours. A new row gets no "new products"
+                # time (-infinity). The column is one of OFFER_COLUMNS, never outside text.
+                column = OFFER_COLUMNS[kind]
                 cursor.execute(
-                    """
-                    INSERT INTO wasl_push_store_notices (store_id, last_sent_at, offer_sent_at)
+                    f"""
+                    INSERT INTO wasl_push_store_notices (store_id, last_sent_at, {column})
                     VALUES (%s, '-infinity', now())
-                    ON CONFLICT (store_id) DO UPDATE SET offer_sent_at = now()
-                    WHERE wasl_push_store_notices.offer_sent_at IS NULL
-                       OR wasl_push_store_notices.offer_sent_at <= now() - interval '1 day'
+                    ON CONFLICT (store_id) DO UPDATE SET {column} = now()
+                    WHERE wasl_push_store_notices.{column} IS NULL
+                       OR wasl_push_store_notices.{column} <= now() - interval '1 day'
                     RETURNING store_id
                     """,
                     (store_id,),
@@ -563,36 +572,97 @@ def notify_flash_sale(sale_id: str) -> None:
     )
 
 
-def notify_coupon(store_id: str, coupon_id: str) -> None:
-    """A coupon the store chose to announce, while it works (not paused, started, not
-    ended or deleted)."""
-    try:
-        with open_database() as connection:
-            with connection.cursor() as cursor:
+def announce_coupons() -> None:
+    """Coupons the store chose to announce (wasl_coupons.notify_saved), once they work: not
+    paused, their first day come, not ended or deleted. Each is claimed (announced_at) before
+    sending, so it goes out once; the store's once-a-day limit still applies."""
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT id, store_id, code, kind, value FROM wasl_coupons
+                WHERE notify_saved AND announced_at IS NULL AND deleted_at IS NULL
+                  AND store_id IS NOT NULL AND NOT paused
+                  AND (starts_at IS NULL OR starts_at <= now())
+                  AND (ends_at IS NULL OR ends_at > now())
+                ORDER BY created_at
+                LIMIT 50
+                FOR UPDATE SKIP LOCKED
+                """
+            )
+            coupons = cursor.fetchall()
+            if not coupons:
+                return
+            cursor.execute(
+                "UPDATE wasl_coupons SET announced_at = now() WHERE id = ANY(%s)",
+                ([coupon[0] for coupon in coupons],),
+            )
+    for _coupon_id, store_id, code, kind, value in coupons:
+        notify_store_offer(
+            store_id,
+            "coupon",
+            f"/store/{store_id}",
+            percent=value if kind == "percent" else None,
+            amount=value if kind == "amount" else None,
+            code=code,
+        )
+
+
+def announce_bundle_deals(today=None) -> None:
+    """Bundle deals on their first running day (on, within their days) that weren't announced
+    yet: each gets "announcedOn", and the phones that saved the store hear about its biggest
+    new one."""
+    from backend.bundle_deals import running
+    from backend.free_delivery import baghdad_today
+
+    today = today or baghdad_today()
+
+    def waiting(deals) -> bool:
+        return isinstance(deals, list) and any(
+            running(deal, today) and not deal.get("announcedOn") for deal in deals
+        )
+
+    fresh_by_store = []
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            # Read without locking (deals that start on a later day stay here until then);
+            # only a store with a deal to announce now is locked, briefly.
+            cursor.execute(
+                """
+                SELECT id, bundle_deals FROM wasl_stores
+                WHERE deleted_at IS NULL
+                  AND jsonb_path_exists(
+                      bundle_deals, '$[*] ? (@.on == true && !exists(@.announcedOn))'
+                  )
+                """
+            )
+            due = [store_id for store_id, deals in cursor.fetchall() if waiting(deals)]
+            for store_id in due:
                 cursor.execute(
                     """
-                    SELECT code, kind, value FROM wasl_coupons
-                    WHERE id = %s AND store_id = %s AND deleted_at IS NULL AND NOT paused
-                      AND (starts_at IS NULL OR starts_at <= now())
-                      AND (ends_at IS NULL OR ends_at > now())
+                    SELECT bundle_deals FROM wasl_stores
+                    WHERE id = %s FOR NO KEY UPDATE SKIP LOCKED
                     """,
-                    (coupon_id, store_id),
+                    (store_id,),
                 )
-                coupon = cursor.fetchone()
-    except Exception:
-        logger.exception("Coupon notification failed", extra={"fields": {"event": "push_failed"}})
-        return
-    if coupon is None:
-        return
-    code, kind, value = coupon
-    notify_store_offer(
-        store_id,
-        "coupon",
-        f"/store/{store_id}",
-        percent=value if kind == "percent" else None,
-        amount=value if kind == "amount" else None,
-        code=code,
-    )
+                row = cursor.fetchone()
+                deals = row[0] if row else None
+                if not waiting(deals):
+                    continue
+                fresh = [
+                    deal for deal in deals if running(deal, today) and not deal.get("announcedOn")
+                ]
+                if not fresh:
+                    continue
+                for deal in fresh:
+                    deal["announcedOn"] = today.isoformat()
+                cursor.execute(
+                    "UPDATE wasl_stores SET bundle_deals = %s WHERE id = %s",
+                    (Jsonb(deals), store_id),
+                )
+                fresh_by_store.append((store_id, max(fresh, key=lambda deal: deal["percent"])))
+    for store_id, deal in fresh_by_store:
+        notify_bundle(store_id, deal["minPieces"], deal["percent"])
 
 
 def notify_bundle(store_id: str, pieces: int, percent: int) -> None:
@@ -1048,6 +1118,14 @@ def start_low_stock_alerts() -> threading.Event:
                 logger.exception(
                     "Flash sales failed", extra={"fields": {"event": "flash_sales_failed"}}
                 )
+            for announce in (announce_coupons, announce_bundle_deals):
+                try:
+                    announce()
+                except Exception:
+                    logger.exception(
+                        "Discount announcements failed",
+                        extra={"fields": {"event": "push_failed"}},
+                    )
             try:
                 send_cart_reminders()
             except Exception:
