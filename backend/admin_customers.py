@@ -13,7 +13,8 @@ POST /api/admin/customers/{id}/unblock
 POST /api/admin/customers/{id}/delete The same as "Delete account" in the app.
 
 Orders are the app orders of the account, and orders typed on a seller site with the same
-phone number (however it was typed). Each action is written to the API log (without who or
+phone number (however it was typed). Each order says the coupon it used, if any: its code,
+whether it was a Mooda or a store coupon, and the discount it gave. Each action is written to the API log (without who or
 why: the log never holds emails); a block keeps its reason and the admin's email on the customer.
 """
 
@@ -120,6 +121,18 @@ def find_customer(cursor, customer_id: str, *, lock: bool = False):
     return row
 
 
+def coupon_used(data: dict) -> dict | None:
+    """The coupon an order used, as the order kept it when placed; None without one."""
+    coupon = data.get("coupon")
+    if not isinstance(coupon, dict) or not coupon.get("code"):
+        return None
+    return {
+        "code": coupon["code"],
+        "fromMooda": bool(coupon.get("fromMooda")),
+        "discountIqd": data.get("discountIqd") or 0,
+    }
+
+
 def order_json(row) -> dict:
     reference, store_id, store_name, data, from_app, delivered_at, lines = row
     data = data if isinstance(data, dict) else {}
@@ -139,6 +152,7 @@ def order_json(row) -> dict:
         "products": lines or "",
         "productValueIqd": data.get("productValueIqd"),
         "deliveryFeeIqd": data.get("deliveryFeeIqd"),
+        "coupon": coupon_used(data),
     }
 
 

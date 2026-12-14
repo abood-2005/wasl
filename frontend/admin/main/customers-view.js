@@ -13,6 +13,25 @@ const day = (iso) =>
     : "—";
 export const iqd = (value) => `${Number(value ?? 0).toLocaleString("en-US")} IQD`;
 
+// The coupons a customer used, from their orders (cancelled ones left out): each code once,
+// such as "EID10 (Mooda) × 2, 8,000 IQD off; SUNNY5 × 1, 2,500 IQD off". Orders past the
+// newest 200 are not counted.
+export function couponsUsedText(orders) {
+  const used = new Map();
+  for (const order of orders) {
+    if (!order.coupon || order.status === "Cancelled") continue;
+    const name = `${order.coupon.code}${order.coupon.fromMooda ? " (Mooda)" : ""}`;
+    const total = used.get(name) ?? { orders: 0, discount: 0 };
+    total.orders += 1;
+    total.discount += order.coupon.discountIqd ?? 0;
+    used.set(name, total);
+  }
+  if (!used.size) return "None";
+  return [...used]
+    .map(([name, total]) => `${name} × ${total.orders}, ${iqd(total.discount)} off`)
+    .join("; ");
+}
+
 // An order still New, Confirmed or With courier this many days after it was placed is waiting.
 const WAIT_DAYS = 2;
 const OPEN = new Set(["New", "Confirmed", "With courier"]);
@@ -204,6 +223,7 @@ export class CustomersView {
     field("#customer-joined", when(customer.joinedAt));
     field("#customer-last-seen", when(customer.lastSeenAt));
     field("#customer-phones", String(customer.signedInPhones));
+    field("#customer-coupons", couponsUsedText(customer.orders));
 
     const blocked = customer.blocked;
     const banner = this.panel.querySelector("#customer-blocked");
@@ -271,11 +291,20 @@ export class CustomersView {
         status.append(badge);
       }
       cell(row, order.products || "—").dir = "auto";
-      cell(
+      const total = cell(
         row,
         `${iqd((order.productValueIqd ?? 0) + (order.deliveryFeeIqd ?? 0))} ` +
           `(${iqd(order.deliveryFeeIqd)} delivery)`
       );
+      if (order.coupon) {
+        // The coupon this order used, under its total.
+        const badge = document.createElement("span");
+        badge.className = "customer-coupon-badge";
+        badge.textContent =
+          `Coupon ${order.coupon.code}${order.coupon.fromMooda ? " (Mooda)" : ""}: ` +
+          `${iqd(order.coupon.discountIqd)} off`;
+        total.append(badge);
+      }
       cell(row, order.source === "app" ? "Mooda app" : "Seller site");
 
       const toggle = () => this.toggleTimeline(order, key);

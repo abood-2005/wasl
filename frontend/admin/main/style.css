@@ -1504,6 +1504,17 @@ textarea {
   font-size: 12px;
   word-break: break-all;
 }
+.customer-coupon-badge {
+  display: block;
+  width: fit-content;
+  margin-top: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  color: #5b4636;
+  background-color: #f1ebe3;
+  font-size: 12px;
+}
+
 .customer-waiting-badge {
   display: block;
   width: fit-content;
