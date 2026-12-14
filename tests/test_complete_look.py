@@ -8,7 +8,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 import anthropic
-import httpx
+import httpx2
 
 from backend import complete_look
 
@@ -161,7 +161,7 @@ class LookTests(unittest.TestCase):
         self.create.assert_not_called()
 
     def test_a_failure_is_saved_and_not_retried_at_once(self):
-        error = anthropic.APIConnectionError(request=httpx.Request("POST", "https://x"))
+        error = anthropic.APIConnectionError(request=httpx2.Request("POST", "https://x"))
         self.assertEqual(self.run_look(None, failure=error), [])
         self.assertEqual(self.saves()[0][1][3:], ([], True))
         # Within the hour: the failure stands.
