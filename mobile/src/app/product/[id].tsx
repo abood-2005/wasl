@@ -30,7 +30,13 @@ import { SkeletonBlock } from '@/components/skeleton';
 import StoreClosed from '@/components/store-closed';
 import StoreRating from '@/components/store-rating';
 import { COLOR_LABELS, type Color } from '@/data/colors';
-import { fetchLooksLike, fetchMoreFromStore, fetchProduct, peekProduct } from '@/data/products-api';
+import {
+  fetchCompleteLook,
+  fetchLooksLike,
+  fetchMoreFromStore,
+  fetchProduct,
+  peekProduct,
+} from '@/data/products-api';
 import { piecesLeft } from '@/data/stock';
 import { addStockAlert, listStockAlerts, removeStockAlert } from '@/data/stock-alerts-api';
 import { SIZES, type ProductCardItem, type ProductDetails, type Size } from '@/data/types';
@@ -86,6 +92,8 @@ export default function ProductScreen() {
   const [quantity, setQuantity] = useState(1);
   const [added, setAdded] = useState(false);
   const [more, setMore] = useState<ProductCardItem[]>([]);
+  // "Complete the look": shown instead of "More from this store" when there is one.
+  const [look, setLook] = useState<ProductCardItem[]>([]);
   const [alike, setAlike] = useState<ProductCardItem[]>([]);
   const [failed, setFailed] = useState(false);
   // Raised by Try again, to load once more.
@@ -143,14 +151,20 @@ export default function ProductScreen() {
   }, [id, attempt, kept]);
 
 
-    // "More from this store", once the product (and so its store) is known.
+  // "Complete the look" once the product (and so its store) is known; "More from this store"
+  // only when there's no look.
   const storeId = product?.store.id;
   useEffect(() => {
     if (!storeId) return;
     let current = true;
-    fetchMoreFromStore(storeId, id)
-      .then((found) => {
-        if (current) setMore(found);
+    fetchCompleteLook(id)
+      .catch(() => [] as ProductCardItem[])
+      .then(async (found) => {
+        if (!current) return;
+        setLook(found);
+        if (found.length >= 2) return;
+        const others = await fetchMoreFromStore(storeId, id);
+        if (current) setMore(others);
       })
       .catch(() => {});
     return () => {
@@ -499,12 +513,21 @@ export default function ProductScreen() {
 
         <ProductRail icon="shirt" title={t('looksLikeThis')} products={alike} />
 
-        <ProductRail
-          icon="storefront"
-          title={t('moreFromStore')}
-          products={more}
-          onSeeAll={() => router.push({ pathname: '/store/[id]', params: { id: store.id } })}
-        />
+        {look.length >= 2 ? (
+          <ProductRail
+            icon="sparkles"
+            title={t('completeTheLook')}
+            products={look}
+            onSeeAll={() => router.push({ pathname: '/store/[id]', params: { id: store.id } })}
+          />
+        ) : (
+          <ProductRail
+            icon="storefront"
+            title={t('moreFromStore')}
+            products={more}
+            onSeeAll={() => router.push({ pathname: '/store/[id]', params: { id: store.id } })}
+          />
+        )}
 
       </ScrollView>
 

@@ -287,6 +287,14 @@ export async function fetchMoreFromStore(
   return (await apiGet<ApiProduct[]>(path, { limit })).map(toProduct);
 }
 
+// The product page's "Complete the look": 2 to 4 products from the same store that go with
+// this one, chosen by the AI and kept by the API (backend/complete_look.py). Empty when there's
+// no look; the page then shows "More from this store".
+export async function fetchCompleteLook(productId: string): Promise<ProductCardItem[]> {
+  const path = `/api/customer/products/${encodeURIComponent(productId)}/complete-look`;
+  return (await apiGet<ApiProduct[]>(path)).map(toProduct);
+}
+
 // The product page's "Looks like this": products whose photos look most like this product's
 // (backend/looks.py compares Voyage AI photo fingerprints). Empty until the photo is fingerprinted.
 export async function fetchLooksLike(productId: string, limit = 10): Promise<ProductCardItem[]> {
