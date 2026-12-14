@@ -7,7 +7,7 @@ of the stars customers gave in their rated orders (a delivered order is rated on
 
 from typing import Annotated
 
-from fastapi import APIRouter, Header, HTTPException, Query
+from fastapi import APIRouter, Depends, Header, HTTPException, Query
 
 from backend.bundle_deals import deals_now
 from backend.database import open_database
@@ -15,6 +15,7 @@ from backend.delivery_fees import default_fee, fees_by_governorate
 from backend.flash_sales import flash_json
 from backend.free_delivery import baghdad_today, offer_now
 from backend.product_videos import VIDEO_COLUMN, customer_video_json
+from backend.search_log import Searcher, searcher
 from backend.short_cache import remembered
 from backend.store_helpers import Color, photo_response
 from backend.store_pause import pause_of
@@ -253,6 +254,7 @@ STORE_COLUMNS = (
 def list_stores(
     query: SearchText = "",
     ids: Annotated[list[str] | None, Query()] = None,
+    search: Searcher | None = Depends(searcher),
 ):
     """Stores whose name contains `query` (all stores when empty), A to Z.
     With `ids` (favorites), only those stores."""
@@ -277,6 +279,9 @@ def list_stores(
                 values,
             )
             rows = cursor.fetchall()
+    # A typed search on Search: saved for the admin site (backend/search_log.py).
+    if query.strip() and ids is None and isinstance(search, Searcher):
+        search.record("stores", query, len(rows))
     return [store_json(row) for row in rows]
 
 

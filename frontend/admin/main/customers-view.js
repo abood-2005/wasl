@@ -95,6 +95,26 @@ export function fillTimeline(space, order) {
 // The admin Customers page (backend/admin_customers.py): find an app customer by phone or
 // name, see their orders in every store, block or unblock them, or delete their account when
 // they ask Mooda to.
+// Why a customer is on "Customers to watch", in a line.
+export function watchReasonText(reason) {
+  const names = (reason.others ?? [])
+    .map((other) => other.name || other.phone || "a deleted account")
+    .join(", ");
+  if (reason.kind === "cancelled") {
+    return `${reason.cancelled} of ${reason.orders} orders cancelled or refused in 90 days`;
+  }
+  if (reason.kind === "phone") {
+    return `Their phone signed in to ${(reason.others?.length ?? 0) + 1} accounts (also ${names})`;
+  }
+  if (reason.kind === "inviteUsedOnOwnPhone") {
+    return `Their invite code was used by ${names}, on their own phone`;
+  }
+  if (reason.kind === "usedInviteOnSamePhone") {
+    return `Used the invite code of ${names}, on the same phone`;
+  }
+  return "";
+}
+
 export class CustomersView {
   constructor(panel) {
     this.panel = panel;
@@ -108,6 +128,9 @@ export class CustomersView {
     this.detail = panel.querySelector("#customer-detail");
     this.detailMessage = panel.querySelector("#customer-detail-message");
     this.blockForm = panel.querySelector("#customer-block-form");
+    this.watchBody = panel.querySelector("#customer-watch-body");
+    this.watchTitle = panel.querySelector("#customer-watch-title");
+    this.watchId = 0;
     this.requestId = 0;
     this.customer = null;
 
@@ -132,6 +155,95 @@ export class CustomersView {
   load() {
     this.form.elements.q.value = "";
     this.search();
+    this.loadWatch();
+  }
+
+  // Customers to watch (GET /api/admin/customers/watch), each with why.
+  async loadWatch() {
+    const watchId = ++this.watchId;
+    this.watchBody.replaceChildren();
+    emptyRow(this.watchBody, 3, "Loading...");
+    try {
+      const result = await apiRequest("/api/admin/customers/watch");
+      if (watchId !== this.watchId) return;
+      if (!Array.isArray(result?.items)) throw new Error("Invalid customers to watch response.");
+      this.renderWatch(result.items);
+    } catch (error) {
+      if (watchId !== this.watchId) return;
+      this.watchBody.replaceChildren();
+      emptyRow(this.watchBody, 3, error.message || "Could not load customers to watch.");
+    }
+  }
+
+  renderWatch(items) {
+    this.watchBody.replaceChildren();
+    this.watchTitle.textContent = items.length
+      ? `Customers to watch (${items.length})`
+      : "Customers to watch";
+    if (!items.length) emptyRow(this.watchBody, 3, "No one to watch right now.");
+    for (const item of items) {
+      const row = this.watchBody.insertRow();
+      const person = row.insertCell();
+      const name = document.createElement("strong");
+      name.dir = "auto";
+      name.textContent = item.name || "(no name yet)";
+      const phone = document.createElement("div");
+      phone.dir = "ltr";
+      phone.textContent = item.phone;
+      person.append(name, phone);
+      const why = row.insertCell();
+      for (const reason of item.reasons) {
+        const line = document.createElement("div");
+        line.dir = "auto";
+        line.textContent = watchReasonText(reason);
+        why.append(line);
+      }
+      const actions = row.insertCell();
+      actions.className = "customer-watch-actions";
+      const open = document.createElement("button");
+      open.type = "button";
+      open.className = "table-action";
+      open.textContent = "Open";
+      open.addEventListener("click", () => this.open(item.id));
+      const block = document.createElement("button");
+      block.type = "button";
+      block.className = "table-action danger";
+      block.textContent = "Block";
+      block.setAttribute("aria-label", `Block ${item.phone}`);
+      block.addEventListener("click", () => this.blockWatched(item, block));
+      actions.append(open, block);
+    }
+  }
+
+  // Block from the list: the reason starts as why they are on it, and can be changed.
+  async blockWatched(item, button) {
+    const reason = window.prompt(
+      `Block ${item.phone}? They are signed out at once and can't get a sign-in code.\n\nWhy:`,
+      item.reasons.map(watchReasonText).join("; ").slice(0, 200)
+    );
+    if (reason === null) return;
+    if (reason.trim().length < 3) {
+      window.alert("Write why (for example: 4 fake orders refused at the door).");
+      return;
+    }
+    button.disabled = true;
+    try {
+      await apiRequest(`/api/admin/customers/${encodeURIComponent(item.id)}/block`, {
+        method: "POST",
+        body: { reason: reason.trim() }
+      });
+      this.items = this.items.filter((customer) => customer.id !== item.id);
+      this.renderResults(this.items);
+      if (this.customer?.id === item.id) {
+        this.detail.hidden = true;
+        this.customer = null;
+      }
+      this.message.textContent = "Blocked. They are now in Database > All customers.";
+      this.loadWatch();
+    } catch (error) {
+      window.alert(error.message || "Could not block.");
+      button.disabled = false;
+    }
   }
 
   // The search box's customers, newest first; `more` adds the next 20 of the same list.

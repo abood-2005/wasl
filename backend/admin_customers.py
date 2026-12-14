@@ -4,6 +4,9 @@ unblock them, and delete their account when they ask.
 GET  /api/admin/customers?q=&offset=  Every customer not blocked, newest first, 20 at a time;
                                       with q, only those matching the phone (any part, any form)
                                       or name. Blocked ones are in /all (the Database page).
+GET  /api/admin/customers/watch       Customers to watch (not blocked): many cancelled orders,
+                                      one phone with several accounts, or an invite code used on
+                                      its owner's own phone. Each with why.
 GET  /api/admin/customers/all         Every customer at once, blocked ones too, newest first (at
                                       most MAX_ALL), for the admin Database page.
 GET  /api/admin/customers/{id}        Their account, their orders in every store, and each
@@ -108,6 +111,132 @@ def search_customers(
             for customer_id, name, phone, joined, blocked, orders in rows
         ],
     }
+
+
+# Customers to watch: in the last WATCH_DAYS, at least CANCELLED_MANY cancelled app orders,
+# or CANCELLED_SOME that are half or more of their orders; one phone with PHONE_ACCOUNTS or
+# more accounts; an invite code used by another account on its owner's phone.
+WATCH_DAYS = 90
+CANCELLED_MANY = 3
+CANCELLED_SOME = 2
+PHONE_ACCOUNTS = 3
+MAX_WATCH = 100
+
+
+def watch_reasons(cancelled_rows, phone_rows, invite_rows) -> dict[str, list[dict]]:
+    """Each customer to watch and why, from the three checks' rows. Names come later:
+    `others` lists the other accounts involved."""
+    reasons: dict[str, list[dict]] = {}
+    for customer_id, cancelled, total in cancelled_rows:
+        reasons.setdefault(customer_id, []).append(
+            {"kind": "cancelled", "cancelled": cancelled, "orders": total}
+        )
+    for _token, customer_ids in phone_rows:
+        for customer_id in customer_ids:
+            reasons.setdefault(customer_id, []).append(
+                {
+                    "kind": "phone",
+                    "others": [other for other in customer_ids if other != customer_id],
+                }
+            )
+    for inviter, friend in invite_rows:
+        reasons.setdefault(inviter, []).append({"kind": "inviteUsedOnOwnPhone", "others": [friend]})
+        reasons.setdefault(friend, []).append(
+            {"kind": "usedInviteOnSamePhone", "others": [inviter]}
+        )
+    return reasons
+
+
+@router.get("/watch")
+def customers_to_watch(_admin: str = Depends(require_admin)):
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT customer_id,
+                       count(*) FILTER (WHERE status = 'Cancelled') AS cancelled,
+                       count(*)
+                FROM wasl_orders
+                WHERE customer_id IS NOT NULL AND deleted_at IS NULL
+                  AND created_at >= now() - make_interval(days => %(days)s)
+                GROUP BY customer_id
+                HAVING count(*) FILTER (WHERE status = 'Cancelled') >= %(many)s
+                    OR (count(*) FILTER (WHERE status = 'Cancelled') >= %(some)s
+                        AND count(*) FILTER (WHERE status = 'Cancelled') * 2 >= count(*))
+                """,
+                {"days": WATCH_DAYS, "many": CANCELLED_MANY, "some": CANCELLED_SOME},
+            )
+            cancelled_rows = cursor.fetchall()
+            cursor.execute(
+                """
+                SELECT token, array_agg(customer_id ORDER BY first_seen)
+                FROM wasl_device_accounts
+                GROUP BY token
+                HAVING count(*) >= %s
+                """,
+                (PHONE_ACCOUNTS,),
+            )
+            phone_rows = cursor.fetchall()
+            # An invite code (its owner: invite_of) on the order of another account that signed
+            # in on one of the owner's phones.
+            cursor.execute(
+                """
+                SELECT DISTINCT c.invite_of, o.customer_id
+                FROM wasl_orders AS o
+                JOIN wasl_coupons AS c ON c.id = o.coupon_id
+                WHERE c.invite_of IS NOT NULL AND o.customer_id IS NOT NULL
+                  AND o.customer_id <> c.invite_of AND o.deleted_at IS NULL
+                  AND EXISTS (
+                      SELECT 1
+                      FROM wasl_device_accounts AS owner
+                      JOIN wasl_device_accounts AS friend ON friend.token = owner.token
+                      WHERE owner.customer_id = c.invite_of AND friend.customer_id = o.customer_id
+                  )
+                """
+            )
+            invite_rows = cursor.fetchall()
+            reasons = watch_reasons(cancelled_rows, phone_rows, invite_rows)
+            involved = set(reasons)
+            for found in reasons.values():
+                for reason in found:
+                    involved.update(reason.get("others", []))
+            cursor.execute(
+                """
+                SELECT id, name, phone, created_at, blocked_at
+                FROM wasl_customers
+                WHERE id = ANY(%s) AND deleted_at IS NULL
+                """,
+                (sorted(involved),),
+            )
+            people = {row[0]: row for row in cursor.fetchall()}
+
+    def who(customer_id: str) -> dict:
+        row = people.get(customer_id)
+        name, phone = (row[1] or "", row[2]) if row else ("", "")
+        return {"id": customer_id, "name": name, "phone": phone}
+
+    items = []
+    for customer_id, found in reasons.items():
+        row = people.get(customer_id)
+        # Blocked customers are on the Database page already.
+        if row is None or row[4] is not None:
+            continue
+        items.append(
+            {
+                "id": customer_id,
+                "name": row[1] or "",
+                "phone": row[2],
+                "joinedAt": when(row[3]),
+                "reasons": [
+                    {**reason, "others": [who(other) for other in reason["others"]]}
+                    if "others" in reason
+                    else reason
+                    for reason in found
+                ],
+            }
+        )
+    items.sort(key=lambda item: (-len(item["reasons"]), item["joinedAt"] or ""), reverse=False)
+    return {"items": items[:MAX_WATCH], "days": WATCH_DAYS}
 
 
 @router.get("/all")

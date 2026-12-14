@@ -72,6 +72,7 @@ from backend.product_videos import store_router as store_videos_router
 from backend.r2 import SETTINGS as R2_SETTINGS
 from backend.rating_photos import customer_router as customer_rating_photos_router
 from backend.rating_photos import store_router as store_rating_photos_router
+from backend.search_log import router as search_log_router
 from backend.security_headers import SecurityHeadersMiddleware
 from backend.stock_alerts import router as stock_alerts_router
 from backend.store_accounts import router as store_accounts_router
@@ -225,6 +226,7 @@ app.include_router(admin_banners_router)
 app.include_router(admin_events_router)
 app.include_router(admin_flash_sales_router)
 app.include_router(admin_money_report_router)
+app.include_router(search_log_router)
 app.include_router(admin_products_router)
 app.include_router(admin_videos_router)
 app.include_router(admin_rating_comments_router)

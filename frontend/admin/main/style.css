@@ -1810,3 +1810,18 @@ textarea {
   margin: 0;
   margin-inline-end: auto;
 }
+
+/* Customers > Customers to watch: Open and Block side by side. */
+.customer-watch-actions {
+  white-space: nowrap;
+}
+.customer-watch-actions .table-action + .table-action {
+  margin-inline-start: 8px;
+}
+
+/* Analytics > What customers search for: the two lists side by side when there is room. */
+.search-report-tables {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 16px 24px;
+}

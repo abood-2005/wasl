@@ -842,6 +842,29 @@
             Every customer shows here, newest first; an empty search shows them all again. Blocked
             customers are only in Database &gt; All customers, where you can unblock them.
           </p>
+
+          <details class="collapsible-section" id="customer-watch" open>
+            <summary><h3 id="customer-watch-title">Customers to watch</h3></summary>
+            <p>
+              Worth a look before you block anyone: many cancelled or refused orders in the last
+              90 days, one phone signed in to 3 or more accounts, or an invite code used by
+              another account on its owner's phone. Phones are counted from 15 Dec 2026, when the
+              app started keeping them.
+            </p>
+            <div class="table-scroll">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Customer</th>
+                    <th scope="col">Why</th>
+                    <th scope="col">Action</th>
+                  </tr>
+                </thead>
+                <tbody id="customer-watch-body"></tbody>
+              </table>
+            </div>
+          </details>
+
           <form id="customer-search" class="customer-search" role="search">
             <label class="admin-search-field"
               >Phone or name
@@ -1555,6 +1578,60 @@
                 </thead>
                 <tbody id="money-report-body"></tbody>
               </table>
+            </div>
+          </div>
+        
+          <div class="money-report" id="search-report">
+            <div class="money-report-heading">
+              <h3>What customers search for</h3>
+              <label
+                >Show
+                <select id="search-report-days" class="role-select">
+                  <option value="7" selected>Last 7 days</option>
+                  <option value="30">Last 30 days</option>
+                  <option value="90">Last 90 days</option>
+                </select>
+              </label>
+            </div>
+            <p>
+              Searches typed in the app: products on Home and stores on Search. Only the finished
+              search counts, not each letter typed. Searches that found nothing show what to
+              bring to Mooda next.
+            </p>
+            <p id="search-report-summary" role="status"></p>
+            <div class="search-report-tables">
+              <div>
+                <h4>Top searches</h4>
+                <div class="table-scroll">
+                  <table class="data-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">Search</th>
+                        <th scope="col">For</th>
+                        <th scope="col">Times</th>
+                        <th scope="col">Found nothing</th>
+                      </tr>
+                    </thead>
+                    <tbody id="search-report-top"></tbody>
+                  </table>
+                </div>
+              </div>
+              <div>
+                <h4>Found nothing</h4>
+                <div class="table-scroll">
+                  <table class="data-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">Search</th>
+                        <th scope="col">For</th>
+                        <th scope="col">Times</th>
+                        <th scope="col">Last</th>
+                      </tr>
+                    </thead>
+                    <tbody id="search-report-nothing"></tbody>
+                  </table>
+                </div>
+              </div>
             </div>
           </div>
         </section>

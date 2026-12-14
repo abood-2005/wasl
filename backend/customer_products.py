@@ -24,6 +24,7 @@ from backend.events import in_event_condition
 from backend.flash_sales import home_section_on
 from backend.for_you import Candidate, build_profile, rank
 from backend.product_search import text_condition
+from backend.search_log import Searcher, searcher
 from backend.short_cache import remembered
 from backend.store_helpers import Size
 
@@ -103,6 +104,7 @@ def list_products(
     savedStoreIds: Annotated[list[str] | None, Query()] = None,
     viewedProductIds: Annotated[list[str] | None, Query()] = None,
     customer: dict | None = Depends(optional_customer),
+    search: Searcher | None = Depends(searcher),
 ):
     """Home's list with the filter sheet's choices, 10 a page; `nextPage` is null on the last.
     Without a sort chosen, the list is "For you" (backend/for_you.py): with a signed-in
@@ -142,16 +144,24 @@ def list_products(
         conditions.append(in_event_condition())
         values.append(eventId)
 
+    def searched(result: dict) -> dict:
+        # A typed search, on its first page: saved for the admin site (backend/search_log.py).
+        if query.strip() and page == 0 and isinstance(search, Searcher):
+            search.record("products", query, len(result["items"]))
+        return result
+
     if sort == "random":
-        return for_you_page(
-            conditions,
-            values,
-            page,
-            seed,
-            saved_ids=(savedProductIds or [])[:50],
-            saved_store_ids=(savedStoreIds or [])[:50],
-            viewed_ids=(viewedProductIds or [])[:20],
-            customer_id=customer["id"] if customer else None,
+        return searched(
+            for_you_page(
+                conditions,
+                values,
+                page,
+                seed,
+                saved_ids=(savedProductIds or [])[:50],
+                saved_store_ids=(savedStoreIds or [])[:50],
+                viewed_ids=(viewedProductIds or [])[:20],
+                customer_id=customer["id"] if customer else None,
+            )
         )
 
     order = ORDERS[sort]
@@ -169,10 +179,12 @@ def list_products(
                 [*values, PAGE_SIZE + 1, page * PAGE_SIZE],
             )
             rows = cursor.fetchall()
-    return {
-        "items": [product_json(row) for row in rows[:PAGE_SIZE]],
-        "nextPage": page + 1 if len(rows) > PAGE_SIZE else None,
-    }
+    return searched(
+        {
+            "items": [product_json(row) for row in rows[:PAGE_SIZE]],
+            "nextPage": page + 1 if len(rows) > PAGE_SIZE else None,
+        }
+    )
 
 
 # Scoring reads at most this many matching products (all of them, for a long while).

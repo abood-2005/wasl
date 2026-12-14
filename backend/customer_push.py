@@ -130,3 +130,13 @@ def save_push_device(
                     product_ids,
                 ),
             )
+            # Every account that signs in on this phone (admin "Customers to watch").
+            if customer:
+                cursor.execute(
+                    """
+                    INSERT INTO wasl_device_accounts (token, customer_id)
+                    VALUES (%s, %s)
+                    ON CONFLICT (token, customer_id) DO UPDATE SET last_seen = now()
+                    """,
+                    (request.token, customer["id"]),
+                )
