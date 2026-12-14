@@ -3,8 +3,9 @@
 Each search typed in the app is saved (wasl_searches, migration 0076): products on Home,
 stores on Search; its words in lower case, how many it found on the first page, and an
 anonymous key for the searcher. The app searches while the customer types, so the report
-keeps only the finished search: one followed within SETTLE_SECONDS by a longer or shorter
-one from the same searcher ("dr", "dre", "dress") is dropped. The key is a keyed hash of the
+keeps only the finished search: one the same searcher went on typing within SETTLE_SECONDS
+("dr", "dre", "dress": only "dress"), or quickly took letters off within FIX_SECONDS (a typo
+put right), is dropped. Searching "hero", clearing it and searching "hero" again counts twice. The key is a keyed hash of the
 customer (or their internet address when signed out) and the day: it can't be turned back
 into who searched, and the same person has another key the next day. Rows go after 90 days.
 
@@ -30,6 +31,7 @@ router = APIRouter(prefix="/api/admin", tags=["admin"])
 
 KEEP_DAYS = 90
 SETTLE_SECONDS = 30
+FIX_SECONDS = 5
 TOP = 30
 _last_cleanup = 0.0
 
@@ -85,8 +87,10 @@ def searcher(
     return Searcher(key[:16], background)
 
 
-# The finished searches of the last `days`: a search followed within SETTLE_SECONDS by
-# another from the same searcher that grows or shrinks it is someone still typing.
+# The finished searches of the last `days`. Dropped: a search the same searcher went on
+# typing (the next one is longer and starts with it) within SETTLE_SECONDS, and one they took
+# letters off at once (the next one is shorter or the same, and it starts with it) within
+# FIX_SECONDS. Taking letters off later is a new search, and so is the same search again.
 FINISHED = f"""
     WITH ordered AS (
         SELECT kind, query, results, searched_at,
@@ -98,8 +102,13 @@ FINISHED = f"""
     )
     SELECT kind, query, results, searched_at FROM ordered
     WHERE next_at IS NULL
-       OR next_at > searched_at + interval '{SETTLE_SECONDS} seconds'
-       OR NOT (starts_with(next_query, query) OR starts_with(query, next_query))
+       OR NOT (
+           (next_at <= searched_at + interval '{SETTLE_SECONDS} seconds'
+            AND char_length(next_query) > char_length(query)
+            AND starts_with(next_query, query))
+           OR (next_at <= searched_at + interval '{FIX_SECONDS} seconds'
+               AND starts_with(query, next_query))
+       )
 """
 
 

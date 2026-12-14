@@ -89,8 +89,16 @@ class SearchLogTests(unittest.TestCase):
         logged.assert_called_once()
 
     def test_finished_searches_only(self):
-        self.assertIn("starts_with(next_query, query)", search_log.FINISHED)
-        self.assertIn("PARTITION BY searcher, kind", search_log.FINISHED)
+        finished = " ".join(search_log.FINISHED.split())
+        self.assertIn("PARTITION BY searcher, kind", finished)
+        # Still typing: a longer search that starts with it, within 30 seconds.
+        self.assertIn(
+            "interval '30 seconds' AND char_length(next_query) > char_length(query)"
+            " AND starts_with(next_query, query)",
+            finished,
+        )
+        # A typo put right at once: within 5 seconds only, so searching again counts again.
+        self.assertIn("interval '5 seconds' AND starts_with(query, next_query)", finished)
 
     def test_top_and_found_nothing(self):
         database = Database(
