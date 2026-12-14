@@ -8,8 +8,8 @@ import { Platform } from 'react-native';
 import { useAuth } from '@/auth/auth-context';
 import { useCart } from '@/cart/cart-context';
 import { saveCartForReminders } from '@/data/cart-reminders-api';
-import { savePushDevice } from '@/data/push-api';
-import { rememberPushToken } from '@/notifications/push-token';
+import { reportAnnouncementTap, savePushDevice } from '@/data/push-api';
+import { rememberPushToken, thisPhonesPushToken } from '@/notifications/push-token';
 import { useFavorites } from '@/favorites/favorites-context';
 import { useOrders } from '@/orders/orders-context';
 import { useSettings } from '@/settings/settings-context';
@@ -48,6 +48,20 @@ async function getPushToken(): Promise<string | null> {
 function pageOf(notification: Notifications.Notification): string | null {
   const url = notification.request.content.data?.url;
   return typeof url === 'string' && url.startsWith('/') ? url : null;
+}
+
+// A tapped Mooda announcement (its data has `announcementId`): tells the API, for the admin's
+// results. Never stops the page from opening.
+function reportTap(notification: Notifications.Notification) {
+  const id = notification.request.content.data?.announcementId;
+  if (typeof id !== 'number') return;
+  const send = (token: string | null) => {
+    if (token) reportAnnouncementTap(id, token).catch(() => {});
+  };
+  const known = thisPhonesPushToken();
+  if (known) send(known);
+  // A tap that opened the app: the token isn't known yet.
+  else getPushToken().then(send).catch(() => {});
 }
 
 // Shows nothing: registers the phone for push notifications and keeps the backend up to date
@@ -120,6 +134,7 @@ export default function PushNotifications() {
   // A tapped notification opens its page, also when the tap opened the app.
   useEffect(() => {
     function open(notification: Notifications.Notification) {
+      reportTap(notification);
       const page = pageOf(notification);
       if (!page) return;
       if (page.startsWith('/order/')) reloadRef.current();

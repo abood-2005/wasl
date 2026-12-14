@@ -16,3 +16,11 @@ export async function savePushDevice(
     token: signInToken,
   });
 }
+
+// This phone tapped a Mooda announcement: counted once per phone for the admin's results.
+export async function reportAnnouncementTap(announcementId: number, token: string): Promise<void> {
+  await apiSend(`/api/customer/announcements/${announcementId}/tap`, {
+    method: 'POST',
+    body: { token },
+  });
+}

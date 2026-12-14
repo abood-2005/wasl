@@ -550,8 +550,10 @@ document
 
 // Announcements: a push notification to every phone (announcements-view.js).
 const announcementsView = new AnnouncementsView(
-  document.querySelector('[data-view="announcements"]')
+  document.querySelector('[data-view="announcements"]'),
+  document.querySelector('[data-view="database"]')
 );
+databasePreviewView.onShowAnnouncements = () => announcementsView.load();
 document
   .querySelector('[data-page="announcements"]')
   .addEventListener("click", () => announcementsView.open());

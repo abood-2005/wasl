@@ -1123,19 +1123,24 @@
             <p id="announce-opens"></p>
           </div>
           <button id="announce-send" class="table-action danger" type="button" hidden>Send</button>
-          <h3>Sent</h3>
+          <h3>Announcement results</h3>
+          <p>
+            For each one sent: the phones it reached, the phones that tapped it, and app orders
+            (not cancelled) in the 24 hours after it, in all and by customers who tapped it.
+            Taps count from app versions after 15 Dec 2026, once per phone.
+          </p>
           <div class="table-scroll">
             <table class="data-table">
               <thead>
                 <tr>
                   <th scope="col">Sent</th>
-                  <th scope="col">Text</th>
-                  <th scope="col">Opens</th>
-                  <th scope="col">Phones</th>
-                  <th scope="col">By</th>
+                  <th scope="col">Announcement</th>
+                  <th scope="col">Reached</th>
+                  <th scope="col">Tapped</th>
+                  <th scope="col">Orders in 24 hours</th>
                 </tr>
               </thead>
-              <tbody id="announce-history-body"></tbody>
+              <tbody id="announce-results-body"></tbody>
             </table>
           </div>
         </section>
@@ -1875,10 +1880,13 @@
             <button id="database-all-customers" class="table-action" type="button">
               All customers
             </button>
+            <button id="database-announcements" class="table-action" type="button">
+              Sent announcements
+            </button>
           </div>
           <p id="database-message" role="status">
-            Search for a record or choose All stores, All accounts, Deleted &amp; ended coupons or
-            All customers.
+            Search for a record or choose All stores, All accounts, Deleted &amp; ended coupons, All
+            customers or Sent announcements.
           </p>
 
           <div id="database-stores" hidden>
@@ -1958,6 +1966,25 @@
                   </tr>
                 </thead>
                 <tbody id="database-customer-body"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div id="database-announcement-list" hidden>
+            <h3>Sent announcements</h3>
+            <p>The last 20 announcements, with both texts. Results are on the Announcements page.</p>
+            <div class="table-scroll">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Sent</th>
+                    <th scope="col">Text</th>
+                    <th scope="col">Opens</th>
+                    <th scope="col">Phones</th>
+                    <th scope="col">By</th>
+                  </tr>
+                </thead>
+                <tbody id="announce-history-body"></tbody>
               </table>
             </div>
           </div>

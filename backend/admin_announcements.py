@@ -6,6 +6,12 @@ GET  /api/admin/announcements          The last 20 sent, and how many phones wou
 POST /api/admin/announcements/preview  What each phone will show, and to how many phones.
                                        Sends nothing.
 POST /api/admin/announcements/send     Sends it ({..., "confirm": true}).
+POST /api/customer/announcements/{id}/tap  The app: this phone tapped it ({"token": ...}).
+
+Results, for each one sent: phones reached (Expo took it for them), phones that tapped it
+(once each; only app versions that tell the API, and only within TAP_DAYS), and app orders
+(not cancelled) placed in the AFTER_HOURS after it was sent, in all and by customers who
+tapped it.
 
 Each phone gets the text in its app language, so both the English and the Arabic text are
 needed. A tap opens the app's home page, a store's page, a running event's page or the Flash
@@ -18,15 +24,21 @@ push token.
 
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Response, status
 from pydantic import BaseModel, ConfigDict, StringConstraints, model_validator
 
 from backend import push
+from backend.admin_money_report import amount
 from backend.auth import require_admin
+from backend.customer_push import PushToken
 from backend.database import open_database
 from backend.observability import log_event, logger
 
 router = APIRouter(prefix="/api/admin/announcements", tags=["admin"])
+customer_router = APIRouter(prefix="/api/customer/announcements", tags=["customer"])
+
+TAP_DAYS = 30
+AFTER_HOURS = 24
 
 Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=60)]
 Body = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=200)]
@@ -115,15 +127,34 @@ def list_announcements(_admin: str = Depends(require_admin)):
     with open_database() as connection:
         with connection.cursor() as cursor:
             cursor.execute(
-                """
+                f"""
                 SELECT a.id, a.title_en, a.body_en, a.title_ar, a.body_ar, a.url,
-                       coalesce(s.name, ev.name_en), a.sent_by, a.sent_at, a.phones
+                       coalesce(s.name, ev.name_en), a.sent_by, a.sent_at, a.phones,
+                       a.reached,
+                       (SELECT count(*) FROM wasl_announcement_taps AS t
+                        WHERE t.announcement_id = a.id),
+                       later.orders, later.sales, later.tapper_orders,
+                       a.sent_at + make_interval(hours => %(hours)s) > now()
                 FROM wasl_announcements AS a
                 LEFT JOIN wasl_stores AS s ON a.url = '/store/' || s.id
                 LEFT JOIN wasl_events AS ev ON a.url = '/event/' || ev.id
+                CROSS JOIN LATERAL (
+                    SELECT count(*) AS orders,
+                           coalesce(sum({amount("productValueIqd")}), 0) AS sales,
+                           count(*) FILTER (WHERE o.customer_id IN (
+                               SELECT t.customer_id FROM wasl_announcement_taps AS t
+                               WHERE t.announcement_id = a.id AND t.customer_id IS NOT NULL
+                           )) AS tapper_orders
+                    FROM wasl_orders AS o
+                    WHERE o.deleted_at IS NULL AND o.data ->> 'source' = 'app'
+                      AND o.status IS DISTINCT FROM 'Cancelled'
+                      AND o.created_at >= a.sent_at
+                      AND o.created_at < a.sent_at + make_interval(hours => %(hours)s)
+                ) AS later
                 ORDER BY a.sent_at DESC, a.id DESC
                 LIMIT 20
-                """
+                """,
+                {"hours": AFTER_HOURS},
             )
             rows = cursor.fetchall()
             phones = phone_counts(cursor)
@@ -137,6 +168,12 @@ def list_announcements(_admin: str = Depends(require_admin)):
                 "sentBy": sent_by,
                 "sentAt": when(sent_at),
                 "phones": count,
+                "reached": reached,
+                "taps": taps,
+                "ordersAfter": orders,
+                "salesAfter": int(sales or 0),
+                "tapperOrders": tapper_orders,
+                "counting": counting,
             }
             for (
                 announcement_id,
@@ -149,9 +186,16 @@ def list_announcements(_admin: str = Depends(require_admin)):
                 sent_by,
                 sent_at,
                 count,
+                reached,
+                taps,
+                orders,
+                sales,
+                tapper_orders,
+                counting,
             ) in rows
         ],
         "phones": phones,
+        "afterHours": AFTER_HOURS,
     }
 
 
@@ -169,12 +213,18 @@ def preview_announcement(request: Announcement, _admin: str = Depends(require_ad
     }
 
 
-def announcement_message(token: str, title: str, body: str, url: str) -> dict:
+def announcement_message(
+    token: str, title: str, body: str, url: str, announcement_id: int | None = None
+) -> dict:
+    data: dict = {"url": url}
+    if announcement_id is not None:
+        # The app tells the API when it is tapped (POST .../{id}/tap).
+        data["announcementId"] = announcement_id
     return {
         "to": token,
         "title": title,
         "body": body,
-        "data": {"url": url},
+        "data": data,
         "sound": "default",
         "channelId": "default",
         # Not urgent, unlike orders: Android may wait for a good moment to show it.
@@ -184,12 +234,18 @@ def announcement_message(token: str, title: str, body: str, url: str) -> dict:
 
 def send_announcement(announcement_id: int, devices: list, texts: dict, url: str) -> None:
     try:
-        push.send(
+        reached = push.send(
             [
-                announcement_message(token, *texts.get(language, texts["en"]), url)
+                announcement_message(token, *texts.get(language, texts["en"]), url, announcement_id)
                 for token, language in devices
             ]
         )
+        with open_database() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    "UPDATE wasl_announcements SET reached = %s WHERE id = %s",
+                    (reached, announcement_id),
+                )
     except Exception:
         logger.exception(
             "Announcement failed",
@@ -240,3 +296,30 @@ def send_now(
         phones=len(devices),
     )
     return {"id": announcement_id, "phones": len(devices)}
+
+
+class TapRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    token: PushToken
+
+
+@customer_router.post("/{announcement_id}/tap", status_code=status.HTTP_204_NO_CONTENT)
+def tapped(announcement_id: int, request: TapRequest):
+    """A phone with the app tapped an announcement: counted once per phone, only for a phone
+    registered for notifications and an announcement of the last TAP_DAYS. The answer is
+    the same either way."""
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                INSERT INTO wasl_announcement_taps (announcement_id, token, customer_id)
+                SELECT a.id, d.token, d.customer_id
+                FROM wasl_announcements AS a
+                JOIN wasl_push_devices AS d ON d.token = %s
+                WHERE a.id = %s AND a.sent_at >= now() - make_interval(days => %s)
+                ON CONFLICT (announcement_id, token) DO NOTHING
+                """,
+                (request.token, announcement_id, TAP_DAYS),
+            )
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

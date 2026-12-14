@@ -43,15 +43,24 @@ function opensBody(value) {
   return {};
 }
 
+const iqd = (amount) => `${Number(amount).toLocaleString("en-US")} IQD`;
+
+// "14 (12%)": a count and its share of `of`.
+function share(count, of) {
+  return of ? `${count} (${Math.round((count * 100) / of)}%)` : String(count);
+}
+
 export class AnnouncementsView {
-  constructor(panel) {
+  // `historyPanel`: the Database page, with Sent announcements (both texts, who sent each).
+  constructor(panel, historyPanel) {
     this.panel = panel;
     this.form = panel.querySelector("#announce-form");
     this.message = panel.querySelector("#announce-message");
     this.preview = panel.querySelector("#announce-preview");
     this.sendButton = panel.querySelector("#announce-send");
     this.status = panel.querySelector("#announce-status");
-    this.history = panel.querySelector("#announce-history-body");
+    this.history = historyPanel.querySelector("#announce-history-body");
+    this.results = panel.querySelector("#announce-results-body");
     this.previewed = null;
     this.pagesLoaded = false;
 
@@ -100,6 +109,7 @@ export class AnnouncementsView {
       const result = await apiRequest("/api/admin/announcements");
       if (!Array.isArray(result?.items)) throw new Error("Invalid announcements response.");
       this.showStatus(result.phones);
+      this.renderResults(result.items, result.afterHours ?? 24);
       this.history.replaceChildren();
       if (!result.items.length) {
         const empty = this.history.insertRow().insertCell();
@@ -120,6 +130,39 @@ export class AnnouncementsView {
       }
     } catch (error) {
       this.status.textContent = error.message || "Could not load the announcements.";
+    }
+  }
+
+  // Announcement results: reached, tapped, and app orders in the hours after each one.
+  renderResults(items, hours) {
+    this.results.replaceChildren();
+    if (!items.length) {
+      const empty = this.results.insertRow().insertCell();
+      empty.colSpan = 5;
+      empty.textContent = "Nothing sent yet.";
+    }
+    for (const item of items) {
+      const row = this.results.insertRow();
+      cell(row, when(item.sentAt));
+      const text = cell(row, item.en.title);
+      const opens = document.createElement("small");
+      opens.textContent = ` · ${item.opens || "A page since deleted"}`;
+      text.append(opens);
+      // Announcements sent before results were kept show only how many phones were sent it.
+      cell(row, item.reached == null ? `${item.phones} sent` : `${item.reached} of ${item.phones}`);
+      cell(row, share(item.taps ?? 0, item.reached ?? item.phones));
+      const orders = cell(
+        row,
+        item.ordersAfter ? `${item.ordersAfter} · ${iqd(item.salesAfter)}` : "0"
+      );
+      const notes = [];
+      if (item.tapperOrders) notes.push(`${item.tapperOrders} by customers who tapped`);
+      if (item.counting) notes.push(`still counting, the ${hours} hours aren't over`);
+      if (notes.length) {
+        const detail = document.createElement("small");
+        detail.textContent = notes.join("; ");
+        orders.append(document.createElement("br"), detail);
+      }
     }
   }
 

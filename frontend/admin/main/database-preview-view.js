@@ -42,6 +42,9 @@ export class DatabasePreviewView {
     this.customerSection = panel.querySelector("#database-customers");
     this.customerBody = panel.querySelector("#database-customer-body");
     this.customerSummary = panel.querySelector("#database-customer-summary");
+    this.announcementSection = panel.querySelector("#database-announcement-list");
+    // Set by app.js: loads the sent announcements (announcements-view.js).
+    this.onShowAnnouncements = () => {};
     // Every app customer, loaded from the API the first time they are shown.
     this.customers = null;
     this.customersLimited = false;
@@ -65,6 +68,9 @@ export class DatabasePreviewView {
     panel
       .querySelector("#database-all-coupons")
       .addEventListener("click", () => this.showAll("coupons"));
+    panel
+      .querySelector("#database-announcements")
+      .addEventListener("click", () => this.showAll("announcements"));
     panel
       .querySelector("#database-all-customers")
       .addEventListener("click", () => {
@@ -118,11 +124,18 @@ export class DatabasePreviewView {
     this.accountSection.hidden = !showAccounts || onlyCustomers;
     this.couponSection.hidden = !showCoupons;
     this.customerSection.hidden = !showCustomers;
-    this.message.hidden = showStores || showAccounts || showCoupons || showCustomers;
+    const showAnnouncements = this.mode === "announcements";
+    this.announcementSection.hidden = !showAnnouncements;
+    this.message.hidden =
+      showStores || showAccounts || showCoupons || showCustomers || showAnnouncements;
     if (this.mode === "none") {
       this.message.textContent =
-        "Search for a record or choose All stores, All accounts, Deleted & ended coupons or " +
-        "All customers.";
+        "Search for a record or choose All stores, All accounts, Deleted & ended coupons, " +
+        "All customers or Sent announcements.";
+      return;
+    }
+    if (showAnnouncements) {
+      this.onShowAnnouncements();
       return;
     }
 

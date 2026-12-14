@@ -84,15 +84,23 @@ class SendTests(unittest.TestCase):
         ):
             result = announcements.send_now(request(), tasks, admin="a@b.c")
         self.assertEqual(result, {"id": 7, "phones": 2})
-        with mock.patch.object(announcements.push, "send") as send:
+        saved = PretendDatabase()
+        with (
+            mock.patch.object(announcements.push, "send", return_value=2) as send,
+            mock.patch.object(announcements, "open_database", saved.open),
+        ):
             for task in tasks.tasks:
                 task.func(*task.args)
         messages = send.call_args.args[0]
+        # How many phones Expo took it for: the results' "Reached".
+        self.assertEqual(
+            saved.statements, [("UPDATE wasl_announcements SET reached = %s WHERE id = %s", (2, 7))]
+        )
         self.assertEqual(messages[0]["title"], "Eid offers")
         # Braces in the text are sent as typed.
         self.assertEqual(messages[0]["body"], "Up to 30% off {this week}.")
         self.assertEqual(messages[1]["title"], "عروض العيد")
-        self.assertEqual(messages[1]["data"], {"url": "/"})
+        self.assertEqual(messages[1]["data"], {"url": "/", "announcementId": 7})
         self.assertEqual(messages[1]["priority"], "normal")
 
     def test_a_store_page(self):
@@ -139,6 +147,43 @@ class SendTests(unittest.TestCase):
                 storeId="s1",
                 flashSale=True,
             )
+
+
+class ResultTests(unittest.TestCase):
+    def test_a_tap_counts_once_for_a_registered_phone(self):
+        database = PretendDatabase()
+        with mock.patch.object(announcements, "open_database", database.open):
+            announcements.tapped(5, announcements.TapRequest(token="ExponentPushToken[a]"))
+        sql, values = database.statements[0]
+        self.assertIn("JOIN wasl_push_devices AS d ON d.token = %s", sql)
+        self.assertIn("ON CONFLICT (announcement_id, token) DO NOTHING", sql)
+        self.assertEqual(values, ("ExponentPushToken[a]", 5, 30))
+
+    def test_a_tap_needs_a_push_token(self):
+        with self.assertRaises(ValueError):
+            announcements.TapRequest(token="not a token")
+
+    def test_results_in_the_list(self):
+        from datetime import datetime, timezone
+
+        sent = datetime(2026, 12, 15, 18, 0, tzinfo=timezone.utc)
+        row = (3, "Eid", "Offers", "عيد", "عروض", "/", None, "a@b.c", sent, 120)
+        database = PretendDatabase(
+            rows=[[(*row, 110, 14, 6, 180000, 2, False)], [("en", 80), ("ar", 40)]]
+        )
+        with mock.patch.object(announcements, "open_database", database.open):
+            result = announcements.list_announcements(_admin="a@b.c")
+        item = result["items"][0]
+        self.assertEqual(
+            (item["reached"], item["taps"], item["ordersAfter"], item["salesAfter"]),
+            (110, 14, 6, 180000),
+        )
+        self.assertEqual((item["tapperOrders"], item["counting"]), (2, False))
+        self.assertEqual(result["afterHours"], 24)
+        sql, values = database.statements[0]
+        self.assertIn("o.status IS DISTINCT FROM 'Cancelled'", sql)
+        self.assertIn("o.data ->> 'source' = 'app'", sql)
+        self.assertEqual(values, {"hours": 24})
 
 
 if __name__ == "__main__":

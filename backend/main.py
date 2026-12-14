@@ -12,6 +12,7 @@ from fastapi.responses import PlainTextResponse
 
 from backend.admin_activity import router as admin_activity_router
 from backend.admin_analytics import router as admin_analytics_router
+from backend.admin_announcements import customer_router as announcement_taps_router
 from backend.admin_announcements import router as admin_announcements_router
 from backend.admin_banners import router as admin_banners_router
 from backend.admin_categories import router as admin_categories_router
@@ -222,6 +223,7 @@ app.include_router(admin_customers_router)
 app.include_router(admin_orders_router)
 app.include_router(admin_categories_router)
 app.include_router(admin_announcements_router)
+app.include_router(announcement_taps_router)
 app.include_router(admin_banners_router)
 app.include_router(admin_events_router)
 app.include_router(admin_flash_sales_router)
