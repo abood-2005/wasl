@@ -515,7 +515,10 @@ document
   .addEventListener("click", () => securityView.load());
 
 // App customers: search, their orders, block, delete (customers-view.js).
-new CustomersView(document.querySelector('[data-view="customers"]'));
+const customersView = new CustomersView(document.querySelector('[data-view="customers"]'));
+document
+  .querySelector('[data-page="customers"]')
+  .addEventListener("click", () => customersView.load());
 
 // Store health, Products and Comments: loaded when their page is opened.
 const storeHealthView = new StoreHealthView(document.querySelector('[data-view="store-health"]'));

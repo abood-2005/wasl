@@ -1,7 +1,8 @@
 """The admin Customers page: find an app customer, see their orders in every store, block or
 unblock them, and delete their account when they ask.
 
-GET  /api/admin/customers?q=          Search by phone (any part, any form) or name.
+GET  /api/admin/customers?q=&offset=  Every customer, newest first, 20 at a time; with q, only
+                                      those matching the phone (any part, any form) or name.
 GET  /api/admin/customers/{id}        Their account, their orders in every store, and each
                                       of those stores' Owner emails, to contact the store.
 GET  /api/admin/customers/orders/timeline?storeId=&reference=
@@ -32,6 +33,8 @@ from backend.store_customers import PHONE
 router = APIRouter(prefix="/api/admin/customers", tags=["admin"])
 
 MAX_RESULTS = 20
+# The most "Show more" can skip: past this, search by phone or name.
+MAX_OFFSET = 10_000
 MAX_ORDERS = 200
 NOT_FOUND = "Customer not found."
 
@@ -49,19 +52,27 @@ def when(value) -> str | None:
 
 @router.get("")
 def search_customers(
-    q: Annotated[str, Query(min_length=2, max_length=60)],
+    q: Annotated[str, Query(max_length=60)] = "",
+    offset: Annotated[int, Query(ge=0, le=MAX_OFFSET)] = 0,
     _admin: str = Depends(require_admin),
 ):
-    """Up to 20 customers, newest first. 4 or more digits search the phone; else the name."""
+    """20 customers, newest first, from `offset`; `more` says whether others follow. Without
+    q, every customer; 4 or more digits search the phone; else at least 2 letters the name."""
+    q = q.strip()
     digits = phone_digits(q)
-    if len(digits) >= 4:
+    if not q:
+        condition = "TRUE"
+    elif len(digits) >= 4:
         condition = "strpos(regexp_replace(c.phone, '[^0-9]', '', 'g'), %(digits)s) > 0"
-    else:
+    elif len(q) >= 2:
         condition = "c.name ILIKE %(name)s"
-    name = "%" + re.sub(r"([\\%_])", r"\\\1", q.strip()) + "%"
+    else:
+        raise HTTPException(422, "Type at least 2 letters or 4 digits.")
+    name = "%" + re.sub(r"([\\%_])", r"\\\1", q) + "%"
     with open_database() as connection:
         with connection.cursor() as cursor:
-            # `condition` is one of the two fixed texts above.
+            # `condition` is one of the fixed texts above. One more than a page is read, to
+            # know whether "Show more" has more to show.
             cursor.execute(
                 f"""
                 SELECT c.id, c.name, c.phone, c.created_at, c.blocked_at,
@@ -69,13 +80,16 @@ def search_customers(
                         WHERE o.customer_id = c.id AND o.deleted_at IS NULL)
                 FROM wasl_customers AS c
                 WHERE c.deleted_at IS NULL AND {condition}
-                ORDER BY c.created_at DESC
-                LIMIT %(limit)s
+                ORDER BY c.created_at DESC, c.id DESC
+                LIMIT %(limit)s OFFSET %(offset)s
                 """,
-                {"digits": digits, "name": name, "limit": MAX_RESULTS},
+                {"digits": digits, "name": name, "limit": MAX_RESULTS + 1, "offset": offset},
             )
             rows = cursor.fetchall()
+    more = len(rows) > MAX_RESULTS
+    rows = rows[:MAX_RESULTS]
     return {
+        "more": more,
         "items": [
             {
                 "id": customer_id,
@@ -86,7 +100,7 @@ def search_customers(
                 "orders": orders,
             }
             for customer_id, name, phone, joined, blocked, orders in rows
-        ]
+        ],
     }
 
 

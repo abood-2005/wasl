@@ -58,11 +58,29 @@ class SearchTests(unittest.TestCase):
         for typed in ("0770 123 4567", "+9647701234567", "009647701234567", "٠٧٧٠١٢٣٤٥٦٧"):
             self.assertEqual(admin_customers.phone_digits(typed), "7701234567")
 
-    def search(self, q):
-        database = PretendDatabase(rows=[("c1", "Sara", "+9647701234567", JOINED, None, 3)])
+    def search(self, q, rows=None, offset=0):
+        rows = rows or [("c1", "Sara", "+9647701234567", JOINED, None, 3)]
+        database = PretendDatabase(rows=rows)
         with mock.patch.object(admin_customers, "open_database", database.open):
-            result = admin_customers.search_customers(q=q)
+            result = admin_customers.search_customers(q=q, offset=offset)
         return database, result
+
+    def test_every_customer_twenty_at_a_time(self):
+        rows = [(f"c{n}", "Sara", "+9647701234567", JOINED, None, 0) for n in range(21)]
+        database, result = self.search("", rows, offset=20)
+        sql, values = database.statements[0]
+        self.assertIn("WHERE c.deleted_at IS NULL AND TRUE", " ".join(sql.split()))
+        self.assertEqual((values["limit"], values["offset"]), (21, 20))
+        self.assertEqual(len(result["items"]), 20)
+        self.assertTrue(result["more"])
+
+        _database, result = self.search("")
+        self.assertFalse(result["more"])
+
+    def test_one_letter_is_too_short(self):
+        with self.assertRaises(admin_customers.HTTPException) as caught:
+            self.search("s")
+        self.assertEqual(caught.exception.status_code, 422)
 
     def test_digits_search_the_phone_and_words_the_name(self):
         database, result = self.search("0770123")

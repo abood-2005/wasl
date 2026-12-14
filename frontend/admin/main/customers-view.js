@@ -82,6 +82,10 @@ export class CustomersView {
     this.form = panel.querySelector("#customer-search");
     this.message = panel.querySelector("#customer-search-message");
     this.results = panel.querySelector("#customer-results-body");
+    this.moreButton = panel.querySelector("#customer-more");
+    // The list shown: its search ("" for every customer) and the customers so far.
+    this.query = "";
+    this.items = [];
     this.detail = panel.querySelector("#customer-detail");
     this.detailMessage = panel.querySelector("#customer-detail-message");
     this.blockForm = panel.querySelector("#customer-block-form");
@@ -96,6 +100,7 @@ export class CustomersView {
       event.preventDefault();
       this.block();
     });
+    this.moreButton.addEventListener("click", () => this.search(true));
     panel.querySelector("#customer-unblock").addEventListener("click", () => this.unblock());
     panel.querySelector("#customer-delete").addEventListener("click", () => this.remove());
     panel.querySelector("#customer-close").addEventListener("click", () => {
@@ -104,25 +109,45 @@ export class CustomersView {
     });
   }
 
-  async search() {
-    const q = this.form.elements.q.value.trim();
-    if (q.length < 2) {
+  // Every customer when the page opens (an empty search), 20 at a time.
+  load() {
+    this.form.elements.q.value = "";
+    this.search();
+  }
+
+  // The search box's customers, newest first; `more` adds the next 20 of the same list.
+  async search(more = false) {
+    const q = more ? this.query : this.form.elements.q.value.trim();
+    if (q.length === 1) {
       this.message.textContent = "Type at least 2 letters or 4 digits.";
       return;
     }
+    const offset = more ? this.items.length : 0;
     const requestId = ++this.requestId;
-    this.message.textContent = "Searching...";
+    this.message.textContent = more ? "Loading more..." : q ? "Searching..." : "Loading...";
+    this.moreButton.disabled = true;
     try {
-      const result = await apiRequest(`/api/admin/customers?${new URLSearchParams({ q })}`);
+      const params = new URLSearchParams({ q, offset: String(offset) });
+      const result = await apiRequest(`/api/admin/customers?${params}`);
       if (requestId !== this.requestId) return;
       if (!Array.isArray(result?.items)) throw new Error("Invalid customers response.");
-      this.renderResults(result.items);
-      this.message.textContent = result.items.length
-        ? `${result.items.length} found${result.items.length === 20 ? " (the newest 20)" : ""}.`
-        : "No customer found. Try fewer digits, or the name.";
+      this.query = q;
+      this.items = more ? [...this.items, ...result.items] : result.items;
+      this.renderResults(this.items);
+      this.moreButton.hidden = !result.more;
+      const count = `${this.items.length}${result.more ? "+" : ""}`;
+      this.message.textContent = !this.items.length
+        ? q
+          ? "No customer found. Try fewer digits, or the name."
+          : "No customers yet."
+        : q
+          ? `${count} found.`
+          : `Showing ${count} customers, newest first.`;
     } catch (error) {
       if (requestId !== this.requestId) return;
       this.message.textContent = error.message || "Could not search.";
+    } finally {
+      this.moreButton.disabled = false;
     }
   }
 
@@ -353,11 +378,14 @@ export class CustomersView {
     ) {
       return;
     }
+    const customerId = this.customer.id;
     if (await this.act("delete", undefined, "")) {
       this.detail.hidden = true;
       this.customer = null;
+      // Out of the list, keeping the customers already shown.
+      this.items = this.items.filter((item) => item.id !== customerId);
+      this.renderResults(this.items);
       this.message.textContent = "Account deleted.";
-      if (this.form.elements.q.value.trim().length >= 2) await this.search();
     }
   }
 
@@ -365,6 +393,12 @@ export class CustomersView {
     const text = this.detailMessage.textContent;
     await this.open(this.customer.id);
     this.detailMessage.textContent = text;
-    if (this.form.elements.q.value.trim().length >= 2) await this.search();
+    // Blocked or active in the list too, keeping the customers already shown.
+    const customer = this.customer;
+    if (!customer) return;
+    this.items = this.items.map((item) =>
+      item.id === customer.id ? { ...item, blocked: Boolean(customer.blocked) } : item
+    );
+    this.renderResults(this.items);
   }
 }
