@@ -4,8 +4,22 @@ import type { ComponentProps } from 'react';
 import type { Color } from '@/data/colors';
 import type { Language } from '@/i18n/strings';
 
+// Clothes sizes, and shoe sizes (EU numbers) for products in a shoes category. A product with
+// sizes has every size of one of the two.
 export const SIZES = ['Small', 'Medium', 'Large', 'XLarge'] as const;
-export type Size = (typeof SIZES)[number];
+export const SHOE_SIZES = ['35', '36', '37', '38', '39', '40', '41', '42', '43', '44', '45', '46'] as const;
+export const ALL_SIZES = [...SIZES, ...SHOE_SIZES] as const;
+export type Size = (typeof ALL_SIZES)[number];
+export type SizeStock = Partial<Record<Size, number>>;
+
+export function isSize(value: unknown): value is Size {
+  return typeof value === 'string' && (ALL_SIZES as readonly string[]).includes(value);
+}
+
+// A product's sizes in the order they're shown: shoe sizes or clothes sizes.
+export function sizesOf(sizeStock: SizeStock): readonly Size[] {
+  return SHOE_SIZES[0] in sizeStock ? SHOE_SIZES : SIZES;
+}
 
 export const MEASUREMENTS = ['length', 'width', 'chest', 'sleeve', 'shoulder'] as const;
 export type Measurement = (typeof MEASUREMENTS)[number];
@@ -62,9 +76,11 @@ export type Product = {
   photos: string[];
   stock: number;
   // Stock of each size for clothes; null for a product without sizes.
-  sizeStock: Record<Size, number> | null;
-  // Each size's measurements in cm for clothes; a size the seller left empty is null.
-  sizeMeasurements?: Record<Size, Record<Measurement, number> | null> | null;
+  sizeStock: SizeStock | null;
+  // Each clothes size's measurements in cm, the ones its category asks for (tops: length,
+  // chest, sleeve, shoulder; trousers: length, width = the waist); a size the seller left
+  // empty is null. Shoes have none.
+  sizeMeasurements?: Partial<Record<Size, Partial<Record<Measurement, number>> | null>> | null;
   // The colours in stock, in the seller's order; null (or missing) for a product without colours.
   colors?: ColorOption[] | null;
   // The colours it has that are sold out (stock 0, sizeStock null), for "Notify me".
@@ -95,7 +111,7 @@ export type ProductVideo = {
 export type ColorOption = {
   color: Color;
   stock: number;
-  sizeStock: Record<Size, number> | null;
+  sizeStock: SizeStock | null;
   photo: string | null;
 };
 

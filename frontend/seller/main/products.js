@@ -1,12 +1,15 @@
 import { sellerApi } from "../api.js";
 import {
   addImage,
+  allSizes,
   colorStockText,
   colorSwatch,
   colors,
   formatIqd,
+  shoeSizes,
   showMessage,
   sizes,
+  sizesOf,
   shownName,
   sizeStockText
 } from "./helpers.js";
@@ -42,12 +45,36 @@ const maxPhotoBytes = 8 * 1024 * 1024;
 // Each size's measurements, in centimetres: the API's key and the column heading.
 const measurements = [
   ["length", "Length"],
-  ["width", "Width"],
+  ["width", "Waist"],
   ["chest", "Chest"],
   ["sleeve", "Sleeve length"],
   ["shoulder", "Shoulder width"]
 ];
 const measureField = (size, key) => `measure-${size}-${key}`;
+
+// Each category's size type (GET /api/store/categories, chosen by Mooda): which sizes and
+// measurements the form asks for. Unknown (no category yet): clothes sizes, all five.
+let categorySizeTypes = new Map();
+const TYPE_MEASUREMENTS = {
+  tops: ["length", "chest", "sleeve", "shoulder"],
+  trousers: ["length", "width"]
+};
+const sizeType = (form) =>
+  categorySizeTypes.get(form.elements.namedItem("categoryId").value) ?? null;
+const formSizes = (form) => (sizeType(form) === "shoes" ? shoeSizes : sizes);
+const formMeasures = (form) =>
+  TYPE_MEASUREMENTS[sizeType(form)] ?? measurements.map(([key]) => key);
+
+// A stock box for every size, clothes and shoes; updateSizeFields shows the category's.
+function buildSizeInputs() {
+  const box = document.querySelector("#product-sizes");
+  for (const size of allSizes) {
+    const label = document.createElement("label");
+    label.dataset.size = size;
+    label.append(size, numberInput(`size${size}`, 0));
+    box.append(label);
+  }
+}
 
 // One row per size, one number box per measurement, in the form's table.
 function buildMeasurementRows() {
@@ -59,6 +86,8 @@ function buildMeasurementRows() {
     heading.textContent = size;
     row.append(heading);
     for (const [key, label] of measurements) {
+      const cell = row.insertCell();
+      cell.dataset.measure = key;
       const input = document.createElement("input");
       input.type = "number";
       input.name = measureField(size, key);
@@ -67,7 +96,7 @@ function buildMeasurementRows() {
       input.step = "0.1";
       input.inputMode = "decimal";
       input.setAttribute("aria-label", `${size} ${label} (cm)`);
-      row.insertCell().append(input);
+      cell.append(input);
     }
   }
 }
@@ -179,7 +208,7 @@ function readColors(form) {
     const number = (name) => Number(form.elements.namedItem(name).value);
     if (!hasSizes) return { color, stock: number(`color-${color}-stock`), sizeStock: null };
     const sizeStock = Object.fromEntries(
-      sizes.map((size) => [size, number(`color-${color}-size-${size}`)])
+      formSizes(form).map((size) => [size, number(`color-${color}-size-${size}`)])
     );
     const stock = Object.values(sizeStock).reduce((total, count) => total + count, 0);
     return { color, stock, sizeStock };
@@ -220,8 +249,9 @@ function addColorRow(form, color, entry = null, product = null) {
 
   const sized = document.createElement("div");
   sized.className = "color-size-grid";
-  for (const size of sizes) {
+  for (const size of allSizes) {
     const label = document.createElement("label");
+    label.dataset.size = size;
     label.append(
       size,
       numberInput(`color-${color}-size-${size}`, entry?.sizeStock?.[size], `${color} ${size}`)
@@ -308,9 +338,26 @@ function buildColorChoices(form) {
 
 // With sizes on, stock is entered per size and the total is filled in, and
 // every size's measurements become required. With colours on, stock (and each size's)
-// is entered per colour and the totals are filled in.
+// is entered per colour and the totals are filled in. The category's size type decides the
+// sizes (clothes or shoes), the measurements, and whether sizes are offered at all.
 function updateSizeFields(form) {
-  const hasSizes = form.elements.namedItem("hasSizes").checked;
+  const hasSizesBox = form.elements.namedItem("hasSizes");
+  const type = sizeType(form);
+  const shown = formSizes(form);
+  const keys = formMeasures(form);
+  // "No sizes": not offered, unless the product already has them (it can be unticked).
+  hasSizesBox.closest("label").hidden = type === "none" && !hasSizesBox.checked;
+  document.querySelector("#product-has-sizes").textContent =
+    type === "shoes"
+      ? "This product has shoe sizes (35 to 46)"
+      : "This product has sizes (Small, Medium, Large, XLarge)";
+  for (const label of form.querySelectorAll("label[data-size]")) {
+    label.hidden = !shown.includes(label.dataset.size);
+  }
+  for (const cell of form.querySelectorAll("#product-measurements [data-measure]")) {
+    cell.hidden = !keys.includes(cell.dataset.measure);
+  }
+  const hasSizes = hasSizesBox.checked;
   const hasColors = form.elements.namedItem("hasColors").checked;
   document.querySelector("#product-colors").hidden = !hasColors;
   const chosen = new Set(colorRows().map((row) => row.dataset.color));
@@ -323,21 +370,22 @@ function updateSizeFields(form) {
   }
   const colorStock = hasColors ? readColors(form) : null;
   if (colorStock && hasSizes) {
-    for (const size of sizes) {
+    for (const size of shown) {
       form.elements.namedItem(`size${size}`).value = String(
         colorStock.reduce((total, entry) => total + (entry.sizeStock[size] || 0), 0)
       );
     }
   }
   document.querySelector("#product-sizes").hidden = !hasSizes || hasColors;
-  document.querySelector("#product-measurements").hidden = !hasSizes;
+  const measured = hasSizes && type !== "shoes";
+  document.querySelector("#product-measurements").hidden = !measured;
   // Only a size with stock needs its measurements; the others may stay empty.
   for (const size of sizes) {
-    const needed = hasSizes && Number(form.elements.namedItem(`size${size}`).value) > 0;
+    const needed = measured && Number(form.elements.namedItem(`size${size}`).value) > 0;
     for (const [key] of measurements) {
       const input = form.elements.namedItem(measureField(size, key));
-      input.required = needed;
-      input.placeholder = hasSizes && !needed ? "Optional" : "";
+      input.required = needed && keys.includes(key);
+      input.placeholder = measured && !needed ? "Optional" : "";
     }
   }
   const stock = form.elements.namedItem("stock");
@@ -346,7 +394,7 @@ function updateSizeFields(form) {
     stock.value = String(colorStock.reduce((total, entry) => total + (entry.stock || 0), 0));
   } else if (hasSizes) {
     stock.value = String(
-      sizes.reduce(
+      shown.reduce(
         (total, size) => total + (Number(form.elements.namedItem(`size${size}`).value) || 0),
         0
       )
@@ -367,6 +415,7 @@ export const productMethods = {
       const categories = await sellerApi.request("/api/store/categories");
       if (!Array.isArray(categories)) throw new Error("Invalid categories response.");
       this.categories = categories;
+      categorySizeTypes = new Map(categories.map((category) => [category.id, category.sizeType]));
     } catch {
       // The menu stays empty; saving then asks to refresh the page.
       this.categories = [];
@@ -379,6 +428,7 @@ export const productMethods = {
       select.append(new Option(shownName(category.name), category.id));
     }
     select.value = chosen;
+    updateSizeFields(document.querySelector("#product-form"));
     this.renderProducts();
   },
 
@@ -599,7 +649,8 @@ export const productMethods = {
             if (index) sizeLine.append(" · ");
             const item = document.createElement("span");
             item.textContent = text;
-            if (lowCount(product.sizeStock[sizes[index]])) item.className = "stock-low";
+            const size = sizesOf(product.sizeStock)[index];
+            if (lowCount(product.sizeStock[size])) item.className = "stock-low";
             sizeLine.append(item);
           });
         copy.append(sizeLine);
@@ -668,7 +719,7 @@ export const productMethods = {
     form.elements.namedItem("hasSizes").checked = Boolean(product?.sizeStock);
     form.elements.namedItem("hasColors").checked = Boolean(product?.colorStock);
     for (const entry of product?.colorStock ?? []) addColorRow(form, entry.color, entry, product);
-    for (const size of sizes) {
+    for (const size of allSizes) {
       form.elements.namedItem(`size${size}`).value = product?.sizeStock?.[size] ?? 0;
     }
     for (const size of sizes) {
@@ -737,7 +788,7 @@ export const productMethods = {
     const sizeStock =
       data.get("hasSizes") === "on"
         ? Object.fromEntries(
-            sizes.map((size) => [
+            formSizes(form).map((size) => [
               size,
               colorStock
                 ? colorStock.reduce((total, entry) => total + entry.sizeStock[size], 0)
@@ -761,21 +812,24 @@ export const productMethods = {
         (color) =>
           !existing?.colorPhotos?.[color] && !colorPhotos.some((photo) => photo.color === color)
       );
-    // A size with no stock and every box empty sends null (no measurements).
-    const sizeMeasurements = sizeStock
-      ? Object.fromEntries(
-          sizes.map((size) => {
-            const typed = measurements.map(([key]) =>
-              String(data.get(measureField(size, key)) ?? "").trim()
-            );
-            if (sizeStock[size] === 0 && typed.every((text) => text === "")) return [size, null];
-            return [
-              size,
-              Object.fromEntries(measurements.map(([key], index) => [key, Number(typed[index])]))
-            ];
-          })
-        )
-      : null;
+    // Only the measurements the category asks for (none for shoes). A size with no stock and
+    // every box empty sends null (no measurements).
+    const keys = formMeasures(form);
+    const sizeMeasurements =
+      sizeStock && sizeType(form) !== "shoes"
+        ? Object.fromEntries(
+            sizes.map((size) => {
+              const typed = keys.map((key) =>
+                String(data.get(measureField(size, key)) ?? "").trim()
+              );
+              if (sizeStock[size] === 0 && typed.every((text) => text === "")) return [size, null];
+              return [
+                size,
+                Object.fromEntries(keys.map((key, index) => [key, Number(typed[index])]))
+              ];
+            })
+          )
+        : null;
     const file = data.get("image");
     const hasNewPhoto = file instanceof File && file.size > 0;
 
@@ -1016,6 +1070,7 @@ export const productMethods = {
 };
 
 export function bindProducts(portal) {
+  buildSizeInputs();
   buildMeasurementRows();
   buildColorChoices(document.querySelector("#product-form"));
   // Opening Products reloads them: stock changes as orders come in.
@@ -1045,6 +1100,11 @@ export function bindProducts(portal) {
   productForm.elements
     .namedItem("hasColors")
     .addEventListener("change", () => updateSizeFields(productForm));
+  // Another category may take other sizes, or none.
+  productForm.elements.namedItem("categoryId").addEventListener("change", () => {
+    if (sizeType(productForm) === "none") productForm.elements.namedItem("hasSizes").checked = false;
+    updateSizeFields(productForm);
+  });
   document
     .querySelector("#product-color-rows")
     .addEventListener("input", () => updateSizeFields(productForm));

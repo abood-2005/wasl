@@ -35,6 +35,7 @@ from backend.customer_orders import get_my_order, list_my_orders
 from backend.customer_products import get_product, list_products, list_products_by_ids
 from backend.customer_stores import list_categories
 from backend.observability import log_context
+from backend.store_helpers import ALL_SIZES, Size
 
 logger = logging.getLogger(__name__)
 
@@ -46,7 +47,7 @@ MOST_CARDS = 6
 # Rounds of tool use in one answer before giving up.
 MOST_ROUNDS = 6
 MAX_TOKENS = 4000
-SIZES = ["Small", "Medium", "Large", "XLarge"]
+SIZES = list(ALL_SIZES)
 SORTS = ["best", "priceLow", "priceHigh", "newest", "rating"]
 # What the app shows when Claude can't answer; the message is given back.
 BUSY = "The assistant is busy right now. Please try again in a moment."
@@ -96,7 +97,8 @@ Rules:
 - Always use the tools for products, prices, stock, sizes and orders. Never make up a \
 product, a price, a size, a delivery time or an order status. Mention only products \
 that a tool returned.
-- Sizes are Small, Medium, Large and XLarge (S, M, L, XL). Some clothes come in colours: mention only the colours in colorsInStock.
+- Clothes sizes are Small, Medium, Large and XLarge (S, M, L, XL); shoe sizes are EU \
+numbers 35 to 46. Some clothes come in colours: mention only the colours in colorsInStock.
 - Answer in the customer's language and way of speaking (Iraqi Arabic, standard Arabic \
 or English). Keep answers short and friendly: a few sentences, plain text, no markdown, \
 no tables. Don't repeat details the product cards already show, like every price.
@@ -217,7 +219,7 @@ class SearchInput(ApiModel):
     words: Annotated[str, StringConstraints(max_length=100)]
     categoryIds: Annotated[list[Id], Field(max_length=20)]
     gender: Literal["women", "men"] | None
-    sizes: list[Literal["Small", "Medium", "Large", "XLarge"]]
+    sizes: list[Size]
     minPrice: Annotated[int, Field(ge=0)] | None
     maxPrice: Annotated[int, Field(ge=0)] | None
     sort: Literal["best", "priceLow", "priceHigh", "newest", "rating"]

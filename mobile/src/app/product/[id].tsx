@@ -39,23 +39,17 @@ import {
 } from '@/data/products-api';
 import { piecesLeft } from '@/data/stock';
 import { addStockAlert, listStockAlerts, removeStockAlert } from '@/data/stock-alerts-api';
-import { SIZES, type ProductCardItem, type ProductDetails, type Size } from '@/data/types';
+import { sizeLabel } from '@/data/size-labels';
+import { sizesOf, type ProductCardItem, type ProductDetails, type Size } from '@/data/types';
 import { useFavorites } from '@/favorites/favorites-context';
 import { useRecentlyViewed } from '@/history/recently-viewed-context';
 import { thisPhonesPushToken } from '@/notifications/push-token';
-import type { StringKey } from '@/i18n/strings';
 import { useSettings } from '@/settings/settings-context';
 import { formatPrice } from '@/utils/format';
 import { glassHeader } from '@/utils/glass-header';
 import { successFeedback } from '@/utils/haptics';
 const GUTTER = 16;
 
-const SIZE_LABELS: Record<Size, StringKey> = {
-  Small: 'sizeSmall',
-  Medium: 'sizeMedium',
-  Large: 'sizeLarge',
-  XLarge: 'sizeXLarge',
-};
 
 // Stock at or below this shows "Only 3 left" on the product page.
 const LOW_STOCK = 7;
@@ -268,7 +262,7 @@ export default function ProductScreen() {
     !store.paused && product.stock > 0 && !needsColor && !needsSize && maxQuantity > 0;
   // "Only 3 left" when 1 to LOW_STOCK pieces are left: of the chosen size once one is picked,
   // otherwise of the chosen colour, otherwise of the whole product.
-  const shownStock = sizeStock && size ? sizeStock[size] : (chosenColor?.stock ?? product.stock);
+  const shownStock = sizeStock && size ? (sizeStock[size] ?? 0) : (chosenColor?.stock ?? product.stock);
   const lowStock = shownStock >= 1 && shownStock <= LOW_STOCK;
   // The chosen colour's own photo; the main photo (the card's) until a colour is chosen.
   const photos = chosenColor?.photo ? [chosenColor.photo] : product.photos;
@@ -284,7 +278,7 @@ export default function ProductScreen() {
   function chooseSize(option: Size) {
     setSize(option);
     if (sizeStock) {
-      setQuantity((current) => Math.max(1, Math.min(current, sizeStock[option])));
+      setQuantity((current) => Math.max(1, Math.min(current, sizeStock[option] ?? 0)));
     }
   }
 
@@ -298,11 +292,11 @@ export default function ProductScreen() {
       return;
     }
     let keptSize = size;
-    if (next.sizeStock && size && next.sizeStock[size] === 0) {
+    if (next.sizeStock && size && !next.sizeStock[size]) {
       keptSize = null;
       setSize(null);
     }
-    const left = next.sizeStock ? (keptSize ? next.sizeStock[keptSize] : null) : next.stock;
+    const left = next.sizeStock ? (keptSize ? (next.sizeStock[keptSize] ?? 0) : null) : next.stock;
     if (left !== null) setQuantity((current) => Math.max(1, Math.min(current, left)));
   }
 
@@ -459,7 +453,7 @@ export default function ProductScreen() {
             <Ionicons name="flame-outline" size={16} color={colors.danger} />
             <Text style={[styles.lowStockText, { color: colors.danger, textAlign }]}>
               {sizeStock && size
-                ? t('onlyLeftInSize').replace('{n}', String(shownStock)).replace('{size}', t(SIZE_LABELS[size]))
+                ? t('onlyLeftInSize').replace('{n}', String(shownStock)).replace('{size}', sizeLabel(size, t))
                 : chosenColor
                   ? t('onlyLeftInColor')
                       .replace('{n}', String(shownStock))
@@ -485,20 +479,20 @@ export default function ProductScreen() {
           <View style={styles.section}>
             <Text style={[styles.label, { color: colors.text, textAlign }]}>{t('size')}</Text>
             <View style={styles.chips}>
-              {SIZES.map((option) => (
+              {sizesOf(sizeStock).map((option) => (
                 <Chip
                   key={option}
-                  label={t(SIZE_LABELS[option])}
+                  label={sizeLabel(option, t)}
                   selected={size === option}
-                  crossedOut={sizeStock[option] === 0}
+                  crossedOut={!sizeStock[option]}
                   onPress={() => chooseSize(option)}
                 />
               ))}
             </View>
             {product.sizeMeasurements && (
               <SizeMeasurements
-                sizeLabel={size ? t(SIZE_LABELS[size]) : null}
-                values={size ? product.sizeMeasurements[size] : null}
+                sizeLabel={size ? sizeLabel(size, t) : null}
+                values={size ? (product.sizeMeasurements[size] ?? null) : null}
               />
             )}
           </View>

@@ -2,12 +2,21 @@
 
 const money = new Intl.NumberFormat("en-US");
 
-// Clothes sizes, in the order they are shown; short names for product cards.
+// Sizes, in the order they are shown: clothes, and shoes (EU numbers, for a category whose
+// size type is "shoes"); short names for product cards.
 export const sizes = ["Small", "Medium", "Large", "XLarge"];
+export const shoeSizes = Array.from({ length: 12 }, (_, index) => String(35 + index));
+export const allSizes = [...sizes, ...shoeSizes];
 const shortSizes = { Small: "S", Medium: "M", Large: "L", XLarge: "XL" };
 
+// A product's sizes: shoe sizes or clothes sizes.
+export const sizesOf = (sizeStock) =>
+  sizeStock && shoeSizes[0] in sizeStock ? shoeSizes : sizes;
+
 export function sizeStockText(sizeStock) {
-  return sizes.map((size) => `${shortSizes[size]} ${sizeStock[size]}`).join(" · ");
+  return sizesOf(sizeStock)
+    .map((size) => `${shortSizes[size] ?? size} ${sizeStock[size]}`)
+    .join(" · ");
 }
 
 // The colours a product can come in (the API's list, backend/store_helpers.py COLORS), in the

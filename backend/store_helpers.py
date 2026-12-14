@@ -13,10 +13,40 @@ from backend.observability import logger
 _LOCKS = {"share": "FOR SHARE", "update": "FOR UPDATE"}
 
 
-# Clothes sizes. A product with sizes keeps the stock of each size in
-# data.sizeStock, and data.stock is their total.
+# Sizes. A product with sizes keeps the stock of each size in data.sizeStock, and data.stock
+# is their total. Clothes take SIZES, shoes SHOE_SIZES (EU numbers): every one of the set.
 SIZES = ("Small", "Medium", "Large", "XLarge")
-Size = Literal["Small", "Medium", "Large", "XLarge"]
+SHOE_SIZES = tuple(str(number) for number in range(35, 47))
+ALL_SIZES = SIZES + SHOE_SIZES
+Size = Literal[ALL_SIZES]
+
+# What a category's products take (wasl_categories.size_type, chosen by the admin): clothes
+# sizes measured as tops or as trousers, shoe sizes, or no sizes.
+SIZE_TYPES = ("tops", "trousers", "shoes", "none")
+SizeType = Literal["tops", "trousers", "shoes", "none"]
+# Each size's measurements in cm ("width" is the waist).
+MEASUREMENTS = ("length", "width", "chest", "sleeve", "shoulder")
+TYPE_MEASUREMENTS = {
+    "tops": ("length", "chest", "sleeve", "shoulder"),
+    "trousers": ("length", "width"),
+    "shoes": (),
+}
+
+
+def size_names(sizes: dict | None) -> tuple[str, ...]:
+    """The product's sizes in the order they're shown: shoe sizes or clothes sizes."""
+    return SHOE_SIZES if sizes and SHOE_SIZES[0] in sizes else SIZES
+
+
+def sizes_for(size_type: str | None) -> tuple[str, ...]:
+    """The sizes a category's products take."""
+    return SHOE_SIZES if size_type == "shoes" else SIZES
+
+
+def measurements_for(size_type: str | None) -> tuple[str, ...]:
+    """The measurements each clothes size needs. No category, "none" (and clothes sizes kept
+    in a shoes category): all five, as before categories had size types."""
+    return TYPE_MEASUREMENTS.get(size_type) or MEASUREMENTS
 
 
 def size_stock(product: dict) -> dict | None:
@@ -26,7 +56,7 @@ def size_stock(product: dict) -> dict | None:
         return None
     if (
         not isinstance(sizes, dict)
-        or set(sizes) != set(SIZES)
+        or set(sizes) not in (set(SIZES), set(SHOE_SIZES))
         or any(isinstance(n, bool) or not isinstance(n, int) or n < 0 for n in sizes.values())
     ):
         raise HTTPException(status_code=409, detail="Product sizes are invalid.")
@@ -34,10 +64,10 @@ def size_stock(product: dict) -> dict | None:
 
 
 def sizes_text(sizes: dict | None) -> str:
-    """E.g. "Small 4, Medium 10, Large 6, XLarge 0", or "none"."""
+    """E.g. "Small 4, Medium 10, Large 6, XLarge 0" (or "35 0, 36 2, ..."), or "none"."""
     if not sizes:
         return "none"
-    return ", ".join(f"{size} {sizes[size]}" for size in SIZES)
+    return ", ".join(f"{size} {sizes[size]}" for size in size_names(sizes))
 
 
 # The colours a product can come in (clothes), in the order the seller site and the app show
@@ -95,7 +125,8 @@ def color_stock(product: dict) -> list[dict] | None:
     colors = product.get("colorStock")
     if colors is None:
         return None
-    has_sizes = product.get("sizeStock") is not None
+    product_sizes = product.get("sizeStock")
+    has_sizes = product_sizes is not None
     valid = (
         isinstance(colors, list)
         and 0 < len(colors) <= len(COLORS)
@@ -113,7 +144,8 @@ def color_stock(product: dict) -> list[dict] | None:
             if has_sizes:
                 valid = (
                     isinstance(sizes, dict)
-                    and set(sizes) == set(SIZES)
+                    and isinstance(product_sizes, dict)
+                    and set(sizes) == set(product_sizes)
                     and not any(_bad_count(n) for n in sizes.values())
                     and sum(sizes.values()) == entry["stock"]
                 )
@@ -143,7 +175,8 @@ def piece_text(line: dict) -> str:
 
 class StockProblem(Exception):
     """Why pieces of a product can't be taken or put back. `kind`: choose_size, no_sizes,
-    choose_color, no_colors, unknown_color (not one of the product's colours now), or
+    choose_color, no_colors, unknown_color (not one of the product's colours now),
+    unknown_size (not one of its sizes: a shoe size of a T-shirt), or
     not_enough (then `available` is how many there are)."""
 
     def __init__(self, kind: str, available: int = 0):
@@ -167,6 +200,8 @@ def pieces_change(product: dict, size: str | None, color: str | None, change: in
         raise StockProblem("choose_color")
     if colors is None and color is not None:
         raise StockProblem("no_colors")
+    if sizes is not None and size not in sizes:
+        raise StockProblem("unknown_size")
 
     patch: dict = {"stock": stock + change}
     available = stock

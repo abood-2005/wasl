@@ -15,8 +15,7 @@ import UndoNotice from '@/components/undo-notice';
 import { fetchCheckoutInfo, type Governorate } from '@/data/checkout-api';
 import { COLOR_LABELS } from '@/data/colors';
 import { pointsFor } from '@/data/points-api';
-import type { Size } from '@/data/types';
-import type { StringKey } from '@/i18n/strings';
+import { sizeLabel } from '@/data/size-labels';
 import { orderProblem } from '@/orders/order-problems';
 import { choiceLabel } from '@/orders/exchange-text';
 import {
@@ -34,12 +33,6 @@ import { formatPrice } from '@/utils/format';
 import { useGlassTop } from '@/utils/glass-header';
 import { pickProductPhoto, type ProductPhoto } from '@/utils/product-photo';
 
-const SIZE_LABELS: Record<Size, StringKey> = {
-  Small: 'sizeSmall',
-  Medium: 'sizeMedium',
-  Large: 'sizeLarge',
-  XLarge: 'sizeXLarge',
-};
 
 // The usual path of an order; a cancelled order shows a red note instead.
 const STEPS: OrderStatus[] = ['pending', 'confirmed', 'onTheWay', 'delivered'];
@@ -319,7 +312,7 @@ export default function OrderScreen() {
               </Text>
               <Text style={[styles.lineDetail, { color: colors.muted, textAlign: 'left' }]}>
                 {line.color ? `${t(COLOR_LABELS[line.color])} · ` : ''}
-                {line.size ? `${t(SIZE_LABELS[line.size])} · ` : ''}×{line.quantity}
+                {line.size ? `${sizeLabel(line.size, t)} · ` : ''}×{line.quantity}
               </Text>
             </View>
             <Text style={[styles.linePrice, { color: colors.text }]}>

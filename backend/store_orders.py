@@ -34,6 +34,7 @@ STOCK_PROBLEMS = {
     "choose_color": "Choose a colour.",
     "no_colors": "This product has no colours.",
     "unknown_color": "This product doesn't come in that colour.",
+    "unknown_size": "This product doesn't come in that size.",
 }
 
 router = APIRouter(prefix="/api/store", tags=["store"])

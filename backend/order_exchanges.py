@@ -35,7 +35,7 @@ data.exchange.
 """
 
 from datetime import datetime, timezone
-from typing import Annotated, Literal
+from typing import Annotated
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from psycopg.errors import UniqueViolation
@@ -58,11 +58,12 @@ from backend.observability import log_event
 from backend.permissions import Permission
 from backend.push import notify_exchange
 from backend.store_helpers import (
-    SIZES,
+    Size,
     StockProblem,
     color_stock,
     pieces_change,
     record_store_activity,
+    size_names,
     size_stock,
 )
 
@@ -78,7 +79,7 @@ class ExchangeItem(BaseModel):
     # The order's line, 1 for its first product.
     line: int = Field(strict=True, ge=1, le=100)
     quantity: int = Field(strict=True, ge=1, le=100)
-    size: Literal[SIZES] | None = None
+    size: Size | None = None
     color: Annotated[str, StringConstraints(min_length=1, max_length=30)] | None = None
 
 
@@ -126,7 +127,8 @@ def product_for(cursor, store_id: str, product_id: str, *, lock: bool) -> dict |
 
 def choices(product: dict) -> list[tuple[str | None, str | None]]:
     """Every size and colour of the product that has at least one piece in stock."""
-    sizes = list(SIZES) if size_stock(product) is not None else [None]
+    stock = size_stock(product)
+    sizes = list(size_names(stock)) if stock is not None else [None]
     colors = [entry["color"] for entry in color_stock(product) or []] or [None]
     found = []
     for color in colors:

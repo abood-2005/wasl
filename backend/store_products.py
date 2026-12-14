@@ -14,7 +14,14 @@ from fastapi import (
 )
 from psycopg.errors import UniqueViolation
 from psycopg.types.json import Jsonb
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    model_validator,
+)
 
 from backend.auth import require_permission
 from backend.database import open_database
@@ -26,14 +33,18 @@ from backend.product_videos import VIDEO_COLUMN, video_json
 from backend.push import notify_new_products, notify_price_drop
 from backend.store_helpers import (
     COLORS,
+    SHOE_SIZES,
     SIZES,
     Color,
+    Size,
     colors_text,
     iqd,
     lock_active_store,
+    measurements_for,
     photo_response,
     photo_version,
     record_store_activity,
+    sizes_for,
     sizes_text,
 )
 
@@ -48,23 +59,33 @@ def list_categories(_identity: dict = Depends(require_permission(Permission.VIEW
     with open_database() as connection:
         with connection.cursor() as cursor:
             cursor.execute(
-                "SELECT id, name_en, name_ar, icon FROM wasl_categories ORDER BY position"
+                "SELECT id, name_en, name_ar, icon, size_type FROM wasl_categories "
+                "ORDER BY position"
             )
             rows = cursor.fetchall()
 
+    # sizeType: which sizes and measurements the product form asks for (store_helpers).
     return [
-        {"id": category_id, "name": {"en": name_en, "ar": name_ar}, "icon": icon}
-        for category_id, name_en, name_ar, icon in rows
+        {
+            "id": category_id,
+            "name": {"en": name_en, "ar": name_ar},
+            "icon": icon,
+            "sizeType": size_type,
+        }
+        for category_id, name_en, name_ar, icon, size_type in rows
     ]
 
 
-def check_category(cursor, category_id: str | None) -> None:
-    """Raise 422 unless the category is empty or one of wasl_categories."""
+def check_category(cursor, category_id: str | None) -> str | None:
+    """The category's size type; None for no category. Raise 422 unless the category is
+    empty or one of wasl_categories."""
     if category_id is None:
-        return
-    cursor.execute("SELECT 1 FROM wasl_categories WHERE id = %s", (category_id,))
-    if cursor.fetchone() is None:
+        return None
+    cursor.execute("SELECT size_type FROM wasl_categories WHERE id = %s", (category_id,))
+    row = cursor.fetchone()
+    if row is None:
         raise HTTPException(status_code=422, detail=UNKNOWN_CATEGORY)
+    return row[0]
 
 
 @router.get("/products")
@@ -136,19 +157,22 @@ ProductDescription = Annotated[str, StringConstraints(strip_whitespace=True, max
 CategoryId = Annotated[str, StringConstraints(min_length=1, max_length=40)]
 
 
-class SizeStock(BaseModel):
-    """How many of each size are in stock (clothes)."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    Small: int = Field(strict=True, ge=0)
-    Medium: int = Field(strict=True, ge=0)
-    Large: int = Field(strict=True, ge=0)
-    XLarge: int = Field(strict=True, ge=0)
+def whole_size_set(sizes: dict) -> dict:
+    """Every clothes size (Small to XLarge) or every shoe size (35 to 46), in that order."""
+    for names in (SIZES, SHOE_SIZES):
+        if set(sizes) == set(names):
+            return {size: sizes[size] for size in names}
+    raise ValueError("Give the stock of every size: Small to XLarge, or shoe sizes 35 to 46.")
 
 
-def dump_sizes(sizes: SizeStock | None) -> dict | None:
-    return sizes.model_dump() if sizes is not None else None
+# How many of each size are in stock: {"Small": 3, ...} or {"35": 0, "36": 2, ...}.
+SizeStock = Annotated[
+    dict[Size, Annotated[int, Field(strict=True, ge=0)]], AfterValidator(whole_size_set)
+]
+
+
+def dump_sizes(sizes: dict | None) -> dict | None:
+    return dict(sizes) if sizes is not None else None
 
 
 # Centimetres, e.g. 72 or 72.5.
@@ -156,19 +180,22 @@ Centimetres = Annotated[float, Field(gt=0, le=500)]
 
 
 class Measurements(BaseModel):
-    """One size's measurements, in centimetres."""
+    """One size's measurements, in centimetres. Which are needed depends on the category's
+    size type (store_helpers.measurements_for); the others are left out or ignored."""
 
     model_config = ConfigDict(extra="forbid")
 
-    length: Centimetres
-    width: Centimetres
-    chest: Centimetres
-    sleeve: Centimetres
-    shoulder: Centimetres
+    length: Centimetres | None = None
+    # The waist.
+    width: Centimetres | None = None
+    chest: Centimetres | None = None
+    sleeve: Centimetres | None = None
+    shoulder: Centimetres | None = None
 
 
 class SizeMeasurements(BaseModel):
-    """Each size's measurements (clothes). A size with no stock may leave them out."""
+    """Each clothes size's measurements. A size with no stock may leave them out; shoes have
+    none."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -208,9 +235,11 @@ class CreateProductRequest(BaseModel):
     wasPriceIqd: int | None = Field(default=None, strict=True, ge=1, le=1_000_000_000)
     stock: int = Field(strict=True, ge=0)
     description: ProductDescription = ""
-    # For clothes: the stock of each size. Left out or null: no sizes.
+    # The stock of each size: clothes or shoe sizes, as the category takes (sizes_for). Left
+    # out or null: no sizes.
     sizeStock: SizeStock | None = None
-    # For clothes: required with sizeStock, ignored without it.
+    # For clothes sizes: the ones the category needs (measurements_for), for each size with
+    # stock. Ignored for shoes and without sizes.
     sizeMeasurements: SizeMeasurements | None = None
     # For clothes in several colours: each colour's stock (and sizes), in the order the app
     # shows them. Left out or null: no colours. stock (and sizeStock) are then their totals.
@@ -224,17 +253,8 @@ class CreateProductRequest(BaseModel):
     def sizes_are_complete(self):
         if self.wasPriceIqd is not None and self.wasPriceIqd <= self.priceIqd:
             raise ValueError("The price before the sale must be more than the price.")
-        if self.sizeStock is not None and self.stock != sum(self.sizeStock.model_dump().values()):
+        if self.sizeStock is not None and self.stock != sum(self.sizeStock.values()):
             raise ValueError("stock must be the total of sizeStock.")
-        if self.sizeStock is not None:
-            given = self.sizeMeasurements.model_dump() if self.sizeMeasurements else {}
-            missing = [
-                size
-                for size, count in self.sizeStock.model_dump().items()
-                if count > 0 and given.get(size) is None
-            ]
-            if missing:
-                raise ValueError(f"Enter the measurements of {', '.join(missing)}.")
         if self.colorStock is not None:
             colors = [entry.color for entry in self.colorStock]
             if len(set(colors)) != len(colors):
@@ -245,27 +265,67 @@ class CreateProductRequest(BaseModel):
                         "Give each colour its sizes' stock when the product has sizes, "
                         "and only then."
                     )
-                if entry.sizeStock is not None and entry.stock != sum(
-                    entry.sizeStock.model_dump().values()
-                ):
+                if entry.sizeStock is not None and set(entry.sizeStock) != set(self.sizeStock):
+                    raise ValueError(f"{entry.color}: give it the same sizes as the product.")
+                if entry.sizeStock is not None and entry.stock != sum(entry.sizeStock.values()):
                     raise ValueError(f"{entry.color}: stock must be the total of its sizes.")
             if self.stock != sum(entry.stock for entry in self.colorStock):
                 raise ValueError("stock must be the total of colorStock.")
             if self.sizeStock is not None:
                 totals = {
-                    size: sum(entry.sizeStock.model_dump()[size] for entry in self.colorStock)
-                    for size in SIZES
+                    size: sum(entry.sizeStock[size] for entry in self.colorStock)
+                    for size in self.sizeStock
                 }
-                if self.sizeStock.model_dump() != totals:
+                if self.sizeStock != totals:
                     raise ValueError("sizeStock must be the total of the colours' sizes.")
         return self
 
 
-def dump_measurements(request: CreateProductRequest) -> dict | None:
-    """The measurements to save: only for a product with sizes."""
-    if request.sizeStock is None or request.sizeMeasurements is None:
+def checked_measurements(
+    sizes: dict | None,
+    measurements: dict | None,
+    size_type: str | None,
+    *,
+    check_sizes: bool = True,
+) -> dict | None:
+    """The size measurements to save for these sizes in a category of this size type:
+    {size: {measurement: cm} or None}, with only the measurements the type needs; None for
+    shoes and for a product without sizes. `check_sizes`: the sizes must be the ones the
+    category takes (left out for an edit that keeps a product's sizes and category).
+    Raises ValueError with what the seller should fix."""
+    if sizes is None:
         return None
-    return request.sizeMeasurements.model_dump()
+    if check_sizes and set(sizes) != set(sizes_for(size_type)):
+        raise ValueError(
+            "Shoes take sizes 35 to 46: choose this product's category again."
+            if size_type == "shoes"
+            else "This category takes sizes Small to XLarge, not shoe sizes."
+        )
+    if set(sizes) == set(SHOE_SIZES):
+        return None
+    keys = measurements_for(size_type)
+    given = measurements or {}
+    saved, missing = {}, []
+    for size in SIZES:
+        values = given.get(size) or {}
+        complete = all(values.get(key) is not None for key in keys)
+        if sizes[size] > 0 and not complete:
+            missing.append(size)
+        saved[size] = {key: values[key] for key in keys} if complete else None
+    if missing:
+        raise ValueError(f"Enter the measurements of {', '.join(missing)}.")
+    return saved
+
+
+def request_measurements(request: CreateProductRequest) -> dict | None:
+    return request.sizeMeasurements.model_dump() if request.sizeMeasurements else None
+
+
+def measurements_or_422(sizes, request: CreateProductRequest, size_type, **checks) -> dict | None:
+    try:
+        return checked_measurements(sizes, request_measurements(request), size_type, **checks)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from None
 
 
 class UpdateProductRequest(CreateProductRequest):
@@ -333,7 +393,7 @@ def create_product(
         "wasPriceIqd": request.wasPriceIqd,
         "stock": request.stock,
         "sizeStock": dump_sizes(request.sizeStock),
-        "sizeMeasurements": dump_measurements(request),
+        "sizeMeasurements": None,
         "colorStock": dump_colors(request.colorStock),
         "description": request.description,
         "categoryId": request.categoryId,
@@ -345,7 +405,10 @@ def create_product(
     with open_database() as connection:
         with connection.cursor() as cursor:
             lock_active_store(cursor, identity["store_id"], lock="update")
-            check_category(cursor, request.categoryId)
+            size_type = check_category(cursor, request.categoryId)
+            product_data["sizeMeasurements"] = measurements_or_422(
+                product_data["sizeStock"], request, size_type
+            )
 
             cursor.execute(
                 """
@@ -403,7 +466,6 @@ def update_product(
         "sku": request.sku,
         "priceIqd": request.priceIqd,
         "description": request.description,
-        "sizeMeasurements": dump_measurements(request),
     }
     # Older seller pages don't send these; their edits keep the ones already set.
     if "wasPriceIqd" in request.model_fields_set:
@@ -416,7 +478,7 @@ def update_product(
     with open_database() as connection:
         with connection.cursor() as cursor:
             lock_active_store(cursor, identity["store_id"], lock="update")
-            check_category(cursor, request.categoryId)
+            size_type = check_category(cursor, request.categoryId)
 
             # Lock the product so an order cannot change its stock between this
             # read and the update below (order creation locks the same row).
@@ -461,6 +523,16 @@ def update_product(
                         ),
                     )
                 changes["stock"], changes["sizeStock"], changes["colorStock"] = wanted
+
+            # The sizes and measurements must suit the product's category (kept when left out).
+            category_id = changes.get("categoryId", old.get("categoryId"))
+            if "categoryId" not in changes:
+                size_type = check_category(cursor, category_id) if category_id else None
+            sizes = changes.get("sizeStock", old.get("sizeStock"))
+            moved_sizes = sizes != old.get("sizeStock") or category_id != old.get("categoryId")
+            changes["sizeMeasurements"] = measurements_or_422(
+                sizes, request, size_type, check_sizes=moved_sizes
+            )
 
             cursor.execute(
                 """

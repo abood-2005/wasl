@@ -414,6 +414,12 @@ window.moodaArabic = {
     "Keep current photo unless you choose another": "تبقى الصورة الحالية ما لم تختر غيرها",
     "This product has sizes (Small, Medium, Large, XLarge)":
       "لهذا المنتج مقاسات (صغير، وسط، كبير، كبير جداً)",
+    "This product has shoe sizes (35 to 46)": "لهذا المنتج مقاسات أحذية (35 إلى 46)",
+    "Shoes take sizes 35 to 46: choose this product's category again.":
+      "الأحذية مقاساتها من 35 إلى 46: اختر فئة المنتج مرة أخرى.",
+    "This category takes sizes Small to XLarge, not shoe sizes.":
+      "هذه الفئة مقاساتها من صغير إلى كبير جداً، وليست مقاسات أحذية.",
+    "This product doesn't come in that size.": "هذا المنتج غير متوفر بهذا المقاس.",
     "This product comes in different colours": "هذا المنتج بألوان مختلفة",
     "Choose the colours you sell. Each colour has its own stock and its own photo, which customers see when they choose that colour. Customers only see the colours that are in stock.":
       "اختر الألوان التي تبيعها. لكل لون مخزونه وصورته، ويراها الزبون عند اختيار ذلك اللون. لا يرى الزبائن إلا الألوان المتوفرة.",

@@ -10,7 +10,7 @@ from openpyxl import Workbook, load_workbook
 
 from backend import store_product_sheet as sheet
 
-CATEGORIES = [("tops", "Tops", "قمصان"), ("dresses", "Dresses", "فساتين")]
+CATEGORIES = [("tops", "Tops", "قمصان", "tops"), ("dresses", "Dresses", "فساتين", "tops")]
 LOOKUP = sheet.category_lookup(CATEGORIES)
 TITLES = [title for _key, title in sheet.COLUMNS]
 IDENTITY = {"store_id": "s1", "email": "a@b.c", "role": "Owner"}
@@ -57,9 +57,7 @@ class ReadingTests(unittest.TestCase):
         self.assertEqual(errors, [])
         request = products[0]["request"]
         self.assertEqual(request.stock, 10)
-        self.assertEqual(
-            request.sizeStock.model_dump(), {"Small": 5, "Medium": 5, "Large": 0, "XLarge": 0}
-        )
+        self.assertEqual(request.sizeStock, {"Small": 5, "Medium": 5, "Large": 0, "XLarge": 0})
         self.assertEqual([entry.color for entry in request.colorStock], ["Black", "Red"])
         self.assertEqual(request.colorStock[1].stock, 2)
         self.assertEqual(request.sizeMeasurements.Small.length, 90)

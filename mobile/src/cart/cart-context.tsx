@@ -4,7 +4,7 @@ import { createContext, useContext, useEffect, useRef, useState, type PropsWithC
 import { track } from '@/analytics/analytics';
 import { useAuth } from '@/auth/auth-context';
 import { isColor, type Color } from '@/data/colors';
-import { SIZES, type Size } from '@/data/types';
+import { isSize, type Size } from '@/data/types';
 import { syncCartReminders } from '@/notifications/cart-reminders';
 import { useSettings } from '@/settings/settings-context';
 export type CartItem = {
@@ -37,7 +37,7 @@ function readCartItem(value: unknown): CartItem | null {
   const item = value as Record<string, unknown>;
   const valid =
     typeof item.productId === 'string' &&
-    (item.size === null || SIZES.includes(item.size as Size)) &&
+    (item.size === null || isSize(item.size)) &&
     (item.color === undefined || item.color === null || isColor(item.color)) &&
     typeof item.quantity === 'number' &&
     Number.isInteger(item.quantity) &&

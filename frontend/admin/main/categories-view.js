@@ -1,7 +1,23 @@
 import { apiRequest } from "../api.js";
 
-// The admin Categories page (backend/admin_categories.py): add a category, rename one, or
-// move it up or down the list sellers and the app show.
+// What the seller's product form asks for in a category (backend/store_helpers.py).
+const SIZE_TYPES = {
+  tops: "Tops: Small to XLarge; length, chest, sleeve, shoulder",
+  trousers: "Trousers: Small to XLarge; length, waist",
+  shoes: "Shoes: sizes 35 to 46",
+  none: "No sizes"
+};
+
+function sizeTypeSelect(value, label) {
+  const select = document.createElement("select");
+  select.setAttribute("aria-label", label);
+  for (const [type, text] of Object.entries(SIZE_TYPES)) select.append(new Option(text, type));
+  select.value = value ?? "none";
+  return select;
+}
+
+// The admin Categories page (backend/admin_categories.py): add a category, rename one, change
+// its sizes, or move it up or down the list sellers and the app show.
 export class CategoriesView {
   constructor(panel) {
     this.panel = panel;
@@ -41,6 +57,7 @@ export class CategoriesView {
       const arabic = row.insertCell();
       arabic.dir = "rtl";
       arabic.textContent = category.nameAr;
+      row.insertCell().textContent = SIZE_TYPES[category.sizeType] ?? SIZE_TYPES.none;
       row.insertCell().textContent = String(category.products);
 
       const actions = row.insertCell();
@@ -55,7 +72,7 @@ export class CategoriesView {
         element.addEventListener("click", onClick);
         actions.append(element);
       };
-      button("Rename", `Rename ${category.nameEn}`, () => {
+      button("Edit", `Edit ${category.nameEn}`, () => {
         this.editing = category.id;
         this.render();
       });
@@ -82,6 +99,8 @@ export class CategoriesView {
     };
     const english = input(category.nameEn, "English name", "ltr");
     const arabic = input(category.nameAr, "Arabic name", "rtl");
+    const sizeType = sizeTypeSelect(category.sizeType, "Sizes");
+    row.insertCell().append(sizeType);
     row.insertCell().textContent = String(category.products);
     const actions = row.insertCell();
     actions.className = "category-actions";
@@ -90,7 +109,7 @@ export class CategoriesView {
     save.className = "table-action";
     save.textContent = "Save";
     save.addEventListener("click", () =>
-      this.save(category, english.value.trim(), arabic.value.trim())
+      this.save(category, english.value.trim(), arabic.value.trim(), sizeType.value)
     );
     const cancel = document.createElement("button");
     cancel.type = "button";
@@ -121,27 +140,30 @@ export class CategoriesView {
   async add() {
     const nameEn = this.form.elements.nameEn.value.trim();
     const nameAr = this.form.elements.nameAr.value.trim();
+    const sizeType = this.form.elements.sizeType.value;
     if (nameEn.length < 2 || nameAr.length < 2) {
       this.message.textContent = "Write the name in English and Arabic.";
       return;
     }
     const result = await this.change(
       "/api/admin/categories",
-      { method: "POST", body: { nameEn, nameAr } },
+      { method: "POST", body: { nameEn, nameAr, sizeType } },
       `Added "${nameEn}" at the end. Sellers can choose it now.`
     );
     if (result) this.form.reset();
   }
 
-  async save(category, nameEn, nameAr) {
+  async save(category, nameEn, nameAr, sizeType) {
     if (nameEn.length < 2 || nameAr.length < 2) {
       this.message.textContent = "Write the name in English and Arabic.";
       return;
     }
     await this.change(
       `/api/admin/categories/${encodeURIComponent(category.id)}`,
-      { method: "PATCH", body: { nameEn, nameAr } },
-      `Renamed. Its ${category.products} products keep it.`
+      { method: "PATCH", body: { nameEn, nameAr, sizeType } },
+      sizeType === (category.sizeType ?? "none")
+        ? `Saved. Its ${category.products} products keep it.`
+        : `Saved. Its products' sizes change the next time a seller edits each one.`
     );
   }
 

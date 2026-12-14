@@ -11,9 +11,9 @@ import {
   type Category,
   type Gender,
   type ProductFilters,
-  type Size,
   type SortOrder,
 } from '@/data/types';
+import { sizeLabel } from '@/data/size-labels';
 import type { StringKey } from '@/i18n/strings';
 import { useSettings } from '@/settings/settings-context';
 import { parseAmount } from '@/utils/format';
@@ -30,12 +30,6 @@ const GENDER_OPTIONS: { value: Gender; label: StringKey }[] = [
   { value: 'men', label: 'genderMen' },
 ];
 
-const SIZE_LABELS: Record<Size, StringKey> = {
-  Small: 'sizeSmall',
-  Medium: 'sizeMedium',
-  Large: 'sizeLarge',
-  XLarge: 'sizeXLarge',
-};
 
 type Props = {
   filters: ProductFilters;
@@ -141,7 +135,7 @@ export default function FilterSheet({ filters, onApply, onClose }: Props) {
             {SIZES.map((option) => (
               <Chip
                 key={option}
-                label={t(SIZE_LABELS[option])}
+                label={sizeLabel(option, t)}
                 selected={sizes.includes(option)}
                 onPress={() => setSizes(toggle(sizes, option))}
               />

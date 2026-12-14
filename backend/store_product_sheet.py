@@ -6,7 +6,8 @@ POST /api/store/products/import          The filled sheet as the body. With ?che
                                          product in one go (all or none).
 
 One row is one product, or one colour and/or size of a product: rows with the same SKU are one
-product. Name, price, "For", category and description come from the product's first row; its
+product. Sizes are clothes sizes (Small to XLarge) or shoe sizes (35 to 46), as the category
+takes; clothes sizes need the measurements the category asks for (store_helpers). Name, price, "For", category and description come from the product's first row; its
 other rows may leave them empty. Every product is checked by the same rules as the product form
 (CreateProductRequest). Photos are added afterwards, one by one, from each product's Edit.
 """
@@ -31,11 +32,17 @@ from backend.auth import require_permission
 from backend.database import open_database
 from backend.permissions import Permission
 from backend.push import notify_new_products
-from backend.store_helpers import COLORS, SIZES, lock_active_store, record_store_activity
+from backend.store_helpers import (
+    COLORS,
+    SHOE_SIZES,
+    SIZES,
+    lock_active_store,
+    record_store_activity,
+)
 from backend.store_products import (
     CreateProductRequest,
+    checked_measurements,
     dump_colors,
-    dump_measurements,
     dump_sizes,
 )
 from backend.store_reports import XLSX_TYPE, put_cell
@@ -62,7 +69,7 @@ COLUMNS = [
     ("size", "Size"),
     ("stock", "Stock"),
     ("length", "Length (cm)"),
-    ("width", "Width (cm)"),
+    ("width", "Waist (cm)"),
     ("chest", "Chest (cm)"),
     ("sleeve", "Sleeve (cm)"),
     ("shoulder", "Shoulder (cm)"),
@@ -73,7 +80,14 @@ REQUIRED = ("sku", "name", "price", "for", "category", "stock")
 # Read from a product's first row; its other rows leave them empty or the same.
 PRODUCT_FIELDS = ("name", "price", "for", "category", "description")
 MEASUREMENTS = ("length", "width", "chest", "sleeve", "shoulder")
-OTHER_TITLES = {"color": "colour", "gender": "for", "quantity": "stock", "qty": "stock"}
+OTHER_TITLES = {
+    "color": "colour",
+    "gender": "for",
+    "quantity": "stock",
+    "qty": "stock",
+    # Older sheets.
+    "waist": "width",
+}
 
 GENDERS = {
     "women": "women",
@@ -87,15 +101,19 @@ GENDERS = {
     "رجال": "men",
     "للجنسين": "unisex",
 }
-SIZE_NAMES = {size.lower(): size for size in SIZES} | {
-    "s": "Small",
-    "m": "Medium",
-    "l": "Large",
-    "xl": "XLarge",
-    "x-large": "XLarge",
-    "x large": "XLarge",
-    "extra large": "XLarge",
-}
+SIZE_NAMES = (
+    {size.lower(): size for size in SIZES}
+    | {
+        "s": "Small",
+        "m": "Medium",
+        "l": "Large",
+        "xl": "XLarge",
+        "x-large": "XLarge",
+        "x large": "XLarge",
+        "extra large": "XLarge",
+    }
+    | {size: size for size in SHOE_SIZES}
+)
 COLOR_NAMES = {color.lower(): color for color in COLORS} | {
     "gray": "Grey",
     "multicolor": "Multicolour",
@@ -264,7 +282,7 @@ def column_keys(cells: list) -> dict[str, int]:
 def category_lookup(categories) -> dict[str, str]:
     """Each category by its English name, Arabic name or id, lower case."""
     lookup = {}
-    for category_id, name_en, name_ar in categories:
+    for category_id, name_en, name_ar, *_size_type in categories:
         for name in (category_id, name_en, name_ar):
             lookup[str(name).strip().lower()] = category_id
     return lookup
@@ -273,8 +291,13 @@ def category_lookup(categories) -> dict[str, str]:
 # Rows into products.
 
 
-def read_products(rows: list[tuple[int, list]], categories: dict[str, str]):
-    """The products' requests ({"row", "request"}) and the problems ({"row", "message"})."""
+def read_products(
+    rows: list[tuple[int, list]],
+    categories: dict[str, str],
+    size_types: dict[str, str] | None = None,
+):
+    """The products' requests ({"row", "request", "measurements"}) and the problems
+    ({"row", "message"}). size_types: each category id's size type."""
     if not rows:
         raise SheetError("The sheet is empty. Fill in the Mooda sheet, then upload it.")
     keys = column_keys(rows[0][1])
@@ -304,6 +327,7 @@ def read_products(rows: list[tuple[int, list]], categories: dict[str, str]):
             found[sku.lower()] = product
             try:
                 read_details(product, categories)
+                product["sizeType"] = (size_types or {}).get(product["category"])
             except RowProblem as error:
                 product["bad"] = True
                 problem(number, str(error))
@@ -327,11 +351,11 @@ def read_products(rows: list[tuple[int, list]], categories: dict[str, str]):
         if product["bad"]:
             continue
         try:
-            request = build_request(product)
+            request, measurements = build_request(product)
         except RowProblem as error:
             problem(product["row"], f"SKU {product['sku']}: {error}")
             continue
-        products.append({"row": product["row"], "request": request})
+        products.append({"row": product["row"], "request": request, "measurements": measurements})
     errors.sort(key=lambda error: error["row"])
     return products, errors
 
@@ -361,15 +385,14 @@ def read_line(number: int, cell) -> dict:
         raise RowProblem(f'"{color}" isn\'t a colour from the list.')
     size = text(cell("size"))
     if size and size.lower() not in SIZE_NAMES:
-        raise RowProblem(f'"{size}" isn\'t a size. Use Small, Medium, Large or XLarge.')
+        raise RowProblem(
+            f'"{size}" isn\'t a size. Use Small, Medium, Large or XLarge, or a shoe size from '
+            "35 to 46."
+        )
     stock = whole_number(cell("stock"), "Stock") if text(cell("stock")) else 0
+    # The ones given; which are needed depends on the category.
     measures = {key: centimetres(cell(key), TITLES[key]) for key in MEASUREMENTS}
-    if any(value is not None for value in measures.values()):
-        missing = [TITLES[key] for key, value in measures.items() if value is None]
-        if missing:
-            raise RowProblem(f"Give all five measurements, or none: {', '.join(missing)} is empty.")
-    else:
-        measures = None
+    measures = {key: value for key, value in measures.items() if value is not None} or None
     return {
         "row": number,
         "color": COLOR_NAMES[color.lower()] if color else None,
@@ -379,7 +402,8 @@ def read_line(number: int, cell) -> dict:
     }
 
 
-def build_request(product: dict) -> CreateProductRequest:
+def build_request(product: dict) -> tuple[CreateProductRequest, dict | None]:
+    """The product's request and the size measurements to save."""
     lines = product["lines"]
     has_colors = any(line["color"] for line in lines)
     has_sizes = any(line["size"] for line in lines)
@@ -387,6 +411,12 @@ def build_request(product: dict) -> CreateProductRequest:
         raise RowProblem("give every row of this product a colour, or none of them.")
     if has_sizes and not all(line["size"] for line in lines):
         raise RowProblem("give every row of this product a size, or none of them.")
+    shoes = has_sizes and lines[0]["size"] in SHOE_SIZES
+    names = SHOE_SIZES if shoes else SIZES
+    if has_sizes and not all(line["size"] in names for line in lines):
+        raise RowProblem(
+            "give it clothes sizes (Small to XLarge) or shoe sizes (35 to 46), not both."
+        )
     seen = {}
     for line in lines:
         pair = (line["color"], line["size"])
@@ -397,7 +427,7 @@ def build_request(product: dict) -> CreateProductRequest:
 
     def size_stock(chosen):
         return {
-            size: sum(line["stock"] for line in chosen if line["size"] == size) for size in SIZES
+            size: sum(line["stock"] for line in chosen if line["size"] == size) for size in names
         }
 
     payload = {
@@ -425,6 +455,7 @@ def build_request(product: dict) -> CreateProductRequest:
         ]
     if has_sizes:
         payload["sizeStock"] = size_stock(lines)
+    if has_sizes and not shoes:
         measurements = {}
         for size in SIZES:
             given = [line for line in lines if line["size"] == size and line["measures"]]
@@ -437,8 +468,16 @@ def build_request(product: dict) -> CreateProductRequest:
             measurements[size] = given[0]["measures"] if given else None
         payload["sizeMeasurements"] = measurements
     try:
-        return CreateProductRequest(**payload)
-    except ValidationError as error:
+        request = CreateProductRequest(**payload)
+        measurements = checked_measurements(
+            dump_sizes(request.sizeStock),
+            request.sizeMeasurements.model_dump() if request.sizeMeasurements else None,
+            product.get("sizeType"),
+        )
+        return request, measurements
+    except ValueError as error:
+        if not isinstance(error, ValidationError):
+            raise RowProblem(str(error)) from None
         first = error.errors()[0]
         message = str(first.get("msg", "")).removeprefix("Value error, ")
         field = next((str(part) for part in first.get("loc", ()) if isinstance(part, str)), "")
@@ -449,7 +488,7 @@ def build_request(product: dict) -> CreateProductRequest:
 # The database.
 
 
-def product_data(request: CreateProductRequest, created_at: str) -> dict:
+def product_data(request: CreateProductRequest, measurements: dict | None, created_at: str) -> dict:
     """The same fields as a product added with the form (store_products.create_product)."""
     return {
         "name": request.name,
@@ -457,7 +496,7 @@ def product_data(request: CreateProductRequest, created_at: str) -> dict:
         "priceIqd": request.priceIqd,
         "stock": request.stock,
         "sizeStock": dump_sizes(request.sizeStock),
-        "sizeMeasurements": dump_measurements(request),
+        "sizeMeasurements": measurements,
         "colorStock": dump_colors(request.colorStock),
         "description": request.description,
         "categoryId": request.categoryId,
@@ -477,9 +516,11 @@ def import_sheet(data: bytes, identity: dict, *, check: bool) -> dict:
         with connection.cursor() as cursor:
             # "update": waits for product saves, so no other save can take a SKU meanwhile.
             lock_active_store(cursor, identity["store_id"], lock="share" if check else "update")
-            cursor.execute("SELECT id, name_en, name_ar FROM wasl_categories")
+            cursor.execute("SELECT id, name_en, name_ar, size_type FROM wasl_categories")
+            categories = cursor.fetchall()
+            size_types = {row[0]: row[3] for row in categories}
             try:
-                products, errors = read_products(rows, category_lookup(cursor.fetchall()))
+                products, errors = read_products(rows, category_lookup(categories), size_types)
             except SheetError as error:
                 raise HTTPException(status_code=400, detail=str(error)) from None
             if not products and not errors:
@@ -528,9 +569,9 @@ def import_sheet(data: bytes, identity: dict, *, check: bool) -> dict:
                         (
                             identity["store_id"],
                             str(uuid4()),
-                            Jsonb(product_data(request, created_at)),
+                            Jsonb(product_data(item["request"], item["measurements"], created_at)),
                         )
-                        for request in requests
+                        for item in products
                     ],
                 )
             except UniqueViolation:
@@ -591,9 +632,9 @@ def build_template(categories) -> bytes:
     lists = book.create_sheet("Lists")
     choices = {
         "A": ["Women", "Men", "Unisex"],
-        "B": [name_en for _id, name_en, _ar in categories],
+        "B": [category[1] for category in categories],
         "C": list(COLORS),
-        "D": list(SIZES),
+        "D": list(SIZES) + list(SHOE_SIZES),
     }
     for letter, values in choices.items():
         for row, value in enumerate(values, start=1):
@@ -627,8 +668,10 @@ def build_template(categories) -> bytes:
         "product's first row only; its other rows leave them empty.",
         "For, Category, Colour and Size: click the cell and choose from its list.",
         "Stock: how many are in stock on that row. Empty means 0.",
-        "Sizes need measurements in cm (Length, Width, Chest, Sleeve, Shoulder) for each size "
-        "with stock. Give them on one row of that size; the other colours share them.",
+        "Size: Small to XLarge for clothes, 35 to 46 for shoes, as the category takes.",
+        "Clothes sizes need measurements in cm for each size with stock: tops Length, Chest, "
+        "Sleeve and Shoulder; trousers Length and Waist; shoes none. Give them on one row of "
+        "that size; the other colours share them.",
         "Products already on the site can't be added again: each SKU must be new.",
         "Nothing is added while any row has a problem. The site lists each problem with its "
         "row number.",
@@ -644,8 +687,8 @@ def build_template(categories) -> bytes:
         [title for _key, title in COLUMNS],
         ["TS-001", "Plain T-shirt", 15000, "Men", category, "Cotton", "", "", 20],
         ["DR-002", "Summer dress", 35000, "Women", category, "", "Black", "Small", 3]
-        + [90, 45, 88, 20, 36],
-        ["DR-002", "", "", "", "", "", "Black", "Medium", 5, 92, 47, 92, 21, 37],
+        + [90, "", 88, 20, 36],
+        ["DR-002", "", "", "", "", "", "Black", "Medium", 5, 92, "", 92, 21, 37],
         ["DR-002", "", "", "", "", "", "Red", "Small", 2],
         ["DR-002", "", "", "", "", "", "Red", "Medium", 0],
     ]

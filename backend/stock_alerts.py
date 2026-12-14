@@ -19,13 +19,12 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from backend.customer_push import PushToken
 from backend.database import open_database
-from backend.store_helpers import COLORS
+from backend.store_helpers import ALL_SIZES, COLORS
 
 router = APIRouter(prefix="/api/customer/stock-alerts", tags=["customer"])
 
 # Per phone.
 MAX_ALERTS = 50
-SIZES = ("Small", "Medium", "Large", "XLarge")
 
 Id = Annotated[str, StringConstraints(min_length=1, max_length=64)]
 
@@ -80,15 +79,22 @@ def has_piece(data: dict, color: str, size: str) -> bool:
         )
         if entry is None:
             return False
-        return not size or isinstance(entry.get("sizeStock"), dict)
+        sizes = entry.get("sizeStock")
+        return not size or isinstance(sizes, dict) and size in sizes
     if size:
-        return not isinstance(colors, list) and isinstance(data.get("sizeStock"), dict)
+        sizes = data.get("sizeStock")
+        return not isinstance(colors, list) and isinstance(sizes, dict) and size in sizes
     return True
 
 
 @router.post("", status_code=status.HTTP_204_NO_CONTENT)
 def add_alert(request: Alert):
-    if request.color and request.color not in COLORS or request.size and request.size not in SIZES:
+    if (
+        request.color
+        and request.color not in COLORS
+        or request.size
+        and request.size not in ALL_SIZES
+    ):
         raise HTTPException(status_code=400, detail="Choose a colour and size of this product.")
     with open_database() as connection:
         with connection.cursor() as cursor:

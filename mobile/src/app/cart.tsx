@@ -13,17 +13,11 @@ import UndoNotice from '@/components/undo-notice';
 import { COLOR_LABELS } from '@/data/colors';
 import { fetchCartProducts } from '@/data/products-api';
 import { piecesLeft } from '@/data/stock';
-import type { ProductDetails, Size, Store } from '@/data/types';
-import type { StringKey } from '@/i18n/strings';
+import { sizeLabel } from '@/data/size-labels';
+import type { ProductDetails, Store } from '@/data/types';
 import { useSettings } from '@/settings/settings-context';
 import { formatPrice } from '@/utils/format';
 
-const SIZE_LABELS: Record<Size, StringKey> = {
-  Small: 'sizeSmall',
-  Medium: 'sizeMedium',
-  Large: 'sizeLarge',
-  XLarge: 'sizeXLarge',
-};
 
 type Line = {
   item: CartItem;
@@ -265,7 +259,7 @@ function CartLine({ line }: { line: Line }) {
         )}
         {item.size && (
           <Text style={[styles.lineSize, { color: colors.muted, textAlign }]}>
-            {t('size')}: {t(SIZE_LABELS[item.size])}
+            {t('size')}: {sizeLabel(item.size, t)}
           </Text>
         )}
         {tooMany && (

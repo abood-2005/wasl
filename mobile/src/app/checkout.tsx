@@ -32,8 +32,8 @@ import { COLOR_LABELS } from '@/data/colors';
 import { fetchPoints, pointsToUse, type PointsInfo } from '@/data/points-api';
 import { fetchCartProducts } from '@/data/products-api';
 import { piecesLeft } from '@/data/stock';
-import type { ProductDetails, Size } from '@/data/types';
-import type { StringKey } from '@/i18n/strings';
+import { sizeLabel } from '@/data/size-labels';
+import type { ProductDetails } from '@/data/types';
 import { orderProblem } from '@/orders/order-problems';
 import { useOrders, type Order } from '@/orders/orders-context';
 import { SECTION } from '@/constants/colors';
@@ -42,12 +42,6 @@ import { formatPrice } from '@/utils/format';
 import { useGlassTop } from '@/utils/glass-header';
 import { randomId } from '@/utils/random-id';
 
-const SIZE_LABELS: Record<Size, StringKey> = {
-  Small: 'sizeSmall',
-  Medium: 'sizeMedium',
-  Large: 'sizeLarge',
-  XLarge: 'sizeXLarge',
-};
 // After these, the page loads the cart's products again, so it shows the new stock and prices.
 const RELOAD_AFTER = ['not_enough_stock', 'prices_changed', 'product_unavailable', 'delivery_fee_changed'];
 
@@ -298,7 +292,7 @@ export default function CheckoutScreen() {
                 </Text>
                 <Text style={[styles.lineDetail, { color: colors.muted, textAlign: 'left' }]}>
                   {item.color ? `${t(COLOR_LABELS[item.color])} · ` : ''}
-                  {item.size ? `${t(SIZE_LABELS[item.size])} · ` : ''}×{item.quantity}
+                  {item.size ? `${sizeLabel(item.size, t)} · ` : ''}×{item.quantity}
                 </Text>
                 {item.quantity > available && (
                   <Text style={[styles.lineDetail, { color: colors.danger, textAlign: 'left' }]}>

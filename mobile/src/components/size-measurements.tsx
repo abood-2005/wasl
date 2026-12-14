@@ -16,7 +16,8 @@ const LABELS: Record<Measurement, StringKey> = {
 type Props = {
   // The chosen size's name, or null before one is chosen.
   sizeLabel: string | null;
-  values: Record<Measurement, number> | null;
+  // The ones the category asks for (all five on older products).
+  values: Partial<Record<Measurement, number>> | null;
 };
 
 // The chosen size's measurements as a card of tiles; before a size is chosen, a hint.
@@ -31,8 +32,9 @@ export default function SizeMeasurements({ sizeLabel, values }: Props) {
       </View>
     );
   }
+  const shown = values ? MEASUREMENTS.filter((key) => typeof values[key] === 'number') : [];
   // This size has no measurements (it had no stock when the product was saved).
-  if (!values) {
+  if (!values || shown.length === 0) {
     return null;
   }
 
@@ -46,7 +48,7 @@ export default function SizeMeasurements({ sizeLabel, values }: Props) {
         <Text style={[styles.unit, { color: colors.muted }]}>{t('centimetres')}</Text>
       </View>
       <View style={styles.tiles}>
-        {MEASUREMENTS.map((key) => (
+        {shown.map((key) => (
           <View key={key} style={[styles.tile, { backgroundColor: colors.surface }]}>
             <Text style={[styles.value, { color: colors.text }]}>{values[key]}</Text>
             <Text numberOfLines={1} style={[styles.tileLabel, { color: colors.muted }]}>

@@ -1348,6 +1348,8 @@
           <p>
             The product categories sellers choose from and the app filters by. Renaming keeps a
             category's products in it. A category shows in the app once it has products in stock.
+            Sizes sets what the seller's product form asks for: clothes sizes with the tops' or
+            the trousers' measurements, shoe sizes 35 to 46, or no sizes.
           </p>
           <form id="category-add" class="customer-search">
             <label class="admin-search-field"
@@ -1358,6 +1360,15 @@
               >الاسم بالعربي
               <input name="nameAr" type="text" maxlength="40" placeholder="أحذية أطفال"
             /></label>
+            <label class="admin-search-field"
+              >Sizes
+              <select name="sizeType">
+                <option value="tops">Tops: Small to XLarge; length, chest, sleeve, shoulder</option>
+                <option value="trousers">Trousers: Small to XLarge; length, waist</option>
+                <option value="shoes">Shoes: sizes 35 to 46</option>
+                <option value="none" selected>No sizes</option>
+              </select></label
+            >
             <button class="table-action" type="submit">Add category</button>
           </form>
           <p id="category-message" role="status" aria-live="polite"></p>
@@ -1368,6 +1379,7 @@
                   <th scope="col">#</th>
                   <th scope="col">English</th>
                   <th scope="col">Arabic</th>
+                  <th scope="col">Sizes</th>
                   <th scope="col">Products</th>
                   <th scope="col"></th>
                 </tr>
