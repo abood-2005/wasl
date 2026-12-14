@@ -2,10 +2,10 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
 import { router, useFocusEffect, type Href } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, Animated, Easing, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import FlashCountdown from '@/components/flash-countdown';
-import { SECTION, SOFT_SHADOW } from '@/constants/colors';
+import { timeLeft } from '@/components/flash-countdown';
+import { SOFT_SHADOW } from '@/constants/colors';
 import type { Banner } from '@/data/products-api';
 import type { ProductCardItem } from '@/data/types';
 import { useSettings } from '@/settings/settings-context';
@@ -26,11 +26,72 @@ const DOT = 6;
 const DOT_SHOWN = 18;
 // The "Shop now" pill: white with dark text, readable on any picture, light or dark mode.
 const PILL_TEXT = '#33261F';
-// The flash sale banner's lightning, warm on its green.
-const FLASH_YELLOW = '#F4C95D';
+// The flash sale banner: streetwear yellow and black.
+const FLASH_YELLOW = '#FFD60A';
+const FLASH_BLACK = '#111111';
+// The black strip along its top, and how fast its words move (points a second).
+const STRIP_HEIGHT = 24;
+const STRIP_SPEED = 30;
+const STRIP_COPIES = 8;
 
-// The flash sale's own banner shows up to this many of its products.
-const FLASH_PHOTOS = 3;
+// "FLASH SALE · FLASH SALE · ..." moving along the top, or still for Reduce Motion.
+function FlashStrip({ moving }: { moving: boolean }) {
+  const { t } = useSettings();
+  const [segment, setSegment] = useState(0);
+  const [offset] = useState(() => new Animated.Value(0));
+  useEffect(() => {
+    if (!moving || segment <= 0) return;
+    offset.setValue(0);
+    // One copy's width, again and again: the next copy takes its place, so it never jumps.
+    const loop = Animated.loop(
+      Animated.timing(offset, {
+        toValue: -segment,
+        duration: (segment / STRIP_SPEED) * 1000,
+        easing: Easing.linear,
+        useNativeDriver: true,
+      }),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [moving, segment, offset]);
+  const word = `${t('flashStrip')}  ·  `;
+  return (
+    <View style={styles.strip} accessible={false} importantForAccessibility="no-hide-descendants">
+      <Animated.View style={[styles.stripRow, { transform: [{ translateX: offset }] }]}>
+        {Array.from({ length: STRIP_COPIES }, (_, index) => (
+          <Text
+            key={index}
+            numberOfLines={1}
+            style={styles.stripText}
+            onLayout={index === 0 ? (event) => setSegment(event.nativeEvent.layout.width) : undefined}>
+            {word}
+          </Text>
+        ))}
+      </Animated.View>
+    </View>
+  );
+}
+
+// "Ends in 20:40:21", the time in bold, each second; nothing once the time is up.
+function FlashEnds({ endsAt }: { endsAt: string }) {
+  const { t } = useSettings();
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  const left = timeLeft(endsAt, now);
+  if (!left) return null;
+  const [before, after = ''] = t('flashEndsIn').split('{time}');
+  return (
+    <Text numberOfLines={1} style={styles.flashEnds}>
+      {before}
+      {/* The digits always left to right, also in Arabic. */}
+      <Text style={styles.flashEndsTime}>{`\u2066${left}\u2069`}</Text>
+      {after}
+    </Text>
+  );
+}
 
 type Props = {
   banners: Banner[];
@@ -151,49 +212,51 @@ export default function HomeBanners({ banners, flashSale = [], width }: Props) {
           if (slide.kind === 'flash') {
             const percent = biggestPercent(flashSale);
             const endsAt = flashSale[0]?.flashSale?.endsAt;
-            const photos = flashSale.filter((product) => product.photo).slice(0, FLASH_PHOTOS);
+            const photo = flashSale.find((product) => product.photo)?.photo ?? null;
+            const tile = Math.round(width * 0.24);
+            const saving = t('flashUpTo').replace('{percent}', String(percent));
             return (
               <Pressable
                 onPress={() => router.push({ pathname: '/section/[kind]', params: { kind: 'flash-sale' } })}
                 accessibilityRole="button"
-                accessibilityLabel={t('flashSaleTitle')}
+                accessibilityLabel={percent > 0 ? `${t('flashSaleTitle')}, ${saving}` : t('flashSaleTitle')}
                 style={({ pressed }) => [
                   styles.banner,
-                  { width, height: width / ASPECT, backgroundColor: SECTION },
+                  styles.flashBanner,
+                  { width, height: width / ASPECT },
                   pressed && styles.pressed,
                 ]}>
-                <View style={[styles.inside, styles.flash, { direction: isRTL ? 'rtl' : 'ltr' }]}>
-                  <View style={styles.flashText}>
-                    <View style={styles.flashTitleRow}>
-                      <Ionicons name="flash" size={22} color={FLASH_YELLOW} />
-                      <Text numberOfLines={1} style={styles.flashTitle}>
-                        {t('flashSaleTitle')}
-                      </Text>
+                <View style={[styles.inside, styles.flashInside]}>
+                  <FlashStrip moving={!reduceMotion && focused} />
+                  <View style={[styles.flashBody, { direction: isRTL ? 'rtl' : 'ltr' }]}>
+                    <View style={styles.flashWords}>
+                      {percent > 0 ? (
+                        <>
+                          <Text numberOfLines={1} style={styles.flashUpTo}>
+                            {t('flashUpToLine')}
+                          </Text>
+                          <Text numberOfLines={1} adjustsFontSizeToFit style={styles.flashBig}>
+                            {t('flashPercentOff').replace('{percent}', String(percent))}
+                          </Text>
+                        </>
+                      ) : (
+                        <Text numberOfLines={1} adjustsFontSizeToFit style={styles.flashBig}>
+                          {t('flashSaleTitle')}
+                        </Text>
+                      )}
+                      {endsAt && <FlashEnds endsAt={endsAt} />}
                     </View>
-                    {percent > 0 && (
-                      <Text numberOfLines={1} style={styles.flashPercent}>
-                        {t('flashUpTo').replace('{percent}', String(percent))}
-                      </Text>
+                    {photo && (
+                      <View style={[styles.flashTile, { width: tile, height: tile }]}>
+                        <Image source={photo} style={styles.flashPhoto} contentFit="cover" transition={200} />
+                      </View>
                     )}
-                    {endsAt && <FlashCountdown endsAt={endsAt} style={styles.flashCountdown} />}
                   </View>
-                  <View style={styles.flashPhotos}>
-                    {photos.map((product, index) => (
-                      <Image
-                        key={product.id}
-                        source={product.photo}
-                        style={[
-                          styles.flashPhoto,
-                          { width: width * 0.2, height: width * 0.27 },
-                          index > 0 && styles.flashPhotoNext,
-                        ]}
-                        contentFit="cover"
-                        transition={200}
-                      />
-                    ))}
+                  <View style={[styles.flashButton, isRTL && styles.pillRTL]}>
+                    <Text style={styles.flashButtonText}>{t('bannerOpen')}</Text>
+                    <Ionicons name={isRTL ? 'arrow-back' : 'arrow-forward'} size={16} color="#FFFFFF" />
                   </View>
                 </View>
-                {pill}
               </Pressable>
             );
           }
@@ -315,56 +378,88 @@ const styles = StyleSheet.create({
     width: '100%',
     height: '100%',
   },
-  // The flash sale's banner: its words at the start, its products' photos at the end.
-  flash: {
+  // The flash sale's banner: a moving black strip on top, the saving and the countdown with a
+  // tilted photo on yellow, and a wide black "Shop now" at the bottom. The app's own font.
+  flashBanner: {
+    backgroundColor: FLASH_YELLOW,
+    borderRadius: 18,
+  },
+  flashInside: {
+    borderRadius: 18,
+  },
+  strip: {
+    height: STRIP_HEIGHT,
+    justifyContent: 'center',
+    overflow: 'hidden',
+    backgroundColor: FLASH_BLACK,
+  },
+  stripRow: {
+    flexDirection: 'row',
+    direction: 'ltr',
+  },
+  stripText: {
+    color: FLASH_YELLOW,
+    fontSize: 13,
+    fontWeight: '800',
+    letterSpacing: 2,
+  },
+  flashBody: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    paddingHorizontal: 18,
+    paddingHorizontal: 14,
   },
-  flashText: {
+  flashWords: {
     flex: 1,
-    gap: 6,
-    // Clear of the "Shop now" pill at the bottom.
-    paddingBottom: 26,
   },
-  flashTitleRow: {
+  flashUpTo: {
+    color: FLASH_BLACK,
+    fontSize: 13,
+    fontWeight: '500',
+    textAlign: 'left',
+  },
+  flashBig: {
+    color: FLASH_BLACK,
+    fontSize: 34,
+    fontWeight: '800',
+    lineHeight: 40,
+    textAlign: 'left',
+  },
+  flashEnds: {
+    color: FLASH_BLACK,
+    fontSize: 12,
+    textAlign: 'left',
+  },
+  flashEndsTime: {
+    fontWeight: '800',
+  },
+  // A white card, a little tilted, like a sticker.
+  flashTile: {
+    padding: 5,
+    borderRadius: 12,
+    backgroundColor: '#FFFFFF',
+    transform: [{ rotate: '-6deg' }],
+  },
+  flashPhoto: {
+    flex: 1,
+    borderRadius: 8,
+  },
+  flashButton: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     gap: 6,
+    height: 32,
+    marginHorizontal: 12,
+    marginBottom: 10,
+    borderRadius: 10,
+    backgroundColor: FLASH_BLACK,
   },
-  flashTitle: {
-    flexShrink: 1,
-    color: '#FFFFFF',
-    fontSize: 24,
-    fontWeight: '800',
-    textAlign: 'left',
-  },
-  flashPercent: {
-    color: FLASH_YELLOW,
-    fontSize: 17,
-    fontWeight: '800',
-    textAlign: 'left',
-  },
-  flashCountdown: {
+  flashButtonText: {
     color: '#FFFFFF',
     fontSize: 14,
     fontWeight: '700',
-    textAlign: 'left',
-  },
-  flashPhotos: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingBottom: 26,
-  },
-  flashPhoto: {
-    borderRadius: 10,
-    borderWidth: 2,
-    borderColor: '#FFFFFF',
-  },
-  // Each next photo overlaps the one before, like a fanned stack.
-  flashPhotoNext: {
-    marginStart: -18,
   },
   dots: {
     justifyContent: 'center',
