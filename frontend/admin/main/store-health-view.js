@@ -11,6 +11,27 @@ const day = (iso) =>
     : "—";
 const share = (value) => (value === null || value === undefined ? "—" : `${value}%`);
 
+// The "Needs a look" filter: each kind matches the start of a problem's words
+// (backend/admin_store_health.py problems).
+const PROBLEM_KINDS = {
+  subscription: /^(Subscription |No subscription start date)/,
+  signIn: /^No sign-in /,
+  cancelled: /% of this month's orders cancelled$/,
+  stars: /^Low stars:/,
+  noProducts: /^No products$/,
+  outOfStock: / out of stock$/,
+  noPhoto: / without a photo$/,
+  hidden: / hidden by Mooda$/
+};
+
+function shown(store, filter) {
+  if (filter === "all") return true;
+  if (filter === "any") return store.problems.length > 0;
+  if (filter === "none") return store.problems.length === 0;
+  const kind = PROBLEM_KINDS[filter];
+  return Boolean(kind) && store.problems.some((text) => kind.test(text));
+}
+
 function cell(row, text, className = "") {
   const element = row.insertCell();
   element.textContent = text;
@@ -25,8 +46,11 @@ export class StoreHealthView {
     this.panel = panel;
     this.body = panel.querySelector("#store-health-body");
     this.message = panel.querySelector("#store-health-message");
+    this.filter = panel.querySelector("#store-health-filter");
+    this.stores = [];
     this.requestId = 0;
     panel.querySelector("#store-health-refresh").addEventListener("click", () => this.load());
+    this.filter.addEventListener("change", () => this.show());
   }
 
   async load() {
@@ -36,13 +60,22 @@ export class StoreHealthView {
       const result = await apiRequest("/api/admin/store-health");
       if (requestId !== this.requestId) return;
       if (!Array.isArray(result?.stores)) throw new Error("Invalid store health response.");
-      this.render(result.stores);
-      const troubled = result.stores.filter((store) => store.problems.length).length;
-      this.message.textContent = `${result.stores.length} stores, ${troubled} need a look.`;
+      this.stores = result.stores;
+      this.show();
     } catch (error) {
       if (requestId !== this.requestId) return;
       this.message.textContent = error.message || "Could not load store health.";
     }
+  }
+
+  // The stores the filter keeps, and how many that is.
+  show() {
+    const stores = this.stores.filter((store) => shown(store, this.filter.value));
+    this.render(stores);
+    const troubled = this.stores.filter((store) => store.problems.length).length;
+    const total = `${this.stores.length} stores, ${troubled} need a look.`;
+    this.message.textContent =
+      this.filter.value === "all" ? total : `Showing ${stores.length}. ${total}`;
   }
 
   render(stores) {
@@ -50,7 +83,7 @@ export class StoreHealthView {
     if (!stores.length) {
       const empty = this.body.insertRow().insertCell();
       empty.colSpan = 9;
-      empty.textContent = "No stores.";
+      empty.textContent = this.stores.length ? "No stores match this filter." : "No stores.";
     }
     for (const store of stores) {
       const row = this.body.insertRow();

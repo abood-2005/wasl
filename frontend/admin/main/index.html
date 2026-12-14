@@ -909,6 +909,24 @@
             One row per store, the stores with problems first. Orders are this month's (Baghdad
             time); a sign-in is anyone of the store on the seller site (kept 90 days).
           </p>
+          <div class="subscription-filters">
+            <label for="store-health-filter"
+              >Needs a look
+              <select id="store-health-filter">
+                <option value="all" selected>All stores</option>
+                <option value="any">Needs a look (any problem)</option>
+                <option value="none">All good</option>
+                <option value="subscription">Subscription</option>
+                <option value="signIn">No sign-in</option>
+                <option value="cancelled">Many cancelled orders</option>
+                <option value="stars">Low stars</option>
+                <option value="noProducts">No products</option>
+                <option value="outOfStock">Out of stock</option>
+                <option value="noPhoto">Without a photo</option>
+                <option value="hidden">Hidden by Mooda</option>
+              </select>
+            </label>
+          </div>
           <p id="store-health-message" role="status" aria-live="polite"></p>
           <div class="table-scroll">
             <table class="data-table health-table">
