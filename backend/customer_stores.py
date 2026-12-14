@@ -365,6 +365,7 @@ def list_store_products(
     page: Annotated[int, Query(ge=0, le=1000)] = 0,
     query: SearchText = "",
     categoryId: Annotated[str | None, Query(max_length=40)] = None,
+    search: Searcher | None = Depends(searcher),
 ):
     """The store's products, newest first, 10 a page; `nextPage` is null on the last page."""
     conditions = [SHOWN_PRODUCT, "p.store_id = %s"]
@@ -391,6 +392,10 @@ def list_store_products(
                 [*values, PAGE_SIZE + 1, page * PAGE_SIZE],
             )
             rows = cursor.fetchall()
+    # A typed search in the store's page, on its first page: saved for the admin site
+    # (backend/search_log.py), with the store.
+    if query.strip() and page == 0 and isinstance(search, Searcher):
+        search.record("products", query, len(rows[:PAGE_SIZE]), in_store=store_id)
     return {
         "items": [product_json(row) for row in rows[:PAGE_SIZE]],
         "nextPage": page + 1 if len(rows) > PAGE_SIZE else None,

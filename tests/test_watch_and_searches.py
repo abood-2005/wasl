@@ -66,7 +66,7 @@ class SearchLogTests(unittest.TestCase):
         background.add_task.assert_not_called()
         searcher.record("stores", "Sunny", 0)
         background.add_task.assert_called_once_with(
-            search_log.record_search, "stores", "sunny", 0, "k1"
+            search_log.record_search, "stores", "sunny", 0, "k1", None
         )
 
     def test_the_key_changes_with_the_day_and_hides_who(self):
@@ -80,6 +80,16 @@ class SearchLogTests(unittest.TestCase):
         self.assertNotEqual(first, next_day)
         self.assertNotIn("c1", first)
 
+    def test_a_store_page_search_keeps_the_store(self):
+        background = mock.Mock()
+        search_log.Searcher("k1", background).record("products", "Hoodie", 0, in_store="s1")
+        background.add_task.assert_called_once_with(
+            search_log.record_search, "products", "hoodie", 0, "k1", "s1"
+        )
+
+    def test_finished_searches_are_per_store(self):
+        self.assertIn("PARTITION BY searcher, kind, in_store", search_log.FINISHED)
+
     def test_a_failed_save_is_only_logged(self):
         with (
             mock.patch.object(search_log, "open_database", side_effect=RuntimeError("down")),
@@ -90,7 +100,6 @@ class SearchLogTests(unittest.TestCase):
 
     def test_finished_searches_only(self):
         finished = " ".join(search_log.FINISHED.split())
-        self.assertIn("PARTITION BY searcher, kind", finished)
         # Still typing: a longer search that starts with it, within 30 seconds.
         self.assertIn(
             "interval '30 seconds' AND char_length(next_query) > char_length(query)"
@@ -104,19 +113,22 @@ class SearchLogTests(unittest.TestCase):
         database = Database(
             one=[(12, 3)],
             many=[
-                [("products", "black dress", 5, 0, JOINED)],
-                [("stores", "zara", 3, 3, JOINED)],
+                [("products", "black dress", 5, 0, JOINED, "s1", "Sunny")],
+                [("stores", "zara", 3, 3, JOINED, None, None)],
             ],
         )
         with mock.patch.object(search_log, "open_database", database.open):
             result = search_log.top_searches(days=7, _admin="admin@mooda.company")
         self.assertEqual((result["searches"], result["foundNothing"]), (12, 3))
         self.assertEqual(result["top"][0]["query"], "black dress")
+        self.assertEqual(result["top"][0]["storeName"], "Sunny")
         self.assertEqual(
             result["nothing"][0],
             {
                 "kind": "stores",
                 "query": "zara",
+                "storeId": None,
+                "storeName": "",
                 "times": 3,
                 "foundNothing": 3,
                 "lastAt": JOINED.isoformat(),

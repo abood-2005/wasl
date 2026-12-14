@@ -38,7 +38,7 @@ export class SearchReportView {
     }
   }
 
-  // Each search: its words, Products or Stores, then `rest` (two more cells).
+  // Each search: its words, Stores or Products in a store, then `rest` (two more cells).
   fill(body, items, rest) {
     body.replaceChildren();
     for (const item of items) {
@@ -46,7 +46,10 @@ export class SearchReportView {
       const words = row.insertCell();
       words.dir = "auto";
       words.textContent = item.query;
-      row.insertCell().textContent = item.kind === "stores" ? "Stores" : "Products";
+      const where = row.insertCell();
+      where.dir = "auto";
+      where.textContent =
+        item.kind === "stores" ? "Stores" : `Products in ${item.storeName || "a store"}`;
       for (const text of rest(item)) row.insertCell().textContent = text;
     }
     if (!items.length) {
