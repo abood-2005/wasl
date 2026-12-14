@@ -978,7 +978,13 @@
 
           <div class="content-card restock-card">
             <div class="form-heading">
-              <h2>Restock suggestions</h2>
+              <h2>Sales and stock by product</h2>
+            </div>
+            <p class="muted">
+              Every product, deleted ones too, with how many were sold in the chosen days and how
+              many are left now. Choose a product with colours or sizes to see each one.
+            </p>
+            <div class="restock-filters">
               <label
                 >Sales from
                 <select id="restock-days">
@@ -987,30 +993,76 @@
                   <option value="90">Last 90 days</option>
                 </select></label
               >
+              <label
+                >Sort
+                <select id="restock-sort">
+                  <option value="most">Most sold</option>
+                  <option value="least">Least sold</option>
+                  <option value="newest">Newest</option>
+                  <option value="oldest">Oldest</option>
+                  <option value="name">A to Z</option>
+                </select></label
+              >
+              <label
+                >Show
+                <select id="restock-show">
+                  <option value="all">All products</option>
+                  <option value="active">Active only</option>
+                  <option value="deleted">Deleted only</option>
+                </select></label
+              >
             </div>
-            <p class="muted">
-              Each size and colour you sold, how many are left, and how long they last at the
-              same pace. "To order" is how many to add so the stock lasts about 30 days. Sold out
-              and running out first.
-            </p>
             <div class="table-scroll">
               <table class="data-table">
                 <thead>
                   <tr>
                     <th scope="col">Product</th>
-                    <th scope="col">Colour</th>
-                    <th scope="col">Size</th>
+                    <th scope="col">SKU</th>
+                    <th scope="col">Colours</th>
                     <th scope="col">Sold</th>
                     <th scope="col">Left</th>
-                    <th scope="col">Lasts</th>
-                    <th scope="col">To order</th>
                   </tr>
                 </thead>
                 <tbody id="restock-body"></tbody>
               </table>
             </div>
+            <p id="restock-empty" class="muted" hidden>No products to show.</p>
             <p id="restock-message" class="form-message" role="status"></p>
           </div>
+
+          <dialog
+            id="product-sales-dialog"
+            class="order-details-dialog"
+            aria-labelledby="product-sales-title"
+          >
+            <div class="order-details-content">
+              <div class="order-details-heading">
+                <h2 id="product-sales-title"></h2>
+                <button
+                  id="product-sales-close"
+                  class="order-details-close"
+                  type="button"
+                  aria-label="Close"
+                >
+                  &times;
+                </button>
+              </div>
+              <p id="product-sales-sku" class="muted"></p>
+              <div class="table-scroll">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Colour</th>
+                      <th scope="col">Size</th>
+                      <th scope="col">Sold</th>
+                      <th scope="col">Left</th>
+                    </tr>
+                  </thead>
+                  <tbody id="product-sales-pieces"></tbody>
+                </table>
+              </div>
+            </div>
+          </dialog>
         </section>
 
         <section data-view="ratings" hidden>
