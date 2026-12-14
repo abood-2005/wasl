@@ -76,6 +76,18 @@ export type Product = {
   sold: number;
   // When the store added the product (ISO date and time).
   addedAt: string | null;
+  // Its video, shown among the photos on its page; null or missing when it has none.
+  video?: ProductVideo | null;
+};
+
+// A product's video (backend/product_videos.py): up to 20 seconds, played without sound in
+// the photo carousel, first or after the photos.
+export type ProductVideo = {
+  url: string;
+  // The picture shown until it starts; null when the seller site couldn't make one.
+  cover: string | null;
+  seconds: number;
+  first: boolean;
 };
 
 // One colour the product comes in, in stock: its stock (and each size's, for clothes with sizes)

@@ -14,6 +14,8 @@ from the last KEEP_DAYS days (backups are kept that long) still finds its photos
 day, the sweep notes in wasl_unused_photos (migration 0062) when it first saw each file that
 no row names, and deletes the file KEEP_DAYS days after that, unless a row names it again.
 A rating photo the customer deletes (or their account) is deleted from R2 straight away.
+Product videos and their cover pictures (backend/product_videos.py) are kept and swept the
+same way; a video uploaded but never saved to its product is swept too.
 """
 
 import os
@@ -37,6 +39,11 @@ TABLES = {
     "banners": ("wasl_banners", ("id",)),
     "ratings": ("wasl_rating_photos", ("store_id", "order_reference")),
 }
+# Files a product's video brought (backend/product_videos.py): their keys are in other columns.
+OTHER_KEYS = {
+    "videos": "SELECT video_key FROM wasl_products WHERE video_key IS NOT NULL",
+    "covers": "SELECT video_cover_key FROM wasl_products WHERE video_cover_key IS NOT NULL",
+}
 KEEP_DAYS = 10  # as long as backups are kept (the mooda-backups bucket's lifecycle rule)
 SWEEP_SECONDS = 24 * 3600
 FIRST_SWEEP_SECONDS = 3600
@@ -58,7 +65,7 @@ def environment() -> str:
 
 
 def new_key(kind: str) -> str:
-    if kind not in TABLES:
+    if kind not in TABLES and kind not in OTHER_KEYS:
         raise ValueError(f"Unknown photo kind: {kind}")
     return f"{environment()}/{kind}/{uuid.uuid4().hex}"
 
@@ -129,8 +136,11 @@ def sweep(now: datetime | None = None) -> int:
         with connection.cursor() as cursor:
             cursor.execute(
                 " UNION ALL ".join(
-                    f"SELECT photo_key FROM {table} WHERE photo_key IS NOT NULL"
-                    for table, _ in TABLES.values()
+                    [
+                        f"SELECT photo_key FROM {table} WHERE photo_key IS NOT NULL"
+                        for table, _ in TABLES.values()
+                    ]
+                    + list(OTHER_KEYS.values())
                 )
             )
             named = {row[0] for row in cursor.fetchall()}

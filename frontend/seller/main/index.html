@@ -549,6 +549,34 @@
                     hidden
                   /><span id="product-image-filename" class="muted">No photo selected</span>
                 </div>
+                <div class="full-width image-picker video-picker">
+                  <span>Product video (optional)</span
+                  ><button id="choose-product-video" class="file-button" type="button">
+                    Choose video</button
+                  ><input
+                    id="product-video-input"
+                    type="file"
+                    accept="video/mp4,video/quicktime,.mp4,.mov,.m4v"
+                    hidden
+                  /><span id="product-video-status" class="muted">No video</span>
+                  <button id="watch-product-video" class="file-button" type="button" hidden>
+                    Watch
+                  </button>
+                  <button id="remove-product-video" class="file-button" type="button" hidden>
+                    Remove video
+                  </button>
+                  <label id="product-video-place" class="video-place" hidden
+                    >Show the video<select name="videoPlace">
+                      <option value="last">After the photos</option>
+                      <option value="first">First, before the photos</option>
+                    </select></label
+                  >
+                  <p class="muted video-hint">
+                    Up to 20 seconds and 40 MB, MP4 or MOV. The app plays it without sound until
+                    the customer taps it.
+                  </p>
+                  <video id="product-video-preview" controls muted playsinline hidden></video>
+                </div>
               </div>
               <button id="product-form-submit" class="action-button" type="submit">
                 Save product

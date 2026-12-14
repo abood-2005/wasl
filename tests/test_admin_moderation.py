@@ -143,7 +143,23 @@ class ProductsTests(unittest.TestCase):
         self.assertEqual(values["text"], "%50\\%%")
 
     def test_next_page(self):
-        row = ("s1", "Rose", "p1", "Dress", "D-1", 0, 0, None, False, None, AT, None, None, None)
+        row = (
+            "s1",
+            "Rose",
+            "p1",
+            "Dress",
+            "D-1",
+            0,
+            0,
+            None,
+            False,
+            None,
+            AT,
+            None,
+            None,
+            None,
+            None,
+        )
         database = PretendDatabase(rows=[row] * 51)
         with mock.patch.object(admin_products, "open_database", database.open):
             result = admin_products.list_products(q="", store_id=None, filter="all", offset=0)

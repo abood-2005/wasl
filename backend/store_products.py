@@ -22,6 +22,7 @@ from backend.observability import log_event
 from backend.permissions import Permission
 from backend.photo_store import save_upload
 from backend.photos import read_photo_upload
+from backend.product_videos import VIDEO_COLUMN, video_json
 from backend.push import notify_new_products, notify_price_drop
 from backend.store_helpers import (
     COLORS,
@@ -71,22 +72,23 @@ def list_products(identity: dict = Depends(require_permission(Permission.VIEW_PR
     with open_database() as connection:
         with connection.cursor() as cursor:
             cursor.execute(
-                """
+                f"""
                 SELECT p.id, p.data, p.deleted_at, p.photo_version IS NOT NULL AS has_photo,
                        p.photo_version,
-                       -- Each colour's photo version: {"Black": "3fa2..."}.
+                       -- Each colour's photo version: {{"Black": "3fa2..."}}.
                        (SELECT jsonb_object_agg(c.color, c.photo_version)
                         FROM wasl_product_color_photos AS c
                         WHERE c.store_id = p.store_id AND c.product_id = p.id),
                        p.hidden_at, p.hidden_reason,
-                       -- Phones waiting for a sold-out piece: [{"color", "size", "count"}].
+                       -- Phones waiting for a sold-out piece: [{{"color", "size", "count"}}].
                        (SELECT jsonb_agg(jsonb_build_object(
                                    'color', w.color, 'size', w.size, 'count', w.n)
                                ORDER BY w.n DESC, w.color, w.size)
                         FROM (SELECT a.color, a.size, count(*) AS n
                               FROM wasl_stock_alerts AS a
                               WHERE a.store_id = p.store_id AND a.product_id = p.id
-                              GROUP BY a.color, a.size) AS w)
+                              GROUP BY a.color, a.size) AS w),
+                       {VIDEO_COLUMN}
                 FROM wasl_products AS p
                 WHERE p.store_id = %s
                 ORDER BY p.id
@@ -109,6 +111,8 @@ def list_products(identity: dict = Depends(require_permission(Permission.VIEW_PR
             ),
             # "Notify me" in the app (backend/stock_alerts.py): how many wait for what.
             "waitingForStock": waiting or [],
+            # Null or {version, seconds, first, coverVersion} (backend/product_videos.py).
+            "video": video_json(video),
         }
         for (
             product_id,
@@ -120,6 +124,7 @@ def list_products(identity: dict = Depends(require_permission(Permission.VIEW_PR
             hidden_at,
             hidden_reason,
             waiting,
+            video,
         ) in rows
     ]
 

@@ -18,7 +18,8 @@ function cell(row, text) {
 }
 
 // The admin Products page (backend/admin_products.py): the products of every store, with
-// filters for the usual mistakes, and hiding a wrong or inappropriate product.
+// filters for the usual mistakes, hiding a wrong or inappropriate product, and watching or
+// removing a product's video.
 export class ProductsView {
   constructor(panel) {
     this.panel = panel;
@@ -120,7 +121,51 @@ export class ProductsView {
       button.textContent = product.hidden ? "Show again" : "Hide";
       button.addEventListener("click", () => this.toggle(product, button));
       actions.append(button);
+      if (product.videoSeconds) this.addVideoButtons(actions, product);
     }
+  }
+
+  // The product's video (backend/product_videos.py): watch it, or remove a wrong one.
+  addVideoButtons(actions, product) {
+    const path =
+      `/api/admin/products/${encodeURIComponent(product.storeId)}/` +
+      `${encodeURIComponent(product.id)}/video`;
+    const watch = document.createElement("button");
+    watch.type = "button";
+    watch.className = "table-action";
+    watch.textContent = `Watch video (${product.videoSeconds} s)`;
+    watch.addEventListener("click", async () => {
+      // Opened at once, so the browser doesn't block it; the link follows.
+      const tab = window.open("about:blank", "_blank");
+      try {
+        const { url } = await apiRequest(path);
+        if (tab) {
+          tab.opener = null;
+          tab.location.href = url;
+        }
+      } catch (error) {
+        tab?.close();
+        this.message.textContent = error.message || "Could not load the video.";
+      }
+    });
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "table-action danger";
+    remove.textContent = "Remove video";
+    remove.addEventListener("click", async () => {
+      if (!window.confirm(`Remove the video of "${product.name}"? The store sees this.`)) return;
+      remove.disabled = true;
+      this.message.textContent = "Saving...";
+      try {
+        await apiRequest(path, { method: "DELETE", responseType: "none" });
+        await this.load();
+        this.message.textContent = "Video removed.";
+      } catch (error) {
+        this.message.textContent = error.message || "Could not save.";
+        remove.disabled = false;
+      }
+    });
+    actions.append(watch, remove);
   }
 
   async showPhoto(target, product) {

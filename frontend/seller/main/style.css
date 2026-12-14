@@ -489,6 +489,31 @@ td select {
   width: 100%;
   font-weight: bold;
 }
+/* The product's video (product-video.js). */
+.video-picker .error-text {
+  color: #b3261e;
+}
+.video-place {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+.video-place select {
+  width: auto;
+}
+.video-hint {
+  width: 100%;
+  margin: 0;
+  font-size: 0.9em;
+}
+.video-picker video {
+  width: 100%;
+  max-width: 320px;
+  max-height: 420px;
+  border-radius: 8px;
+  background: #000;
+}
 input:not([type="file"]),
 select,
 textarea {

@@ -10,27 +10,46 @@ import {
 } from 'react-native';
 
 import PhotoViewer from '@/components/photo-viewer';
+import VideoSlide from '@/components/video-slide';
+import VideoViewer from '@/components/video-viewer';
 import { PHOTO_BORDER } from '@/constants/colors';
+import type { ProductVideo } from '@/data/types';
 import { useSettings } from '@/settings/settings-context';
 
 type Props = {
   photos: string[];
+  // The product's video, a slide of its own: first or after the photos.
+  video?: ProductVideo | null;
+  // False while another screen is in front: the video then pauses.
+  focused?: boolean;
   // The width of the photos with their border; the photos are square.
   size: number;
 };
+
+type Slide = { kind: 'photo'; uri: string; photoIndex: number } | { kind: 'video'; uri: string };
 
 // The coloured border around the photos (PHOTO_BORDER), and the photos' round corners.
 const BORDER = 3;
 const RADIUS = 14;
 
 // Big square photos that swipe sideways one at a time, with a dot for each photo.
-// Tapping a photo opens it full screen, where it can be zoomed.
-export default function PhotoCarousel({ photos, size: outer }: Props) {
+// Tapping a photo opens it full screen, where it can be zoomed. The video plays without
+// sound while it's in view; tapping it opens it full screen with sound.
+export default function PhotoCarousel({ photos, video, focused = true, size: outer }: Props) {
   const { colors, isRTL } = useSettings();
   // One photo's width inside the border.
   const size = outer - BORDER * 2;
   const [index, setIndex] = useState(0);
-  const [viewing, setViewing] = useState(false);
+  // The photo opened full screen, or null.
+  const [viewing, setViewing] = useState<number | null>(null);
+  // Where the video was when it was opened full screen, or null.
+  const [watchingFrom, setWatchingFrom] = useState<number | null>(null);
+  const photoSlides: Slide[] = photos.map((uri, photoIndex) => ({ kind: 'photo', uri, photoIndex }));
+  const slides: Slide[] = video
+    ? video.first
+      ? [{ kind: 'video', uri: video.url }, ...photoSlides]
+      : [...photoSlides, { kind: 'video', uri: video.url }]
+    : photoSlides;
 
   function onScrollEnd(event: NativeSyntheticEvent<NativeScrollEvent>) {
     setIndex(Math.round(event.nativeEvent.contentOffset.x / size));
@@ -44,28 +63,43 @@ export default function PhotoCarousel({ photos, size: outer }: Props) {
           horizontal
           pagingEnabled
           inverted={isRTL}
-          data={photos}
-          keyExtractor={(uri) => uri}
+          data={slides}
+          keyExtractor={(slide) => `${slide.kind}:${slide.uri}`}
           showsHorizontalScrollIndicator={false}
           onMomentumScrollEnd={onScrollEnd}
           style={[styles.list, { width: size, height: size, backgroundColor: colors.surface }]}
-          renderItem={({ item }) => (
-            <Pressable onPress={() => setViewing(true)}>
-              <Image source={{ uri: item }} style={{ width: size, height: size }} contentFit="cover" transition={200} />
-            </Pressable>
-          )}
+          renderItem={({ item, index: slideIndex }) =>
+            item.kind === 'video' && video ? (
+              <VideoSlide
+                video={video}
+                size={size}
+                active={focused && slideIndex === index && watchingFrom === null && viewing === null}
+                onOpen={setWatchingFrom}
+              />
+            ) : item.kind === 'photo' ? (
+              <Pressable onPress={() => setViewing(item.photoIndex)}>
+                <Image source={{ uri: item.uri }} style={{ width: size, height: size }} contentFit="cover" transition={200} />
+              </Pressable>
+            ) : null
+          }
         />
       </View>
 
-      {photos.length > 1 && (
+      {slides.length > 1 && (
         <View style={styles.dots}>
-          {photos.map((uri, n) => (
-            <View key={uri} style={[styles.dot, { backgroundColor: n === index ? colors.text : colors.border }]} />
+          {slides.map((slide, n) => (
+            <View
+              key={`${slide.kind}:${slide.uri}`}
+              style={[styles.dot, { backgroundColor: n === index ? colors.text : colors.border }]}
+            />
           ))}
         </View>
       )}
 
-      {viewing && <PhotoViewer photos={photos} startIndex={index} onClose={() => setViewing(false)} />}
+      {viewing !== null && <PhotoViewer photos={photos} startIndex={viewing} onClose={() => setViewing(null)} />}
+      {watchingFrom !== null && video && (
+        <VideoViewer video={video} startAt={watchingFrom} onClose={() => setWatchingFrom(null)} />
+      )}
     </View>
   );
 }

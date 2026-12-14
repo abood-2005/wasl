@@ -62,6 +62,9 @@ from backend.observability import (
 from backend.order_exchanges import customer_router as exchanges_customer_router
 from backend.order_exchanges import store_router as exchanges_store_router
 from backend.origin_guard import OriginGuardMiddleware
+from backend.product_videos import admin_router as admin_videos_router
+from backend.product_videos import customer_router as customer_videos_router
+from backend.product_videos import store_router as store_videos_router
 from backend.r2 import SETTINGS as R2_SETTINGS
 from backend.rating_photos import customer_router as customer_rating_photos_router
 from backend.rating_photos import store_router as store_rating_photos_router
@@ -213,11 +216,13 @@ app.include_router(admin_announcements_router)
 app.include_router(admin_banners_router)
 app.include_router(admin_events_router)
 app.include_router(admin_products_router)
+app.include_router(admin_videos_router)
 app.include_router(admin_rating_comments_router)
 app.include_router(admin_store_health_router)
 app.include_router(admin_security_router)
 app.include_router(store_photo_router)
 app.include_router(store_products_router)
+app.include_router(store_videos_router)
 app.include_router(store_product_sheet_router)
 app.include_router(store_settings_router)
 app.include_router(delivery_fees_router)
@@ -237,6 +242,7 @@ app.include_router(exchanges_store_router)
 app.include_router(store_events_router)
 app.include_router(store_two_factor_router)
 app.include_router(customer_stores_router)
+app.include_router(customer_videos_router)
 app.include_router(customer_products_router)
 app.include_router(customer_reviews_router)
 app.include_router(customer_banners_router)

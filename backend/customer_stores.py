@@ -12,6 +12,7 @@ from fastapi import APIRouter, Header, HTTPException, Query
 from backend.database import open_database
 from backend.delivery_fees import default_fee, fees_by_governorate
 from backend.free_delivery import baghdad_today, offer_now
+from backend.product_videos import VIDEO_COLUMN, customer_video_json
 from backend.short_cache import remembered
 from backend.store_helpers import Color, photo_response
 from backend.store_pause import pause_of
@@ -27,8 +28,9 @@ PhotoVersion = Annotated[str | None, Query(max_length=64)]
 # The columns `product_json` reads, in its order. Used after "FROM wasl_products AS p
 # JOIN wasl_stores AS s ON s.id = p.store_id". `color_photos`: each colour's photo version,
 # {"Black": "3fa2..."}; `rating` and `rating_count`: the product's stars in rated orders;
-# `sold` (always last): pieces in delivered orders.
-PRODUCT_COLUMNS = """
+# `video`: its video (backend/product_videos.py); `sold` (always last): pieces in delivered
+# orders.
+PRODUCT_COLUMNS = f"""
     p.id, p.store_id, s.name, p.category_id, p.name, p.price_iqd, p.stock,
     p.data, p.photo_version IS NOT NULL, p.photo_version, p.created_at,
     (SELECT jsonb_object_agg(c.color, c.photo_version)
@@ -40,13 +42,14 @@ PRODUCT_COLUMNS = """
     coalesce((SELECT r.ratings
      FROM wasl_product_ratings AS r
      WHERE r.store_id = p.store_id AND r.product_id = p.id), 0) AS rating_count,
+    {VIDEO_COLUMN} AS video,
     COALESCE((
         SELECT sum(l.quantity) FROM wasl_order_lines AS l
         JOIN wasl_orders AS o ON o.store_id = l.store_id AND o.reference = l.order_reference
         WHERE l.store_id = p.store_id AND l.product_id = p.id AND o.status = 'Delivered'
     ), 0) AS sold
 """
-PRODUCT_COLUMN_COUNT = 15
+PRODUCT_COLUMN_COUNT = 16
 # A product the customer may see and buy (not hidden by Mooda: admin_products.py).
 SHOWN_PRODUCT = (
     "p.deleted_at IS NULL AND s.deleted_at IS NULL AND p.stock > 0 AND p.hidden_at IS NULL"
@@ -189,6 +192,7 @@ def product_json(row) -> dict:
         color_photos,
         rating,
         rating_count,
+        video,
         sold,
     ) = row
     photo = photo_url(
@@ -206,6 +210,8 @@ def product_json(row) -> dict:
         "description": data.get("description") or "",
         "photoUrl": photo,
         "photos": [photo] if photo else [],
+        # Null, or {url, coverUrl, seconds, first}: shown among the photos, first or after.
+        "video": customer_video_json(store_id, product_id, video),
         "stock": stock,
         "sizeStock": data.get("sizeStock"),
         "sizeMeasurements": data.get("sizeMeasurements"),

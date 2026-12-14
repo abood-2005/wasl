@@ -19,9 +19,12 @@ export type ProductPage = {
 // come without the server, so they are completed here.
 type ApiStore = Omit<Store, 'photo'> & { photoUrl: string | null };
 type ApiColor = Omit<ColorOption, 'photo'> & { photoUrl: string | null };
-type ApiProduct = Omit<ProductCardItem, 'photo' | 'photos' | 'colors' | 'soldOutColors'> & {
+type ApiVideo = { url: string; coverUrl: string | null; seconds: number; first: boolean };
+type ApiProduct = Omit<ProductCardItem, 'photo' | 'photos' | 'colors' | 'soldOutColors' | 'video'> & {
   photoUrl: string | null;
   photos: string[];
+  // Missing from an older API.
+  video?: ApiVideo | null;
   colors?: ApiColor[] | null;
   soldOutColors?: { color: string; photoUrl: string | null }[];
 };
@@ -32,11 +35,18 @@ function toStore({ photoUrl: photo, ...store }: ApiStore): Store {
   return { ...store, photo: photoUrl(photo) };
 }
 
-function toProduct({ photoUrl: photo, photos, colors, soldOutColors, ...product }: ApiProduct): ProductCardItem {
+function toVideo(video: ApiVideo | null | undefined) {
+  const url = photoUrl(video?.url ?? null);
+  if (!video || !url) return null;
+  return { url, cover: photoUrl(video.coverUrl), seconds: video.seconds, first: video.first };
+}
+
+function toProduct({ photoUrl: photo, photos, colors, soldOutColors, video, ...product }: ApiProduct): ProductCardItem {
   return {
     ...product,
     photo: photoUrl(photo),
     photos: photos.flatMap((path) => photoUrl(path) ?? []),
+    video: toVideo(video),
     // Only the colours this app knows; a newer one is left out until the app is updated.
     colors: colors
       ? colors.flatMap(({ photoUrl: colorPhoto, ...option }) =>

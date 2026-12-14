@@ -60,7 +60,7 @@ def list_products(
                 f"""
                 SELECT p.store_id, s.name, p.id, p.name, p.sku, p.price_iqd, p.stock,
                        c.name_en, p.photo_version IS NOT NULL, p.photo_version, p.created_at,
-                       p.hidden_at, p.hidden_reason, p.hidden_by
+                       p.hidden_at, p.hidden_reason, p.hidden_by, p.video_seconds
                 FROM wasl_products AS p
                 JOIN wasl_stores AS s ON s.id = p.store_id
                 LEFT JOIN wasl_categories AS c ON c.id = p.category_id
@@ -92,6 +92,8 @@ def list_products(
             "category": category,
             "hasPhoto": has_photo,
             "photoVersion": version,
+            # The length of its video (backend/product_videos.py), or null.
+            "videoSeconds": float(video_seconds) if video_seconds is not None else None,
             "createdAt": when(created),
             "hidden": (
                 {"at": when(hidden_at), "reason": reason or "", "by": hidden_by or ""}
@@ -114,6 +116,7 @@ def list_products(
             hidden_at,
             reason,
             hidden_by,
+            video_seconds,
         ) in rows[:PAGE]
     ]
     return {"items": items, "nextOffset": offset + PAGE if len(rows) > PAGE else None}

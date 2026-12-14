@@ -1,8 +1,8 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   Alert,
   Pressable,
@@ -93,6 +93,14 @@ export default function ProductScreen() {
   // The sold-out pieces of this product the phone waits for ("Notify me"), as alertKey()s.
   const [alerts, setAlerts] = useState<Set<string>>(() => new Set());
   const [alertBusy, setAlertBusy] = useState(false);
+  // False while another screen is in front of this one: the product's video pauses.
+  const [focused, setFocused] = useState(true);
+  useFocusEffect(
+    useCallback(() => {
+      setFocused(true);
+      return () => setFocused(false);
+    }, []),
+  );
   // Opening a product puts it first in "Recently viewed" on Home.
   useEffect(() => {
     if (id) {
@@ -380,7 +388,14 @@ export default function ProductScreen() {
         <StoreClosed store={store} />
 
         {/* A new colour starts at its own first photo. */}
-        <PhotoCarousel key={chosenColor?.color ?? 'all'} photos={photos} size={width - GUTTER * 2} />
+        <PhotoCarousel
+          key={chosenColor?.color ?? 'all'}
+          photos={photos}
+          // A colour's own photo shows alone; the video is the whole product's.
+          video={chosenColor?.photo ? null : product.video}
+          focused={focused}
+          size={width - GUTTER * 2}
+        />
 
         <View style={styles.titleRow}>
           <View style={styles.titleText}>

@@ -10,6 +10,12 @@ import {
   shownName,
   sizeStockText
 } from "./helpers.js";
+import {
+  resetProductVideo,
+  saveProductVideo,
+  setupProductVideo,
+  showProductVideo
+} from "./product-video.js";
 
 // Low stock: on a product's card, the total when it is under LOW_STOCK, and each size or
 // colour with 1 to 6 left (one at 0 doesn't count), are shown in red.
@@ -682,6 +688,7 @@ export const productMethods = {
     document.querySelector("#product-image-filename").textContent = product
       ? "Keep current photo unless you choose another"
       : "No photo selected";
+    showProductVideo(product);
     showMessage("#product-message", "");
 
     if (product) {
@@ -707,6 +714,7 @@ export const productMethods = {
     this.editingProductSizes = null;
     this.editingProductColors = null;
     document.querySelector("#product-image-filename").textContent = "No photo selected";
+    resetProductVideo();
     showMessage("#product-message", "");
   },
 
@@ -916,6 +924,8 @@ export const productMethods = {
           photoError ??= `${color}: ${error.message || "Photo upload failed."}`;
         }
       }
+      // The video goes last: the biggest file, and the product is saved already.
+      const videoError = await saveProductVideo(savedProduct);
       // The colours' photo versions changed: read them again.
       if (colorPhotos.length) await this.loadProducts();
 
@@ -928,6 +938,8 @@ export const productMethods = {
         window.alert(`Product details were saved, but the photo was not: ${photoError}`);
       if (eventError)
         window.alert(`Product details were saved, but not its Mooda events: ${eventError}`);
+      if (videoError)
+        window.alert(`Product details were saved, but the video was not: ${videoError}`);
     } catch (error) {
       showMessage("#product-message", error.message || "Could not save product.", true);
     } finally {
@@ -1046,6 +1058,7 @@ export function bindProducts(portal) {
     productSearchTimer = setTimeout(() => portal.renderProducts(), 150);
   });
 
+  setupProductVideo(portal);
   document.querySelector("#choose-product-image").addEventListener("click", () => {
     document.querySelector("#product-image-input").click();
   });
