@@ -10,7 +10,7 @@ import StoreRating from '@/components/store-rating';
 import ErrorState from '@/components/error-state';
 import MarkLoader from '@/components/mark-loader';
 import UndoNotice from '@/components/undo-notice';
-import { bundleDiscounts, nextBundle } from '@/data/bundle-deals';
+import { bundleDiscounts, dealFor, nextBundle } from '@/data/bundle-deals';
 import { COLOR_LABELS } from '@/data/colors';
 import { fetchCartProducts } from '@/data/products-api';
 import { piecesLeft } from '@/data/stock';
@@ -197,7 +197,11 @@ function StoreCart({ group }: { group: StoreGroup }) {
       </Pressable>
 
       {lines.map((line) => (
-        <CartLine key={`${line.item.productId}-${line.item.size ?? ''}-${line.item.color ?? ''}`} line={line} />
+        <CartLine
+          key={`${line.item.productId}-${line.item.size ?? ''}-${line.item.color ?? ''}`}
+          line={line}
+          deals={deals}
+        />
       ))}
 
       <View style={[styles.divider, { backgroundColor: colors.border }]} />
@@ -215,7 +219,7 @@ function StoreCart({ group }: { group: StoreGroup }) {
       <Text style={[styles.note, { color: colors.muted, textAlign }]}>{t('deliveryAtCheckout')}</Text>
       {nextDeal && (
         <Text style={[styles.note, { color: colors.tint, textAlign }]}>
-          {t('bundleAddMore')
+          {t(nextDeal.missing === 1 ? 'bundleAddMore' : 'bundleAddMoreMany')
             .replace('{n}', String(nextDeal.missing))
             .replace('{percent}', String(nextDeal.percent))}
         </Text>
@@ -246,7 +250,7 @@ function StoreCart({ group }: { group: StoreGroup }) {
   );
 }
 
-function CartLine({ line }: { line: Line }) {
+function CartLine({ line, deals }: { line: Line; deals: StoreGroup['store']['bundleDeals'] }) {
   const { colors, isRTL, t } = useSettings();
   const { setQuantity, removeItem } = useCart();
   const noteRemoved = useContext(RemovedContext);
@@ -261,6 +265,15 @@ function CartLine({ line }: { line: Line }) {
   const photo = product.colors?.find((option) => option.color === item.color)?.photo ?? product.photo;
   // A product that got colours after it was added: the customer chooses one on its page.
   const needsColor = Boolean(product.colors && !item.color);
+  // When the store has bundle deals, a piece that doesn't count toward them says why, so
+  // "Add 1 more" makes sense: flash sale pieces never count, and a deal can name products.
+  const outsideDeal = !deals?.length
+    ? null
+    : product.flashSale
+      ? t('bundleNotFlash')
+      : dealFor(product.id, deals)
+        ? null
+        : t('bundleNotInDeal');
 
   return (
     <View style={styles.line}>
@@ -286,6 +299,9 @@ function CartLine({ line }: { line: Line }) {
           <Text style={[styles.lineSize, { color: colors.muted, textAlign }]}>
             {t('size')}: {sizeLabel(item.size, t)}
           </Text>
+        )}
+        {outsideDeal && (
+          <Text style={[styles.lineSize, { color: colors.muted, textAlign }]}>{outsideDeal}</Text>
         )}
         {tooMany && (
           <Text style={[styles.warning, { color: colors.danger, textAlign }]}>
