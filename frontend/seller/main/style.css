@@ -1263,6 +1263,34 @@ input[type="file"] {
 .coupon-section h3 {
   margin: 28px 0 12px;
 }
+.bundle-which {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  margin: 16px 0;
+  padding: 0;
+  border: 0;
+}
+.bundle-which legend {
+  margin-bottom: 8px;
+  font-weight: 600;
+}
+.bundle-products {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 6px 16px;
+  max-height: 260px;
+  margin-top: 8px;
+  overflow-y: auto;
+  padding: 8px;
+  border: 1px solid var(--border, #ddd);
+  border-radius: 8px;
+}
+.bundle-product {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
 
 .account-delete {
   color: #b3261e;

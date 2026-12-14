@@ -74,6 +74,8 @@ export type Order = {
   storePhoto?: string | null;
   lines: OrderLine[];
   subtotal: number;
+  // Taken off by the store's bundle deals, before the coupon.
+  bundleDiscount?: number;
   // Taken off by a coupon code, if the customer used one.
   discount?: number;
   couponCode?: string;

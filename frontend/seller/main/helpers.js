@@ -135,17 +135,22 @@ export function showMessage(selector, message, error = false) {
 export function fillProductValue(cell, order) {
   cell.textContent = formatIqd(order.productValueIqd);
   const pointsOff = order.points?.discountIqd ?? 0;
-  if (!order.discountIqd && !pointsOff) return;
+  const bundleOff = order.bundleDiscountIqd ?? 0;
+  if (!order.discountIqd && !pointsOff && !bundleOff) return;
   const note = document.createElement("small");
   note.className = "coupon-note";
   const parts = [];
+  if (bundleOff) {
+    parts.push(`${formatIqd(order.subtotalIqd)} − ${formatIqd(bundleOff)} bundle deal`);
+  }
   if (order.discountIqd) {
+    const before = bundleOff ? "" : `${formatIqd(order.subtotalIqd)} `;
     parts.push(
-      `${formatIqd(order.subtotalIqd)} − ${formatIqd(order.discountIqd)} coupon ${order.coupon?.code ?? ""}`
+      `${before}− ${formatIqd(order.discountIqd)} coupon ${order.coupon?.code ?? ""}`
     );
   }
   if (pointsOff) {
-    const before = order.discountIqd ? "" : `${formatIqd(order.subtotalIqd)} `;
+    const before = order.discountIqd || bundleOff ? "" : `${formatIqd(order.subtotalIqd)} `;
     parts.push(`${before}− ${formatIqd(pointsOff)} for ${order.points.used} Mooda points`);
   }
   const moodaPays = (order.coupon?.moodaPaysIqd ?? 0) + (order.points?.moodaPaysIqd ?? 0);

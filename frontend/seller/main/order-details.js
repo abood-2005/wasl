@@ -96,6 +96,13 @@ export function renderOrderDetails(order) {
 
   const subtotal = order.subtotalIqd ?? order.productValueIqd;
   addRow(body, "Products subtotal", formatIqd(subtotal));
+  (order.bundles ?? []).forEach((bundle) => {
+    addRow(
+      body,
+      `Bundle deal: buy ${bundle.minPieces}, get ${bundle.percent}% off`,
+      `− ${formatIqd(bundle.discountIqd)}`
+    );
+  });
   if (order.discountIqd) {
     addRow(body, `Coupon (${order.coupon?.code ?? "—"})`, `− ${formatIqd(order.discountIqd)}`);
   }

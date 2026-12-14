@@ -78,6 +78,9 @@ function slip(order, storeName) {
   const amounts = part("section", "slip-amounts");
   const subtotal = order.subtotalIqd ?? order.productValueIqd;
   amounts.append(amountRow("Products", formatIqd(subtotal)));
+  if (order.bundleDiscountIqd) {
+    amounts.append(amountRow("Bundle discount", `− ${formatIqd(order.bundleDiscountIqd)}`));
+  }
   if (order.discountIqd) {
     amounts.append(amountRow("Coupon discount", `− ${formatIqd(order.discountIqd)}`));
   }

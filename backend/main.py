@@ -76,6 +76,7 @@ from backend.stock_alerts import router as stock_alerts_router
 from backend.store_accounts import router as store_accounts_router
 from backend.store_activity import router as store_activity_router
 from backend.store_analytics import router as store_analytics_router
+from backend.store_bundle_deals import router as store_bundle_deals_router
 from backend.store_coupons import router as store_coupons_router
 from backend.store_customers import router as store_customers_router
 from backend.store_events import router as store_events_router
@@ -238,6 +239,7 @@ app.include_router(store_overview_router)
 app.include_router(store_analytics_router)
 app.include_router(store_restock_router)
 app.include_router(store_flash_sales_router)
+app.include_router(store_bundle_deals_router)
 app.include_router(store_ratings_router)
 app.include_router(store_rating_photos_router)
 app.include_router(store_customers_router)

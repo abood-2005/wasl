@@ -22,6 +22,7 @@ import ColorPicker from '@/components/color-picker';
 import ErrorState from '@/components/error-state';
 import PhotoCarousel from '@/components/photo-carousel';
 import FlashCountdown from '@/components/flash-countdown';
+import { dealFor } from '@/data/bundle-deals';
 import PriceTag from '@/components/price-tag';
 import ProductRail from '@/components/product-rail';
 import QuantityStepper from '@/components/quantity-stepper';
@@ -265,6 +266,9 @@ export default function ProductScreen() {
   // otherwise of the chosen colour, otherwise of the whole product.
   const shownStock = sizeStock && size ? (sizeStock[size] ?? 0) : (chosenColor?.stock ?? product.stock);
   const lowStock = shownStock >= 1 && shownStock <= LOW_STOCK;
+  // The store's bundle deal for this product; flash sale pieces don't count towards one.
+  const bundleDeal =
+    product.flashSale || product.store.paused ? null : dealFor(product.id, product.store.bundleDeals);
   // The chosen colour's own photo; the main photo (the card's) until a colour is chosen.
   const photos = chosenColor?.photo ? [chosenColor.photo] : product.photos;
   // "Notify me": the sold-out piece chosen (a colour, a size, or the whole product sold out).
@@ -459,6 +463,17 @@ export default function ProductScreen() {
                 {t('flashLeft').replace('{n}', String(product.flashSale.left))}
               </Text>
             )}
+          </View>
+        )}
+
+        {bundleDeal && (
+          <View style={styles.flashSale}>
+            <Ionicons name="pricetags-outline" size={16} color={colors.tint} />
+            <Text style={[styles.flashText, { color: colors.tint, textAlign }]}>
+              {t('bundleDeal')
+                .replace('{n}', String(bundleDeal.minPieces))
+                .replace('{percent}', String(bundleDeal.percent))}
+            </Text>
           </View>
         )}
 

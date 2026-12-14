@@ -26,6 +26,7 @@ import { formatOrderDate } from '@/components/order-status';
 import ReceiptPrinter, { ReceiptRow, ReceiptRule, ReceiptText } from '@/components/receipt-printer';
 import StoreClosed from '@/components/store-closed';
 import { ApiError } from '@/data/api-client';
+import { bundleDiscounts } from '@/data/bundle-deals';
 import { fetchCheckoutInfo, type CheckoutInfo } from '@/data/checkout-api';
 import { couponDiscount, type Coupon } from '@/data/coupons-api';
 import { COLOR_LABELS } from '@/data/colors';
@@ -43,7 +44,14 @@ import { useGlassTop } from '@/utils/glass-header';
 import { randomId } from '@/utils/random-id';
 
 // After these, the page loads the cart's products again, so it shows the new stock and prices.
-const RELOAD_AFTER = ['not_enough_stock', 'prices_changed', 'product_unavailable', 'delivery_fee_changed'];
+const RELOAD_AFTER = [
+  'not_enough_stock',
+  'prices_changed',
+  'product_unavailable',
+  'delivery_fee_changed',
+  'bundle_changed',
+  'flash_sale_limit',
+];
 
 type Line = {
   item: CartItem;
@@ -189,20 +197,35 @@ export default function CheckoutScreen() {
   const governorateFee = address?.governorateId ? store.deliveryFees?.[address.governorateId] : undefined;
   const deliveryFee = store.deliveryFee === null ? null : (governorateFee ?? store.deliveryFee);
   const subtotal = lines.reduce((sum, line) => sum + line.product.price * line.item.quantity, 0);
-  const discount = coupon ? couponDiscount(coupon, subtotal) : 0;
+  // The store's bundle deals come off first; the coupon, points and free delivery then work
+  // on the price after them, as in the API.
+  const bundles = store.paused
+    ? []
+    : bundleDiscounts(
+        lines.map(({ item, product }) => ({
+          productId: product.id,
+          price: product.price,
+          quantity: item.quantity,
+          flashSale: Boolean(product.flashSale),
+        })),
+        store.bundleDeals,
+      );
+  const bundleDiscount = bundles.reduce((sum, bundle) => sum + bundle.discount, 0);
+  const afterBundles = subtotal - bundleDiscount;
+  const discount = coupon ? couponDiscount(coupon, afterBundles) : 0;
   // As many points as fit: the coupon and the points together at most half the products' price.
-  const pointsFit = points ? pointsToUse(points, subtotal, discount) : 0;
+  const pointsFit = points ? pointsToUse(points, afterBundles, discount) : 0;
   const pointsUsed = usePoints ? pointsFit : 0;
   const pointsDiscount = pointsUsed * (points?.iqdPerPoint ?? 0);
   // The store's free delivery offer: products at its minimum or more, with no coupon and no
   // points. The API decides it the same way and refuses the order if the fee it works out
   // isn't the one shown here (expectedDeliveryFee).
   const freeOffer = store.paused ? null : (store.freeDelivery ?? null);
-  const reachesFree = freeOffer !== null && subtotal >= freeOffer.minimumIqd;
+  const reachesFree = freeOffer !== null && afterBundles >= freeOffer.minimumIqd;
   const freeDelivery =
     reachesFree && deliveryFee !== null && deliveryFee > 0 && coupon === null && pointsUsed === 0;
   const chargedFee = deliveryFee === null ? null : freeDelivery ? 0 : deliveryFee;
-  const total = subtotal - discount - pointsDiscount + (chargedFee ?? 0);
+  const total = afterBundles - discount - pointsDiscount + (chargedFee ?? 0);
   const stockReady = lines.every((line) => line.item.quantity <= line.available);
   const ready = address !== null && stockReady && deliveryFee !== null && !store.paused;
 
@@ -244,6 +267,7 @@ export default function CheckoutScreen() {
       expectedDeliveryFee: chargedFee ?? undefined,
       couponCode: coupon?.code,
       usePoints: pointsUsed > 0,
+      expectedBundleDiscount: bundleDiscount,
     };
     let order: Order;
     try {
@@ -337,7 +361,7 @@ export default function CheckoutScreen() {
         </Section>
 
         <Section title={t('couponCode')}>
-          <CouponBox storeId={store.id} subtotal={subtotal} coupon={coupon} onChange={setCoupon} />
+          <CouponBox storeId={store.id} subtotal={afterBundles} coupon={coupon} onChange={setCoupon} />
         </Section>
 
         {points && points.balance > 0 && (
@@ -372,6 +396,16 @@ export default function CheckoutScreen() {
             <Text style={[styles.totalLabel, { color: colors.muted }]}>{t('subtotal')}</Text>
             <Text style={[styles.totalValue, { color: colors.text }]}>{formatPrice(subtotal, t('currency'))}</Text>
           </View>
+          {bundles.map((bundle) => (
+            <View key={bundle.dealId} style={styles.totalRow}>
+              <Text style={[styles.totalLabel, { color: colors.muted }]}>
+                {t('bundleDiscount').replace('{percent}', String(bundle.percent))}
+              </Text>
+              <Text style={[styles.totalValue, { color: colors.tint }]}>
+                −{formatPrice(bundle.discount, t('currency'))}
+              </Text>
+            </View>
+          ))}
           {coupon && discount > 0 && (
             <View style={styles.totalRow}>
               <Text style={[styles.totalLabel, { color: colors.muted }]}>
@@ -411,7 +445,7 @@ export default function CheckoutScreen() {
                 ? t('freeDeliveryNotWithDiscounts')
                 : t('freeDeliveryAddMore').replace(
                     '{price}',
-                    formatPrice(freeOffer.minimumIqd - subtotal, t('currency')),
+                    formatPrice(freeOffer.minimumIqd - afterBundles, t('currency')),
                   )}
             </Text>
           )}

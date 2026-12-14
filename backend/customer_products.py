@@ -42,7 +42,7 @@ EXISTING = "p.deleted_at IS NULL AND s.deleted_at IS NULL AND p.hidden_at IS NUL
 STORE_COLUMNS = (
     "s.id, s.name, s.seller_profile, s.photo_version IS NOT NULL, s.photo_version, "
     + store_rating_columns("s.id")
-    + ", s.free_delivery"
+    + ", s.free_delivery, s.bundle_deals"
 )
 NEWEST = "p.created_at DESC NULLS LAST, p.id"
 # On sale: a "before" price more than today's (customer_stores.was_price).

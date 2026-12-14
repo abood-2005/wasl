@@ -12,6 +12,8 @@ usePoints), their discount is in data.points and comes off productValueIqd too; 
 delivered order earns points (data.pointsEarned). With the store's free delivery offer
 (backend/free_delivery.py: no coupon or points, products at the minimum or more),
 deliveryFeeIqd is 0 and data.freeDelivery keeps the courier's fee and who pays it.
+The store's bundle deals (backend/bundle_deals.py) come off first, kept in data.bundles and
+data.bundleDiscountIqd; the coupon, points and free delivery then work on the price after.
 
 
 The customer can cancel it while it is New, change its address while it is New or
@@ -32,6 +34,7 @@ from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from backend.admin_activity import record_activity
+from backend.bundle_deals import bundle_discounts, bundles_text, deals_now
 from backend.customer_auth import require_customer
 from backend.customer_coupons import CouponCode, coupon_discount, find_coupon
 from backend.customer_reviews import add_reviews
@@ -121,6 +124,9 @@ class PlaceOrderRequest(ApiModel):
     # The delivery fee the app showed (0 with free delivery). When it is different now (the
     # store changed its fee, or its free delivery offer ended), the order isn't placed.
     expectedDeliveryFee: int | None = Field(default=None, ge=0)
+    # The bundle deals' discount the app showed (backend/bundle_deals.py). When it is
+    # different now (a deal changed or ended), the order isn't placed.
+    expectedBundleDiscount: int | None = Field(default=None, ge=0)
 
 
 Stars = Annotated[int, Field(strict=True, ge=1, le=5)]
@@ -201,6 +207,8 @@ def order_json(row) -> dict:
         "lines": data.get("lines") or [],
         "subtotal": data.get("subtotalIqd", value),
         "discount": data.get("discountIqd") or 0,
+        # The store's bundle deals (backend/bundle_deals.py), before the coupon.
+        "bundleDiscount": data.get("bundleDiscountIqd") or 0,
         "couponCode": coupon.get("code"),
         "pointsUsed": points.get("used") or 0,
         "pointsDiscount": points.get("discountIqd") or 0,
@@ -304,6 +312,10 @@ def take_from_stock(cursor, store_id: str, wanted: dict) -> list[dict]:
                 available=limit.left,
             ) from None
         price = product.get("priceIqd") if flash_price is None else flash_price
+        # At the flash sale's own price (not one that just ended): no bundle deal on it.
+        at_flash_price = flash_price is not None and flash_price == (
+            (product.get("flashSale") or {}).get("price")
+        )
         stock = product.get("stock")
         if (
             isinstance(price, bool)
@@ -347,6 +359,7 @@ def take_from_stock(cursor, store_id: str, wanted: dict) -> list[dict]:
                     "color": color,
                     "quantity": quantity,
                     "priceIqd": price,
+                    **({"flashSale": True} if at_flash_price else {}),
                     "photoUrl": photo_url(
                         f"/api/customer/stores/{store_id}/products/{product_id}"
                         f"/colors/{color}/photo",
@@ -413,7 +426,10 @@ def place_order(request: PlaceOrderRequest, customer: dict = Depends(require_cus
                 )
 
             store = lock_active_store(
-                cursor, request.storeId, lock="share", columns="seller_profile, free_delivery"
+                cursor,
+                request.storeId,
+                lock="share",
+                columns="seller_profile, free_delivery, bundle_deals",
             )
             profile = store[0] if isinstance(store[0], dict) else {}
             paused = pause_of(profile)
@@ -444,15 +460,30 @@ def place_order(request: PlaceOrderRequest, customer: dict = Depends(require_cus
                     "Prices changed since you opened your cart. Check the new total.",
                     subtotal=subtotal,
                 )
+            # The store's bundle deals first; everything after works on the price after them.
+            bundles = bundle_discounts(lines, deals_now(store[2], baghdad_today()))
+            bundle_discount = sum(bundle["discountIqd"] for bundle in bundles)
+            if (
+                request.expectedBundleDiscount is not None
+                and request.expectedBundleDiscount != bundle_discount
+            ):
+                raise problem(
+                    409,
+                    "bundle_changed",
+                    "The store's bundle deal changed since you opened checkout. "
+                    "Check the new total.",
+                    bundleDiscount=bundle_discount,
+                )
+            after_bundles = subtotal - bundle_discount
             coupon = None
             if request.couponCode:
                 found = find_coupon(
                     cursor, request.storeId, request.couponCode, customer["id"], lock=True
                 )
-                coupon = coupon_discount(cursor, found, subtotal, customer)
+                coupon = coupon_discount(cursor, found, after_bundles, customer)
             discount = coupon["discountIqd"] if coupon else 0
             points = (
-                plan_spending(cursor, customer["id"], request.storeId, subtotal, discount)
+                plan_spending(cursor, customer["id"], request.storeId, after_bundles, discount)
                 if request.usePoints
                 else None
             )
@@ -460,7 +491,7 @@ def place_order(request: PlaceOrderRequest, customer: dict = Depends(require_cus
             free_delivery = free_delivery_for(
                 store[1],
                 baghdad_today(),
-                subtotal,
+                after_bundles,
                 fee,
                 coupon=coupon is not None,
                 points=points is not None,
@@ -484,7 +515,7 @@ def place_order(request: PlaceOrderRequest, customer: dict = Depends(require_cus
                 "source": "app",
                 "lines": lines,
                 "subtotalIqd": subtotal,
-                "productValueIqd": subtotal - discount - points_discount,
+                "productValueIqd": after_bundles - discount - points_discount,
                 "deliveryFeeIqd": fee,
                 "status": "New",
                 "createdAt": datetime.now(timezone.utc).isoformat(),
@@ -505,6 +536,9 @@ def place_order(request: PlaceOrderRequest, customer: dict = Depends(require_cus
                 }
             if points:
                 data["points"] = points
+            if bundles:
+                data["bundles"] = bundles
+                data["bundleDiscountIqd"] = bundle_discount
             if free_delivery:
                 data["freeDelivery"] = free_delivery
             try:
@@ -557,6 +591,7 @@ def place_order(request: PlaceOrderRequest, customer: dict = Depends(require_cus
                 customer,
                 "Order placed",
                 f"{reference} from the Mooda app: {lines_text(lines)}, {iqd(subtotal)}"
+                + (f" − bundle deals ({bundles_text(bundles)})" if bundles else "")
                 + (f" − {iqd(discount)} coupon {coupon['code']}" if coupon else "")
                 + (f" − {iqd(points_discount)} for {points['used']} points" if points else "")
                 + (

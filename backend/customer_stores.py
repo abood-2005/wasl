@@ -9,6 +9,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Header, HTTPException, Query
 
+from backend.bundle_deals import deals_now
 from backend.database import open_database
 from backend.delivery_fees import default_fee, fees_by_governorate
 from backend.flash_sales import flash_json
@@ -86,7 +87,17 @@ def stars(rating) -> float:
 
 def store_json(row) -> dict:
     """A store for the app; `row` is STORE_COLUMNS (or customer_products.STORE_COLUMNS)."""
-    store_id, name, profile, has_photo, version, rating, rating_count, free_delivery = row
+    (
+        store_id,
+        name,
+        profile,
+        has_photo,
+        version,
+        rating,
+        rating_count,
+        free_delivery,
+        bundles,
+    ) = row
     profile = profile if isinstance(profile, dict) else {}
     area = profile.get("area")
     # The store's default delivery fee (set by Mooda, admin site); null until it is set, and
@@ -112,6 +123,9 @@ def store_json(row) -> dict:
         # {"minimumIqd", "endsOn"} while its free delivery offer runs (backend/free_delivery.py);
         # else null.
         "freeDelivery": offer_now(free_delivery, baghdad_today()) if fee is not None else None,
+        # Its bundle deals running today: [{id, minPieces, percent, productIds, endsOn}]
+        # (productIds null: all its products). backend/bundle_deals.py.
+        "bundleDeals": deals_now(bundles, baghdad_today()),
     }
 
 
@@ -231,7 +245,7 @@ def product_json(row) -> dict:
 STORE_COLUMNS = (
     "id, name, seller_profile, photo_version IS NOT NULL, photo_version, "
     + store_rating_columns("wasl_stores.id")
-    + ", free_delivery"
+    + ", free_delivery, bundle_deals"
 )
 
 

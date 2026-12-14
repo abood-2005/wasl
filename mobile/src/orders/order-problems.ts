@@ -22,6 +22,12 @@ export function orderProblem(
       return t('pricesChanged');
     case 'delivery_fee_changed':
       return t('deliveryFeeChanged');
+    case 'bundle_changed':
+      return t('bundleChanged');
+    case 'flash_sale_limit':
+      return t('flashSaleLimit')
+        .replace('{n}', String(error.details.available ?? 0))
+        .replace('{name}', nameOf(String(error.details.productId ?? '')));
     case 'product_unavailable':
       return t('productUnavailable');
     case 'store_not_ready':

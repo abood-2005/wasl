@@ -29,6 +29,7 @@
     <link rel="modulepreload" href="./activity.js" />
     <link rel="modulepreload" href="./two-factor.js" />
     <link rel="modulepreload" href="./coupons.js" />
+    <link rel="modulepreload" href="./bundle-deals.js" />
     <link rel="modulepreload" href="./order-details.js" />
     <link rel="modulepreload" href="./exchanges.js" />
     <link rel="modulepreload" href="./analytics.js" />
@@ -820,12 +821,95 @@
             </div>
           </section>
 
+          <section id="bundle-section" class="coupon-section" aria-labelledby="bundle-heading">
+            <div class="section-heading">
+              <div>
+                <h2 id="bundle-heading">Bundle deals</h2>
+                <p class="page-description">
+                  Money off when a customer buys several pieces from your store in one order in
+                  the Mooda app, such as "Buy 2, get 10% off". Your store pays the discount. Pieces
+                  in a flash sale don't count. A coupon, Mooda points and free delivery still work,
+                  on the price after the deal.
+                </p>
+              </div>
+              <button id="show-bundle-form" class="action-button" type="button">New deal</button>
+            </div>
+            <form id="bundle-form" class="content-card editor-form" novalidate hidden>
+              <div class="form-heading">
+                <h2 id="bundle-form-title">New bundle deal</h2>
+                <button class="text-button" id="cancel-bundle-form" type="button">Cancel</button>
+              </div>
+              <div class="form-grid">
+                <label
+                  >Buy at least (pieces, 2 to 10)<input
+                    name="minPieces"
+                    type="number"
+                    min="2"
+                    max="10"
+                    step="1"
+                    required
+                /></label>
+                <label
+                  >Percent off (5 to 50)<input
+                    name="percent"
+                    type="number"
+                    min="5"
+                    max="50"
+                    step="1"
+                    required
+                /></label>
+                <label
+                  >Days (optional)<input name="startsOn" type="date" /><input
+                    name="endsOn"
+                    type="date"
+                /></label>
+              </div>
+              <fieldset class="bundle-which">
+                <legend>Which products</legend>
+                <label><input type="radio" name="which" value="all" checked /> All products</label>
+                <label><input type="radio" name="which" value="chosen" /> Products I choose</label>
+              </fieldset>
+              <div id="bundle-products-field" hidden>
+                <input
+                  id="bundle-search"
+                  type="search"
+                  placeholder="Search products"
+                  aria-label="Search products"
+                />
+                <div id="bundle-products" class="bundle-products"></div>
+              </div>
+              <p class="muted">
+                The pieces of the deal's products in one order are counted together, in any size
+                or colour. Only one deal on all products can be on at a time, and a product can be
+                in only one deal that is on; a product you choose for a deal leaves the all-products
+                deal. Days are Baghdad days. Orders already placed keep their discount.
+              </p>
+              <button class="action-button" type="submit">Save deal</button>
+              <p id="bundle-form-message" class="form-message" role="status"></p>
+            </form>
+            <p id="bundle-message" class="form-message" role="status"></p>
+            <div class="content-card table-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Deal</th>
+                    <th scope="col">Products</th>
+                    <th scope="col">Days</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="bundle-deals-body"></tbody>
+              </table>
+            </div>
+          </section>
+
           <div class="content-card settlement-card">
             <h2>Excel settlement reports</h2>
             <p class="muted">
               Choose a date, then download that day, its Saturday–Friday week, or its calendar
               month. Reports include every order delivered in the chosen period, with the total
-              value of its products (after coupons; delivery fees are shown separately).
+              value of its products (after bundle deals and coupons; delivery fees are shown separately).
             </p>
             <div class="settlement-report-controls">
               <label>Report date <input id="settlement-report-date" type="date" required /></label>

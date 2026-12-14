@@ -16,6 +16,7 @@ import { settingsMethods, bindSettings } from "./settings.js";
 import { activityMethods, bindActivity } from "./activity.js";
 import { twoFactorMethods, bindTwoFactor } from "./two-factor.js";
 import { couponMethods, bindCoupons } from "./coupons.js";
+import { bundleDealMethods, bindBundleDeals } from "./bundle-deals.js";
 import { bindOrderDetails } from "./order-details.js";
 import { analyticsMethods, bindAnalytics } from "./analytics.js";
 import { restockMethods, bindRestock } from "./restock.js";
@@ -43,6 +44,7 @@ Object.assign(
   activityMethods,
   twoFactorMethods,
   couponMethods,
+  bundleDealMethods,
   analyticsMethods,
   restockMethods,
   ratingsMethods,
@@ -66,6 +68,7 @@ for (const bind of [
   bindActivity,
   bindTwoFactor,
   bindCoupons,
+  bindBundleDeals,
   bindOrderDetails,
   bindAnalytics,
   bindRestock,
@@ -111,6 +114,7 @@ portal.loadOverview();
 portal.loadAccounts();
 portal.loadTwoFactor();
 portal.loadCoupons();
+portal.loadBundleDeals();
 // "Today" on the overview starts again at midnight.
 function scheduleMidnightRefresh() {
   const now = new Date();

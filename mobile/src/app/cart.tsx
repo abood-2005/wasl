@@ -10,6 +10,7 @@ import StoreRating from '@/components/store-rating';
 import ErrorState from '@/components/error-state';
 import MarkLoader from '@/components/mark-loader';
 import UndoNotice from '@/components/undo-notice';
+import { bundleDiscounts, nextBundle } from '@/data/bundle-deals';
 import { COLOR_LABELS } from '@/data/colors';
 import { fetchCartProducts } from '@/data/products-api';
 import { piecesLeft } from '@/data/stock';
@@ -164,6 +165,17 @@ function StoreCart({ group }: { group: StoreGroup }) {
   const { store, lines } = group;
   const textAlign = 'left';
   const subtotal = lines.reduce((sum, line) => sum + line.product.price * line.item.quantity, 0);
+  // The store's bundle deals: what they take off, or the pieces still needed for one.
+  const bundleLines = lines.map(({ item, product }) => ({
+    productId: product.id,
+    price: product.price,
+    quantity: item.quantity,
+    flashSale: Boolean(product.flashSale),
+  }));
+  const deals = store.paused ? undefined : store.bundleDeals;
+  const bundleOff = bundleDiscounts(bundleLines, deals).reduce((sum, bundle) => sum + bundle.discount, 0);
+  const nextDeal = nextBundle(bundleLines, deals);
+  const afterBundles = subtotal - bundleOff;
   // Checkout waits until every line fits in the stock that is left.
   const ready = lines.every((line) => line.item.quantity <= line.available);
 
@@ -194,14 +206,27 @@ function StoreCart({ group }: { group: StoreGroup }) {
         <Text style={[styles.subtotalLabel, { color: colors.text }]}>{t('subtotal')}</Text>
         <Text style={[styles.subtotalValue, { color: colors.text }]}>{formatPrice(subtotal, t('currency'))}</Text>
       </View>
+      {bundleOff > 0 && (
+        <View style={styles.subtotalRow}>
+          <Text style={[styles.note, { color: colors.tint }]}>{t('bundleDiscountShort')}</Text>
+          <Text style={[styles.note, { color: colors.tint }]}>−{formatPrice(bundleOff, t('currency'))}</Text>
+        </View>
+      )}
       <Text style={[styles.note, { color: colors.muted, textAlign }]}>{t('deliveryAtCheckout')}</Text>
+      {nextDeal && (
+        <Text style={[styles.note, { color: colors.tint, textAlign }]}>
+          {t('bundleAddMore')
+            .replace('{n}', String(nextDeal.missing))
+            .replace('{percent}', String(nextDeal.percent))}
+        </Text>
+      )}
       {store.freeDelivery && !store.paused && (
         <Text style={[styles.note, { color: colors.tint, textAlign }]}>
-          {subtotal >= store.freeDelivery.minimumIqd
+          {afterBundles >= store.freeDelivery.minimumIqd
             ? t('freeDeliveryReached')
             : t('freeDeliveryAddMore').replace(
                 '{price}',
-                formatPrice(store.freeDelivery.minimumIqd - subtotal, t('currency')),
+                formatPrice(store.freeDelivery.minimumIqd - afterBundles, t('currency')),
               )}
         </Text>
       )}

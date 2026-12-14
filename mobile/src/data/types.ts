@@ -48,6 +48,17 @@ export type Store = {
   // points, until endsOn (YYYY-MM-DD, included; null: no last day). Null or missing while
   // the store has no offer running (backend/free_delivery.py).
   freeDelivery?: { minimumIqd: number; endsOn: string | null } | null;
+  // Its bundle deals running today, such as "Buy 2, get 10% off" (productIds null: all its
+  // products). Missing from an older API (backend/bundle_deals.py).
+  bundleDeals?: BundleDeal[];
+};
+
+export type BundleDeal = {
+  id: string;
+  minPieces: number;
+  percent: number;
+  productIds: string[] | null;
+  endsOn: string | null;
 };
 
 // A kind of product, such as T-shirts or Sunglasses. Sellers will pick one for each product
