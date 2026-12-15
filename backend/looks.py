@@ -34,7 +34,7 @@ from backend.customer_stores import (
     SHOWN_PRODUCT,
     product_json,
 )
-from backend.database import open_database
+from backend.database import only_one, open_database
 from backend.short_cache import remembered
 
 logger = logging.getLogger(__name__)
@@ -251,7 +251,11 @@ def fingerprint_some(limit: int = PER_RUN) -> int:
 
 def start_looks_job() -> threading.Event:
     """Fingerprints new and changed product photos about once a minute, until the returned
-    event is set. Does nothing while VOYAGE_API_KEY is missing."""
+    event is set. Does nothing while VOYAGE_API_KEY is missing.
+
+    Only one process runs it at a time (database.only_one): if the API and the worker both
+    run the jobs (switching over, or BACKGROUND_JOBS left unset), they could otherwise
+    fingerprint the same photos at the same moment, paying Voyage twice."""
     stop = threading.Event()
 
     def run() -> None:
@@ -259,7 +263,9 @@ def start_looks_job() -> threading.Event:
             if not available():
                 continue
             try:
-                fingerprint_some()
+                with only_one("mooda-product-looks") as mine:
+                    if mine:
+                        fingerprint_some()
             except Exception:
                 logger.exception("Product looks job failed")
 

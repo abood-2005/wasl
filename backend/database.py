@@ -115,6 +115,31 @@ def open_database():
         yield connection
 
 
+@contextmanager
+def only_one(name: str):
+    """For a background job that the API and the worker may both run (backend/
+    background_jobs.py): yields True in the one process that holds the lock `name` for the
+    whole block, False in any other (which then skips this run). The lock is held on a
+    connection of its own, outside the pool, so the job's own short transactions don't
+    hold it; when the block ends, or the process dies, the connection closes and the lock
+    goes with it. False too when Postgres can't be reached."""
+    try:
+        connection = psycopg.connect(_database_url(), autocommit=True, connect_timeout=5)
+    except (psycopg.Error, RuntimeError):
+        yield False
+        return
+    try:
+        try:
+            got = connection.execute(
+                "SELECT pg_try_advisory_lock(hashtext(%s))", (name,)
+            ).fetchone()[0]
+        except psycopg.Error:
+            got = False
+        yield bool(got)
+    finally:
+        connection.close()
+
+
 def database_is_available() -> bool:
     """Return whether PostgreSQL can answer a read-only test query."""
 

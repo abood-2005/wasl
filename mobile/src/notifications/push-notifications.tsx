@@ -45,10 +45,25 @@ async function getPushToken(): Promise<string | null> {
   return (await Notifications.getExpoPushTokenAsync({ projectId })).data;
 }
 
-// The app page a notification opens: its data's `url`, such as "/order/…" or "/product/…".
+// The only pages a notification may open: what Mooda's server sends (backend/push.py,
+// backend/admin_announcements.py, the cart reminder). Anything else in a notification's `url`
+// (another page, a query, "..", a web address) opens nothing: a push someone else sent to
+// this phone's token can't steer the app to sign-in, checkout or any other screen.
+const ALLOWED_PAGES = [
+  /^\/$/,
+  /^\/cart$/,
+  /^\/section\/(flash-sale|trending|new-arrivals|sale)$/,
+  /^\/(product|store|event|order)\/[A-Za-z0-9_-]{1,120}$/,
+];
+
+// The app page a notification opens: its data's `url`, such as "/order/…" or "/product/…",
+// when it is one of the pages above; otherwise null.
 function pageOf(notification: Notifications.Notification): string | null {
-  const url = notification.request.content.data?.url;
-  return typeof url === 'string' && url.startsWith('/') ? url : null;
+  return allowedPage(notification.request.content.data?.url);
+}
+
+function allowedPage(url: unknown): string | null {
+  return typeof url === 'string' && ALLOWED_PAGES.some((page) => page.test(url)) ? url : null;
 }
 
 // A tapped Mooda announcement (its data has `announcementId`): tells the API, for the admin's
