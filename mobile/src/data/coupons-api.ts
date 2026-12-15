@@ -1,4 +1,4 @@
-import { apiSend } from '@/data/api-client';
+import { apiGet, apiSend } from '@/data/api-client';
 
 // Coupon codes on the Wasl API (backend/customer_coupons.py): made by a store for its own
 // products, or by Mooda for every store or chosen ones. The code is checked here when the
@@ -39,4 +39,11 @@ export async function checkCoupon(token: string, storeId: string, code: string, 
     maxDiscount: coupon.maxDiscount,
     minOrder: coupon.minOrder,
   };
+}
+// The customer's own first-order code (backend/first_order_nudge.py), sent in a reminder 3
+// days after signing up without ordering; null when there's none or it can't be used any more.
+export type FirstOrderCoupon = Coupon & { endsAt: string };
+
+export async function fetchFirstOrderCoupon(token: string): Promise<FirstOrderCoupon | null> {
+  return apiGet<FirstOrderCoupon | null>('/api/customer/first-order-coupon', {}, token);
 }

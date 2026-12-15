@@ -40,7 +40,7 @@ from zoneinfo import ZoneInfo
 
 from psycopg.types.json import Jsonb
 
-from backend import cart_reminders
+from backend import cart_reminders, first_order_nudge
 from backend.database import open_database
 from backend.flash_sales import run_flash_sales
 from backend.observability import log_event, logger
@@ -1076,6 +1076,37 @@ def send_cart_reminders(now: datetime | None = None) -> None:
     log_event("cart_reminders_sent", "Cart reminders sent", count=sent, triedAgainLater=len(retry))
 
 
+def send_first_order_nudges(now: datetime | None = None) -> None:
+    """Send the due first-order reminders (backend/first_order_nudge.py), in Baghdad's
+    daytime: each customer's code to every phone they get notifications on."""
+    if not reminder_time(now):
+        return
+    codes = dict(first_order_nudge.claim_nudges())
+    if not codes:
+        return
+    messages = [
+        message(
+            token,
+            language,
+            first_order_nudge.TEXT,
+            "/cart",
+            code=codes[customer_id],
+            percent=first_order_nudge.PERCENT,
+            max=money(language, first_order_nudge.MAX_DISCOUNT_IQD),
+            min=money(language, first_order_nudge.MIN_ORDER_IQD),
+            days=first_order_nudge.VALID_DAYS,
+        )
+        for token, language, customer_id in first_order_nudge.devices_of(list(codes))
+    ]
+    sent = send(messages) if messages else 0
+    log_event(
+        "first_order_nudges_sent",
+        "First-order reminders sent",
+        customers=len(codes),
+        count=sent,
+    )
+
+
 def put_back_cart_reminders(tokens: list[str], claimed_at: datetime | None) -> None:
     """Make these phones' just-claimed cart reminders due again."""
     if not tokens:
@@ -1093,7 +1124,7 @@ def put_back_cart_reminders(tokens: list[str], claimed_at: datetime | None) -> N
 
 def start_low_stock_alerts() -> threading.Event:
     """Start and end flash sales (backend/flash_sales.py), send the queued low-stock alerts,
-    the back-in-stock alerts and the cart reminders, and read the push
+    the back-in-stock alerts, the cart reminders and the first-order reminders, and read the push
     delivery reports that are due, about once a minute, until the returned event is set."""
     stop = threading.Event()
 
@@ -1131,6 +1162,12 @@ def start_low_stock_alerts() -> threading.Event:
             except Exception:
                 logger.exception(
                     "Cart reminders failed", extra={"fields": {"event": "push_failed"}}
+                )
+            try:
+                send_first_order_nudges()
+            except Exception:
+                logger.exception(
+                    "First-order reminders failed", extra={"fields": {"event": "push_failed"}}
                 )
             try:
                 check_receipts(expo_headers(), forget_devices)

@@ -17,6 +17,7 @@ export class SignupSourcesView {
     this.totalsBody = panel.querySelector("#signup-sources-totals");
     this.storesBody = panel.querySelector("#signup-sources-stores");
     this.announcementsBody = panel.querySelector("#signup-sources-announcements");
+    this.nudges = panel.querySelector("#signup-sources-nudges");
     this.requestId = 0;
     this.days.addEventListener("change", () => this.load());
   }
@@ -45,6 +46,11 @@ export class SignupSourcesView {
         this.storesBody,
         result.stores.map((item) => [item.storeName || "A deleted store", String(item.signUps)])
       );
+      const nudges = result.firstOrderReminders;
+      this.nudges.textContent = nudges?.sent
+        ? `First-order reminders: ${nudges.sent} sent, ${nudges.ordered} ordered with the code ` +
+          `(${Math.round((nudges.ordered / nudges.sent) * 100)}%).`
+        : "First-order reminders: none sent in this time.";
       this.fill(
         this.announcementsBody,
         result.announcements.map((item) => [

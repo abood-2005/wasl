@@ -57,6 +57,7 @@ from backend.customer_stores import router as customer_stores_router
 from backend.database import close_pool, database_is_available, open_pool
 from backend.delivery_fees import admin_router as admin_delivery_fees_router
 from backend.delivery_fees import router as delivery_fees_router
+from backend.first_order_nudge import router as first_order_nudge_router
 from backend.invites import router as invites_router
 from backend.looks import router as looks_router
 from backend.observability import (
@@ -279,6 +280,7 @@ app.include_router(customer_auth_router)
 app.include_router(customer_orders_router)
 app.include_router(customer_rating_photos_router)
 app.include_router(customer_coupons_router)
+app.include_router(first_order_nudge_router)
 app.include_router(customer_points_router)
 app.include_router(invites_router)
 app.include_router(exchanges_customer_router)

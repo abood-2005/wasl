@@ -31,6 +31,7 @@ def invite(**changes):
         "storeSharePercent": 0,
         "paused": False,
         "inviteOf": SARA["id"],
+        "firstOrderOnly": False,
     }
     return {**coupon, **changes}
 

@@ -31,7 +31,7 @@ Id = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_l
 
 COLUMNS = """
     id, store_id, code, kind, value, max_discount_iqd, min_order_iqd, starts_at, ends_at,
-    max_uses, max_uses_per_customer, store_share_percent, paused, invite_of
+    max_uses, max_uses_per_customer, store_share_percent, paused, invite_of, first_order_only
 """
 FIELDS = (
     "id",
@@ -48,6 +48,9 @@ FIELDS = (
     "storeSharePercent",
     "paused",
     "inviteOf",
+    # A first-order code (backend/first_order_nudge.py): like an invite code, only while the
+    # customer has no order.
+    "firstOrderOnly",
 )
 
 
@@ -121,7 +124,7 @@ def coupon_discount(cursor, coupon: dict, subtotal: int, customer: dict) -> dict
             f"This code needs products worth at least {iqd(coupon['minOrderIqd'])}.",
             minOrderIqd=coupon["minOrderIqd"],
         )
-    if coupon["inviteOf"] is not None:
+    if coupon["inviteOf"] is not None or coupon["firstOrderOnly"]:
         if coupon["inviteOf"] == customer["id"]:
             raise refuse("coupon_own_invite", "You can't use your own invite code.")
         # A first order: no order (by account, or by phone) that wasn't cancelled.
@@ -136,7 +139,12 @@ def coupon_discount(cursor, coupon: dict, subtotal: int, customer: dict) -> dict
             (customer["id"], customer["phone"]),
         )
         if cursor.fetchone()[0]:
-            raise refuse("coupon_first_order_only", "Invite codes work only on a first order.")
+            raise refuse(
+                "coupon_first_order_only",
+                "Invite codes work only on a first order."
+                if coupon["inviteOf"] is not None
+                else "This code works only on a first order.",
+            )
 
     if coupon["maxUses"] is not None or coupon["maxUsesPerCustomer"] is not None:
         # The customer's own uses: by account, or by phone (an account deleted and made again).

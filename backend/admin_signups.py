@@ -7,7 +7,9 @@ accounts) of the last days, each counted once, the first that applies:
 - not tracked: anything else, and every customer from before 2026-12 (migration 0081).
 
 GET /api/admin/signup-sources?days=30   The totals, and the store links and announcements
-                                        that brought the most.
+                                        that brought the most; and the first-order reminders
+                                        (backend/first_order_nudge.py) sent in those days, and
+                                        how many of their codes were used on an order.
 """
 
 from fastapi import APIRouter, Depends, Query
@@ -76,6 +78,21 @@ def signup_sources(
                 {"days": days, "top": TOP},
             )
             announcements = cursor.fetchall()
+            cursor.execute(
+                """
+                SELECT count(*),
+                       count(*) FILTER (WHERE EXISTS (
+                           SELECT 1 FROM wasl_orders AS o
+                           WHERE o.coupon_id = k.id AND o.deleted_at IS NULL
+                             AND o.status IS DISTINCT FROM 'Cancelled'
+                       ))
+                FROM wasl_coupons AS k
+                WHERE k.first_order_only
+                  AND k.created_at >= now() - make_interval(days => %(days)s)
+                """,
+                {"days": days},
+            )
+            nudged, nudge_orders = cursor.fetchone()
 
     return {
         "signUps": sum(counts.values()),
@@ -93,4 +110,5 @@ def signup_sources(
             }
             for announcement_id, title, sent_at, count in announcements
         ],
+        "firstOrderReminders": {"sent": nudged, "ordered": nudge_orders},
     }

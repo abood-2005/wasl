@@ -1,10 +1,16 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { useAuth } from '@/auth/auth-context';
 import { ApiError } from '@/data/api-client';
-import { checkCoupon, couponDiscount, type Coupon } from '@/data/coupons-api';
+import {
+  checkCoupon,
+  couponDiscount,
+  fetchFirstOrderCoupon,
+  type Coupon,
+  type FirstOrderCoupon,
+} from '@/data/coupons-api';
 import type { StringKey } from '@/i18n/strings';
 import { orderProblem } from '@/orders/order-problems';
 import { useSettings } from '@/settings/settings-context';
@@ -26,19 +32,35 @@ function couponError(problem: unknown, t: (key: StringKey) => string): string {
 }
 
 // The checkout's coupon code: typed in and checked, then shown with what it saves until removed.
+// A customer with a first-order code (sent in a reminder) sees it above, with a button that adds it.
 export default function CouponBox({ storeId, subtotal, coupon, onChange }: Props) {
   const { colors, t } = useSettings();
   const { customer } = useAuth();
   const [code, setCode] = useState('');
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState('');
+  const [firstOrder, setFirstOrder] = useState<FirstOrderCoupon | null>(null);
 
-  async function apply() {
-    if (code.trim() === '' || checking || !customer) return;
+  useEffect(() => {
+    if (!customer) return;
+    let current = true;
+    fetchFirstOrderCoupon(customer.token)
+      .then((found) => {
+        if (current) setFirstOrder(found);
+      })
+      // Without it, the code can still be typed in.
+      .catch(() => {});
+    return () => {
+      current = false;
+    };
+  }, [customer]);
+
+  async function apply(typed: string = code) {
+    if (typed.trim() === '' || checking || !customer) return;
     setChecking(true);
     setError('');
     try {
-      onChange(await checkCoupon(customer.token, storeId, code, subtotal));
+      onChange(await checkCoupon(customer.token, storeId, typed, subtotal));
       setCode('');
     } catch (problem) {
       setError(couponError(problem, t));
@@ -67,6 +89,25 @@ export default function CouponBox({ storeId, subtotal, coupon, onChange }: Props
 
   return (
     <View style={styles.box}>
+      {firstOrder && (
+        <View style={[styles.offer, { backgroundColor: colors.surface }]}>
+          <Ionicons name="gift-outline" size={20} color={colors.tint} />
+          <Text style={[styles.offerText, { color: colors.text, textAlign: 'left' }]}>
+            {t('firstOrderOffer')
+              .replace('{code}', firstOrder.code)
+              .replace('{percent}', String(firstOrder.value))
+              .replace('{max}', formatPrice(firstOrder.maxDiscount ?? 0, t('currency')))
+              .replace('{min}', formatPrice(firstOrder.minOrder, t('currency')))}
+          </Text>
+          <Pressable
+            onPress={() => apply(firstOrder.code)}
+            disabled={checking}
+            hitSlop={6}
+            style={[styles.offerButton, { backgroundColor: colors.tint }]}>
+            <Text style={styles.applyText}>{t('useFirstOrderCode')}</Text>
+          </Pressable>
+        </View>
+      )}
       <View style={styles.row}>
         <TextInput
           value={code}
@@ -74,7 +115,7 @@ export default function CouponBox({ storeId, subtotal, coupon, onChange }: Props
             setCode(next);
             setError('');
           }}
-          onSubmitEditing={apply}
+          onSubmitEditing={() => apply()}
           placeholder={t('couponHint')}
           placeholderTextColor={colors.muted}
           autoCapitalize="characters"
@@ -92,7 +133,7 @@ export default function CouponBox({ storeId, subtotal, coupon, onChange }: Props
           ]}
         />
         <Pressable
-          onPress={apply}
+          onPress={() => apply()}
           disabled={!canApply}
           style={[styles.apply, { backgroundColor: canApply || checking ? colors.tint : colors.surface }]}>
           {checking ? (
@@ -137,6 +178,23 @@ const styles = StyleSheet.create({
   },
   error: {
     fontSize: 14,
+  },
+  offer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    borderRadius: 12,
+    padding: 12,
+  },
+  offerText: {
+    flex: 1,
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  offerButton: {
+    borderRadius: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
   },
   applied: {
     flexDirection: 'row',

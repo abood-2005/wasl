@@ -131,6 +131,10 @@ class ReportTests(unittest.TestCase):
                 def fetchall(self):
                     return results.pop(0)
 
+                def fetchone(self):
+                    # The first-order reminders: sent, and used on an order.
+                    return (8, 2)
+
             class Connection:
                 @contextmanager
                 def cursor(self):
@@ -149,6 +153,10 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(result["stores"][1]["storeName"], "")
         self.assertEqual(result["announcements"][0]["title"], "Winter sale")
         self.assertEqual(database.statements[0][1], {"days": 30})
+        self.assertEqual(result["firstOrderReminders"], {"sent": 8, "ordered": 2})
+        nudges = database.statements[-1][0]
+        self.assertIn("WHERE k.first_order_only", nudges)
+        self.assertIn("o.coupon_id = k.id", nudges)
 
     def test_invite_comes_first(self):
         sql = " ".join(admin_signups.SIGNUPS.split())
