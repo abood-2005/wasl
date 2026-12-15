@@ -1336,6 +1336,7 @@ window.moodaArabic = {
     ["Invite reward {}", "مكافأة دعوة {1}"],
     ["Mooda points: {} used", "نقاط مودة: {1} مستخدمة"],
     ["{} returned to stock", "{1} عادت إلى المخزون"],
+    ["delivery fee {} → {}", "أجور التوصيل {1} ← {2}"],
     ["{} flash sale piece given back", "أُعيدت {1} قطعة إلى العرض المؤقت"],
     ["{} flash sale pieces given back", "أُعيدت {1} قطع إلى العرض المؤقت"],
     ["{} flash sale piece counted again", "احتُسبت {1} قطعة في العرض المؤقت مجدداً"],

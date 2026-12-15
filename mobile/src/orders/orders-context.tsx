@@ -116,7 +116,8 @@ type Orders = {
   // Each sends the change to the API and rejects with its error (an ApiError) when refused,
   // for example when the store confirmed the order a moment before it was cancelled.
   placeOrder: (request: api.PlaceOrderRequest) => Promise<Order>;
-  changeAddress: (key: string, address: api.OrderAddress) => Promise<void>;
+  // expectedDeliveryFee: a new fee the customer agreed to; the order's own fee otherwise.
+  changeAddress: (key: string, address: api.OrderAddress, expectedDeliveryFee?: number) => Promise<void>;
   cancelOrder: (key: string) => Promise<void>;
   rateOrder: (key: string, rating: NewRating) => Promise<void>;
   // The customer can delete their rating's photo at any time.
@@ -227,8 +228,9 @@ export function OrdersProvider({ children }: PropsWithChildren) {
       setOrders((current) => [placed, ...current.filter((o) => orderKey(o) !== orderKey(placed))]);
       return placed;
     },
-    changeAddress: async (key, address) => {
-      replace(await api.changeOrderAddress(signedIn(), find(key), address));
+    changeAddress: async (key, address, expectedDeliveryFee) => {
+      const order = find(key);
+      replace(await api.changeOrderAddress(signedIn(), order, address, expectedDeliveryFee ?? order.deliveryFee));
     },
     cancelOrder: async (key) => {
       replace(await api.cancelOrder(signedIn(), find(key)));

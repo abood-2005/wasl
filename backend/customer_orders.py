@@ -110,6 +110,12 @@ class OrderAddress(ApiModel):
     details: AddressDetails
 
 
+class OrderAddressChange(OrderAddress):
+    # The delivery fee the app showed for the order. When the new address is in a governorate
+    # with another fee, the address isn't changed until the customer has seen the new fee.
+    expectedDeliveryFee: int | None = Field(default=None, ge=0)
+
+
 class OrderLineRequest(ApiModel):
     productId: Id
     size: Size | None = None
@@ -815,13 +821,15 @@ def cancel_my_order(store_id: str, reference: str, customer: dict = Depends(requ
 def change_my_order_address(
     store_id: str,
     reference: str,
-    request: OrderAddress,
+    request: OrderAddressChange,
     customer: dict = Depends(require_customer),
 ):
-    """Change where it goes, until the store hands it to the courier."""
+    """Change where it goes, until the store hands it to the courier. A new governorate
+    takes its own delivery fee (the customer confirms it first: expectedDeliveryFee)."""
     with open_database() as connection:
         with connection.cursor() as cursor:
-            lock_active_store(cursor, store_id, lock="share")
+            store = lock_active_store(cursor, store_id, lock="share", columns="seller_profile")
+            profile = store[0] if isinstance(store[0], dict) else {}
             order = lock_my_order(cursor, customer, store_id, reference)
             if order.get("status") not in ("New", "Confirmed"):
                 raise problem(
@@ -829,12 +837,13 @@ def change_my_order_address(
                     "cannot_change_address",
                     "This order is already on its way, so its address can't change.",
                 )
+            fee_change, fee_note = new_delivery_fee(order, profile, request)
             record_customer_activity(
                 cursor,
                 store_id,
                 customer,
                 "Address changed",
-                f"{reference}: {order.get('address')} → {request.text}.",
+                f"{reference}: {order.get('address')} → {request.text}{fee_note}.",
             )
             log_event(
                 "order_address_changed",
@@ -856,8 +865,36 @@ def change_my_order_address(
                     "address": request.text,
                     "addressDetails": request.details.model_dump(),
                     "addressChangedAt": datetime.now(timezone.utc).isoformat(),
+                    **fee_change,
                 },
             )
+
+
+def new_delivery_fee(order: dict, profile: dict, request: OrderAddressChange) -> tuple[dict, str]:
+    """The order's changes for a new address in another governorate, and a note for the
+    activity log: the fee to the new governorate (the store's fees, set by Mooda), which the
+    customer pays the courier. With free delivery the customer still pays nothing; the
+    courier's fee Mooda pays follows the address. Raises 409 delivery_fee_changed until the
+    customer has seen a new fee."""
+    old_place = (order.get("addressDetails") or {}).get("governorateId")
+    new_place = request.details.governorateId
+    fee = fee_for(profile, new_place)
+    if old_place == new_place or fee is None:
+        return {}, ""
+    free = order.get("freeDelivery")
+    if isinstance(free, dict):
+        return ({"freeDelivery": {**free, "feeIqd": fee}} if fee > 0 else {}), ""
+    old_fee = order.get("deliveryFeeIqd")
+    if type(old_fee) is not int or old_fee == fee:
+        return {}, ""
+    if request.expectedDeliveryFee != fee:
+        raise problem(
+            409,
+            "delivery_fee_changed",
+            f"Delivery to the new address costs {iqd(fee)}. Check the new total.",
+            deliveryFee=fee,
+        )
+    return {"deliveryFeeIqd": fee}, f"; delivery fee {iqd(old_fee)} → {iqd(fee)}"
 
 
 def check_can_rate(order: dict) -> None:

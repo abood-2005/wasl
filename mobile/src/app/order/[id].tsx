@@ -12,6 +12,7 @@ import HoldToConfirm from '@/components/hold-to-confirm';
 import StatusBadge, { formatDate, formatDateTime, formatOrderDate, STATUS_LABELS } from '@/components/order-status';
 import StarPicker from '@/components/star-picker';
 import UndoNotice from '@/components/undo-notice';
+import { ApiError } from '@/data/api-client';
 import { fetchCheckoutInfo, type Governorate } from '@/data/checkout-api';
 import { COLOR_LABELS } from '@/data/colors';
 import { fetchPoints, pointsFor } from '@/data/points-api';
@@ -413,9 +414,34 @@ export default function OrderScreen() {
           governorates={governorates}
           onSave={(address) => {
             const text = addressText(address, governorates, language, t('pinnedLocation'));
+            const failed = (error: unknown) => Alert.alert(t('errorTitle'), orderProblem(error, t));
             changeAddress(key, { text, details: address })
               .then(() => setChanging(false))
-              .catch((error) => Alert.alert(t('errorTitle'), orderProblem(error, t)));
+              .catch((error) => {
+                // Another governorate, another delivery fee: the customer agrees to it first.
+                const fee = error instanceof ApiError ? error.details.deliveryFee : undefined;
+                if (!(error instanceof ApiError && error.code === 'delivery_fee_changed') || typeof fee !== 'number') {
+                  failed(error);
+                  return;
+                }
+                Alert.alert(
+                  t('newDeliveryFeeTitle'),
+                  t('newDeliveryFeeAsk')
+                    .replace('{new}', formatPrice(fee, t('currency')))
+                    .replace('{old}', formatPrice(order.deliveryFee, t('currency'))),
+                  [
+                    { text: t('cancel'), style: 'cancel' },
+                    {
+                      text: t('changeAddress'),
+                      onPress: () => {
+                        changeAddress(key, { text, details: address }, fee)
+                          .then(() => setChanging(false))
+                          .catch(failed);
+                      },
+                    },
+                  ],
+                );
+              });
           }}
           onClose={() => setChanging(false)}
         />

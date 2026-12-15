@@ -244,10 +244,18 @@ export async function cancelOrder(token: string, order: Order): Promise<Order> {
   return toOrder((await apiSend<ApiOrder>(`${orderPath(order)}/cancel`, { method: 'POST', token })) as ApiOrder);
 }
 
-export async function changeOrderAddress(token: string, order: Order, address: OrderAddress): Promise<Order> {
+// `expectedDeliveryFee`: the fee the customer saw. When the new address is in a governorate
+// with another fee, the API answers delivery_fee_changed with it (details.deliveryFee) until
+// the customer has agreed to it.
+export async function changeOrderAddress(
+  token: string,
+  order: Order,
+  address: OrderAddress,
+  expectedDeliveryFee: number,
+): Promise<Order> {
   const changed = await apiSend<ApiOrder>(`${orderPath(order)}/address`, {
     method: 'PUT',
-    body: addressBody(address),
+    body: { ...addressBody(address), expectedDeliveryFee },
     token,
   });
   return toOrder(changed as ApiOrder);
