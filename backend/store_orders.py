@@ -293,6 +293,9 @@ def create_store_order(
 
 # The steps an order goes through, in order. Cancelled can follow any of them.
 STEPS = ("New", "Confirmed", "With courier", "Delivered")
+FIRST_ORDER_TAKEN = (
+    "This order's first-order discount was used on another order since, so it can't be reopened."
+)
 
 
 def next_status_times(times: dict | None, status: str, now: str) -> dict:
@@ -373,6 +376,16 @@ def update_store_order_status(
                             status_code=409,
                             detail="This order's coupon has been used up since, so it can't be reopened.",
                         )
+                # An invite code or a first-order code: one first-order discount per customer.
+                # Cancelling gave it back, so the customer may have ordered again with the
+                # other code since; reopening would leave both (migration 0087).
+                cursor.execute(
+                    "SELECT wasl_first_order_taken(%s, %s, %s)",
+                    (coupon_id, customer_id, order.get("phone")),
+                )
+                taken = cursor.fetchone()
+                if taken is not None and taken[0]:
+                    raise HTTPException(status_code=409, detail=FIRST_ORDER_TAKEN)
 
             # The pieces each line put back in stock or took again, for the activity log.
             moved: list[str] = []
