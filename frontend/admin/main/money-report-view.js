@@ -52,7 +52,7 @@ export function periodName(key) {
 }
 
 // One CSV field: quoted when it holds a comma, quote or line break.
-function csvField(value) {
+export function csvField(value) {
   const text = String(value ?? "");
   return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }

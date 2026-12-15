@@ -1833,3 +1833,7 @@ textarea {
   justify-content: space-between;
   gap: 12px;
 }
+.event-orders-buttons {
+  display: flex;
+  gap: 8px;
+}

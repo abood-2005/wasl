@@ -167,7 +167,13 @@ def list_event_orders(event_id: str, _admin: str = Depends(require_admin)):
             },
         )
         order["products"].append(
-            {"name": name or "Product", "size": size, "color": color, "pieces": pieces}
+            {
+                "name": name or "Product",
+                "size": size,
+                "color": color,
+                "pieces": pieces,
+                "priceIqd": price,
+            }
         )
         order["productsIqd"] += pieces * price
     items = list(orders.values())

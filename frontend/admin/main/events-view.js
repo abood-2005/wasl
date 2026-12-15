@@ -1,4 +1,5 @@
 import { apiRequest } from "../api.js";
+import { csvField } from "./money-report-view.js";
 
 const STATES = { upcoming: "Upcoming", running: "Running", ended: "Ended" };
 const LISTS = {
@@ -6,6 +7,57 @@ const LISTS = {
   approved: "Approved (shown in the app while the event runs)",
   refused: "Refused"
 };
+// An order's time in Baghdad: "24 Dec, 18:00" on the page, "2026-12-24 18:00" in the CSV.
+function placedAt(iso, forCsv = false) {
+  if (!iso) return forCsv ? "" : "—";
+  const date = new Date(iso);
+  if (!forCsv) {
+    return date.toLocaleString("en-GB", {
+      timeZone: "Asia/Baghdad",
+      day: "numeric",
+      month: "short",
+      hour: "2-digit",
+      minute: "2-digit"
+    });
+  }
+  return date.toLocaleString("sv-SE", { timeZone: "Asia/Baghdad" }).slice(0, 16);
+}
+
+// The event's orders as a CSV file: one row per product, Excel opens it in Arabic too.
+export function eventOrdersCsv(orders) {
+  const lines = [
+    [
+      "Order number",
+      "Store",
+      "Product",
+      "Size",
+      "Colour",
+      "Pieces",
+      "Price (IQD)",
+      "Order's event products (IQD)",
+      "Placed (Baghdad)",
+      "Status"
+    ]
+  ];
+  for (const order of orders) {
+    for (const product of order.products) {
+      lines.push([
+        order.reference,
+        order.storeName,
+        product.name,
+        product.size ?? "",
+        product.color ?? "",
+        product.pieces,
+        product.priceIqd ?? "",
+        order.productsIqd,
+        placedAt(order.createdAt, true),
+        order.status
+      ]);
+    }
+  }
+  return "\ufeff" + lines.map((line) => line.map(csvField).join(",")).join("\r\n") + "\r\n";
+}
+
 const iqd = (amount) => `${Number(amount).toLocaleString("en-US")} IQD`;
 
 function cell(row, text) {
@@ -46,6 +98,11 @@ export class EventsView {
     this.ordersMessage = panel.querySelector("#event-orders-message");
     this.ordersBody = panel.querySelector("#event-orders-body");
     this.ordersRequest = 0;
+    // The orders shown, for Download CSV, and the event they are from.
+    this.orders = [];
+    this.ordersEvent = null;
+    this.ordersCsv = panel.querySelector("#event-orders-csv");
+    this.ordersCsv.addEventListener("click", () => this.downloadOrders());
     panel.querySelector("#event-orders-close").addEventListener("click", () => {
       this.ordersRequest += 1;
       this.ordersPanel.hidden = true;
@@ -204,6 +261,9 @@ export class EventsView {
     this.ordersTitle.textContent = `Orders from ${item.nameEn}`;
     this.ordersMessage.textContent = "Loading...";
     this.ordersBody.replaceChildren();
+    this.orders = [];
+    this.ordersEvent = item;
+    this.ordersCsv.disabled = true;
     this.ordersPanel.hidden = false;
     this.ordersPanel.scrollIntoView({ behavior: "smooth", block: "start" });
     try {
@@ -215,6 +275,8 @@ export class EventsView {
           `${iqd(result.productsIqd)} of the event's products` +
           (result.limited ? " (the newest 1,000 products shown)." : ".")
         : "No orders from this event yet.";
+      this.orders = result.items;
+      this.ordersCsv.disabled = !result.items.length;
       for (const order of result.items) {
         const row = this.ordersBody.insertRow();
         cell(row, order.reference);
@@ -229,24 +291,26 @@ export class EventsView {
           products.append(line);
         }
         cell(row, iqd(order.productsIqd));
-        cell(
-          row,
-          order.createdAt
-            ? new Date(order.createdAt).toLocaleString("en-GB", {
-                timeZone: "Asia/Baghdad",
-                day: "numeric",
-                month: "short",
-                hour: "2-digit",
-                minute: "2-digit"
-              })
-            : "—"
-        );
+        cell(row, placedAt(order.createdAt));
         cell(row, order.status);
       }
     } catch (error) {
       if (requestId !== this.ordersRequest) return;
       this.ordersMessage.textContent = error.message || "Could not load the orders.";
     }
+  }
+
+  downloadOrders() {
+    if (!this.orders.length) return;
+    const blob = new Blob([eventOrdersCsv(this.orders)], { type: "text/csv;charset=utf-8" });
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    const name = (this.ordersEvent?.nameEn ?? "event").replace(/[^A-Za-z0-9]+/g, "-");
+    link.download = `mooda-event-orders-${name}.csv`;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
   }
 
   startReview(item) {
