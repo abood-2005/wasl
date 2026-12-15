@@ -24,6 +24,7 @@ import { ratingsMethods, bindRatings } from "./ratings.js";
 import { customerMethods, bindCustomers } from "./customers.js";
 import { eventMethods, bindEvents } from "./events.js";
 import { flashSaleMethods, bindFlashSales } from "./flash-sales.js";
+import { shareStoreMethods, bindShareStore } from "./share-store.js";
 import {
   datePicker,
   dateRangePicker,
@@ -50,7 +51,8 @@ Object.assign(
   ratingsMethods,
   customerMethods,
   eventMethods,
-  flashSaleMethods
+  flashSaleMethods,
+  shareStoreMethods
 );
 
 const navigation = new SellerNavigation();
@@ -75,7 +77,8 @@ for (const bind of [
   bindRatings,
   bindCustomers,
   bindEvents,
-  bindFlashSales
+  bindFlashSales,
+  bindShareStore
 ]) {
   bind(portal);
 }

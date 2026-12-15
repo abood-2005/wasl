@@ -75,6 +75,7 @@ export class SellerPortal {
         "analytics",
         "ratings",
         "customers",
+        "share",
         "settings",
         ...(ownerAndAdmin.includes(role) ? ["accounts", "activity"] : [])
       ],

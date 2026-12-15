@@ -1950,3 +1950,63 @@ html[dir="rtl"] .customer-phone {
 .mooda-owes-figures strong {
   font-size: 1.25rem;
 }
+
+/* Share store: the store's link and the poster and story pictures. */
+.share-link-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin: 14px 0;
+}
+.share-link-row a {
+  font-weight: 700;
+  word-break: break-all;
+}
+.share-code-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  margin-top: 18px;
+}
+.share-code-form .page-description {
+  flex-basis: 100%;
+  margin: 0;
+}
+.share-code-input {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 6px;
+  direction: ltr;
+}
+.share-code-input input {
+  width: 220px;
+}
+.share-pictures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+  margin: 18px 0;
+}
+.share-pictures figure {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+}
+.share-pictures canvas {
+  height: 420px;
+  width: auto;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.12);
+}
+@media (max-width: 600px) {
+  .share-pictures canvas {
+    height: auto;
+    width: 100%;
+  }
+}

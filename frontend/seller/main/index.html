@@ -89,6 +89,12 @@
       <symbol id="icon-ratings" viewBox="0 0 24 24">
         <path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9L12 3Z" />
       </symbol>
+      <symbol id="icon-share" viewBox="0 0 24 24">
+        <circle cx="18" cy="5" r="3" />
+        <circle cx="6" cy="12" r="3" />
+        <circle cx="18" cy="19" r="3" />
+        <path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4" />
+      </symbol>
       <symbol id="icon-customers" viewBox="0 0 24 24">
         <circle cx="9" cy="8" r="3.5" />
         <path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6M16 4.7a3.5 3.5 0 0 1 0 6.6M18 14.3c2.2.7 3.5 2.8 3.5 5.7" />
@@ -168,6 +174,10 @@
           <button class="nav-button" type="button" data-page="customers">
             <svg class="nav-icon" aria-hidden="true"><use href="#icon-customers" /></svg
             ><span>Customers</span>
+          </button>
+          <button class="nav-button" type="button" data-page="share">
+            <svg class="nav-icon" aria-hidden="true"><use href="#icon-share" /></svg
+            ><span>Share store</span>
           </button>
           <button id="accounts-nav" class="nav-button" type="button" data-page="accounts" hidden>
             <svg class="nav-icon" aria-hidden="true"><use href="#icon-profile" /></svg
@@ -1376,6 +1386,74 @@
             <ul id="ratings-comments" class="ratings-comments"></ul>
             <button id="ratings-more-comments" class="table-action" type="button" hidden>
               Show more comments
+            </button>
+          </div>
+        </section>
+
+        <section data-view="share" hidden>
+          <h1>Share store</h1>
+          <p class="page-description">
+            Your store's own link and a "Shop on Mooda" poster and story. Every customer who
+            comes through them shops in your store in the Mooda app.
+          </p>
+          <p id="share-message" class="form-message" role="status"></p>
+          <div id="share-link-card" class="content-card settlement-card" hidden>
+            <h2>Your store link</h2>
+            <p class="page-description">
+              Put it in your Instagram bio. It opens your store in the Mooda app, or the App
+              Store or Google Play when the customer doesn't have the app yet.
+            </p>
+            <p class="share-link-row">
+              <a id="share-link" href="#" target="_blank" rel="noopener" translate="no"></a>
+              <button id="share-copy" class="table-action" type="button">Copy link</button>
+            </p>
+            <form id="share-code-form" class="share-code-form" novalidate hidden>
+              <label for="share-code"
+                >Link name
+                <span class="share-code-input">
+                  <span id="share-code-prefix" translate="no"></span>
+                  <input
+                    id="share-code"
+                    name="code"
+                    type="text"
+                    minlength="3"
+                    maxlength="30"
+                    autocomplete="off"
+                    spellcheck="false"
+                    dir="ltr"
+                  />
+                </span>
+              </label>
+              <button class="table-action" type="submit">Save link name</button>
+              <p class="page-description">
+                3 to 30 English letters, numbers and dashes. After a change the old link still
+                opens your store, so posters you already printed keep working.
+              </p>
+            </form>
+          </div>
+          <div id="share-pictures-card" class="content-card settlement-card" hidden>
+            <h2>Shop on Mooda poster and story</h2>
+            <p class="page-description">
+              Ready to use, with your store's name and a QR code of your link. Print the poster
+              for your shop or put it in your orders; post the story on Instagram and add
+              Instagram's link sticker with your link.
+            </p>
+            <div class="share-pictures">
+              <figure>
+                <canvas id="share-poster" role="img" aria-label="Poster"></canvas>
+                <button id="share-download-poster" class="action-button" type="button">
+                  Download poster
+                </button>
+              </figure>
+              <figure>
+                <canvas id="share-story" role="img" aria-label="Instagram story"></canvas>
+                <button id="share-download-story" class="action-button" type="button">
+                  Download story
+                </button>
+              </figure>
+            </div>
+            <button id="share-download-qr" class="table-action" type="button">
+              Download the QR code only
             </button>
           </div>
         </section>

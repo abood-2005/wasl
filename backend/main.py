@@ -84,6 +84,8 @@ from backend.store_coupons import router as store_coupons_router
 from backend.store_customers import router as store_customers_router
 from backend.store_events import router as store_events_router
 from backend.store_flash_sales import router as store_flash_sales_router
+from backend.store_links import page_router as store_link_page_router
+from backend.store_links import router as store_links_router
 from backend.store_mooda_payments import router as store_mooda_payments_router
 from backend.store_orders import router as store_orders_router
 from backend.store_overview import router as store_overview_router
@@ -260,6 +262,8 @@ app.include_router(exchanges_store_router)
 app.include_router(store_events_router)
 app.include_router(store_two_factor_router)
 app.include_router(customer_stores_router)
+app.include_router(store_links_router)
+app.include_router(store_link_page_router)
 app.include_router(complete_look_router)
 app.include_router(customer_videos_router)
 app.include_router(customer_products_router)

@@ -129,7 +129,14 @@ class StoreRowSecurityMigrationTests(unittest.TestCase):
         made = {match.group(1) for match in tables if re.search(r"\bstore_id\b", match.group(2))}
         policies = re.findall(r"CREATE POLICY store_rows ON (\w+)", text)
         locked = set(self.load().TABLES) | set(self.load_0056().TABLES) | set(policies)
-        left_out = {"wasl_sessions", "wasl_sign_ins", "wasl_admin_activity"}
+        # wasl_store_old_links: public link names, like wasl_stores.share_code; a store must
+        # see every store's old names so it can't take one (backend/store_links.py).
+        left_out = {
+            "wasl_sessions",
+            "wasl_sign_ins",
+            "wasl_admin_activity",
+            "wasl_store_old_links",
+        }
         self.assertEqual(made - locked - left_out, set())
 
     def load_0056(self):

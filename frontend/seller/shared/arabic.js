@@ -622,6 +622,35 @@ window.moodaArabic = {
     "No deleted or ended coupons found.": "لا توجد كوبونات محذوفة أو منتهية.",
     "1 order": "طلب واحد",
 
+    // Share store.
+    "Share store": "مشاركة المتجر",
+    "Your store's own link and a \"Shop on Mooda\" poster and story. Every customer who comes through them shops in your store in the Mooda app.":
+      "رابط متجرك الخاص وملصق وستوري \"تسوّق على مودة\". كل زبون يأتي منها يتسوّق من متجرك في تطبيق مودة.",
+    "Your store link": "رابط متجرك",
+    "Put it in your Instagram bio. It opens your store in the Mooda app, or the App Store or Google Play when the customer doesn't have the app yet.":
+      "ضعه في البايو على إنستغرام. يفتح متجرك في تطبيق مودة، أو App Store أو Google Play إذا لم يكن التطبيق عند الزبون بعد.",
+    "Copy link": "نسخ الرابط",
+    "Link name": "اسم الرابط",
+    "Save link name": "حفظ اسم الرابط",
+    "3 to 30 English letters, numbers and dashes. After a change the old link still opens your store, so posters you already printed keep working.":
+      "من 3 إلى 30 حرفاً إنجليزياً أو رقماً أو شرطة. بعد التغيير يبقى الرابط القديم يفتح متجرك، فتبقى الملصقات التي طبعتها تعمل.",
+    "Shop on Mooda poster and story": "ملصق وستوري \"تسوّق على مودة\"",
+    "Ready to use, with your store's name and a QR code of your link. Print the poster for your shop or put it in your orders; post the story on Instagram and add Instagram's link sticker with your link.":
+      "جاهزة للاستخدام، فيها اسم متجرك ورمز QR لرابطك. اطبع الملصق لمحلك أو ضعه مع الطلبات، وانشر الستوري على إنستغرام وأضف ملصق الرابط من إنستغرام برابطك.",
+    "Poster": "ملصق",
+    "Instagram story": "ستوري إنستغرام",
+    "Download poster": "تنزيل الملصق",
+    "Download story": "تنزيل الستوري",
+    "Download the QR code only": "تنزيل رمز QR فقط",
+    "Link copied.": "تم نسخ الرابط.",
+    "Could not copy. Select the link and copy it.": "تعذّر النسخ. حدّد الرابط وانسخه.",
+    "Could not load your store link.": "تعذّر تحميل رابط متجرك.",
+    "Store link changed.": "تم تغيير رابط المتجر.",
+    "Store link changed": "تغيير رابط المتجر",
+    "Use 3 to 30 English letters, numbers and dashes.": "استخدم من 3 إلى 30 حرفاً إنجليزياً أو رقماً أو شرطة.",
+    "Another store has this link. Try another.": "هذا الرابط لمتجر آخر. جرّب غيره.",
+    "Try again in a moment.": "حاول مرة أخرى بعد لحظات.",
+
     // Back office.
     "All orders, including those older than 24 hours, all products, including deleted ones, coupons that were deleted or have ended, and ended flash sales. Search orders by reference. Owners and Admins can restore deleted products.":
       "كل الطلبات حتى الأقدم من 24 ساعة، وكل المنتجات حتى المحذوفة، والكوبونات المحذوفة أو المنتهية، والعروض المؤقتة المنتهية. ابحث عن الطلبات برقمها. المالك والمدير يستطيعان استعادة المنتجات المحذوفة.",

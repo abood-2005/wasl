@@ -51,6 +51,9 @@ export type Store = {
   // Its bundle deals running today, such as "Buy 2, get 10% off" (productIds null: all its
   // products). Missing from an older API (backend/bundle_deals.py).
   bundleDeals?: BundleDeal[];
+  // The store's link (backend/store_links.py), for Share: it opens the store in the app, or
+  // the App Store or Google Play without it. Only on the store page; missing from an older API.
+  shareUrl?: string;
 };
 
 export type BundleDeal = {

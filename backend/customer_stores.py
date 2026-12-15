@@ -7,7 +7,7 @@ of the stars customers gave in their rated orders (a delivered order is rated on
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 
 from backend.bundle_deals import deals_now
 from backend.database import open_database
@@ -297,10 +297,17 @@ def find_store(cursor, store_id: str):
 
 
 @router.get("/stores/{store_id}")
-def get_store(store_id: str):
+def get_store(store_id: str, request: Request):
+    """The store, with shareUrl: its link (backend/store_links.py) for the app's Share button,
+    by its link name, or by its id until the seller site gave it one."""
+    from backend.store_links import store_link
+
     with open_database() as connection:
         with connection.cursor() as cursor:
-            return store_json(find_store(cursor, store_id))
+            store = store_json(find_store(cursor, store_id))
+            cursor.execute("SELECT share_code FROM wasl_stores WHERE id = %s", (store["id"],))
+            code = cursor.fetchone()[0]
+    return {**store, "shareUrl": store_link(request, code or store["id"])}
 
 
 @router.get("/categories")

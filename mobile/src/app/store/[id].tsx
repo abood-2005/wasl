@@ -258,7 +258,8 @@ export default function StoreScreen() {
   async function share() {
     if (!store) return;
     const area = store.area ? ` — ${t(store.area)}` : '';
-    const message = `${store.name} · ${t('appName')}\n${store.rating.toFixed(1)} ★${area}`;
+    const link = store.shareUrl ? `\n${store.shareUrl}` : '';
+    const message = `${store.name} · ${t('appName')}\n${store.rating.toFixed(1)} ★${area}${link}`;
     try {
       await Share.share({ message });
     } catch {
