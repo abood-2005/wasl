@@ -31,7 +31,7 @@ from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from pydantic import BaseModel, ConfigDict, StringConstraints, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
 from backend.database import open_database
 from backend.login_limits import client_ip
@@ -169,8 +169,21 @@ class CodeRequest(PhoneModel):
     channel: Literal["whatsapp", "sms"] = "whatsapp"
 
 
+class CameFrom(BaseModel):
+    """What brought a new customer, as the app knew it at sign-up (backend/admin_signups.py):
+    a store link (mobile/src/analytics/came-from.ts) or an announcement's tap."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Literal["storeLink", "announcement"]
+    storeId: Annotated[str, StringConstraints(min_length=1, max_length=64)] | None = None
+    announcementId: Annotated[int, Field(ge=1, le=2**62)] | None = None
+
+
 class VerifyRequest(PhoneModel):
     code: Annotated[str, StringConstraints(strip_whitespace=True, pattern=r"^[0-9]{6}$")]
+    # Only an app from 2026-12 on sends it; kept only for a new customer.
+    cameFrom: CameFrom | None = None
 
     @field_validator("code", mode="before")
     @classmethod
@@ -317,6 +330,28 @@ def wrong_code(cursor, phone: str) -> HTTPException:
     return HTTPException(status_code=400, detail=WRONG_CODE)
 
 
+def save_came_from(cursor, phone: str, came: CameFrom) -> None:
+    """A new customer's source; a store or announcement that doesn't exist is left empty."""
+    if came.kind == "storeLink":
+        cursor.execute(
+            """
+            UPDATE wasl_customers SET signup_source = 'store_link',
+                signup_store_id = (SELECT id FROM wasl_stores WHERE id = %s)
+            WHERE phone = %s AND deleted_at IS NULL
+            """,
+            (came.storeId, phone),
+        )
+    else:
+        cursor.execute(
+            """
+            UPDATE wasl_customers SET signup_source = 'announcement',
+                signup_announcement_id = (SELECT id FROM wasl_announcements WHERE id = %s)
+            WHERE phone = %s AND deleted_at IS NULL
+            """,
+            (came.announcementId, phone),
+        )
+
+
 @router.post("/auth/verify")
 def verify_code(request: VerifyRequest):
     """Check the code. Answers a session token and the customer (`name` null when new)."""
@@ -345,9 +380,12 @@ def verify_code(request: VerifyRequest):
                     """
                     INSERT INTO wasl_customers (id, phone) VALUES (%s, %s)
                     ON CONFLICT (phone) WHERE deleted_at IS NULL DO NOTHING
+                    RETURNING id
                     """,
                     (str(uuid4()), phone),
                 )
+                if cursor.fetchone() is not None and request.cameFrom is not None:
+                    save_came_from(cursor, phone, request.cameFrom)
                 cursor.execute(
                     "SELECT id, name, blocked_at IS NOT NULL FROM wasl_customers"
                     " WHERE phone = %s AND deleted_at IS NULL",

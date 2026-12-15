@@ -17,6 +17,7 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { rememberStoreLink } from '@/analytics/came-from';
 import CartButton from '@/components/cart-button';
 import Chip from '@/components/chip';
 import ProductCard from '@/components/product-card';
@@ -77,7 +78,8 @@ function PhotoButton({ icon, label, onPress, color }: { icon: IconName; label: s
 }
 
 export default function StoreScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  // from=link: opened from the store's own link (backend/store_links.py).
+  const { id, from } = useLocalSearchParams<{ id: string; from?: string }>();
   const { colors, isRTL, language, t } = useSettings();
   const { isFavoriteStore, toggleStore } = useFavorites();
   const insets = useSafeAreaInsets();
@@ -85,6 +87,10 @@ export default function StoreScreen() {
   const cardWidth = (width - GUTTER * 2 - GAP) / 2;
   const direction = isRTL ? 'rtl' : 'ltr';
   const textAlign = 'left';
+
+  useEffect(() => {
+    if (from === 'link' && id) rememberStoreLink(id);
+  }, [from, id]);
 
   // A store opened again in the last few minutes shows at once, then refreshes quietly.
   const [kept] = useState(() => keptStore(id));

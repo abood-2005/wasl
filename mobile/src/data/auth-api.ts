@@ -1,3 +1,4 @@
+import { cameFromForSignUp } from '@/analytics/came-from';
 import { ApiError, apiGet, apiSend } from '@/data/api-client';
 
 // Sign-in with a phone number and a one-time code (backend/customer_auth.py).
@@ -28,10 +29,12 @@ export async function requestCode(phone: string, channel: Channel): Promise<numb
 }
 
 export async function verifyCode(phone: string, code: string): Promise<VerifyResult> {
+  // What brought them, kept by the server only when this phone number is new.
+  const cameFrom = await cameFromForSignUp();
   try {
     const answer = await apiSend<{ token: string; customer: ApiCustomer }>('/api/customer/auth/verify', {
       method: 'POST',
-      body: { phone, code },
+      body: cameFrom ? { phone, code, cameFrom } : { phone, code },
     });
     if (!answer) return { ok: false };
     const { token, customer } = answer;

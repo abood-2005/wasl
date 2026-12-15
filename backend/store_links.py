@@ -233,13 +233,23 @@ def page(title: str, body: str, head: str = "", status_code: int = 200) -> HTMLR
     )
 
 
+def play_url(store_id: str) -> str:
+    """The app's Google Play page, with the store in its install referrer: the app reads it
+    on first open, so a sign-up after installing from a store link counts for that link
+    (backend/admin_signups.py)."""
+    url = os.getenv("PLAY_STORE_URL") or DEFAULT_PLAY_URL
+    joiner = "&" if "?" in url else "?"
+    return f"{url}{joiner}referrer={quote(f'store={store_id}', safe='')}"
+
+
 def open_link(store_id: str, android: bool) -> str:
-    """The app's store page: on Android an intent: link that falls back to Google Play."""
+    """The app's store page, marked as opened from a store link (from=link); on Android an
+    intent: link that falls back to Google Play."""
     if not android:
-        return f"mooda://store/{store_id}"
-    fallback = quote(os.getenv("PLAY_STORE_URL") or DEFAULT_PLAY_URL, safe="")
+        return f"mooda://store/{store_id}?from=link"
+    fallback = quote(play_url(store_id), safe="")
     return (
-        f"intent://store/{store_id}#Intent;scheme=mooda;package={ANDROID_PACKAGE};"
+        f"intent://store/{store_id}?from=link#Intent;scheme=mooda;package={ANDROID_PACKAGE};"
         f"S.browser_fallback_url={fallback};end"
     )
 
@@ -297,7 +307,7 @@ def store_link_page(code: str, request: Request):
             "حمّل مودة من App Store<small>Download on the App Store</small></a>"
         )
     if not apple:
-        play = os.getenv("PLAY_STORE_URL") or DEFAULT_PLAY_URL
+        play = play_url(store_id)
         buttons += (
             f'<a class="button get" href="{html.escape(play)}">'
             "حمّل مودة من Google Play<small>Get it on Google Play</small></a>"

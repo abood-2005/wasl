@@ -180,16 +180,20 @@ class PageTests(unittest.TestCase):
         response, body, _ = self.page(agent="Mozilla/5.0 (Linux; Android 14)")
         self.assertEqual(response.status_code, 200)
         self.assertIn(
-            f"intent://store/{STORE_ID}#Intent;scheme=mooda;package=company.mooda.app;", body
+            f"intent://store/{STORE_ID}?from=link#Intent;scheme=mooda;package=company.mooda.app;",
+            body,
         )
         self.assertIn("S.browser_fallback_url=https%3A%2F%2Fplay.google.com", body)
+        # Google Play keeps the store for the app's first open (install referrer).
+        self.assertIn(f"&amp;referrer=store%3D{STORE_ID}", body)
+        self.assertIn(f"%26referrer%3Dstore%253D{STORE_ID};end", body)
         self.assertNotIn("App Store", body)
 
     def test_iphone_opens_the_app_or_the_app_store(self):
         agent = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Instagram"
         with mock.patch.dict(os.environ, {"APP_STORE_URL": "https://apps.apple.com/app/id1"}):
             _, body, _ = self.page(agent=agent)
-        self.assertIn(f'href="mooda://store/{STORE_ID}"', body)
+        self.assertIn(f'href="mooda://store/{STORE_ID}?from=link"', body)
         self.assertIn("https://apps.apple.com/app/id1", body)
         self.assertNotIn("play.google.com", body)
 

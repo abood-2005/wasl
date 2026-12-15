@@ -16,6 +16,7 @@ import { CouponsView } from "./coupons-view.js";
 import { AnalyticsView } from "./analytics-view.js";
 import { MoneyReportView } from "./money-report-view.js";
 import { SearchReportView } from "./search-report-view.js";
+import { SignupSourcesView } from "./signup-sources-view.js";
 import { SecurityView } from "./security-view.js";
 import { CustomersView } from "./customers-view.js";
 import { StoreHealthView } from "./store-health-view.js";
@@ -508,10 +509,14 @@ document.querySelector('[data-page="coupons"]').addEventListener("click", () => 
 
 const analyticsView = new AnalyticsView(document.querySelector('[data-view="analytics"]'));
 const searchReportView = new SearchReportView(document.querySelector('[data-view="analytics"]'));
+const signupSourcesView = new SignupSourcesView(
+  document.querySelector('[data-view="analytics"]')
+);
 // Fresh numbers each time the page is opened.
 document.querySelector('[data-page="analytics"]').addEventListener("click", () => {
   analyticsView.load();
   searchReportView.load();
+  signupSourcesView.load();
 });
 
 // Settlements: what Mooda owes stores and the payments to them (coupons-view.js), and money

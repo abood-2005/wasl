@@ -1599,6 +1599,78 @@
               </div>
             </div>
           </div>
+
+          <div class="money-report" id="signup-sources">
+            <div class="money-report-heading">
+              <h3>Where customers come from</h3>
+              <label
+                >Show
+                <select id="signup-sources-days" class="role-select">
+                  <option value="7">Last 7 days</option>
+                  <option value="30" selected>Last 30 days</option>
+                  <option value="90">Last 90 days</option>
+                  <option value="365">Last 12 months</option>
+                </select>
+              </label>
+            </div>
+            <p>
+              New customer accounts, each counted once, the first that applies: an
+              <strong>invite</strong> when their order used a friend's invite code; a
+              <strong>store link</strong> when they opened a store's link (its Share store page
+              on the seller site) before signing up, or on Android installed the app from it; an
+              <strong>announcement</strong> when they signed up in the visit its tap opened.
+              Everything else is <strong>not tracked</strong>: for example an iPhone that
+              installed the app from the App Store after a store link, and every customer from
+              before December 2026.
+            </p>
+            <p id="signup-sources-summary" role="status"></p>
+            <div class="search-report-tables">
+              <div>
+                <h4>Sign-ups</h4>
+                <div class="table-scroll">
+                  <table class="data-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">Came from</th>
+                        <th scope="col">Sign-ups</th>
+                        <th scope="col">Share</th>
+                      </tr>
+                    </thead>
+                    <tbody id="signup-sources-totals"></tbody>
+                  </table>
+                </div>
+              </div>
+              <div>
+                <h4>Store links that brought the most</h4>
+                <div class="table-scroll">
+                  <table class="data-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">Store</th>
+                        <th scope="col">Sign-ups</th>
+                      </tr>
+                    </thead>
+                    <tbody id="signup-sources-stores"></tbody>
+                  </table>
+                </div>
+              </div>
+              <div>
+                <h4>Announcements that brought the most</h4>
+                <div class="table-scroll">
+                  <table class="data-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">Announcement</th>
+                        <th scope="col">Sent</th>
+                        <th scope="col">Sign-ups</th>
+                      </tr>
+                    </thead>
+                    <tbody id="signup-sources-announcements"></tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
         </section>
         <section data-view="settlements" class="settlements-page" hidden>
           <h2>Settlements</h2>

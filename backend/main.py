@@ -30,6 +30,7 @@ from backend.admin_points import router as admin_points_router
 from backend.admin_products import router as admin_products_router
 from backend.admin_rating_comments import router as admin_rating_comments_router
 from backend.admin_security import router as admin_security_router
+from backend.admin_signups import router as admin_signups_router
 from backend.admin_store_health import router as admin_store_health_router
 from backend.admin_stores import router as admin_stores_router
 from backend.admin_two_factor import router as admin_two_factor_router
@@ -219,6 +220,7 @@ app.include_router(admin_cleanup_router)
 app.include_router(admin_coupons_router)
 app.include_router(admin_points_router)
 app.include_router(admin_invites_router)
+app.include_router(admin_signups_router)
 app.include_router(admin_exchanges_router)
 app.include_router(admin_free_delivery_router)
 app.include_router(admin_customers_router)
