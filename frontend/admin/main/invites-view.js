@@ -1,15 +1,7 @@
-// Invite a friend, on the Coupons page: how many invite codes were used and the rewards
-// given (backend/admin_invites.py), and the last orders that used a code, to spot a
-// customer who invites themself.
+// Invite a friend, on the Coupons page: how many invite codes were made and used
+// (backend/admin_invites.py), and the last orders that used a code, to spot a customer who
+// invites themself.
 import { apiRequest } from "../api.js";
-
-const REWARD = {
-  none: "Not yet (order not delivered)",
-  alreadyRewarded: "None (the inviter already had their reward)",
-  given: "Given, not used yet",
-  used: "Used",
-  takenBack: "Taken back (order no longer delivered)"
-};
 
 export class InvitesView {
   constructor(section) {
@@ -31,8 +23,7 @@ export class InvitesView {
   render(result) {
     this.summary.classList.remove("error");
     this.summary.textContent =
-      `${result.codes} invite codes made · ${result.used} used by a friend · ` +
-      `${result.rewards} rewards given, ${result.rewardsUsed} of them used.`;
+      `${result.codes} invite codes made · ${result.used} used by a friend.`;
     this.body.replaceChildren();
     for (const item of result.items) {
       const row = this.body.insertRow();
@@ -41,11 +32,10 @@ export class InvitesView {
       row.insertCell().textContent = item.friendName;
       row.insertCell().textContent = `${item.storeName} · ${item.reference}`;
       row.insertCell().textContent = item.status;
-      row.insertCell().textContent = REWARD[item.reward] ?? item.reward;
     }
     if (!result.items.length) {
       const cell = this.body.insertRow().insertCell();
-      cell.colSpan = 6;
+      cell.colSpan = 5;
       cell.textContent = "No friend has used an invite code yet.";
     }
   }

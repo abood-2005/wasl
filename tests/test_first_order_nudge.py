@@ -73,7 +73,7 @@ class WhoIsNudgedTests(unittest.TestCase):
         # A phone number nudged on an earlier account isn't nudged again.
         self.assertIn("before.phone = c.phone AND before.id <> c.id", sql)
         self.assertIn("FOR UPDATE OF c SKIP LOCKED", sql)
-        self.assertEqual(first_order_nudge.NUDGE_DAYS, 3)
+        self.assertEqual(first_order_nudge.NUDGE_DAYS, 1)
 
     def test_due_customers_are_marked_and_get_a_code(self):
         database = Database({"SELECT c.id FROM wasl_customers": [("c1",), ("c2",)]})

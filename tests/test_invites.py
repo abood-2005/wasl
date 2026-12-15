@@ -1,14 +1,22 @@
 """Invite a friend (backend/invites.py, customer_coupons.py): the code's rules at checkout,
 the customer's invite page, and that invite coupons stay off the coupon lists."""
 
+import inspect
 import re
 import unittest
-from datetime import datetime, timedelta, timezone
 from unittest import mock
 
 from fastapi import HTTPException
 
-from backend import admin_coupons, customer_coupons, invites, store_coupons
+from backend import (
+    admin_coupons,
+    admin_invites,
+    customer_coupons,
+    invites,
+    push,
+    store_coupons,
+    store_orders,
+)
 from tests.test_admin_moderation import PretendDatabase
 
 SARA = {"id": "c-sara", "phone": "+9647700000001"}
@@ -95,30 +103,54 @@ class InvitePageTests(unittest.TestCase):
             return invites.get_my_invite(customer=SARA), database
 
     def test_the_code_is_made_the_first_time(self):
-        result, database = self.page([None, ("inv1", "INV-7K2PQ9"), None, None])
+        result, database = self.page([None, ("inv1", "INV-7K2PQ9"), None])
         self.assertEqual(result["code"], "INV-7K2PQ9")
         self.assertEqual(result["status"], "open")
-        self.assertIsNone(result["reward"])
+        self.assertNotIn("reward", result)
         self.assertTrue(database.ran("ON CONFLICT (invite_of)"))
         _sql, values = database.statements[2]
         self.assertRegex(values[1], r"^INV-[A-HJ-NP-Z2-9]{6}$")
         self.assertEqual(values[2:], (4000, 20000, SARA["id"]))
 
     def test_waiting_for_the_friends_order(self):
-        result, _ = self.page([("inv1", "INV-7K2PQ9"), ("With courier",), None])
+        result, _ = self.page([("inv1", "INV-7K2PQ9"), ("With courier",)])
         self.assertEqual(result["status"], "waiting")
 
-    def test_rewarded(self):
-        ends = datetime.now(timezone.utc) + timedelta(days=60)
-        reward = ("GIFT-AB12CD34", 4000, 20000, ends, False, False)
-        result, _ = self.page([("inv1", "INV-7K2PQ9"), ("Delivered",), reward])
-        self.assertEqual(result["status"], "rewarded")
-        self.assertEqual(result["reward"]["code"], "GIFT-AB12CD34")
-        self.assertFalse(result["reward"]["used"])
+    def test_delivered_gives_the_inviter_nothing(self):
+        result, database = self.page([("inv1", "INV-7K2PQ9"), ("Delivered",)])
+        self.assertEqual(result["status"], "delivered")
+        self.assertNotIn("reward", result)
+        self.assertFalse(database.ran("for_customer"))
 
     def test_codes_are_easy_to_read(self):
         for _ in range(50):
             self.assertTrue(re.fullmatch(r"INV-[A-HJ-NP-Z2-9]{6}", invites.new_code()))
+
+
+class NoInviterRewardTests(unittest.TestCase):
+    def test_a_status_change_gives_no_reward(self):
+        source = inspect.getsource(store_orders)
+        self.assertNotIn("settle_reward", source)
+        self.assertNotIn("wasl_invite_reward", source)
+        self.assertFalse(hasattr(invites, "settle_reward"))
+
+    def test_no_reward_notification(self):
+        self.assertFalse(hasattr(push, "notify_invite_reward"))
+        self.assertFalse(hasattr(push, "INVITE_REWARD_TEXT"))
+
+    def test_the_admin_report_has_no_rewards(self):
+        database = PretendDatabase(one=[(3, 1)], rows=[])
+        with mock.patch.object(admin_invites, "open_database", database.open):
+            result = admin_invites.list_invites(_admin="admin")
+        self.assertEqual(result, {"codes": 3, "used": 1, "items": []})
+        self.assertFalse(database.ran("for_customer"))
+        self.assertFalse(database.ran("reward_store_id"))
+
+    def test_the_migration_drops_the_reward_function(self):
+        with open("migration/versions/0086_no_invite_reward.py", encoding="utf-8") as file:
+            text = file.read()
+        self.assertIn('down_revision = "0085_points_earning"', text)
+        self.assertIn("DROP FUNCTION IF EXISTS wasl_invite_reward(text, text)", text)
 
 
 class ListsTests(unittest.TestCase):

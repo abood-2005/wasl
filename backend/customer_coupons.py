@@ -5,8 +5,10 @@ adds it (POST /api/customer/coupons/check); placing the order checks it again wi
 coupon locked, so two orders at the same moment can't both take its last use.
 
 One coupon per order. The discount is off the products only, never the delivery fee.
-Invite codes and their rewards (backend/invites.py) are coupons too: an invite code works
-only on a customer's first order and never for its owner; a reward only for its owner.
+Invite codes (backend/invites.py) are coupons too: one works only on a customer's first
+order and never for its owner. So do first-order codes (backend/first_order_nudge.py), which
+only their owner can use, like the invite rewards given before migration 0086. A first order
+takes one of them, so a new customer uses an invite code or a first-order code, not both.
 Errors have a `code` the app explains, such as {"code": "coupon_expired", "message": ...}.
 """
 

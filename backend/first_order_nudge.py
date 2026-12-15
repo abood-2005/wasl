@@ -1,4 +1,4 @@
-"""First-order nudge: a customer who signed up NUDGE_DAYS ago and hasn't ordered gets one
+"""First-order nudge: a customer who signed up NUDGE_DAYS (1) ago and hasn't ordered gets one
 push notification with their own first-order code (migration 0082):
 PERCENT% off, at most MAX_DISCOUNT_IQD, on products worth MIN_ORDER_IQD or more, for
 VALID_DAYS, on their first order only, Mooda pays it (the store gets its full price, as
@@ -26,7 +26,7 @@ from backend.database import open_database
 
 router = APIRouter(prefix="/api/customer", tags=["customer"])
 
-NUDGE_DAYS = 3
+NUDGE_DAYS = 1
 LATEST_DAYS = 14
 PERCENT = 10
 MAX_DISCOUNT_IQD = 5000

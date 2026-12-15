@@ -7,7 +7,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '@/auth/auth-context';
 import EmptyState from '@/components/empty-state';
 import ErrorState from '@/components/error-state';
-import { formatDate } from '@/components/order-status';
 import { SkeletonBlock } from '@/components/skeleton';
 import { fetchInvite, type InviteInfo } from '@/data/invite-api';
 import { useSettings } from '@/settings/settings-context';
@@ -18,10 +17,10 @@ const GUTTER = 16;
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
 
-// Invite a friend: the customer's one code to share, how it works, where it stands (no friend
-// yet, a friend's order on its way, or delivered), and the coupon it earned them.
+// Invite a friend: the customer's one code to share, how it works, and where it stands (no
+// friend yet, a friend's order on its way, or delivered).
 export default function InviteScreen() {
-  const { colors, language, t } = useSettings();
+  const { colors, t } = useSettings();
   const { customer } = useAuth();
   const insets = useSafeAreaInsets();
   const top = useGlassTop();
@@ -96,7 +95,7 @@ export default function InviteScreen() {
 
           <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
             <Rule icon="person-add-outline" text={t('inviteRuleFriend').replace('{amount}', amount).replace('{minimum}', minimum)} />
-            <Rule icon="gift-outline" text={t('inviteRuleYou').replace('{amount}', amount).replace('{days}', String(info.rewardDays))} />
+            <Rule icon="pricetag-outline" text={t('inviteRuleFirstOrder')} />
             <Rule icon="lock-closed-outline" text={t('inviteRuleOnce')} />
           </View>
 
@@ -107,27 +106,8 @@ export default function InviteScreen() {
                 ? t('inviteStatusOpen')
                 : info.status === 'waiting'
                   ? t('inviteStatusWaiting')
-                  : t('inviteStatusRewarded')}
+                  : t('inviteStatusDelivered')}
             </Text>
-            {info.reward ? (
-              <View style={[styles.reward, { backgroundColor: colors.surface }]}>
-                <Text style={[styles.rewardTitle, { color: colors.text, textAlign: 'left' }]}>
-                  {t('inviteRewardTitle').replace('{amount}', formatPrice(info.reward.discountIqd, currency))}
-                </Text>
-                <Text selectable style={[styles.rewardCode, { color: colors.tint, textAlign: 'left' }]}>
-                  {info.reward.code}
-                </Text>
-                <Text style={[styles.body, { color: colors.muted, textAlign: 'left' }]}>
-                  {info.reward.used
-                    ? t('inviteRewardUsed')
-                    : info.reward.expired
-                      ? t('inviteRewardExpired')
-                      : t('inviteRewardUse')
-                          .replace('{minimum}', formatPrice(info.reward.minOrderIqd, currency))
-                          .replace('{date}', info.reward.endsAt ? formatDate(info.reward.endsAt, language) : '')}
-                </Text>
-              </View>
-            ) : null}
           </View>
         </>
       ) : (
@@ -237,19 +217,5 @@ const styles = StyleSheet.create({
   body: {
     fontSize: 15,
     lineHeight: 21,
-  },
-  reward: {
-    gap: 6,
-    borderRadius: 12,
-    padding: 14,
-  },
-  rewardTitle: {
-    fontSize: 16,
-    fontWeight: '700',
-  },
-  rewardCode: {
-    fontSize: 22,
-    fontWeight: '800',
-    letterSpacing: 1.5,
   },
 });
