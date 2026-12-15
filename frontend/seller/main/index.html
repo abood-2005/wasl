@@ -1030,8 +1030,8 @@
           <h1>Back office</h1>
           <p class="page-description">
             All orders, including those older than 24 hours, all products, including deleted ones,
-            and coupons that were deleted or have ended. Search orders by reference. Owners and
-            Admins can restore deleted products.
+            coupons that were deleted or have ended, and ended flash sales. Search orders by
+            reference. Owners and Admins can restore deleted products.
           </p>
           <div class="content-card editor-form form-grid">
             <label for="back-office-search"
@@ -1050,6 +1050,7 @@
                 <option value="orders">Orders</option>
                 <option value="products">Products</option>
                 <option value="coupons">Coupons</option>
+                <option value="flash-sales">Flash sales</option>
               </select>
             </label>
           </div>
@@ -1077,6 +1078,14 @@
               aria-pressed="false"
             >
               Deleted &amp; ended coupons
+            </button>
+            <button
+              class="table-action"
+              type="button"
+              data-back-office-view="flash-sales"
+              aria-pressed="false"
+            >
+              Ended flash sales
             </button>
           </div>
           <p id="back-office-intro" class="muted">
@@ -1144,6 +1153,26 @@
                   </tr>
                 </thead>
                 <tbody id="back-office-coupons-body"></tbody>
+              </table>
+            </div>
+          </div>
+          <div id="back-office-flash-card" class="content-card settlement-card" hidden>
+            <h2>Ended flash sales</h2>
+            <p class="page-description">
+              Flash sales moved here from Discounts, and those that ended over 30 days ago.
+            </p>
+            <div class="table-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Product</th>
+                    <th scope="col">Discount</th>
+                    <th scope="col">When</th>
+                    <th scope="col">Pieces</th>
+                    <th scope="col">Status</th>
+                  </tr>
+                </thead>
+                <tbody id="back-office-flash-body"></tbody>
               </table>
             </div>
           </div>

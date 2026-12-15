@@ -106,20 +106,43 @@ SALE_SELECT = """
 """
 
 
+# Back office: ended and cancelled sales the store moved there, and those ended over
+# SHOWN_ENDED_DAYS ago (no longer on Discounts).
+IN_BACK_OFFICE = """
+    f.state IN ('ended', 'cancelled')
+    AND (f.moved_at IS NOT NULL OR f.ended_at < now() - make_interval(days => %s))
+"""
+
+
 @router.get("")
 def list_flash_sales(
     response: Response,
+    backOffice: bool = False,
     identity: dict = Depends(require_permission(Permission.VIEW_PRODUCTS)),
 ):
+    """Discounts: coming, running and lately ended sales; with backOffice=true, Back office's
+    ended ones (IN_BACK_OFFICE), the latest ended first."""
     response.headers["Cache-Control"] = "private, no-store"
     with open_database() as connection:
         with connection.cursor() as cursor:
+            if backOffice:
+                cursor.execute(
+                    SALE_SELECT
+                    + f"""
+                    WHERE f.store_id = %s AND {IN_BACK_OFFICE}
+                    ORDER BY f.ended_at DESC NULLS LAST, f.starts_at DESC
+                    LIMIT 500
+                    """,
+                    (identity["store_id"], SHOWN_ENDED_DAYS),
+                )
+                return [sale_json(row) for row in cursor.fetchall()]
             cursor.execute(
                 SALE_SELECT
                 + """
                 WHERE f.store_id = %s
                   AND (f.state IN ('scheduled', 'running')
-                       OR f.ended_at >= now() - make_interval(days => %s))
+                       OR (f.ended_at >= now() - make_interval(days => %s)
+                           AND f.moved_at IS NULL))
                 ORDER BY f.state = 'running' DESC, f.state = 'scheduled' DESC,
                          f.starts_at DESC
                 LIMIT 200
@@ -241,5 +264,38 @@ def end_flash_sale(
                 identity,
                 "Flash sale ended",
                 f"{row[2]} ({row[3]}): {row[5]}% off, ended before its time.",
+            )
+    return read_sale(identity["store_id"], sale_id)
+
+
+@router.post("/{sale_id}/move-to-back-office")
+def move_to_back_office(
+    sale_id: Id,
+    identity: dict = Depends(require_permission(Permission.MANAGE_PRODUCTS)),
+):
+    """An ended or cancelled sale leaves Discounts for Back office."""
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                SALE_SELECT + " WHERE f.store_id = %s AND f.id = %s",
+                (identity["store_id"], sale_id),
+            )
+            row = cursor.fetchone()
+            if row is None:
+                raise HTTPException(status_code=404, detail="Flash sale not found.")
+            if row[4] not in ("ended", "cancelled"):
+                raise HTTPException(
+                    status_code=409, detail="Only an ended flash sale can be moved to Back office."
+                )
+            cursor.execute(
+                "UPDATE wasl_flash_sales SET moved_at = coalesce(moved_at, now())"
+                " WHERE store_id = %s AND id = %s",
+                (identity["store_id"], sale_id),
+            )
+            record_store_activity(
+                cursor,
+                identity,
+                "Flash sale moved to Back office",
+                f"{row[2]} ({row[3]}): the ended flash sale left Discounts.",
             )
     return read_sale(identity["store_id"], sale_id)

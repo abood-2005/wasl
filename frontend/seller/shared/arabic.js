@@ -623,9 +623,19 @@ window.moodaArabic = {
     "1 order": "طلب واحد",
 
     // Back office.
-    "All orders, including those older than 24 hours, all products, including deleted ones, and coupons that were deleted or have ended. Search orders by reference. Owners and Admins can restore deleted products.":
-      "كل الطلبات حتى الأقدم من 24 ساعة، وكل المنتجات حتى المحذوفة، والكوبونات المحذوفة أو المنتهية. ابحث عن الطلبات برقمها. المالك والمدير يستطيعان استعادة المنتجات المحذوفة.",
+    "All orders, including those older than 24 hours, all products, including deleted ones, coupons that were deleted or have ended, and ended flash sales. Search orders by reference. Owners and Admins can restore deleted products.":
+      "كل الطلبات حتى الأقدم من 24 ساعة، وكل المنتجات حتى المحذوفة، والكوبونات المحذوفة أو المنتهية، والعروض المؤقتة المنتهية. ابحث عن الطلبات برقمها. المالك والمدير يستطيعان استعادة المنتجات المحذوفة.",
     "Back office lists": "قوائم الأرشيف",
+    "Ended flash sales": "العروض المؤقتة المنتهية",
+    "Flash sales moved here from Discounts, and those that ended over 30 days ago.":
+      "العروض المؤقتة التي نُقلت هنا من صفحة الخصومات، والتي انتهت قبل أكثر من 30 يوماً.",
+    "No ended flash sales found.": "لا توجد عروض مؤقتة منتهية.",
+    "Loading flash sales...": "جارٍ تحميل العروض المؤقتة...",
+    "Move to back office": "نقل إلى الأرشيف",
+    "Moved to Back office.": "نُقل إلى الأرشيف.",
+    "Could not move the flash sale.": "تعذّر نقل العرض المؤقت.",
+    "Only an ended flash sale can be moved to Back office.":
+      "يمكن نقل العرض المؤقت المنتهي فقط إلى الأرشيف.",
     "Search Back office": "البحث في الأرشيف",
     "Choose a list above or type a reference to search.": "اختر قائمة في الأعلى أو اكتب رقماً للبحث.",
     "All records": "كل السجلات",

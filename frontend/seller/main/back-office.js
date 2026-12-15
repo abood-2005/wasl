@@ -8,8 +8,27 @@ import {
   orderLines,
   orderStatusSelect
 } from "./helpers.js";
+import { fillFlashSaleCells } from "./flash-sales.js";
 import { makeRowOpenDetails } from "./order-details.js";
 export const backOfficeMethods = {
+  // Ended flash sales (backend/store_flash_sales.py, backOffice=true): loaded once, again
+  // after one is moved here.
+  async loadBackOfficeFlashSales() {
+    if (!this.backOfficeShows("flash-sales")) return;
+    if (this.backOfficeFlashSales || this.backOfficeFlashState === "loading") return;
+    this.backOfficeFlashState = "loading";
+    this.renderBackOffice();
+    try {
+      const sales = await sellerApi.request("/api/store/flash-sales?backOffice=true");
+      if (!Array.isArray(sales)) throw new Error("Could not load flash sales.");
+      this.backOfficeFlashSales = sales;
+      this.backOfficeFlashState = "ready";
+    } catch {
+      this.backOfficeFlashState = "error";
+    }
+    this.renderBackOffice();
+  },
+
   backOfficeQuery() {
     return document.querySelector("#back-office-search").value.trim();
   },
@@ -64,6 +83,7 @@ export const backOfficeMethods = {
     const showOrders = this.backOfficeShows("orders");
     const showProducts = this.backOfficeShows("products");
     const showCoupons = this.backOfficeShows("coupons");
+    const showFlash = this.backOfficeShows("flash-sales");
     const matches = (...values) =>
       values.some((value) =>
         String(value ?? "")
@@ -178,6 +198,27 @@ export const backOfficeMethods = {
       );
     }
 
+    // Ended flash sales: moved here from Discounts, or ended over 30 days ago.
+    const flashBody = document.querySelector("#back-office-flash-body");
+    flashBody.replaceChildren();
+    const flashSales = showFlash
+      ? (this.backOfficeFlashSales ?? []).filter((sale) => matches(sale.productName, sale.sku))
+      : [];
+    flashSales.forEach((sale) => fillFlashSaleCells(flashBody.insertRow(), sale));
+    if (showFlash && !flashSales.length) {
+      emptyRow(
+        flashBody,
+        5,
+        this.backOfficeFlashState === "error"
+          ? "Could not load flash sales."
+          : this.backOfficeFlashSales
+            ? "No ended flash sales found."
+            : "Loading flash sales..."
+      );
+    }
+    document.querySelector("#back-office-flash-card").hidden =
+      !showFlash || (searching && !flashSales.length);
+
     document.querySelector("#back-office-orders-card").hidden =
       !showOrders || (searching && !orders.length && this.backOfficeOrdersState !== "loading");
     document.querySelector("#back-office-products-card").hidden =
@@ -187,7 +228,7 @@ export const backOfficeMethods = {
     document.querySelector("#back-office-intro").hidden = searching || Boolean(this.backOfficeView);
     document.querySelector("#back-office-no-results").hidden =
       !searching ||
-      Boolean(orders.length + products.length + archivedCoupons.length) ||
+      Boolean(orders.length + products.length + archivedCoupons.length + flashSales.length) ||
       this.backOfficeOrdersState === "loading";
     document.querySelectorAll("[data-back-office-view]").forEach((button) => {
       const active = !searching && button.dataset.backOfficeView === this.backOfficeView;
@@ -213,11 +254,15 @@ export function bindBackOffice(portal) {
     if (search.value.trim()) portal.backOfficeView = null;
     portal.renderBackOffice();
     clearTimeout(searchTimer);
-    searchTimer = setTimeout(() => portal.loadBackOfficeOrders(), 300);
+    searchTimer = setTimeout(() => {
+      portal.loadBackOfficeOrders();
+      portal.loadBackOfficeFlashSales();
+    }, 300);
   });
   filter.addEventListener("change", () => {
     portal.renderBackOffice();
     portal.loadBackOfficeOrders();
+    portal.loadBackOfficeFlashSales();
   });
 
   document.querySelectorAll("[data-back-office-view]").forEach((button) => {
@@ -227,6 +272,7 @@ export function bindBackOffice(portal) {
       filter.value = "all";
       portal.renderBackOffice();
       portal.loadBackOfficeOrders();
+      portal.loadBackOfficeFlashSales();
     });
   });
 

@@ -50,6 +50,29 @@ function saleLine(sale) {
   return parts.join(" · ");
 }
 
+const STATUS_TEXT = {
+  scheduled: "Not started",
+  running: "Running",
+  ended: "Ended",
+  cancelled: "Cancelled"
+};
+
+// A sale's first five cells: product, discount, when, pieces, status (Discounts and Back
+// office).
+export function fillFlashSaleCells(row, sale) {
+  const name = row.insertCell();
+  name.textContent = sale.sku ? `${sale.productName} (${sale.sku})` : sale.productName;
+  name.setAttribute("translate", "no");
+  row.insertCell().textContent = sale.amountIqd
+    ? `−${formatIqd(sale.amountIqd)}`
+    : `−${sale.percent}%`;
+  row.insertCell().textContent = `${when(sale.startsAt)} to ${when(sale.endsAt)}`;
+  row.insertCell().textContent = sale.quantity
+    ? `${sale.sold}/${sale.quantity} sold`
+    : `${sale.sold} sold`;
+  row.insertCell().textContent = STATUS_TEXT[sale.state] ?? sale.state;
+}
+
 export const flashSaleMethods = {
   async loadFlashSales() {
     try {
@@ -77,25 +100,9 @@ export const flashSaleMethods = {
       emptyRow(body, 6, "Loading...");
       return;
     }
-    const statusText = {
-      scheduled: "Not started",
-      running: "Running",
-      ended: "Ended",
-      cancelled: "Cancelled"
-    };
     sales.forEach((sale) => {
       const row = body.insertRow();
-      const name = row.insertCell();
-      name.textContent = sale.sku ? `${sale.productName} (${sale.sku})` : sale.productName;
-      name.setAttribute("translate", "no");
-      row.insertCell().textContent = sale.amountIqd
-        ? `−${formatIqd(sale.amountIqd)}`
-        : `−${sale.percent}%`;
-      row.insertCell().textContent = `${when(sale.startsAt)} to ${when(sale.endsAt)}`;
-      row.insertCell().textContent = sale.quantity
-        ? `${sale.sold}/${sale.quantity} sold`
-        : `${sale.sold} sold`;
-      row.insertCell().textContent = statusText[sale.state] ?? sale.state;
+      fillFlashSaleCells(row, sale);
       const actions = row.insertCell();
       if (this.can("productWrite") && ["scheduled", "running"].includes(sale.state)) {
         const button = document.createElement("button");
@@ -103,6 +110,14 @@ export const flashSaleMethods = {
         button.className = "table-action account-delete";
         button.textContent = sale.state === "running" ? "End" : "Cancel";
         button.addEventListener("click", () => this.endFlashSale(sale));
+        actions.append(button);
+      } else if (this.can("productWrite")) {
+        // Ended or cancelled: it can leave this page for Back office.
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "table-action";
+        button.textContent = "Move to back office";
+        button.addEventListener("click", () => this.moveFlashSaleToBackOffice(sale, button));
         actions.append(button);
       }
     });
@@ -238,6 +253,23 @@ export const flashSaleMethods = {
       showMessage("#flash-sale-message", error.message || "Could not save the flash sale.", true);
     } finally {
       button.disabled = false;
+    }
+  },
+
+  async moveFlashSaleToBackOffice(sale, button) {
+    button.disabled = true;
+    try {
+      await sellerApi.request(
+        `/api/store/flash-sales/${encodeURIComponent(sale.id)}/move-to-back-office`,
+        { method: "POST" }
+      );
+      this.allFlashSales = (this.allFlashSales ?? []).filter((item) => item.id !== sale.id);
+      this.backOfficeFlashSales = null;
+      this.renderFlashSales();
+      showMessage("#flash-sales-message", "Moved to Back office.");
+    } catch (error) {
+      button.disabled = false;
+      showMessage("#flash-sales-message", error.message || "Could not move the flash sale.", true);
     }
   },
 
