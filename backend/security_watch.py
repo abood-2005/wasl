@@ -11,6 +11,8 @@ saved in wasl_security_alerts and emailed:
   trying a list of accounts)
 - the app's hourly or daily limit of sign-in codes for new numbers reached
   (backend/customer_auth.py: someone may be asking for codes for many made-up numbers)
+- an admin deleting entries from the activity log (backend/admin_activity.py): the alert,
+  which the admin site can't delete, is the record of what was removed
 
 The same alert is not raised again within an hour, so a long attack sends a few emails,
 not hundreds.
@@ -199,6 +201,34 @@ def note_codes_paused(cursor, limit: int, period: str = "hour") -> list:
         f"{'within the hour' if hourly else 'as the oldest codes pass 24 hours'}; to allow "
         f"more, raise {'CUSTOMER_CODES_PER_HOUR' if hourly else 'CUSTOMER_CODES_PER_DAY'} "
         "on Railway.",
+    )
+    return alerts
+
+
+def note_activity_deleted(cursor, admin_email: str, rows: list) -> list:
+    """An admin deleted activity log entries: the alert to send, keeping what was removed.
+    rows: (id, store name, action, at) for each deleted entry. Every deletion gets its own
+    alert (the key names its entries), so none is held back by QUIET_MINUTES."""
+    rows = sorted(rows, key=lambda row: (row[3], row[0]))
+    stores = sorted({row[1] for row in rows})
+    actions: dict = {}
+    for row in rows:
+        actions[row[2]] = actions.get(row[2], 0) + 1
+    listed = ", ".join(f"{action} ({count})" for action, count in sorted(actions.items()))
+    oldest, newest = rows[0][3], rows[-1][3]
+    details = (
+        f"{admin_email} deleted {len(rows)} activity log "
+        f"{'entry' if len(rows) == 1 else 'entries'} for {', '.join(stores)}, dated "
+        f"{oldest:%Y-%m-%d %H:%M} to {newest:%Y-%m-%d %H:%M} (UTC). Actions: {listed}. "
+        "If this wasn't you, change the admin password and turn on two-step sign-in."
+    )
+    alerts: list = []
+    _raise_alert(
+        cursor,
+        alerts,
+        f"activity-deleted:{rows[0][0]}:{rows[-1][0]}:{len(rows)}",
+        "Activity log entries deleted",
+        details[:4000],
     )
     return alerts
 

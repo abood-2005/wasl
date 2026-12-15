@@ -5,7 +5,9 @@ from pydantic import BaseModel, Field, StrictInt
 
 from backend.auth import require_admin
 from backend.database import open_database
+from backend.observability import log_event
 from backend.security import verify_password
+from backend.security_watch import note_activity_deleted, send_alerts
 
 router = APIRouter(
     prefix="/api/admin",
@@ -132,7 +134,7 @@ def delete_admin_activity(
 
             cursor.execute(
                 """
-                SELECT id
+                SELECT id, store_name, action, at
                 FROM wasl_admin_activity
                 WHERE id = ANY(%s)
                 FOR UPDATE
@@ -142,6 +144,10 @@ def delete_admin_activity(
             selected = cursor.fetchall()
             if len(selected) != len(request.ids):
                 raise HTTPException(status_code=404, detail="One or more logs no longer exist.")
+
+            # Deleting leaves a record the admin site can't delete: a security alert (Security
+            # page, and emailed) saying who deleted which entries, saved with this delete.
+            alerts = note_activity_deleted(cursor, actor_email, selected)
 
             cursor.execute(
                 """
@@ -153,4 +159,11 @@ def delete_admin_activity(
             )
             deleted = cursor.fetchall()
 
+    send_alerts(alerts)
+    log_event(
+        "activity_log_deleted",
+        "Activity log entries deleted",
+        actor="admin",
+        count=len(deleted),
+    )
     return {"deleted": len(deleted)}
