@@ -914,6 +914,8 @@ window.moodaArabic = {
       "استُنفد كوبون هذا الطلب منذ ذلك الحين، لذا لا يمكن إعادة فتحه.",
     "This order's first-order discount was used on another order since, so it can't be reopened.":
       "استُخدم خصم الطلب الأول لهذا الطلب في طلب آخر منذ ذلك الحين، لذا لا يمكن إعادة فتحه.",
+    "This order's free delivery (Mooda Gold) was used on another order of the same month since, so it can't be reopened.":
+      "استُخدم التوصيل المجاني (مودا الذهبي) لهذا الطلب في طلب آخر من الشهر نفسه منذ ذلك الحين، لذا لا يمكن إعادة فتحه.",
     "This product's sizes or colours changed since this order was made, so it can't be reopened. Create a new order instead.":
       "تغيرت مقاسات هذا المنتج أو ألوانه منذ إنشاء هذا الطلب، لذا لا يمكن إعادة فتحه. أنشئ طلباً جديداً بدلاً منه.",
     "A product of this order was deleted for good, so it can't be reopened.":

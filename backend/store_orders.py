@@ -296,6 +296,10 @@ STEPS = ("New", "Confirmed", "With courier", "Delivered")
 FIRST_ORDER_TAKEN = (
     "This order's first-order discount was used on another order since, so it can't be reopened."
 )
+GOLD_DELIVERY_TAKEN = (
+    "This order's free delivery (Mooda Gold) was used on another order of the same month"
+    " since, so it can't be reopened."
+)
 
 
 def next_status_times(times: dict | None, status: str, now: str) -> dict:
@@ -386,6 +390,16 @@ def update_store_order_status(
                 taken = cursor.fetchone()
                 if taken is not None and taken[0]:
                     raise HTTPException(status_code=409, detail=FIRST_ORDER_TAKEN)
+
+            if reopening and (order.get("freeDelivery") or {}).get("goldTier"):
+                # Gold's one free delivery a month: cancelling gave it back, so the customer
+                # may have used it on another order of that month since (migration 0088).
+                cursor.execute(
+                    "SELECT wasl_gold_delivery_taken(%s, %s)", (identity["store_id"], reference)
+                )
+                taken = cursor.fetchone()
+                if taken is not None and taken[0]:
+                    raise HTTPException(status_code=409, detail=GOLD_DELIVERY_TAKEN)
 
             # The pieces each line put back in stock or took again, for the activity log.
             moved: list[str] = []
