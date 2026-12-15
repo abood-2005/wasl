@@ -149,7 +149,7 @@ class OrderTests(unittest.TestCase):
         # This order still pays the flash price; the next one doesn't.
         self.assertEqual(price, 24000)
         self.assertEqual(changes, {"flashSale": None, "priceIqd": 30000, "wasPriceIqd": None})
-        self.assertIn("all pieces sold", cursor.statements[-1][0])
+        self.assertIn("all pieces sold", cursor.statements[-1][1])
 
     def test_too_many(self):
         with self.assertRaises(flash_sales.FlashLimit) as caught:

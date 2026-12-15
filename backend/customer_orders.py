@@ -46,7 +46,12 @@ from backend.customer_tiers import gold_free_delivery
 from backend.database import open_database
 from backend.delivery_fees import fee_for
 from backend.events import mark_event_lines
-from backend.flash_sales import FlashLimit, take_flash_pieces
+from backend.flash_sales import (
+    FlashLimit,
+    flash_pieces_text,
+    give_back_flash_pieces,
+    take_flash_pieces,
+)
 from backend.free_delivery import baghdad_today, free_delivery_for
 from backend.loyalty_points import earning_rate, plan_spending, points_for, settle_order
 from backend.observability import log_event
@@ -368,7 +373,12 @@ def take_from_stock(cursor, store_id: str, wanted: dict) -> list[dict]:
                     "color": color,
                     "quantity": quantity,
                     "priceIqd": price,
-                    **({"flashSale": True} if at_flash_price else {}),
+                    # Bought at the flash price: the sale, so a cancel gives the pieces back.
+                    **(
+                        {"flashSale": True, "flashSaleId": product["flashSale"].get("id")}
+                        if at_flash_price
+                        else {}
+                    ),
                     "photoUrl": photo_url(
                         f"/api/customer/stores/{store_id}/products/{product_id}"
                         f"/colors/{color}/photo",
@@ -764,6 +774,9 @@ def cancel_my_order(store_id: str, reference: str, customer: dict = Depends(requ
                     f"; not returned to stock: {lines_text(kept)}"
                     " (its product was deleted, or its sizes or colours changed)"
                 )
+            # Its flash sale pieces go back to their sales, for other customers.
+            flash_back = give_back_flash_pieces(cursor, store_id, order)
+            stock_note += flash_pieces_text(flash_back, "given back")
             # The Mooda points it used go back to the customer.
             returned = settle_order(
                 cursor, store_id, reference, {**order, "status": "Cancelled"}, customer["id"]
@@ -790,7 +803,11 @@ def cancel_my_order(store_id: str, reference: str, customer: dict = Depends(requ
                 cursor,
                 store_id,
                 reference,
-                {"status": "Cancelled", "cancelledAt": datetime.now(timezone.utc).isoformat()},
+                {
+                    "status": "Cancelled",
+                    "cancelledAt": datetime.now(timezone.utc).isoformat(),
+                    "flashPiecesBack": flash_back or None,
+                },
             )
 
 

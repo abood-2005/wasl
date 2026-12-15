@@ -915,6 +915,8 @@ window.moodaArabic = {
       "فعّل التحقق بخطوتين لنفسك أولاً، في الملف الشخصي.",
     "This order's coupon has been used up since, so it can't be reopened.":
       "استُنفد كوبون هذا الطلب منذ ذلك الحين، لذا لا يمكن إعادة فتحه.",
+    "This order's flash sale pieces were bought by other customers since, so it can't be reopened.":
+      "اشترى زبائن آخرون قطع العرض المؤقت الخاصة بهذا الطلب بعد إلغائه، لذا لا يمكن إعادة فتحه.",
     "Mooda has already paid you for this order, so its status can't change. Contact Mooda to change it.":
       "دفعت لك مودا مقابل هذا الطلب، لذا لا يمكن تغيير حالته. تواصل مع مودا لتغييرها.",
     "This order's first-order discount was used on another order since, so it can't be reopened.":
@@ -1334,6 +1336,10 @@ window.moodaArabic = {
     ["Invite reward {}", "مكافأة دعوة {1}"],
     ["Mooda points: {} used", "نقاط مودة: {1} مستخدمة"],
     ["{} returned to stock", "{1} عادت إلى المخزون"],
+    ["{} flash sale piece given back", "أُعيدت {1} قطعة إلى العرض المؤقت"],
+    ["{} flash sale pieces given back", "أُعيدت {1} قطع إلى العرض المؤقت"],
+    ["{} flash sale piece counted again", "احتُسبت {1} قطعة في العرض المؤقت مجدداً"],
+    ["{} flash sale pieces counted again", "احتُسبت {1} قطع في العرض المؤقت مجدداً"],
     ["{} taken from stock again", "{1} أُخذت من المخزون مجدداً"],
     ["not returned to stock: {} (its product was deleted, or its sizes or colours changed)", "لم تعد إلى المخزون: {1} (حُذف منتجها، أو تغيّرت مقاساته أو ألوانه)"],
     ["{} Mooda points given back to the customer", "أُعيدت {1} نقطة مودة إلى الزبون"],

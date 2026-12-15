@@ -12,6 +12,12 @@ While it runs, the seller can't change the price (store_products.update_product)
 
 Home's "Flash sale" row shows only while Mooda has it on (admin_flash_sales.py); the prices
 are the same either way.
+
+Each order line bought at a flash price keeps its sale (flashSaleId). Cancelling the order
+gives its pieces back to the sale (give_back_flash_pieces): to a sale still running, or to one
+that ended because its last pieces were ordered, which then runs again until its end time.
+The order keeps what it gave back (data.flashPiecesBack), and reopening it counts those pieces
+again (take_back_flash_pieces), or is refused when other customers have taken them since.
 """
 
 import logging
@@ -29,6 +35,8 @@ MIN_PERCENT = 5
 MAX_PERCENT = 90
 HOME_SWITCH = "flash_sales_home"
 MOST_AT_ONCE = 200
+# The end_reason of a sale whose last limited piece was ordered.
+ALL_SOLD = "all pieces sold"
 
 
 class FlashLimit(Exception):
@@ -258,14 +266,186 @@ def take_flash_pieces(cursor, store_id: str, product: dict, pieces: int) -> tupl
         cursor.execute(
             """
             UPDATE wasl_flash_sales
-            SET sold = %s, state = 'ended', ended_at = now(), end_reason = 'all pieces sold'
+            SET sold = %s, state = 'ended', ended_at = now(), end_reason = %s
             WHERE id = %s
             """,
-            (sold, sale_id),
+            (sold, ALL_SOLD, sale_id),
         )
         return price, restore((sale_id, original_price, original_was, price), product)
     cursor.execute("UPDATE wasl_flash_sales SET sold = %s WHERE id = %s", (sold, sale_id))
     return price, ({"flashSale": {**sale, "left": limit - sold}} if limit is not None else {})
+
+
+def order_flash_pieces(order: dict) -> dict[str, int]:
+    """{sale id: pieces} an order bought at flash sale prices (its lines' flashSaleId)."""
+    pieces: dict[str, int] = {}
+    for line in order.get("lines") or []:
+        if not isinstance(line, dict):
+            continue
+        sale_id, quantity = line.get("flashSaleId"), line.get("quantity")
+        if isinstance(sale_id, str) and type(quantity) is int and quantity > 0:
+            pieces[sale_id] = pieces.get(sale_id, 0) + quantity
+    return pieces
+
+
+def lock_order_sale(cursor, store_id: str, sale_id: str):
+    """For an order's pieces: the sale, locked after its product (as orders lock them), as
+    (product_id, state, quantity_limit, sold, ends_at, original_price, original_was,
+    flash_price, end_reason), and the product's (data, deleted_at); (None, None) when the
+    sale is gone."""
+    cursor.execute(
+        "SELECT product_id FROM wasl_flash_sales WHERE id = %s AND store_id = %s",
+        (sale_id, store_id),
+    )
+    found = cursor.fetchone()
+    if found is None:
+        return None, None
+    product = lock_product(cursor, store_id, found[0])
+    cursor.execute(
+        """
+        SELECT product_id, state, quantity_limit, sold, ends_at, original_price, original_was,
+               flash_price, end_reason
+        FROM wasl_flash_sales WHERE id = %s FOR UPDATE
+        """,
+        (sale_id,),
+    )
+    return cursor.fetchone(), product
+
+
+def show_left(cursor, store_id: str, product_id: str, data: dict, sale_id: str, left) -> None:
+    """The app's "only N left" for the product, when the product shows this sale."""
+    current = data.get("flashSale")
+    if left is not None and isinstance(current, dict) and current.get("id") == sale_id:
+        save_product(cursor, store_id, product_id, {"flashSale": {**current, "left": left}})
+
+
+def give_back_flash_pieces(cursor, store_id: str, order: dict) -> dict[str, int]:
+    """An order cancelled: its flash pieces go back to their sales, so other customers can buy
+    them. To a sale still running; or to one that ended because its last pieces were ordered,
+    which runs again (the flash price back) while its time lasts, if the product is still at
+    the price it went back to and has no other sale. Returns {sale id: pieces} given back
+    (data.flashPiecesBack); a sale that is over keeps them."""
+    back: dict[str, int] = {}
+    now = datetime.now(timezone.utc)
+    for sale_id, pieces in sorted(order_flash_pieces(order).items()):
+        sale, product = lock_order_sale(cursor, store_id, sale_id)
+        if sale is None or product is None:
+            continue
+        product_id, state, limit, sold, ends_at, original_price, _was, price, reason = sale
+        data, deleted_at = product
+        sold = max(sold - pieces, 0)
+        left = None if limit is None else limit - sold
+        if state == "running" and ends_at > now:
+            cursor.execute("UPDATE wasl_flash_sales SET sold = %s WHERE id = %s", (sold, sale_id))
+            show_left(cursor, store_id, product_id, data, sale_id, left)
+        elif (
+            state == "ended"
+            and reason == ALL_SOLD
+            and ends_at > now
+            and deleted_at is None
+            and type(price) is int
+            and data.get("priceIqd") == original_price
+            and not in_flash_sale(data)
+            and not other_sale(cursor, store_id, product_id, sale_id)
+        ):
+            cursor.execute(
+                """
+                UPDATE wasl_flash_sales
+                SET state = 'running', sold = %s, ended_at = NULL, end_reason = NULL
+                WHERE id = %s
+                """,
+                (sold, sale_id),
+            )
+            save_product(
+                cursor,
+                store_id,
+                product_id,
+                {
+                    "priceIqd": price,
+                    "wasPriceIqd": original_price,
+                    "flashSale": {
+                        "id": sale_id,
+                        "price": price,
+                        "endsAt": ends_at.astimezone(timezone.utc).isoformat(),
+                        "left": left,
+                    },
+                },
+            )
+        else:
+            continue
+        back[sale_id] = pieces
+    return back
+
+
+def other_sale(cursor, store_id: str, product_id: str, sale_id: str) -> bool:
+    """The product has another scheduled or running sale (a product has one at a time)."""
+    cursor.execute(
+        """
+        SELECT 1 FROM wasl_flash_sales
+        WHERE store_id = %s AND product_id = %s AND id <> %s
+          AND state IN ('scheduled', 'running')
+        """,
+        (store_id, product_id, sale_id),
+    )
+    return cursor.fetchone() is not None
+
+
+def pieces_back(order: dict) -> dict[str, int]:
+    """data.flashPiecesBack: what cancelling the order gave back to flash sales."""
+    back = order.get("flashPiecesBack")
+    if not isinstance(back, dict):
+        return {}
+    return {
+        sale_id: pieces
+        for sale_id, pieces in back.items()
+        if isinstance(sale_id, str) and type(pieces) is int and pieces > 0
+    }
+
+
+def take_back_flash_pieces(cursor, store_id: str, back: dict[str, int]) -> bool:
+    """A cancelled order reopened: the pieces its cancel gave back count again, and a running
+    sale whose last pieces they are ends. False when other customers have bought them since
+    (the order can't be reopened; the caller's error undoes any change)."""
+    for sale_id, pieces in sorted(back.items()):
+        sale, product = lock_order_sale(cursor, store_id, sale_id)
+        if sale is None:
+            continue
+        product_id, state, limit, sold, _ends, original_price, original_was, price, _r = sale
+        if limit is not None and sold + pieces > limit:
+            return False
+        sold += pieces
+        if state == "running" and limit is not None and sold >= limit:
+            cursor.execute(
+                """
+                UPDATE wasl_flash_sales
+                SET sold = %s, state = 'ended', ended_at = now(), end_reason = %s
+                WHERE id = %s
+                """,
+                (sold, ALL_SOLD, sale_id),
+            )
+            if product is not None:
+                changes = restore((sale_id, original_price, original_was, price), product[0])
+                save_product(cursor, store_id, product_id, changes)
+            continue
+        cursor.execute("UPDATE wasl_flash_sales SET sold = %s WHERE id = %s", (sold, sale_id))
+        if state == "running" and product is not None:
+            show_left(
+                cursor,
+                store_id,
+                product_id,
+                product[0],
+                sale_id,
+                None if limit is None else limit - sold,
+            )
+    return True
+
+
+def flash_pieces_text(back: dict[str, int], done: str) -> str:
+    """'; 3 flash sale pieces given back', for activity logs ('' when none)."""
+    count = sum(back.values())
+    if not count:
+        return ""
+    return f"; {count} flash sale {'piece' if count == 1 else 'pieces'} {done}"
 
 
 def due_sales(state: str, column: str) -> list[str]:

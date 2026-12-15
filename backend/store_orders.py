@@ -8,6 +8,12 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from backend.auth import require_permission
 from backend.database import open_database
 from backend.delivery_fees import GOVERNORATE_NAMES, fee_for
+from backend.flash_sales import (
+    flash_pieces_text,
+    give_back_flash_pieces,
+    pieces_back,
+    take_back_flash_pieces,
+)
 from backend.loyalty_points import settle_order
 from backend.observability import log_event
 from backend.permissions import Permission
@@ -300,6 +306,9 @@ PAID_BY_MOODA = (
     "Mooda has already paid you for this order, so its status can't change."
     " Contact Mooda to change it."
 )
+FLASH_PIECES_TAKEN = (
+    "This order's flash sale pieces were bought by other customers since, so it can't be reopened."
+)
 GOLD_DELIVERY_TAKEN = (
     "This order's free delivery (Mooda Gold) was used on another order of the same month"
     " since, so it can't be reopened."
@@ -427,6 +436,19 @@ def update_store_order_status(
                     else:
                         kept.append(pieces)
 
+            # Flash sale pieces: cancelling gives them back to their sales; reopening counts
+            # what the cancel gave back again (after the stock, so products lock in order).
+            flash_back: dict[str, int] = {}
+            flash_note = ""
+            if cancelling:
+                flash_back = give_back_flash_pieces(cursor, identity["store_id"], order)
+                flash_note = flash_pieces_text(flash_back, "given back")
+            elif reopening:
+                again = pieces_back(order)
+                if not take_back_flash_pieces(cursor, identity["store_id"], again):
+                    raise HTTPException(status_code=409, detail=FLASH_PIECES_TAKEN)
+                flash_note = flash_pieces_text(again, "counted again")
+
             now = datetime.now(timezone.utc).isoformat()
             cursor.execute(
                 """
@@ -452,6 +474,11 @@ def update_store_order_status(
                             ),
                         }
                         | ({"deliveredAt": now} if request.status == "Delivered" else {})
+                        | (
+                            {"flashPiecesBack": flash_back or None}
+                            if cancelling or reopening
+                            else {}
+                        )
                     ),
                     request.status == "Delivered",
                     request.status == "With courier",
@@ -491,7 +518,7 @@ def update_store_order_status(
                 cursor,
                 identity,
                 action,
-                f"{reference}: {old_status} → {request.status}{stock_note}{points_note}.",
+                f"{reference}: {old_status} → {request.status}{stock_note}{flash_note}{points_note}.",
             )
             log_event(
                 "order_status_changed",
