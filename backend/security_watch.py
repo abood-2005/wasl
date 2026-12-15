@@ -9,8 +9,8 @@ saved in wasl_security_alerts and emailed:
 - an admin signing in from an address that admin has not used before
 - one address getting 5 or more different emails wrong within 15 minutes (someone
   trying a list of accounts)
-- the app's hourly limit of sign-in codes for new numbers reached (backend/customer_auth.py:
-  someone may be asking for codes for many made-up numbers)
+- the app's hourly or daily limit of sign-in codes for new numbers reached
+  (backend/customer_auth.py: someone may be asking for codes for many made-up numbers)
 
 The same alert is not raised again within an hour, so a long attack sends a few emails,
 not hundreds.
@@ -182,19 +182,23 @@ def note_account_blocked(cursor, email: str, ip: str, country: str | None) -> li
     return alerts
 
 
-def note_codes_paused(cursor, limit: int) -> list:
-    """The app's sign-in codes for new numbers reached their hourly limit: the alert to send
-    (at most one an hour)."""
+def note_codes_paused(cursor, limit: int, period: str = "hour") -> list:
+    """The app's sign-in codes for new numbers reached their hourly or daily limit (period:
+    "hour" or "day"): the alert to send (at most one an hour for each)."""
+    hourly = period == "hour"
     alerts: list = []
     _raise_alert(
         cursor,
         alerts,
-        "sign-in-codes-paused",
-        "Sign-in code limit reached",
-        f"{limit} sign-in codes were asked for in the last hour, so new customers can't get a "
-        "code to sign up right now. Existing customers can still sign in. Someone may be "
-        "asking for codes for many made-up numbers. It clears by itself within the hour; to "
-        "allow more, raise CUSTOMER_CODES_PER_HOUR on Railway.",
+        "sign-in-codes-paused" if hourly else "sign-in-codes-paused-day",
+        "Sign-in code limit reached" if hourly else "Daily sign-in code limit reached",
+        f"{limit:,} sign-in codes were asked for in the last "
+        f"{'hour' if hourly else '24 hours'}, so new customers can't get a code to sign up "
+        "right now. Existing customers can still sign in. Someone may be asking for codes "
+        "for many made-up numbers. It clears by itself "
+        f"{'within the hour' if hourly else 'as the oldest codes pass 24 hours'}; to allow "
+        f"more, raise {'CUSTOMER_CODES_PER_HOUR' if hourly else 'CUSTOMER_CODES_PER_DAY'} "
+        "on Railway.",
     )
     return alerts
 

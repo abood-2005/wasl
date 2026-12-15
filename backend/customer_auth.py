@@ -59,6 +59,9 @@ IP_LIMIT = 30
 # with made-up numbers can't stop existing customers signing in; reaching it alerts the admin
 # (backend/security_watch.py).
 ALL_CODES_PER_HOUR = int(os.getenv("CUSTOMER_CODES_PER_HOUR", "300"))
+# The same over the last 24 hours, so codes asked for slowly, just under the hourly limit
+# every hour, can't add up to a big bill in a day.
+ALL_CODES_PER_DAY = int(os.getenv("CUSTOMER_CODES_PER_DAY", "1500"))
 # A phone stays signed in until it goes this long without using the app, or signs out.
 IDLE_DAYS = 90
 
@@ -243,8 +246,10 @@ def request_code(request: CodeRequest, http_request: Request):
     if code is None:
         raise HTTPException(status_code=503, detail="Sign-in by phone isn't available yet.")
 
-    # The alert when the hourly limit for new numbers is reached (sent after it is saved).
-    paused_alerts: list | None = None
+    # When a limit for new numbers is reached: "hour" or "day", and its alert (sent after it
+    # is saved).
+    paused: str | None = None
+    paused_alerts: list = []
     with open_database() as connection:
         with connection.cursor() as cursor:
             # One request per phone at a time, so two quick taps can't both pass the checks.
@@ -290,14 +295,23 @@ def request_code(request: CodeRequest, http_request: Request):
                 )
             if account is None:
                 cursor.execute(
-                    "SELECT count(*) FROM wasl_customer_code_requests"
-                    " WHERE at > now() - interval '1 hour'"
+                    """
+                    SELECT count(*) FILTER (WHERE at > now() - interval '1 hour'), count(*)
+                    FROM wasl_customer_code_requests
+                    WHERE at > now() - interval '1 day'
+                    """
                 )
-                if cursor.fetchone()[0] >= ALL_CODES_PER_HOUR:
+                last_hour, last_day = cursor.fetchone()
+                if last_hour >= ALL_CODES_PER_HOUR:
+                    paused = "hour"
+                elif last_day >= ALL_CODES_PER_DAY:
+                    paused = "day"
+                if paused:
                     # Saved with this transaction; the refusal comes after it commits.
-                    paused_alerts = note_codes_paused(cursor, ALL_CODES_PER_HOUR)
+                    limit = ALL_CODES_PER_HOUR if paused == "hour" else ALL_CODES_PER_DAY
+                    paused_alerts = note_codes_paused(cursor, limit, paused)
 
-            if paused_alerts is None:
+            if paused is None:
                 send_code(phone, request.channel, code)
                 cursor.execute(
                     "INSERT INTO wasl_customer_code_requests (phone, ip) VALUES (%s, %s)",
@@ -318,13 +332,17 @@ def request_code(request: CodeRequest, http_request: Request):
                     (phone, code_hash(phone, code), request.channel, CODE_MINUTES),
                 )
 
-    if paused_alerts is not None:
+    if paused is not None:
         send_alerts(paused_alerts)
-        log_event("sign_in_codes_paused", "Hourly limit of sign-in codes reached")
+        log_event(
+            "sign_in_codes_paused",
+            f"{'Hourly' if paused == 'hour' else 'Daily'} limit of sign-in codes reached",
+            period=paused,
+        )
         raise HTTPException(
             status_code=429,
-            detail="Too many sign-in codes right now. Try again in a few minutes.",
-            headers={"Retry-After": "600"},
+            detail="Too many sign-in codes right now. Try again later.",
+            headers={"Retry-After": "600" if paused == "hour" else "3600"},
         )
     log_event("sign_in_code_sent", "Sign-in code sent", actor="customer", channel=request.channel)
     return {"phone": phone, "resendAfterSeconds": RESEND_SECONDS}

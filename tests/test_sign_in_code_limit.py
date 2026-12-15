@@ -1,4 +1,4 @@
-"""The hourly limit of sign-in codes for all numbers together: numbers with a Mooda account
+"""The hourly and daily limits of sign-in codes for all numbers together: numbers with a Mooda account
 skip it, so made-up numbers can't use it up and stop existing customers signing in; reaching
 it alerts the admin (backend/customer_auth.py request_code, backend/security_watch.py)."""
 
@@ -49,6 +49,7 @@ def ask(database):
         mock.patch.object(customer_auth, "send_code") as send_code,
         mock.patch.object(customer_auth, "send_alerts") as send_alerts,
         mock.patch.object(customer_auth, "ALL_CODES_PER_HOUR", 300),
+        mock.patch.object(customer_auth, "ALL_CODES_PER_DAY", 1500),
     ):
         try:
             result = customer_auth.request_code(
@@ -76,7 +77,7 @@ class SharedLimitTests(unittest.TestCase):
         )
 
     def test_a_new_number_under_it_gets_a_code(self):
-        database = Database([None, OWN_LIMITS, (299,)])
+        database = Database([None, OWN_LIMITS, (299, 1499)])
         result, send_code, _alerts = ask(database)
         self.assertIsInstance(result, dict)
         send_code.assert_called_once()
@@ -84,7 +85,7 @@ class SharedLimitTests(unittest.TestCase):
     def test_reaching_it_refuses_new_numbers_and_alerts(self):
         # No account, 300 codes this hour: no code, and the admin is told (the alert is
         # saved with the request's transaction, which commits before the refusal).
-        database = Database([None, OWN_LIMITS, (300,), (7,)])
+        database = Database([None, OWN_LIMITS, (300, 900), (7,)])
         result, send_code, send_alerts = ask(database)
         self.assertIsInstance(result, HTTPException)
         self.assertEqual(result.status_code, 429)
@@ -99,10 +100,26 @@ class SharedLimitTests(unittest.TestCase):
 
     def test_one_alert_an_hour(self):
         # Already alerted within the hour: the insert returns nothing, nothing is emailed.
-        database = Database([None, OWN_LIMITS, (300,), None])
+        database = Database([None, OWN_LIMITS, (300, 900), None])
         result, _send_code, send_alerts = ask(database)
         self.assertEqual(result.status_code, 429)
         send_alerts.assert_called_once_with([])
+
+    def test_the_daily_limit(self):
+        # Under 300 this hour, but 1,500 in the last 24 hours: refused, with its own alert.
+        database = Database([None, OWN_LIMITS, (40, 1500), (8,)])
+        result, send_code, send_alerts = ask(database)
+        self.assertEqual(result.status_code, 429)
+        self.assertEqual(result.headers["Retry-After"], "3600")
+        send_code.assert_not_called()
+        (alerts,) = send_alerts.call_args.args
+        self.assertEqual(alerts[0]["title"], "Daily sign-in code limit reached")
+        self.assertIn("CUSTOMER_CODES_PER_DAY", alerts[0]["details"])
+        (saved,) = database.ran("INSERT INTO wasl_security_alerts")
+        self.assertEqual(saved["key"], "sign-in-codes-paused-day")
+        # Existing customers skip it too.
+        result, send_code, _alerts = ask(Database([(False,), OWN_LIMITS]))
+        send_code.assert_called_once()
 
     def test_a_blocked_number_still_gets_no_code(self):
         result, send_code, _alerts = ask(Database([(True,)]))
