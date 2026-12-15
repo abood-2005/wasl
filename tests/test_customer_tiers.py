@@ -199,7 +199,7 @@ class AdminTests(unittest.TestCase):
                 return mock.MagicMock(__enter__=lambda _self: cursor, __exit__=lambda *_args: False)
 
         opened = mock.MagicMock(__enter__=lambda _self: Connection(), __exit__=lambda *_args: False)
-        request = admin_points.ValuesRequest(**values)
+        request = admin_points.ValuesRequest(**{"pointsPer1000Iqd": 5, **values})
         with (
             mock.patch.object(admin_points, "open_database", return_value=opened),
             mock.patch.object(admin_points, "log_event"),
@@ -208,9 +208,15 @@ class AdminTests(unittest.TestCase):
         return result, cursor
 
     def test_each_tiers_value_is_saved(self):
-        result, cursor = self.save(bronze=10, silver=15, gold=25)
-        self.assertEqual(result, {"values": {"bronze": 10, "silver": 15, "gold": 25}})
-        ((sql, rows),) = cursor.statements
+        result, cursor = self.save(pointsPer1000Iqd=8, bronze=10, silver=15, gold=25)
+        self.assertEqual(
+            result,
+            {"values": {"bronze": 10, "silver": 15, "gold": 25}, "pointsPer1000Iqd": 8},
+        )
+        (sql, rows), (earning_sql, earning) = cursor.statements
+        self.assertIn("INSERT INTO wasl_points_earning", earning_sql)
+        self.assertIn("ON CONFLICT (only_row) DO UPDATE", earning_sql)
+        self.assertEqual(earning, (8, "admin@mooda"))
         self.assertIn("ON CONFLICT (tier) DO UPDATE", sql)
         self.assertEqual(
             rows,
@@ -229,7 +235,34 @@ class AdminTests(unittest.TestCase):
     def test_values_from_1_to_1000(self):
         for wrong in (0, 1001, "12", 12.5):
             with self.assertRaises(ValidationError):
-                admin_points.ValuesRequest(bronze=wrong, silver=20, gold=30)
+                admin_points.ValuesRequest(pointsPer1000Iqd=5, bronze=wrong, silver=20, gold=30)
+
+    def test_points_per_1000_iqd_from_1_to_100(self):
+        for wrong in (0, 101, "5", None):
+            with self.assertRaises(ValidationError):
+                admin_points.ValuesRequest(pointsPer1000Iqd=wrong, bronze=10, silver=20, gold=30)
+
+
+class EarningTests(unittest.TestCase):
+    def test_the_admins_rate(self):
+        cursor = Cursor({"FROM wasl_points_earning": (8,)})
+        self.assertEqual(loyalty_points.earning_rate(cursor), 8)
+        # 100,000 IQD of products at 8 per 1,000: 800 points.
+        self.assertEqual(loyalty_points.points_for(100_000, 8), 800)
+
+    def test_five_until_the_admin_sets_it(self):
+        self.assertEqual(loyalty_points.earning_rate(Cursor({})), 5)
+        self.assertEqual(loyalty_points.points_for(100_000), 500)
+
+    def test_rating_an_order_uses_the_rate(self):
+        from pathlib import Path
+
+        source = (Path(__file__).resolve().parents[1] / "backend" / "customer_orders.py").read_text(
+            "utf-8"
+        )
+        self.assertIn(
+            'earned = points_for(order.get("productValueIqd") or 0, earning_rate(cursor))', source
+        )
 
 
 if __name__ == "__main__":

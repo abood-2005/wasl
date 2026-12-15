@@ -40,6 +40,7 @@ export class PointsView {
     for (const tier of ["bronze", "silver", "gold"]) {
       this.valuesForm.elements[tier].value = String(result.values?.[tier] ?? "");
     }
+    this.valuesForm.elements.pointsPer1000Iqd.value = String(result.pointsPer1000Iqd ?? "");
     this.body.replaceChildren();
     for (const store of result.stores) {
       const row = this.body.insertRow();
@@ -70,14 +71,19 @@ export class PointsView {
       this.summary.classList.add("error");
       return;
     }
+    const earn = Number(form.elements.pointsPer1000Iqd.value);
     const button = form.querySelector("button");
     button.disabled = true;
     try {
-      await apiRequest("/api/admin/points/values", { method: "PUT", body: values });
+      await apiRequest("/api/admin/points/values", {
+        method: "PUT",
+        body: { pointsPer1000Iqd: earn, ...values }
+      });
       this.summary.classList.remove("error");
       this.summary.textContent =
-        `Saved: a point is worth ${iqd(values.bronze)} for Bronze, ${iqd(values.silver)} ` +
-        `for Silver and ${iqd(values.gold)} for Gold, from the next order.`;
+        `Saved: ${earn} ${earn === 1 ? "point" : "points"} for each 1,000 IQD; a point is worth ` +
+        `${iqd(values.bronze)} for Bronze, ${iqd(values.silver)} for Silver and ` +
+        `${iqd(values.gold)} for Gold.`;
     } catch (error) {
       this.summary.textContent = error.message || "Could not save the point values.";
       this.summary.classList.add("error");

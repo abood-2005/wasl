@@ -5,9 +5,11 @@ discount, how many points customers hold, and what a point is worth in each cust
 GET /api/admin/points                     Every store and its share; the points customers
                                           hold now and what they are worth (each at their
                                           tier's value); each tier's IQD per point.
-PUT /api/admin/points/values              {"bronze", "silver", "gold"}: IQD per point, 1 to
-                                          1,000, each tier at least the one below. Used from
-                                          the next order on, on every point the customer has.
+PUT /api/admin/points/values              {"pointsPer1000Iqd", "bronze", "silver", "gold"}:
+                                          points earned per 1,000 IQD (1 to 100, on orders
+                                          rated from now on), and IQD per point, 1 to 1,000,
+                                          each tier at least the one below (from the next
+                                          order on, on every point the customer has).
 PUT /api/admin/points/stores/{store_id}   {"storeSharePercent": 0 | 50 | 100}: the part of
                                           the points discount the store pays from now on
                                           (Mooda pays the rest). Orders already placed keep
@@ -23,6 +25,7 @@ from backend import customer_tiers
 from backend.admin_activity import record_admin_activity
 from backend.auth import require_admin
 from backend.database import open_database
+from backend.loyalty_points import MOST_POINTS_PER_1000_IQD, earning_rate
 from backend.observability import log_event
 
 router = APIRouter(prefix="/api/admin/points", tags=["admin"])
@@ -42,6 +45,7 @@ PointValue = Annotated[int, Field(strict=True, ge=1, le=customer_tiers.MOST_IQD_
 class ValuesRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
+    pointsPer1000Iqd: Annotated[int, Field(strict=True, ge=1, le=MOST_POINTS_PER_1000_IQD)]
     bronze: PointValue
     silver: PointValue
     gold: PointValue
@@ -75,6 +79,7 @@ def get_points(_admin: str = Depends(require_admin)):
             )
             held = cursor.fetchall()
             values = customer_tiers.point_values(cursor)
+            per_1000_iqd = earning_rate(cursor)
     return {
         "stores": stores,
         "heldPoints": sum(int(points) for points, _delivered in held),
@@ -84,6 +89,7 @@ def get_points(_admin: str = Depends(require_admin)):
         ),
         "customers": len(held),
         "values": values,
+        "pointsPer1000Iqd": per_1000_iqd,
         "tierOrders": {tier: needed for tier, needed in customer_tiers.TIERS},
     }
 
@@ -95,7 +101,7 @@ def set_point_values(request: ValuesRequest, admin: str = Depends(require_admin)
             status_code=422,
             detail="A higher tier's points must be worth at least the tier below.",
         )
-    values = request.model_dump()
+    values = request.model_dump(exclude={"pointsPer1000Iqd"})
     with open_database() as connection:
         with connection.cursor() as cursor:
             cursor.executemany(
@@ -109,14 +115,26 @@ def set_point_values(request: ValuesRequest, admin: str = Depends(require_admin)
                 """,
                 [(tier, values[tier], admin) for tier in customer_tiers.ORDER],
             )
+            cursor.execute(
+                """
+                INSERT INTO wasl_points_earning (only_row, points_per_1000_iqd, changed_by)
+                VALUES (true, %s, %s)
+                ON CONFLICT (only_row) DO UPDATE SET
+                    points_per_1000_iqd = EXCLUDED.points_per_1000_iqd,
+                    changed_at = now(),
+                    changed_by = EXCLUDED.changed_by
+                """,
+                (request.pointsPer1000Iqd, admin),
+            )
     log_event(
         "point_values_changed",
         "Mooda point values changed",
+        pointsPer1000Iqd=request.pointsPer1000Iqd,
         bronze=request.bronze,
         silver=request.silver,
         gold=request.gold,
     )
-    return {"values": values}
+    return {"values": values, "pointsPer1000Iqd": request.pointsPer1000Iqd}
 
 
 @router.put("/stores/{store_id}")

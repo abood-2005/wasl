@@ -1,9 +1,10 @@
 """Mooda points: customers earn points on delivered orders they rate, and spend them as a
 discount on later orders.
 
-Earning: 5 points for each 1,000 IQD of the products' price the customer paid (after any
+Earning: points for each 1,000 IQD of the products' price the customer paid (after any
 coupon or points discount; never the delivery fee), given when they rate the delivered
-order (backend/customer_orders.py, rate_my_order). A 50,000 IQD order earns 250 points.
+order (backend/customer_orders.py, rate_my_order). How many is set on the admin site
+(wasl_points_earning, migration 0085; 5 at first): at 5, a 50,000 IQD order earns 250.
 
 Spending: each point is worth the IQD of the customer's tier (backend/customer_tiers.py,
 set on the admin site; Bronze 10 IQD at first) off. At checkout the customer can use their points; as many
@@ -28,16 +29,25 @@ from fastapi import HTTPException
 
 from backend import customer_tiers
 
+# Points per 1,000 IQD before the admin changes it, and the most the admin may set.
 POINTS_PER_1000_IQD = 5
+MOST_POINTS_PER_1000_IQD = 100
 # A point's worth before tiers, and Bronze's first value (backend/customer_tiers.py).
 IQD_PER_POINT = 10
 # The coupon and the points together: at most this part of the products' price.
 MOST_DISCOUNT_PERCENT = 50
 
 
-def points_for(value_iqd: int) -> int:
+def points_for(value_iqd: int, per_1000_iqd: int = POINTS_PER_1000_IQD) -> int:
     """The points an order of `value_iqd` (its products, after discounts) earns."""
-    return max(0, int(value_iqd)) * POINTS_PER_1000_IQD // 1000
+    return max(0, int(value_iqd)) * per_1000_iqd // 1000
+
+
+def earning_rate(cursor) -> int:
+    """Points per 1,000 IQD, as set on the admin site."""
+    cursor.execute("SELECT points_per_1000_iqd FROM wasl_points_earning")
+    row = cursor.fetchone()
+    return int(row[0]) if row else POINTS_PER_1000_IQD
 
 
 def lock_balance(cursor, customer_id: str) -> int:

@@ -14,7 +14,7 @@ import StarPicker from '@/components/star-picker';
 import UndoNotice from '@/components/undo-notice';
 import { fetchCheckoutInfo, type Governorate } from '@/data/checkout-api';
 import { COLOR_LABELS } from '@/data/colors';
-import { pointsFor } from '@/data/points-api';
+import { fetchPoints, pointsFor } from '@/data/points-api';
 import { sizeLabel } from '@/data/size-labels';
 import { orderProblem } from '@/orders/order-problems';
 import { choiceLabel } from '@/orders/exchange-text';
@@ -517,8 +517,23 @@ function RateOrder({ order }: { order: Order }) {
     (line, index) => order.lines.findIndex((other) => other.productId === line.productId) === index,
   );
   const photoProduct = products.length === 1 ? products[0].productId : chosenPhotoProduct;
-  // Mooda points for rating it: 5 for each 1,000 IQD of the products' price paid.
-  const earns = pointsFor(order.total - order.deliveryFee);
+  // Mooda points for rating it, for the products' price paid: the points per 1,000 IQD come
+  // from the API (set on the admin site); none are shown until they're known.
+  const { customer } = useAuth();
+  const [perThousand, setPerThousand] = useState<number | null>(null);
+  useEffect(() => {
+    if (!customer) return;
+    let current = true;
+    fetchPoints(customer.token)
+      .then((info) => {
+        if (current) setPerThousand(info.pointsPer1000Iqd);
+      })
+      .catch(() => {});
+    return () => {
+      current = false;
+    };
+  }, [customer]);
+  const earns = perThousand === null ? 0 : pointsFor(order.total - order.deliveryFee, perThousand);
   // With a photo, the product it is of must be known before sending.
   const ready = storeStars > 0 && !sending && (photo === null || photoProduct !== null);
 

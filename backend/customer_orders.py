@@ -48,7 +48,7 @@ from backend.delivery_fees import fee_for
 from backend.events import mark_event_lines
 from backend.flash_sales import FlashLimit, take_flash_pieces
 from backend.free_delivery import baghdad_today, free_delivery_for
-from backend.loyalty_points import plan_spending, points_for, settle_order
+from backend.loyalty_points import earning_rate, plan_spending, points_for, settle_order
 from backend.observability import log_event
 from backend.photo_store import forget, save_now
 from backend.rating_photos import Base64Photo, read_rating_photo, save_rating_photo
@@ -902,7 +902,7 @@ def rate_my_order(
                 if photo_product is not None:
                     rating["photoProduct"] = photo_product
             # Mooda points for the products' price the customer paid.
-            earned = points_for(order.get("productValueIqd") or 0)
+            earned = points_for(order.get("productValueIqd") or 0, earning_rate(cursor))
             change = {"rating": rating, "pointsEarned": earned}
             settle_order(cursor, store_id, reference, {**order, **change}, customer["id"])
             record_customer_activity(

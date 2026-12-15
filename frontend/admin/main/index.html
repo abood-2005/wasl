@@ -683,15 +683,17 @@
           <p id="points-summary" role="status"></p>
           <form id="point-values-form" class="point-values">
             <p>
-              What one point is worth in each customer tier. Tiers come from delivered app
-              orders: Bronze from 1, Silver from 3, Gold from 7 (Gold also gets one free delivery
-              a month, paid by Mooda). A new value counts from the next order, on all the points
-              customers hold.
+              How many points customers earn for each 1,000 IQD of products when they rate a
+              delivered order (from the next rated order on), and what one point is worth in each
+              customer tier. Tiers come from delivered app orders: Bronze from 1, Silver from 3,
+              Gold from 7 (Gold also gets one free delivery a month, paid by Mooda). A new worth
+              counts from the next order, on all the points customers hold.
             </p>
+            <label>Points per 1,000 IQD <input name="pointsPer1000Iqd" type="number" min="1" max="100" step="1" required /></label>
             <label>Bronze (IQD per point) <input name="bronze" type="number" min="1" max="1000" step="1" required /></label>
             <label>Silver (IQD per point) <input name="silver" type="number" min="1" max="1000" step="1" required /></label>
             <label>Gold (IQD per point) <input name="gold" type="number" min="1" max="1000" step="1" required /></label>
-            <button class="table-action" type="submit">Save point values</button>
+            <button class="table-action" type="submit">Save points</button>
           </form>
           <div class="table-scroll">
             <table class="data-table">
