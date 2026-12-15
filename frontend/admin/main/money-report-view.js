@@ -53,10 +53,14 @@ export function periodName(key) {
   })}`;
 }
 
-// One CSV field: quoted when it holds a comma, quote or line break.
+// One CSV field: quoted when it holds a comma, quote or line break. Text Excel would run as a
+// formula (a seller's product or store name starting with =, +, -, @, a tab or a line break,
+// such as =HYPERLINK(...)) gets a ' in front, so Excel shows it as plain text. Numbers stay
+// numbers.
 export function csvField(value) {
-  const text = String(value ?? "");
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  let text = String(value ?? "");
+  if (typeof value === "string" && /^[=+\-@\t\r\n]/.test(text)) text = `'${text}`;
+  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 export function moneyReportCsv(months, by = "month") {
