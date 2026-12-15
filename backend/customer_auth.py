@@ -40,6 +40,7 @@ from backend.otpiq import OtpiqError
 from backend.otpiq import configured as otpiq_configured
 from backend.otpiq import send_code as send_otpiq_code
 from backend.photo_store import forget
+from backend.security_watch import note_codes_paused, send_alerts
 from backend.whatsapp import WhatsAppError
 from backend.whatsapp import configured as whatsapp_configured
 from backend.whatsapp import send_code as send_whatsapp_code
@@ -53,7 +54,10 @@ RESEND_SECONDS = 60
 PHONE_LIMIT = 10
 IP_LIMIT = 30
 # Every code sent in the last hour, all phones together: WhatsApp messages cost money,
-# so this caps what someone with many internet addresses can make Mooda send.
+# so this caps what someone with many internet addresses can make Mooda send. Numbers that
+# already have a Mooda account skip it (their own limits above still count), so using it up
+# with made-up numbers can't stop existing customers signing in; reaching it alerts the admin
+# (backend/security_watch.py).
 ALL_CODES_PER_HOUR = int(os.getenv("CUSTOMER_CODES_PER_HOUR", "300"))
 # A phone stays signed in until it goes this long without using the app, or signs out.
 IDLE_DAYS = 90
@@ -239,6 +243,8 @@ def request_code(request: CodeRequest, http_request: Request):
     if code is None:
         raise HTTPException(status_code=503, detail="Sign-in by phone isn't available yet.")
 
+    # The alert when the hourly limit for new numbers is reached (sent after it is saved).
+    paused_alerts: list | None = None
     with open_database() as connection:
         with connection.cursor() as cursor:
             # One request per phone at a time, so two quick taps can't both pass the checks.
@@ -246,13 +252,15 @@ def request_code(request: CodeRequest, http_request: Request):
                 "SELECT pg_advisory_xact_lock(hashtext(%s))", (f"customer-code:{phone}",)
             )
             forget_old_codes(cursor)
-            # Checked before sending, so a blocked number costs no code.
+            # Checked before sending, so a blocked number costs no code. A number with an
+            # account skips the hourly limit for all numbers below.
             cursor.execute(
-                "SELECT 1 FROM wasl_customers"
-                " WHERE phone = %s AND deleted_at IS NULL AND blocked_at IS NOT NULL",
+                "SELECT blocked_at IS NOT NULL FROM wasl_customers"
+                " WHERE phone = %s AND deleted_at IS NULL",
                 (phone,),
             )
-            if cursor.fetchone() is not None:
+            account = cursor.fetchone()
+            if account is not None and account[0]:
                 raise HTTPException(status_code=403, detail=BLOCKED)
             cursor.execute(
                 """
@@ -280,37 +288,44 @@ def request_code(request: CodeRequest, http_request: Request):
                     detail="Too many codes asked for. Try again later.",
                     headers={"Retry-After": "3600"},
                 )
-            cursor.execute(
-                "SELECT count(*) FROM wasl_customer_code_requests"
-                " WHERE at > now() - interval '1 hour'"
-            )
-            if cursor.fetchone()[0] >= ALL_CODES_PER_HOUR:
-                log_event("sign_in_codes_paused", "Hourly limit of sign-in codes reached")
-                raise HTTPException(
-                    status_code=429,
-                    detail="Too many sign-in codes right now. Try again in a few minutes.",
-                    headers={"Retry-After": "600"},
+            if account is None:
+                cursor.execute(
+                    "SELECT count(*) FROM wasl_customer_code_requests"
+                    " WHERE at > now() - interval '1 hour'"
+                )
+                if cursor.fetchone()[0] >= ALL_CODES_PER_HOUR:
+                    # Saved with this transaction; the refusal comes after it commits.
+                    paused_alerts = note_codes_paused(cursor, ALL_CODES_PER_HOUR)
+
+            if paused_alerts is None:
+                send_code(phone, request.channel, code)
+                cursor.execute(
+                    "INSERT INTO wasl_customer_code_requests (phone, ip) VALUES (%s, %s)",
+                    (phone, ip),
+                )
+                # A new code replaces the last one, and its tries start again.
+                cursor.execute(
+                    """
+                    INSERT INTO wasl_customer_codes (phone, code_hash, channel, expires_at)
+                    VALUES (%s, %s, %s, now() + make_interval(mins => %s))
+                    ON CONFLICT (phone) DO UPDATE SET
+                        code_hash = EXCLUDED.code_hash,
+                        channel = EXCLUDED.channel,
+                        attempts = 0,
+                        sent_at = now(),
+                        expires_at = EXCLUDED.expires_at
+                    """,
+                    (phone, code_hash(phone, code), request.channel, CODE_MINUTES),
                 )
 
-            send_code(phone, request.channel, code)
-            cursor.execute(
-                "INSERT INTO wasl_customer_code_requests (phone, ip) VALUES (%s, %s)", (phone, ip)
-            )
-            # A new code replaces the last one, and its tries start again.
-            cursor.execute(
-                """
-                INSERT INTO wasl_customer_codes (phone, code_hash, channel, expires_at)
-                VALUES (%s, %s, %s, now() + make_interval(mins => %s))
-                ON CONFLICT (phone) DO UPDATE SET
-                    code_hash = EXCLUDED.code_hash,
-                    channel = EXCLUDED.channel,
-                    attempts = 0,
-                    sent_at = now(),
-                    expires_at = EXCLUDED.expires_at
-                """,
-                (phone, code_hash(phone, code), request.channel, CODE_MINUTES),
-            )
-
+    if paused_alerts is not None:
+        send_alerts(paused_alerts)
+        log_event("sign_in_codes_paused", "Hourly limit of sign-in codes reached")
+        raise HTTPException(
+            status_code=429,
+            detail="Too many sign-in codes right now. Try again in a few minutes.",
+            headers={"Retry-After": "600"},
+        )
     log_event("sign_in_code_sent", "Sign-in code sent", actor="customer", channel=request.channel)
     return {"phone": phone, "resendAfterSeconds": RESEND_SECONDS}
 
