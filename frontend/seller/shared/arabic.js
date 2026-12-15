@@ -912,6 +912,8 @@ window.moodaArabic = {
       "فعّل التحقق بخطوتين لنفسك أولاً، في الملف الشخصي.",
     "This order's coupon has been used up since, so it can't be reopened.":
       "استُنفد كوبون هذا الطلب منذ ذلك الحين، لذا لا يمكن إعادة فتحه.",
+    "Mooda has already paid you for this order, so its status can't change. Contact Mooda to change it.":
+      "دفعت لك مودا مقابل هذا الطلب، لذا لا يمكن تغيير حالته. تواصل مع مودا لتغييرها.",
     "This order's first-order discount was used on another order since, so it can't be reopened.":
       "استُخدم خصم الطلب الأول لهذا الطلب في طلب آخر منذ ذلك الحين، لذا لا يمكن إعادة فتحه.",
     "This order's free delivery (Mooda Gold) was used on another order of the same month since, so it can't be reopened.":

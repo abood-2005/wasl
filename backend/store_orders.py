@@ -296,6 +296,10 @@ STEPS = ("New", "Confirmed", "With courier", "Delivered")
 FIRST_ORDER_TAKEN = (
     "This order's first-order discount was used on another order since, so it can't be reopened."
 )
+PAID_BY_MOODA = (
+    "Mooda has already paid you for this order, so its status can't change."
+    " Contact Mooda to change it."
+)
 GOLD_DELIVERY_TAKEN = (
     "This order's free delivery (Mooda Gold) was used on another order of the same month"
     " since, so it can't be reopened."
@@ -329,7 +333,7 @@ def update_store_order_status(
 
             cursor.execute(
                 """
-                SELECT data, customer_id, coupon_id FROM wasl_orders
+                SELECT data, customer_id, coupon_id, mooda_payout_id FROM wasl_orders
                 WHERE store_id = %s AND reference = %s
                   AND deleted_at IS NULL
                 FOR UPDATE
@@ -340,13 +344,20 @@ def update_store_order_status(
             if row is None:
                 raise HTTPException(status_code=404, detail="Order not found.")
 
-            order, customer_id, coupon_id = row
+            order, customer_id, coupon_id, payout_id = row
             old_status = order.get("status")
             if old_status not in ("New", "Confirmed", "With courier", "Delivered", "Cancelled"):
                 raise HTTPException(status_code=409, detail="Order status is invalid.")
 
             if old_status == request.status:
                 return {"reference": reference, **order}
+            # Mooda has paid the store its part of this order (a coupon, points or free
+            # delivery Mooda pays; backend/admin_coupons.py pay_store). Changing the status now
+            # would give the customer the coupon and points back and put the stock back after
+            # the money went, so the order stays as it is. Mooda can undo the payment on the
+            # admin site; the order is then owed again and can change.
+            if payout_id is not None:
+                raise HTTPException(status_code=409, detail=PAID_BY_MOODA)
             exchange = (order.get("exchange") or {}).get("status")
             if exchange == "requested":
                 raise HTTPException(

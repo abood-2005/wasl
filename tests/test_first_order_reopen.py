@@ -36,7 +36,7 @@ class Database:
 
             def fetchone(self):
                 if "FROM wasl_orders" in self.last and "FOR UPDATE" in self.last:
-                    return (dict(ORDER), "c1", database.coupon_id)
+                    return (dict(ORDER), "c1", database.coupon_id, None)
                 if "wasl_coupon_uses" in self.last:
                     return (None, None, 0, 0)
                 if "wasl_first_order_taken" in self.last:

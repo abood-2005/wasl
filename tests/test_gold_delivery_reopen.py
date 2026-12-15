@@ -39,7 +39,7 @@ class Database:
 
             def fetchone(self):
                 if "FROM wasl_orders" in self.last and "FOR UPDATE" in self.last:
-                    return (dict(database.order), "c1", None)
+                    return (dict(database.order), "c1", None, None)
                 if "wasl_gold_delivery_taken" in self.last:
                     return (database.taken,)
                 raise Past

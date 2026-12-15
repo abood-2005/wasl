@@ -109,7 +109,7 @@ class RequestTests(unittest.TestCase):
 class StoreStatusTests(unittest.TestCase):
     def change(self, exchange, to="With courier"):
         order = delivered(exchange={"status": exchange})
-        database = PretendDatabase(one=[("s1",), (order, "c1", None)])
+        database = PretendDatabase(one=[("s1",), (order, "c1", None, None)])
         with mock.patch.object(store_orders, "open_database", database.open):
             with self.assertRaises(HTTPException) as caught:
                 store_orders.update_store_order_status(
