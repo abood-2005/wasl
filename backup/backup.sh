@@ -3,7 +3,8 @@
 # database into one file, uploaded to the Cloudflare R2 bucket as
 # <BACKUP_PREFIX>/<date and time>.dump, with its receipt <date and time>.receipt (every
 # table's row count and the file's fingerprint, see receipt.sh). Then it exits; Railway
-# starts it again tomorrow. With BACKUP_AGE_RECIPIENT set, the file is encrypted first.
+# starts it again tomorrow. The file is always encrypted first: without BACKUP_AGE_RECIPIENT
+# no backup is made at all (the job fails, so Railway shows it), never an unencrypted one.
 #
 # Variables (set on the Railway service):
 #   DATABASE_URL          ${{Postgres.DATABASE_URL}} (the private address, inside Railway)
@@ -17,13 +18,20 @@
 set -eu
 . "$(dirname "$0")/receipt.sh"
 
-for name in DATABASE_URL BACKUP_PREFIX R2_BUCKET R2_ENDPOINT R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY; do
+for name in DATABASE_URL BACKUP_PREFIX R2_BUCKET R2_ENDPOINT R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY \
+    BACKUP_AGE_RECIPIENT; do
   eval "value=\${$name:-}"
   if [ -z "$value" ]; then
     echo "Backup not made: $name is not set." >&2
     exit 1
   fi
 done
+# Checked before the dump, so a wrong key costs no database work.
+case "$BACKUP_AGE_RECIPIENT" in
+  age1*) ;;
+  *) echo "Backup not made: BACKUP_AGE_RECIPIENT is not an age public key (age1...)." >&2
+     exit 1 ;;
+esac
 hide_password
 
 # rclone reads the R2 connection from these, so no key is ever written to a file.
@@ -52,18 +60,12 @@ fi
 
 # Encrypted for the public key, so a leaked bucket gives away nothing. Only the secret key
 # (on db-tools, and in your password manager) can open it.
-if [ -n "${BACKUP_AGE_RECIPIENT:-}" ]; then
-  case "$BACKUP_AGE_RECIPIENT" in
-    age1*) ;;
-    *) echo "Backup not uploaded: BACKUP_AGE_RECIPIENT is not an age public key (age1...)." >&2
-       exit 1 ;;
-  esac
-  age --encrypt --recipient "$BACKUP_AGE_RECIPIENT" --output "$upload" "$file"
-  encrypted="encrypted"
-else
-  echo "Warning: BACKUP_AGE_RECIPIENT is not set, so this backup is NOT encrypted." >&2
-  cp "$file" "$upload"
-  encrypted="NOT encrypted"
+age --encrypt --recipient "$BACKUP_AGE_RECIPIENT" --output "$upload" "$file"
+# Never upload the plain dump: the file must really be an age file.
+if ! is_encrypted "$upload"; then
+  rm -f "$file" "$upload"
+  echo "Backup not uploaded: the file did not come out encrypted." >&2
+  exit 1
 fi
 
 # The receipt: every table's row count in this dump, and the uploaded file's fingerprint.
@@ -92,4 +94,4 @@ size=$(wc -c < "$upload")
 tables=$(grep -c '^rows ' "$receipt")
 rows=$(awk '$1 == "rows" { n += $3 } END { print n + 0 }' "$receipt")
 rm -f "$file" "$upload" "$receipt"
-echo "Backup uploaded: $target ($size bytes, $tables tables, $rows rows, $encrypted, $signed)"
+echo "Backup uploaded: $target ($size bytes, $tables tables, $rows rows, encrypted, $signed)"

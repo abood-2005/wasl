@@ -34,8 +34,10 @@ leaked bucket or R2 token gives away nothing: the files can only be opened with 
   The nightly db-backup never has it.
 - Keep the secret key in your password manager too. **Lose it and the backups can't be
   opened.**
-- Without `BACKUP_AGE_RECIPIENT` a backup is still made, unencrypted, and its log says
-  `NOT encrypted`. Backups made before encryption still restore without a key.
+- Without `BACKUP_AGE_RECIPIENT` (or with a value that isn't `age1…`) **no backup is made**:
+  the job stops before the dump with `Backup not made: BACKUP_AGE_RECIPIENT …` and Railway
+  shows the run as failed. A backup is never uploaded unencrypted. Backups made before
+  encryption still restore without a key.
 
 ## How you know all the data came back
 
