@@ -5,7 +5,8 @@ Earning: 5 points for each 1,000 IQD of the products' price the customer paid (a
 coupon or points discount; never the delivery fee), given when they rate the delivered
 order (backend/customer_orders.py, rate_my_order). A 50,000 IQD order earns 250 points.
 
-Spending: each point is 10 IQD off. At checkout the customer can use their points; as many
+Spending: each point is worth the IQD of the customer's tier (backend/customer_tiers.py,
+set on the admin site; Bronze 10 IQD at first) off. At checkout the customer can use their points; as many
 are used as fit, so that the coupon and the points together take at most half of the
 products' price. Points never expire.
 
@@ -25,7 +26,10 @@ The customer's row is locked first, so two orders can't spend the same points.
 
 from fastapi import HTTPException
 
+from backend import customer_tiers
+
 POINTS_PER_1000_IQD = 5
+# A point's worth before tiers, and Bronze's first value (backend/customer_tiers.py).
 IQD_PER_POINT = 10
 # The coupon and the points together: at most this part of the products' price.
 MOST_DISCOUNT_PERCENT = 50
@@ -45,24 +49,32 @@ def lock_balance(cursor, customer_id: str) -> int:
     return int(cursor.fetchone()[0])
 
 
-def points_to_use(balance: int, subtotal: int, coupon_discount: int) -> int:
+def points_to_use(
+    balance: int, subtotal: int, coupon_discount: int, iqd_per_point: int = IQD_PER_POINT
+) -> int:
     """As many of the customer's points as fit under the discount limit."""
     room = subtotal * MOST_DISCOUNT_PERCENT // 100 - coupon_discount
-    return max(0, min(balance, room // IQD_PER_POINT))
+    return max(0, min(balance, room // iqd_per_point))
 
 
 def plan_spending(cursor, customer_id: str, store_id: str, subtotal: int, coupon_discount: int):
     """The points an order uses and who pays their discount, or None when it uses none.
-    Locks the customer's points; settle_order (with the order saved) records them."""
-    used = points_to_use(lock_balance(cursor, customer_id), subtotal, coupon_discount)
+    Locks the customer's points; settle_order (with the order saved) records them. A point
+    is worth what the customer's tier gets now (backend/customer_tiers.py)."""
+    balance = lock_balance(cursor, customer_id)
+    tier = customer_tiers.tier_for(customer_tiers.delivered_orders(cursor, customer_id))
+    value = customer_tiers.value_of(customer_tiers.point_values(cursor), tier)
+    used = points_to_use(balance, subtotal, coupon_discount, value)
     if used == 0:
         return None
     cursor.execute("SELECT points_store_share_percent FROM wasl_stores WHERE id = %s", (store_id,))
     share = cursor.fetchone()[0]
-    discount = used * IQD_PER_POINT
+    discount = used * value
     store_pays = discount * share // 100
     return {
         "used": used,
+        "tier": tier,
+        "iqdPerPoint": value,
         "discountIqd": discount,
         "storeSharePercent": share,
         "storePaysIqd": store_pays,

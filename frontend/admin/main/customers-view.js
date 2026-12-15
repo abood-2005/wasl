@@ -13,6 +13,12 @@ const day = (iso) =>
     : "—";
 export const iqd = (value) => `${Number(value ?? 0).toLocaleString("en-US")} IQD`;
 
+// A customer's tier (backend/customer_tiers.py): from their delivered app orders.
+const TIER_NAMES = { bronze: "Bronze", silver: "Silver", gold: "Gold" };
+export function tierName(tier) {
+  return TIER_NAMES[tier] ?? "No tier yet";
+}
+
 // The coupons a customer used, from their orders (cancelled ones left out): each code once,
 // such as "EID10 (Mooda) × 2, 8,000 IQD off; SUNNY5 × 1, 2,500 IQD off". Orders past the
 // newest 200 are not counted.
@@ -284,7 +290,7 @@ export class CustomersView {
 
   renderResults(items) {
     this.results.replaceChildren();
-    if (!items.length) emptyRow(this.results, 5, "No customers.");
+    if (!items.length) emptyRow(this.results, 6, "No customers.");
     for (const customer of items) {
       const row = this.results.insertRow();
       row.className = "customer-result";
@@ -294,6 +300,7 @@ export class CustomersView {
       cell(row, customer.phone).dir = "ltr";
       cell(row, day(customer.joinedAt));
       cell(row, String(customer.orders));
+      cell(row, tierName(customer.tier));
       cell(row, customer.blocked ? "Blocked" : "Active").className = customer.blocked
         ? "customer-blocked-text"
         : "";
@@ -333,6 +340,11 @@ export class CustomersView {
     field("#customer-name", customer.name || "(no name yet)");
     field("#customer-phone", customer.phone);
     field("#customer-joined", when(customer.joinedAt));
+    field(
+      "#customer-tier",
+      `${tierName(customer.tier)} (${customer.deliveredOrders} delivered app ` +
+        `${customer.deliveredOrders === 1 ? "order" : "orders"})`
+    );
     field("#customer-last-seen", when(customer.lastSeenAt));
     field("#customer-phones", String(customer.signedInPhones));
     field("#customer-coupons", couponsUsedText(customer.orders));

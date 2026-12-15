@@ -32,6 +32,7 @@ from pydantic import BaseModel, ConfigDict, StringConstraints
 
 from backend.auth import require_admin
 from backend.customer_auth import ascii_digits, delete_customer
+from backend.customer_tiers import delivered_orders, tier_for
 from backend.database import open_database
 from backend.observability import log_event
 from backend.photo_store import forget
@@ -86,7 +87,10 @@ def search_customers(
                 f"""
                 SELECT c.id, c.name, c.phone, c.created_at, c.blocked_at,
                        (SELECT count(*) FROM wasl_orders AS o
-                        WHERE o.customer_id = c.id AND o.deleted_at IS NULL)
+                        WHERE o.customer_id = c.id AND o.deleted_at IS NULL),
+                       (SELECT count(*) FROM wasl_orders AS o
+                        WHERE o.customer_id = c.id AND o.deleted_at IS NULL
+                          AND o.status = 'Delivered')
                 FROM wasl_customers AS c
                 WHERE c.deleted_at IS NULL AND c.blocked_at IS NULL AND {condition}
                 ORDER BY c.created_at DESC, c.id DESC
@@ -107,8 +111,10 @@ def search_customers(
                 "joinedAt": when(joined),
                 "blocked": blocked is not None,
                 "orders": orders,
+                # bronze, silver, gold, or None (backend/customer_tiers.py).
+                "tier": tier_for(delivered),
             }
-            for customer_id, name, phone, joined, blocked, orders in rows
+            for customer_id, name, phone, joined, blocked, orders, delivered in rows
         ],
     }
 
@@ -346,6 +352,7 @@ def get_customer(customer_id: str, _admin: str = Depends(require_admin)):
                 (customer_id,),
             )
             sessions, last_seen = cursor.fetchone()
+            delivered = delivered_orders(cursor, customer_id)
             # The account's app orders and the seller-site orders with its phone number.
             cursor.execute(
                 f"""
@@ -394,6 +401,8 @@ def get_customer(customer_id: str, _admin: str = Depends(require_admin)):
         "joinedAt": when(joined),
         "lastSeenAt": when(last_seen),
         "signedInPhones": sessions,
+        "tier": tier_for(delivered),
+        "deliveredOrders": delivered,
         "blocked": (
             {"at": when(blocked_at), "reason": reason or "", "by": blocked_by or ""}
             if blocked_at

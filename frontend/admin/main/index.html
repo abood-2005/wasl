@@ -681,6 +681,18 @@
           <details class="collapsible-section">
           <summary><h3>Mooda points</h3></summary>
           <p id="points-summary" role="status"></p>
+          <form id="point-values-form" class="point-values">
+            <p>
+              What one point is worth in each customer tier. Tiers come from delivered app
+              orders: Bronze from 1, Silver from 3, Gold from 7 (Gold also gets one free delivery
+              a month, paid by Mooda). A new value counts from the next order, on all the points
+              customers hold.
+            </p>
+            <label>Bronze (IQD per point) <input name="bronze" type="number" min="1" max="1000" step="1" required /></label>
+            <label>Silver (IQD per point) <input name="silver" type="number" min="1" max="1000" step="1" required /></label>
+            <label>Gold (IQD per point) <input name="gold" type="number" min="1" max="1000" step="1" required /></label>
+            <button class="table-action" type="submit">Save point values</button>
+          </form>
           <div class="table-scroll">
             <table class="data-table">
               <thead>
@@ -858,6 +870,7 @@
                   <th scope="col">Phone</th>
                   <th scope="col">Joined</th>
                   <th scope="col">App orders</th>
+                  <th scope="col">Tier</th>
                   <th scope="col">Status</th>
                 </tr>
               </thead>
@@ -874,6 +887,7 @@
             <dl class="customer-facts">
               <div><dt>Phone</dt><dd id="customer-phone" dir="ltr"></dd></div>
               <div><dt>Joined</dt><dd id="customer-joined"></dd></div>
+              <div><dt>Tier</dt><dd id="customer-tier"></dd></div>
               <div><dt>Last used the app</dt><dd id="customer-last-seen"></dd></div>
               <div><dt>Signed in on</dt><dd><span id="customer-phones"></span> phone(s)</dd></div>
               <div><dt>Coupons used</dt><dd id="customer-coupons"></dd></div>

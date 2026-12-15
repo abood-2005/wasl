@@ -1,16 +1,18 @@
 """The customer's Mooda points in the app (backend/loyalty_points.py).
 
 GET /api/customer/points   The balance, what it is worth, the rules (so the app shows the
-                           same numbers), and the last 50 changes, newest first: points
-                           earned on a rated order, used on an order, or given back when
-                           an order was cancelled.
+                           same numbers), the customer's tier (backend/customer_tiers.py)
+                           and the last 50 changes, newest first: points earned on a rated
+                           order, used on an order, or given back when an order was
+                           cancelled.
 """
 
 from fastapi import APIRouter, Depends
 
 from backend.customer_auth import require_customer
+from backend.customer_tiers import tier_json
 from backend.database import open_database
-from backend.loyalty_points import IQD_PER_POINT, MOST_DISCOUNT_PERCENT, POINTS_PER_1000_IQD
+from backend.loyalty_points import MOST_DISCOUNT_PERCENT, POINTS_PER_1000_IQD
 
 router = APIRouter(prefix="/api/customer", tags=["customer"])
 
@@ -38,12 +40,15 @@ def get_my_points(customer: dict = Depends(require_customer)):
                 (customer["id"], HISTORY),
             )
             rows = cursor.fetchall()
+            tier = tier_json(cursor, customer["id"])
     return {
         "balance": balance,
-        "valueIqd": balance * IQD_PER_POINT,
+        "valueIqd": balance * tier["iqdPerPoint"],
         "pointsPer1000Iqd": POINTS_PER_1000_IQD,
-        "iqdPerPoint": IQD_PER_POINT,
         "mostDiscountPercent": MOST_DISCOUNT_PERCENT,
+        # tier, deliveredOrders, nextTier, ordersToNextTier, iqdPerPoint (this tier's),
+        # tierValues, tierOrders and goldDeliveryLeft.
+        **tier,
         "history": [
             {
                 # "earned", "spent" (points < 0) or "returned" (a cancelled order's points back).

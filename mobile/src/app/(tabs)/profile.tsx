@@ -12,7 +12,7 @@ import HoldToConfirm from '@/components/hold-to-confirm';
 import UndoNotice from '@/components/undo-notice';
 import { apiGet } from '@/data/api-client';
 import { useTabBarSpace } from '@/components/floating-tab-bar';
-import { fetchPoints } from '@/data/points-api';
+import { fetchPoints, TIER_NAMES, type Tier } from '@/data/points-api';
 import { isSampleFailing, setSampleFailure } from '@/data/sample-network';
 import type { Language } from '@/i18n/strings';
 import { useOrders } from '@/orders/orders-context';
@@ -56,13 +56,16 @@ export default function ProfileScreen() {
   }, []);
   // The Mooda points balance, read again each time the tab shows.
   const [pointsBalance, setPointsBalance] = useState<number | undefined>(undefined);
+  const [tier, setTier] = useState<Tier | null>(null);
   useFocusEffect(
     useCallback(() => {
       if (!customer) return;
       let current = true;
       fetchPoints(customer.token)
         .then((info) => {
-          if (current) setPointsBalance(info.balance);
+          if (!current) return;
+          setPointsBalance(info.balance);
+          setTier(info.tier);
         })
         .catch(() => {});
       return () => {
@@ -188,7 +191,7 @@ export default function ProfileScreen() {
             <View style={[styles.divider, { backgroundColor: colors.border }]} />
             <LinkRow
               icon="sparkles-outline"
-              label={t('moodaPoints')}
+              label={tier ? `${t('moodaPoints')} · ${t(TIER_NAMES[tier])}` : t('moodaPoints')}
               count={pointsBalance}
               onPress={() => router.push('/points')}
             />

@@ -13,6 +13,11 @@ export class PointsView {
   constructor(section) {
     this.body = section.querySelector("#points-store-body");
     this.summary = section.querySelector("#points-summary");
+    this.valuesForm = section.querySelector("#point-values-form");
+    this.valuesForm.addEventListener("submit", (event) => {
+      event.preventDefault();
+      this.saveValues();
+    });
   }
 
   async load() {
@@ -31,7 +36,10 @@ export class PointsView {
     const customers = result.customers === 1 ? "1 customer" : `${result.customers} customers`;
     this.summary.textContent =
       `Customers hold ${result.heldPoints.toLocaleString("en-US")} points ` +
-      `(${iqd(result.heldIqd)}) · ${customers}.`;
+      `(${iqd(result.heldIqd)} at their tiers' values) · ${customers}.`;
+    for (const tier of ["bronze", "silver", "gold"]) {
+      this.valuesForm.elements[tier].value = String(result.values?.[tier] ?? "");
+    }
     this.body.replaceChildren();
     for (const store of result.stores) {
       const row = this.body.insertRow();
@@ -50,6 +58,31 @@ export class PointsView {
       const cell = this.body.insertRow().insertCell();
       cell.colSpan = 2;
       cell.textContent = "No stores yet.";
+    }
+  }
+
+  async saveValues() {
+    const form = this.valuesForm;
+    const values = {};
+    for (const tier of ["bronze", "silver", "gold"]) values[tier] = Number(form.elements[tier].value);
+    if (!(values.bronze <= values.silver && values.silver <= values.gold)) {
+      this.summary.textContent = "Silver must be worth at least Bronze, and Gold at least Silver.";
+      this.summary.classList.add("error");
+      return;
+    }
+    const button = form.querySelector("button");
+    button.disabled = true;
+    try {
+      await apiRequest("/api/admin/points/values", { method: "PUT", body: values });
+      this.summary.classList.remove("error");
+      this.summary.textContent =
+        `Saved: a point is worth ${iqd(values.bronze)} for Bronze, ${iqd(values.silver)} ` +
+        `for Silver and ${iqd(values.gold)} for Gold, from the next order.`;
+    } catch (error) {
+      this.summary.textContent = error.message || "Could not save the point values.";
+      this.summary.classList.add("error");
+    } finally {
+      button.disabled = false;
     }
   }
 

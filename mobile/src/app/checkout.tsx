@@ -225,7 +225,12 @@ export default function CheckoutScreen() {
   const reachesFree = freeOffer !== null && afterBundles >= freeOffer.minimumIqd;
   const freeDelivery =
     reachesFree && deliveryFee !== null && deliveryFee > 0 && coupon === null && pointsUsed === 0;
-  const chargedFee = deliveryFee === null ? null : freeDelivery ? 0 : deliveryFee;
+  // Gold's free delivery of the month (backend/customer_tiers.py): on an order that would pay
+  // a fee and isn't free by the store's offer. The API decides it the same way.
+  const goldDelivery =
+    !freeDelivery && deliveryFee !== null && deliveryFee > 0 && points?.tier === 'gold' && points.goldDeliveryLeft > 0;
+  const noFee = freeDelivery || goldDelivery;
+  const chargedFee = deliveryFee === null ? null : noFee ? 0 : deliveryFee;
   const total = afterBundles - discount - pointsDiscount + (chargedFee ?? 0);
   const stockReady = lines.every((line) => line.item.quantity <= line.available);
   const ready = address !== null && stockReady && deliveryFee !== null && !store.paused;
@@ -429,7 +434,7 @@ export default function CheckoutScreen() {
           )}
           <View style={styles.totalRow}>
             <Text style={[styles.totalLabel, { color: colors.muted }]}>{t('deliveryFee')}</Text>
-            {freeDelivery ? (
+            {noFee ? (
               <View style={styles.freeFee}>
                 <Text style={[styles.totalLabel, styles.struck, { color: colors.muted }]}>
                   {formatPrice(deliveryFee ?? 0, t('currency'))}
@@ -442,7 +447,10 @@ export default function CheckoutScreen() {
               </Text>
             )}
           </View>
-          {freeOffer && !freeDelivery && deliveryFee !== null && (
+          {goldDelivery && (
+            <Text style={[styles.totalLabel, { color: colors.tint, textAlign: 'left' }]}>{t('goldFreeDelivery')}</Text>
+          )}
+          {freeOffer && !noFee && deliveryFee !== null && (
             <Text style={[styles.totalLabel, { color: colors.muted, textAlign: 'left' }]}>
               {reachesFree
                 ? t('freeDeliveryNotWithDiscounts')

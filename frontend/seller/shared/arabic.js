@@ -292,6 +292,7 @@ window.moodaArabic = {
     "Points discount": "خصم النقاط",
     "Mooda pays you": "تدفع لك مودة",
     "Free delivery": "توصيل مجاني",
+    "Free delivery (Mooda Gold customer)": "توصيل مجاني (زبون مودا الذهبي)",
     Free: "مجاني",
     "The courier's fee": "أجور المندوب",
     "Mooda pays you for delivery": "تدفع لك مودة عن التوصيل",

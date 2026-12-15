@@ -59,14 +59,14 @@ class SearchTests(unittest.TestCase):
             self.assertEqual(admin_customers.phone_digits(typed), "7701234567")
 
     def search(self, q, rows=None, offset=0):
-        rows = rows or [("c1", "Sara", "+9647701234567", JOINED, None, 3)]
+        rows = rows or [("c1", "Sara", "+9647701234567", JOINED, None, 3, 3)]
         database = PretendDatabase(rows=rows)
         with mock.patch.object(admin_customers, "open_database", database.open):
             result = admin_customers.search_customers(q=q, offset=offset)
         return database, result
 
     def test_every_customer_twenty_at_a_time(self):
-        rows = [(f"c{n}", "Sara", "+9647701234567", JOINED, None, 0) for n in range(21)]
+        rows = [(f"c{n}", "Sara", "+9647701234567", JOINED, None, 0, 0) for n in range(21)]
         database, result = self.search("", rows, offset=20)
         sql, values = database.statements[0]
         # Blocked customers are only on the Database page.
@@ -99,6 +99,8 @@ class SearchTests(unittest.TestCase):
                 "joinedAt": JOINED.isoformat(),
                 "blocked": False,
                 "orders": 3,
+                # 3 delivered app orders: Silver.
+                "tier": "silver",
             },
         )
 

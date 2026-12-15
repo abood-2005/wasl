@@ -1,23 +1,28 @@
 """Mooda points on the admin site (backend/loyalty_points.py): who pays each store's points
-discount, and how many points customers hold.
+discount, how many points customers hold, and what a point is worth in each customer tier
+(backend/customer_tiers.py).
 
 GET /api/admin/points                     Every store and its share; the points customers
-                                          hold now and what they are worth.
+                                          hold now and what they are worth (each at their
+                                          tier's value); each tier's IQD per point.
+PUT /api/admin/points/values              {"bronze", "silver", "gold"}: IQD per point, 1 to
+                                          1,000, each tier at least the one below. Used from
+                                          the next order on, on every point the customer has.
 PUT /api/admin/points/stores/{store_id}   {"storeSharePercent": 0 | 50 | 100}: the part of
                                           the points discount the store pays from now on
                                           (Mooda pays the rest). Orders already placed keep
                                           their split. The store's activity log notes it.
 """
 
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
+from backend import customer_tiers
 from backend.admin_activity import record_admin_activity
 from backend.auth import require_admin
 from backend.database import open_database
-from backend.loyalty_points import IQD_PER_POINT
 from backend.observability import log_event
 
 router = APIRouter(prefix="/api/admin/points", tags=["admin"])
@@ -29,6 +34,17 @@ class ShareRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     storeSharePercent: Literal[0, 50, 100]
+
+
+PointValue = Annotated[int, Field(strict=True, ge=1, le=customer_tiers.MOST_IQD_PER_POINT)]
+
+
+class ValuesRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    bronze: PointValue
+    silver: PointValue
+    gold: PointValue
 
 
 @router.get("")
@@ -46,19 +62,61 @@ def get_points(_admin: str = Depends(require_admin)):
                 {"id": store_id, "name": name, "storeSharePercent": share}
                 for store_id, name, share in cursor.fetchall()
             ]
+            # Each customer's points and delivered orders (their tier).
             cursor.execute(
                 """
-                SELECT coalesce(sum(points), 0), count(DISTINCT customer_id)
-                FROM wasl_loyalty_points
+                SELECT sum(p.points),
+                       (SELECT count(*) FROM wasl_orders AS o
+                        WHERE o.customer_id = p.customer_id AND o.deleted_at IS NULL
+                          AND o.status = 'Delivered')
+                FROM wasl_loyalty_points AS p
+                GROUP BY p.customer_id
                 """
             )
-            held, customers = cursor.fetchone()
+            held = cursor.fetchall()
+            values = customer_tiers.point_values(cursor)
     return {
         "stores": stores,
-        "heldPoints": int(held),
-        "heldIqd": int(held) * IQD_PER_POINT,
-        "customers": customers,
+        "heldPoints": sum(int(points) for points, _delivered in held),
+        "heldIqd": sum(
+            int(points) * customer_tiers.value_of(values, customer_tiers.tier_for(delivered))
+            for points, delivered in held
+        ),
+        "customers": len(held),
+        "values": values,
+        "tierOrders": {tier: needed for tier, needed in customer_tiers.TIERS},
     }
+
+
+@router.put("/values")
+def set_point_values(request: ValuesRequest, admin: str = Depends(require_admin)):
+    if not request.bronze <= request.silver <= request.gold:
+        raise HTTPException(
+            status_code=422,
+            detail="A higher tier's points must be worth at least the tier below.",
+        )
+    values = request.model_dump()
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            cursor.executemany(
+                """
+                INSERT INTO wasl_point_values (tier, iqd_per_point, changed_at, changed_by)
+                VALUES (%s, %s, now(), %s)
+                ON CONFLICT (tier) DO UPDATE SET
+                    iqd_per_point = EXCLUDED.iqd_per_point,
+                    changed_at = now(),
+                    changed_by = EXCLUDED.changed_by
+                """,
+                [(tier, values[tier], admin) for tier in customer_tiers.ORDER],
+            )
+    log_event(
+        "point_values_changed",
+        "Mooda point values changed",
+        bronze=request.bronze,
+        silver=request.silver,
+        gold=request.gold,
+    )
+    return {"values": values}
 
 
 @router.put("/stores/{store_id}")

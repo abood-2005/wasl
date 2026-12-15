@@ -9,7 +9,7 @@ import EmptyState from '@/components/empty-state';
 import ErrorState from '@/components/error-state';
 import { formatDate } from '@/components/order-status';
 import { SkeletonBlock } from '@/components/skeleton';
-import { fetchPoints, type PointsChange, type PointsInfo } from '@/data/points-api';
+import { fetchPoints, TIER_NAMES, type PointsChange, type PointsInfo, type Tier } from '@/data/points-api';
 import { orderKey } from '@/orders/orders-context';
 import { useSettings } from '@/settings/settings-context';
 import { formatPrice } from '@/utils/format';
@@ -72,6 +72,7 @@ export default function PointsScreen() {
               <Text style={styles.balanceNumber}>{info.balance.toLocaleString('en-US')}</Text>
               <Text style={styles.balanceLabel}>{t('pointsWorth').replace('{price}', formatPrice(info.valueIqd, currency))}</Text>
             </View>
+            <TierCard info={info} />
             <View style={[styles.rules, { backgroundColor: colors.card, borderColor: colors.border }]}>
               <Rule icon="star-outline" text={t('pointsRuleEarn').replace('{n}', String(info.pointsPer1000Iqd))} />
               <Rule
@@ -98,6 +99,53 @@ export default function PointsScreen() {
         info ? <EmptyState icon="sparkles-outline" title={t('pointsNoneYet')} hint={t('pointsNoneYetHint')} /> : undefined
       }
     />
+  );
+}
+
+const TIER_COLORS: Record<Tier, string> = { bronze: '#A0673A', silver: '#8A8F96', gold: '#B8860B' };
+const TIERS: Tier[] = ['bronze', 'silver', 'gold'];
+
+// The customer's tier, how far the next one is, and what each tier gets.
+function TierCard({ info }: { info: PointsInfo }) {
+  const { colors, t } = useSettings();
+  const currency = t('currency');
+  const tier = info.tier;
+  const progress = !tier
+    ? t('tierFirst')
+    : info.nextTier
+      ? (info.ordersToNextTier === 1 ? t('tierNextOne') : t('tierNext'))
+          .replace('{n}', String(info.ordersToNextTier))
+          .replace('{tier}', t(TIER_NAMES[info.nextTier]))
+      : t('tierTop');
+  return (
+    <View style={[styles.rules, { backgroundColor: colors.card, borderColor: colors.border }]}>
+      <View style={styles.rule}>
+        <Ionicons name="ribbon" size={26} color={tier ? TIER_COLORS[tier] : colors.muted} />
+        <View style={styles.ruleText}>
+          <Text style={[styles.tierName, { color: colors.text, textAlign: 'left' }]}>
+            {tier ? t('tierMember').replace('{tier}', t(TIER_NAMES[tier])) : t('tierNone')}
+          </Text>
+          <Text style={[styles.tierHint, { color: colors.muted, textAlign: 'left' }]}>{progress}</Text>
+        </View>
+      </View>
+      {tier === 'gold' && (
+        <Text style={[styles.ruleText, { color: colors.tint, textAlign: 'left' }]}>
+          {info.goldDeliveryLeft > 0 ? t('tierGoldReady') : t('tierGoldUsed')}
+        </Text>
+      )}
+      {TIERS.map((name) => (
+        <View key={name} style={styles.rule}>
+          <Ionicons name={name === tier ? 'ribbon' : 'ribbon-outline'} size={20} color={TIER_COLORS[name]} />
+          <Text style={[styles.ruleText, { color: colors.text, textAlign: 'left', fontWeight: name === tier ? '700' : '400' }]}>
+            {(info.tierOrders[name] === 1 ? t('tierLadderOne') : t('tierLadder'))
+              .replace('{tier}', t(TIER_NAMES[name]))
+              .replace('{n}', String(info.tierOrders[name]))
+              .replace('{price}', formatPrice(info.tierValues[name], currency))}
+          </Text>
+        </View>
+      ))}
+      <Text style={[styles.tierHint, { color: colors.muted, textAlign: 'left' }]}>{t('tierGoldPerk')}</Text>
+    </View>
   );
 }
 
@@ -198,6 +246,14 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 15,
     lineHeight: 21,
+  },
+  tierName: {
+    fontSize: 18,
+    fontWeight: '700',
+  },
+  tierHint: {
+    fontSize: 14,
+    lineHeight: 20,
   },
   heading: {
     fontSize: 18,
