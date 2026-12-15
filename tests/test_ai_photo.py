@@ -3,10 +3,12 @@ Skipped when the anthropic package isn't installed (pip install -r requirements.
 
 import base64
 import importlib.util
+import io
 import unittest
 from unittest import mock
 
 from fastapi import HTTPException
+from PIL import Image
 
 HAS_ANTHROPIC = importlib.util.find_spec("anthropic") is not None
 if HAS_ANTHROPIC:
@@ -14,9 +16,29 @@ if HAS_ANTHROPIC:
     from backend.looks import LooksError
 
 CUSTOMER = {"id": "c1", "phone": "+9647700000000", "name": "Sara", "token_hash": "h"}
-JPEG_BYTES = b"\xff\xd8\xff\xe0" + b"\x00" * 300
+
+
+def photo(kind="JPEG", size=(1600, 1200), exif=None) -> bytes:
+    buffer = io.BytesIO()
+    image = Image.new("RGB", size, (200, 120, 90))
+    if exif is None:
+        image.save(buffer, kind)
+    else:
+        image.save(buffer, kind, exif=exif)
+    return buffer.getvalue()
+
+
+def with_location() -> bytes:
+    """A phone photo: the camera's location (GPS) and model in its hidden data."""
+    exif = Image.Exif()
+    exif[0x0110] = "Phone X"  # model
+    exif[0x8825] = {1: "N", 2: (33.0, 18.0, 0.0), 3: "E", 4: (44.0, 22.0, 0.0)}  # GPS
+    return photo(exif=exif)
+
+
+JPEG_BYTES = photo()
 JPEG = base64.b64encode(JPEG_BYTES).decode()
-PNG = base64.b64encode(b"\x89PNG\r\n\x1a\n" + b"\x00" * 300).decode()
+PNG = base64.b64encode(photo("PNG")).decode()
 VECTOR = [0.1] * 1024
 
 
@@ -55,16 +77,38 @@ class PhotoTests(unittest.TestCase):
         )
         self.mocks["list_products_by_ids"].assert_called_once_with(["p1", "p2"])
         self.assertEqual(answer["photosLeft"], 19)
-        self.mocks["fingerprints"].assert_called_once_with([(JPEG_BYTES, "image/jpeg")])
+        ((sent,),) = self.mocks["fingerprints"].call_args.args
+        self.assertEqual(sent[1], "image/jpeg")
+        # A cleaned copy, made smaller, not the file as it came.
+        self.assertNotEqual(sent[0], JPEG_BYTES)
+        with Image.open(io.BytesIO(sent[0])) as cleaned:
+            self.assertEqual(max(cleaned.size), 1200)
         self.mocks["closest_products"].assert_called_once_with(
             VECTOR, exclude_id=None, limit=ai_photo.MOST_PRODUCTS
         )
         self.mocks["use_allowance"].assert_called_once_with("c1", "photos")
         self.mocks["give_back"].assert_not_called()
 
-    def test_png_is_sent_as_png(self):
+    def test_png_is_sent_cleaned_as_jpeg(self):
         self.search(PNG)
-        self.assertEqual(self.mocks["fingerprints"].call_args.args[0][0][1], "image/png")
+        self.assertEqual(self.mocks["fingerprints"].call_args.args[0][0][1], "image/jpeg")
+
+    def test_the_location_never_reaches_voyage(self):
+        raw = with_location()
+        with Image.open(io.BytesIO(raw)) as original:
+            self.assertIn(0x8825, original.getexif())  # the test photo has a location
+        self.search(base64.b64encode(raw).decode())
+        ((sent,),) = self.mocks["fingerprints"].call_args.args
+        with Image.open(io.BytesIO(sent[0])) as cleaned:
+            self.assertEqual(dict(cleaned.getexif()), {})
+            self.assertNotIn("exif", cleaned.info)
+        self.assertNotIn(b"Phone X", sent[0])
+
+    def test_a_damaged_photo_is_refused_before_counting(self):
+        with self.assertRaises(HTTPException) as caught:
+            self.search(base64.b64encode(b"\xff\xd8\xff\xe0" + b"\x00" * 300).decode())
+        self.assertEqual(caught.exception.status_code, 422)
+        self.mocks["use_allowance"].assert_not_called()
 
     def test_nothing_alike_says_so_and_still_counts(self):
         self.mocks["closest_products"].return_value = []

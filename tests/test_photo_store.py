@@ -389,24 +389,33 @@ class RatingPhotoTests(unittest.TestCase):
             keys = customer_auth.delete_customer(cursor, "c1", "+9647700000000")
         self.assertEqual(keys, [KEY])
 
-    def rate(self, order):
+    def rate(self, order, lines=("p1",), photo_product=None, saving=RuntimeError):
         database = PretendDatabase(lambda sql, values: [])
         with (
             mock.patch.object(customer_orders, "read_rating_photo", return_value=(b"x", "k")),
             mock.patch.object(customer_orders, "save_now", return_value=KEY) as save,
             mock.patch.object(customer_orders, "open_database", database.open),
             mock.patch.object(customer_orders, "lock_my_order", return_value=order),
-            mock.patch.object(customer_orders, "lock_active_store", side_effect=RuntimeError),
+            mock.patch.object(customer_orders, "lock_active_store"),
+            mock.patch.object(
+                customer_orders,
+                "order_lines",
+                return_value=[{"productId": product} for product in lines],
+            ),
+            mock.patch.object(customer_orders, "save_rating", side_effect=saving),
+            mock.patch.object(customer_orders, "forget") as forget,
         ):
-            request = customer_orders.RateOrderRequest(store=5, photo="a" * 200)
+            request = customer_orders.RateOrderRequest(
+                store=5, photo="a" * 200, photoProduct=photo_product
+            )
             try:
                 customer_orders.rate_my_order("s1", "ORD-1", request, customer={"id": "c"})
             except RuntimeError:
-                pass  # stopped once the order is locked for the rating itself
-        return save
+                pass  # stopped where the rating itself is saved
+        return save, forget
 
     def test_the_rating_photo_goes_to_r2_before_the_order_is_locked(self):
-        save = self.rate({"status": "Delivered"})
+        save, _forget = self.rate({"status": "Delivered"})
         save.assert_called_once_with("ratings", b"x", "k")
 
     def test_no_photo_is_stored_for_an_order_that_cant_be_rated(self):
@@ -414,6 +423,52 @@ class RatingPhotoTests(unittest.TestCase):
             with self.assertRaises(HTTPException) as caught:
                 self.rate(order)
             self.assertEqual(caught.exception.status_code, 409)
+
+    def test_no_photo_is_stored_for_a_product_not_in_the_order(self):
+        with self.assertRaises(HTTPException) as caught:
+            self.rate({"status": "Delivered"}, lines=("p1", "p2"), photo_product="p9")
+        self.assertEqual(caught.exception.detail["code"], "bad_photo_product")
+
+    def test_no_photo_is_stored_for_a_closed_store(self):
+        with mock.patch.object(
+            customer_orders,
+            "lock_active_store",
+            side_effect=HTTPException(status_code=404, detail="Store not found."),
+        ):
+            database = PretendDatabase(lambda sql, values: [])
+            with (
+                mock.patch.object(customer_orders, "read_rating_photo", return_value=(b"x", "k")),
+                mock.patch.object(customer_orders, "save_now") as save,
+                mock.patch.object(customer_orders, "open_database", database.open),
+            ):
+                request = customer_orders.RateOrderRequest(store=5, photo="a" * 200)
+                with self.assertRaises(HTTPException):
+                    customer_orders.rate_my_order("s1", "ORD-1", request, customer={"id": "c"})
+        save.assert_not_called()
+
+    def test_a_rating_refused_after_the_upload_deletes_the_photo(self):
+        refused = HTTPException(status_code=409, detail="Already rated.")
+        with self.assertRaises(HTTPException):
+            self.rate({"status": "Delivered"}, saving=refused)
+        # And not when it is saved.
+        _save, forget = self.rate({"status": "Delivered"}, saving=None)
+        forget.assert_not_called()
+
+    def test_the_refused_photo_is_forgotten_by_its_key(self):
+        refused = HTTPException(status_code=409, detail="Already rated.")
+        database = PretendDatabase(lambda sql, values: [])
+        with (
+            mock.patch.object(customer_orders, "read_rating_photo", return_value=(b"x", "k")),
+            mock.patch.object(customer_orders, "save_now", return_value=KEY),
+            mock.patch.object(customer_orders, "open_database", database.open),
+            mock.patch.object(customer_orders, "check_rating"),
+            mock.patch.object(customer_orders, "save_rating", side_effect=refused),
+            mock.patch.object(customer_orders, "forget") as forget,
+        ):
+            request = customer_orders.RateOrderRequest(store=5, photo="a" * 200)
+            with self.assertRaises(HTTPException):
+                customer_orders.rate_my_order("s1", "ORD-1", request, customer={"id": "c"})
+        forget.assert_called_once_with([KEY])
 
 
 if __name__ == "__main__":

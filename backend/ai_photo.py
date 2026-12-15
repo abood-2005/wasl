@@ -3,8 +3,11 @@ photo of something they like, and the app shows the products for sale whose phot
 like it (backend/looks.py: Voyage AI fingerprints, compared in Postgres). No words and no
 chatbot are involved, so a product is found even when its seller described it differently.
 
-The photo is used for this search only: it is not saved. Each photo uses one of the customer's
-photo searches for the day (backend/ai.py); a failure gives it back.
+The photo is used for this search only: it is not saved. What goes to Voyage is a cleaned
+copy, made like every photo Mooda keeps (backend/photos.py prepare_photo): turned upright, at
+most 1200 pixels on its longest side, saved again as a JPEG with none of the file's hidden
+data, so no location, phone model or date the camera wrote leaves Mooda. Each photo uses one
+of the customer's photo searches for the day (backend/ai.py); a failure gives it back.
 """
 
 import base64
@@ -20,6 +23,7 @@ from backend.customer_auth import require_customer
 from backend.customer_products import list_products_by_ids
 from backend.looks import LooksError, available, closest_products, fingerprints
 from backend.observability import log_context
+from backend.photos import prepare_photo
 
 logger = logging.getLogger(__name__)
 
@@ -65,15 +69,20 @@ def image_kind(data: bytes) -> str | None:
 
 
 def decode_photo(text: str) -> tuple[bytes, str]:
-    """The photo's bytes and kind; 422 when it isn't a JPEG or PNG we accept."""
+    """The cleaned photo to send to Voyage and its kind; 422 when it isn't a JPEG or PNG we
+    accept or can read."""
     try:
         data = base64.b64decode(text, validate=True)
     except (binascii.Error, ValueError):
         data = b""
-    kind = image_kind(data)
-    if kind is None or len(data) > MOST_BYTES:
+    if image_kind(data) is None or len(data) > MOST_BYTES:
         raise refusal(422, "ai_bad_photo", NOT_A_PHOTO)
-    return data, kind
+    # A new JPEG with only the pixels: the location and the rest of the hidden data stay
+    # here (the photo is never saved, so they go nowhere).
+    try:
+        return prepare_photo(data, keep_transparency=False)
+    except ValueError:
+        raise refusal(422, "ai_bad_photo", NOT_A_PHOTO) from None
 
 
 def unavailable():

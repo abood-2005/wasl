@@ -918,26 +918,43 @@ def rate_my_order(
             photo = read_rating_photo(request.photo)
         except ValueError as error:
             raise problem(422, "bad_photo", str(error)) from None
-        # Into R2 before the order is locked too, and only for an order that can be rated
-        # now. If the rating is still refused below, the file no row names is deleted by
-        # the daily sweep (backend/photo_store.py).
+        # Into R2 before the order is locked too, but only once every check the rating
+        # makes below has passed now, so a request that will be refused stores nothing.
         with open_database() as connection:
             with connection.cursor() as cursor:
-                check_can_rate(lock_my_order(cursor, customer, store_id, reference))
+                check_rating(cursor, customer, store_id, reference, request.photoProduct, True)
         photo = (*photo, save_now("ratings", *photo))
+    try:
+        return save_rating(store_id, reference, request, customer, photo)
+    except BaseException:
+        # Refused after all (the order changed in that moment): the photo goes from R2 now,
+        # not at the daily sweep.
+        if photo:
+            forget([photo[2]])
+        raise
+
+
+def check_rating(cursor, customer, store_id, reference, photo_product, with_photo):
+    """Lock the store and the order and check the rating can be saved: the order, and the
+    product the photo is of. Returns (order, product ids in it, the photo's product)."""
+    lock_active_store(cursor, store_id, lock="share")
+    order = lock_my_order(cursor, customer, store_id, reference)
+    check_can_rate(order)
+    in_order = {line["productId"] for line in order_lines(cursor, store_id, reference)}
+    if with_photo and photo_product is None and len(in_order) == 1:
+        photo_product = next(iter(in_order))
+    if with_photo and photo_product is not None and photo_product not in in_order:
+        raise problem(422, "bad_photo_product", "Choose one of the order's products for the photo.")
+    return order, in_order, photo_product
+
+
+def save_rating(store_id, reference, request, customer, photo):
+    """Save the rating, its photo (already in R2, or None) and what comes with it."""
     with open_database() as connection:
         with connection.cursor() as cursor:
-            lock_active_store(cursor, store_id, lock="share")
-            order = lock_my_order(cursor, customer, store_id, reference)
-            check_can_rate(order)
-            in_order = {line["productId"] for line in order_lines(cursor, store_id, reference)}
-            photo_product = request.photoProduct
-            if photo and photo_product is None and len(in_order) == 1:
-                photo_product = next(iter(in_order))
-            if photo and photo_product is not None and photo_product not in in_order:
-                raise problem(
-                    422, "bad_photo_product", "Choose one of the order's products for the photo."
-                )
+            order, in_order, photo_product = check_rating(
+                cursor, customer, store_id, reference, request.photoProduct, bool(photo)
+            )
             rated_at = datetime.now(timezone.utc)
             rating = {
                 "store": request.store,
