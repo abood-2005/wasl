@@ -40,7 +40,7 @@ from zoneinfo import ZoneInfo
 
 from psycopg.types.json import Jsonb
 
-from backend import cart_reminders, first_order_nudge
+from backend import cart_reminders, first_order_nudge, weekly_news
 from backend.database import open_database
 from backend.flash_sales import run_flash_sales
 from backend.observability import log_event, logger
@@ -1107,6 +1107,37 @@ def send_first_order_nudges(now: datetime | None = None) -> None:
     )
 
 
+def send_weekly_news(now: datetime | None = None) -> None:
+    """On Thursday evening, send "New this week" (backend/weekly_news.py) to the next phones
+    not sent it yet this week; those whose stores added nothing get nothing."""
+    if not weekly_news.news_time(now):
+        return
+    devices = weekly_news.claim_devices()
+    if not devices:
+        return
+    news = weekly_news.news_of([token for token, _language in devices])
+    messages = []
+    for token, language in devices:
+        if token not in news:
+            continue
+        title, body = weekly_news.words(language, news[token])
+        # The words are filled in already (a store's name may hold braces).
+        note = message(
+            token, language, {"en": ("{title}", "{body}")}, weekly_news.URL, title=title, body=body
+        )
+        # Not urgent: Android may hold it a little to save battery.
+        note["priority"] = "normal"
+        messages.append(note)
+    sent = send(messages) if messages else 0
+    log_event(
+        "weekly_news_sent",
+        "New this week sent",
+        phones=len(devices),
+        withNews=len(messages),
+        count=sent,
+    )
+
+
 def put_back_cart_reminders(tokens: list[str], claimed_at: datetime | None) -> None:
     """Make these phones' just-claimed cart reminders due again."""
     if not tokens:
@@ -1124,7 +1155,8 @@ def put_back_cart_reminders(tokens: list[str], claimed_at: datetime | None) -> N
 
 def start_low_stock_alerts() -> threading.Event:
     """Start and end flash sales (backend/flash_sales.py), send the queued low-stock alerts,
-    the back-in-stock alerts, the cart reminders and the first-order reminders, and read the push
+    the back-in-stock alerts, the cart reminders, the first-order reminders and the weekly
+    "New this week", and read the push
     delivery reports that are due, about once a minute, until the returned event is set."""
     stop = threading.Event()
 
@@ -1169,6 +1201,10 @@ def start_low_stock_alerts() -> threading.Event:
                 logger.exception(
                     "First-order reminders failed", extra={"fields": {"event": "push_failed"}}
                 )
+            try:
+                send_weekly_news()
+            except Exception:
+                logger.exception("New this week failed", extra={"fields": {"event": "push_failed"}})
             try:
                 check_receipts(expo_headers(), forget_devices)
             except Exception:

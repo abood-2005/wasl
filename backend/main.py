@@ -100,6 +100,7 @@ from backend.store_reports import router as store_reports_router
 from backend.store_restock import router as store_restock_router
 from backend.store_settings import router as store_settings_router
 from backend.store_two_factor import router as store_two_factor_router
+from backend.weekly_news import router as weekly_news_router
 
 configure_logging()
 
@@ -281,6 +282,7 @@ app.include_router(customer_orders_router)
 app.include_router(customer_rating_photos_router)
 app.include_router(customer_coupons_router)
 app.include_router(first_order_nudge_router)
+app.include_router(weekly_news_router)
 app.include_router(customer_points_router)
 app.include_router(invites_router)
 app.include_router(exchanges_customer_router)

@@ -276,6 +276,12 @@ export async function fetchNewArrivals(seed: number, limit = 10): Promise<Produc
   return (await apiGet<ApiProduct[]>('/api/customer/products/new-arrivals', { seed, limit })).map(toProduct);
 }
 
+// "New this week" (backend/weekly_news.py), opened from the Thursday notification: the newest
+// pieces of the last 7 days from these saved stores and, signed in, the stores ordered from.
+export async function fetchNewThisWeek(storeIds: string[], token?: string, limit = 40): Promise<ProductCardItem[]> {
+  return (await apiGet<ApiProduct[]>('/api/customer/new-this-week', { storeIds, limit }, token)).map(toProduct);
+}
+
 // Home's "From stores you saved".
 export async function fetchFromSavedStores(storeIds: string[], limit = 10): Promise<ProductCardItem[]> {
   if (storeIds.length === 0) return [];

@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { FlatList, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useAuth } from '@/auth/auth-context';
 import EmptyState from '@/components/empty-state';
 import ErrorState from '@/components/error-state';
 import { timeLeft } from '@/components/flash-countdown';
@@ -15,6 +16,7 @@ import {
   fetchFlashSale,
   fetchFromSavedStores,
   fetchNewArrivals,
+  fetchNewThisWeek,
   fetchOnSale,
   fetchTrending,
 } from '@/data/products-api';
@@ -31,8 +33,9 @@ const FULL_LIST = 20;
 // Flash sale cards say "Only 3 left" from this many pieces down.
 const LOW_LEFT = 10;
 
-// The sections on Home that have a full list (the round arrow on each section's box).
-export type SectionKind = 'trending' | 'saved-stores' | 'new-arrivals' | 'sale' | 'flash-sale';
+// The sections on Home that have a full list (the round arrow on each section's box), and
+// "New this week", opened from the Thursday notification.
+export type SectionKind = 'trending' | 'saved-stores' | 'new-arrivals' | 'sale' | 'flash-sale' | 'new-this-week';
 
 const TITLES: Record<SectionKind, StringKey> = {
   trending: 'trendingTitle',
@@ -40,6 +43,7 @@ const TITLES: Record<SectionKind, StringKey> = {
   'new-arrivals': 'newArrivalsTitle',
   sale: 'saleTitle',
   'flash-sale': 'flashSaleTitle',
+  'new-this-week': 'newThisWeekTitle',
 };
 
 // One page for every Home section: the same products as the sideways row, but all of them in a grid.
@@ -47,6 +51,8 @@ export default function SectionScreen() {
   const { kind } = useLocalSearchParams<{ kind: SectionKind }>();
   const { colors, t } = useSettings();
   const { storeIds } = useFavorites();
+  const { customer } = useAuth();
+  const signInToken = customer?.token;
   const insets = useSafeAreaInsets();
   const top = useGlassTop();
   const { width } = useWindowDimensions();
@@ -80,7 +86,9 @@ export default function SectionScreen() {
             ? fetchOnSale(seed, FULL_LIST)
             : kind === 'flash-sale'
               ? fetchFlashSale(FULL_LIST)
-              : fetchFromSavedStores(storeIds, FULL_LIST);
+              : kind === 'new-this-week'
+                ? fetchNewThisWeek(storeIds, signInToken)
+                : fetchFromSavedStores(storeIds, FULL_LIST);
     load
       .then((found) => {
         if (!current) return;
@@ -95,7 +103,7 @@ export default function SectionScreen() {
     return () => {
       current = false;
     };
-  }, [kind, seed, storeIds, attempt]);
+  }, [kind, seed, storeIds, signInToken, attempt]);
 
   const title = TITLES[kind] ? t(TITLES[kind]) : '';
 

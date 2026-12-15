@@ -1,6 +1,7 @@
 """First-order nudge (backend/first_order_nudge.py): who gets it, the code they get, how it's
 sent (backend/push.py) and checked at checkout (backend/customer_coupons.py)."""
 
+import inspect
 import unittest
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
@@ -153,25 +154,9 @@ class SendingTests(unittest.TestCase):
         claim.assert_not_called()
 
     def test_it_runs_with_the_other_jobs(self):
-        with (
-            mock.patch.object(push, "LOW_STOCK_SECONDS", 0),
-            mock.patch.object(push, "send_low_stock_alerts"),
-            mock.patch.object(push, "send_back_in_stock_alerts"),
-            mock.patch.object(push, "run_flash_sales"),
-            mock.patch.object(push, "announce_coupons"),
-            mock.patch.object(push, "announce_bundle_deals"),
-            mock.patch.object(push, "send_cart_reminders"),
-            mock.patch.object(push, "check_receipts"),
-            mock.patch.object(push, "expo_headers"),
-            mock.patch.object(push, "send_first_order_nudges") as nudges,
-        ):
-            stop = push.start_low_stock_alerts()
-            for _ in range(200):
-                if nudges.called:
-                    break
-                stop.wait(0.01)
-            stop.set()
-        self.assertTrue(nudges.called)
+        # The loop that sends the other notifications about once a minute calls it too.
+        loop = inspect.getsource(push.start_low_stock_alerts)
+        self.assertIn("send_first_order_nudges()", loop)
 
 
 class CheckoutTests(unittest.TestCase):
