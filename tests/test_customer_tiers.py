@@ -183,7 +183,13 @@ class AppTests(unittest.TestCase):
 
 class AdminTests(unittest.TestCase):
     def save(self, **values):
-        cursor = Cursor({})
+        # Before: Bronze 10, Silver 12, Gold 25, and 5 points per 1,000 IQD.
+        cursor = Cursor(
+            {
+                "SELECT tier, iqd_per_point": [("bronze", 10), ("silver", 12), ("gold", 25)],
+                "SELECT points_per_1000_iqd": (5,),
+            }
+        )
 
         class Connection:
             def cursor(self):
@@ -204,7 +210,16 @@ class AdminTests(unittest.TestCase):
             result,
             {"values": {"bronze": 10, "silver": 15, "gold": 25}, "pointsPer1000Iqd": 8},
         )
-        (sql, rows), (earning_sql, earning) = cursor.statements
+        _before, _earning_before, (sql, rows), (earning_sql, earning), (log_sql, log) = (
+            cursor.statements
+        )
+        # The activity log keeps what changed.
+        self.assertIn("INSERT INTO wasl_admin_activity", log_sql)
+        self.assertEqual(
+            log[1:3],
+            ("admin@mooda", "Point values changed"),
+        )
+        self.assertEqual(log[3], "Points per 1,000 IQD: 5 -> 8; Silver: 12 -> 15 IQD a point")
         self.assertIn("INSERT INTO wasl_points_earning", earning_sql)
         self.assertIn("ON CONFLICT (only_row) DO UPDATE", earning_sql)
         self.assertEqual(earning, (8, "admin@mooda"))

@@ -30,6 +30,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, StringConstraints
 
+from backend.admin_activity import record_mooda_activity
 from backend.auth import require_admin
 from backend.customer_auth import ascii_digits, delete_customer
 from backend.customer_tiers import delivered_orders, tier_for
@@ -491,6 +492,11 @@ def block_customer(customer_id: str, request: BlockRequest, admin: str = Depends
                 "DELETE FROM wasl_customer_sessions WHERE customer_id = %s", (customer_id,)
             )
             cursor.execute("DELETE FROM wasl_customer_codes WHERE phone = %s", (row[2],))
+            # By id only: the log is kept, and a phone number or name shouldn't outlive the
+            # customer's account.
+            record_mooda_activity(
+                cursor, admin, "Customer blocked", f"Customer {customer_id}: {request.reason}"
+            )
     log_event(
         "customer_blocked",
         "Admin blocked an app customer",
@@ -513,6 +519,7 @@ def unblock_customer(customer_id: str, admin: str = Depends(require_admin)):
                 """,
                 (customer_id,),
             )
+            record_mooda_activity(cursor, admin, "Customer unblocked", f"Customer {customer_id}")
     log_event(
         "customer_unblocked",
         "Admin unblocked an app customer",
@@ -535,6 +542,9 @@ def delete_customer_account(customer_id: str, admin: str = Depends(require_admin
                     detail="Unblock this customer first: deleting lets the number sign up again.",
                 )
             photo_keys = delete_customer(cursor, customer_id, row[2])
+            record_mooda_activity(
+                cursor, admin, "Customer account deleted", f"Customer {customer_id}"
+            )
     forget(photo_keys)
     log_event(
         "customer_account_deleted",

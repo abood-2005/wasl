@@ -18,6 +18,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import BaseModel, Field
 
+from backend.admin_activity import record_mooda_activity
 from backend.auth import bearer, require_admin
 from backend.database import open_database
 from backend.login_limits import client_ip, record_failure, refuse_if_limited
@@ -137,6 +138,9 @@ def enable(
                 """,
                 (email, this_session),
             )
+            record_mooda_activity(
+                cursor, email, "Two-step sign-in turned on", f"For {email}; other sessions ended"
+            )
     return {"enabled": True}
 
 
@@ -163,6 +167,10 @@ def disable(request: TurnOffRequest, http_request: Request, email: str = Depends
                     """,
                     (email,),
                 )
+                if secret is not None:
+                    record_mooda_activity(
+                        cursor, email, "Two-step sign-in turned off", f"For {email}"
+                    )
 
     if not password_ok:
         raise HTTPException(status_code=403, detail=WRONG_PASSWORD)

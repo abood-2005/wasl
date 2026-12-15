@@ -32,7 +32,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from psycopg.errors import UniqueViolation
 from pydantic import BaseModel, Field, StringConstraints, model_validator
 
-from backend.admin_activity import record_admin_activity
+from backend.admin_activity import record_admin_activity, record_mooda_activity
 from backend.auth import require_admin
 from backend.database import open_database
 from backend.free_delivery import baghdad_today
@@ -504,6 +504,14 @@ def create_mooda_coupon(request: NewMoodaCouponRequest, email: str = Depends(req
                 )
             except UniqueViolation:
                 raise HTTPException(status_code=409, detail=CODE_TAKEN) from None
+            record_mooda_activity(
+                cursor,
+                email,
+                "Mooda coupon added",
+                f"{coupon_text(code, request)}; in {where_text(request)}; "
+                f"discount paid by {WHO_PAYS[request.storeSharePercent]}"
+                + ("; paused" if request.paused else ""),
+            )
             log_event(
                 "coupon_created",
                 f"Mooda coupon {coupon_text(code, request)}; in {where_text(request)}; "
@@ -549,6 +557,14 @@ def update_mooda_coupon(
                     coupon_id,
                 ),
             )
+            record_mooda_activity(
+                cursor,
+                email,
+                "Mooda coupon changed",
+                f"{coupon_text(code, request)}; in {where_text(request)}; "
+                f"discount paid by {WHO_PAYS[request.storeSharePercent]}"
+                + ("; paused" if request.paused else ""),
+            )
             log_event(
                 "coupon_changed",
                 f"Mooda coupon {coupon_text(code, request)}; in {where_text(request)}; "
@@ -569,4 +585,5 @@ def delete_mooda_coupon(coupon_id: str, email: str = Depends(require_admin)):
         with connection.cursor() as cursor:
             code, _ = lock_mooda_coupon(cursor, coupon_id)
             cursor.execute("UPDATE wasl_coupons SET deleted_at = now() WHERE id = %s", (coupon_id,))
+            record_mooda_activity(cursor, email, "Mooda coupon deleted", code)
             log_event("coupon_deleted", f"Mooda coupon {code} deleted", code=code, fromMooda=True)

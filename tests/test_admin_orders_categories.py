@@ -79,8 +79,10 @@ class CategoryTests(unittest.TestCase):
                 admin_categories.CategoryRequest(nameEn="Kids shoes", nameAr="أحذية أطفال")
             )
         self.assertEqual(result, {"id": "kids-shoes-3"})
-        insert = database.statements[-1]
+        insert, logged = database.statements[-2:]
         self.assertIn("coalesce(max(position), 0) + 1", insert[0])
+        self.assertIn("INSERT INTO wasl_admin_activity", logged[0])
+        self.assertEqual(logged[1][2:], ("Category added", "Kids shoes / أحذية أطفال"))
         forget.assert_called_once()
 
     def test_a_name_another_category_has_is_refused(self):
@@ -94,7 +96,7 @@ class CategoryTests(unittest.TestCase):
         self.assertEqual(database.statements[1][1], ("Hoodies", "هوديات", "shirts"))
 
     def test_move_swaps_with_the_one_above(self):
-        database = PretendDatabase(rows=[[("a",), ("b",), ("c",)]])
+        database = PretendDatabase(one=[("Coats",)], rows=[[("a",), ("b",), ("c",)]])
         with (
             mock.patch.object(admin_categories, "open_database", database.open),
             mock.patch.object(admin_categories, "forget_all"),
@@ -103,6 +105,9 @@ class CategoryTests(unittest.TestCase):
                 "c", admin_categories.MoveRequest(direction="up")
             )
         self.assertEqual(result, {"order": ["a", "c", "b"]})
+        self.assertEqual(
+            database.statements[-1][1][2:], ("Category moved", "Coats: up, now place 2")
+        )
 
     def test_the_first_cant_move_up(self):
         database = PretendDatabase(rows=[[("a",), ("b",)]])

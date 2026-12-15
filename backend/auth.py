@@ -607,6 +607,15 @@ def change_admin_password(
                 "DELETE FROM wasl_sessions WHERE subject_type = 'admin' AND email = %s",
                 (email,),
             )
+            # Here, not at the top: backend.admin_activity imports this module.
+            from backend.admin_activity import record_mooda_activity
+
+            record_mooda_activity(
+                cursor,
+                email,
+                "Admin password changed",
+                f"For {email}; signed out everywhere",
+            )
 
 
 @router.post("/admin/logout", status_code=status.HTTP_204_NO_CONTENT)

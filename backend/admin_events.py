@@ -26,6 +26,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, StringConstraints, model_validator
 
+from backend.admin_activity import record_admin_activity, record_mooda_activity
 from backend.auth import require_admin
 from backend.database import open_database
 from backend.events import TODAY
@@ -186,8 +187,12 @@ def list_event_orders(event_id: str, _admin: str = Depends(require_admin)):
     }
 
 
+def event_text(request: EventRequest) -> str:
+    return f"{request.nameEn} / {request.nameAr}, {request.startsOn} to {request.endsOn}"
+
+
 @router.post("", status_code=201)
-def add_event(request: EventRequest, _admin: str = Depends(require_admin)):
+def add_event(request: EventRequest, admin: str = Depends(require_admin)):
     event_id = uuid.uuid4().hex
     with open_database() as connection:
         with connection.cursor() as cursor:
@@ -198,12 +203,13 @@ def add_event(request: EventRequest, _admin: str = Depends(require_admin)):
                 """,
                 (event_id, request.nameEn, request.nameAr, request.startsOn, request.endsOn),
             )
+            record_mooda_activity(cursor, admin, "Event added", event_text(request))
     log_event("event_added", "Admin added an event", actor="admin", eventId=event_id)
     return {"id": event_id}
 
 
 @router.put("/{event_id}")
-def update_event(event_id: str, request: EventRequest, _admin: str = Depends(require_admin)):
+def update_event(event_id: str, request: EventRequest, admin: str = Depends(require_admin)):
     with open_database() as connection:
         with connection.cursor() as cursor:
             cursor.execute(
@@ -215,18 +221,21 @@ def update_event(event_id: str, request: EventRequest, _admin: str = Depends(req
             )
             if cursor.fetchone() is None:
                 raise HTTPException(status_code=404, detail=NOT_FOUND)
+            record_mooda_activity(cursor, admin, "Event changed", event_text(request))
     forget_all()
     log_event("event_changed", "Admin changed an event", actor="admin", eventId=event_id)
     return {"id": event_id}
 
 
 @router.delete("/{event_id}", status_code=204)
-def delete_event(event_id: str, _admin: str = Depends(require_admin)):
+def delete_event(event_id: str, admin: str = Depends(require_admin)):
     with open_database() as connection:
         with connection.cursor() as cursor:
-            cursor.execute("DELETE FROM wasl_events WHERE id = %s RETURNING id", (event_id,))
-            if cursor.fetchone() is None:
+            cursor.execute("DELETE FROM wasl_events WHERE id = %s RETURNING name_en", (event_id,))
+            row = cursor.fetchone()
+            if row is None:
                 raise HTTPException(status_code=404, detail=NOT_FOUND)
+            record_mooda_activity(cursor, admin, "Event deleted", row[0])
             # A banner about the event would open nothing now: hidden, to change or delete.
             cursor.execute(
                 """
@@ -322,7 +331,7 @@ def decide(
     store_id: str,
     product_id: str,
     request: DecisionRequest,
-    _admin: str = Depends(require_admin),
+    admin: str = Depends(require_admin),
 ):
     status = "approved" if request.decision == "approve" else "refused"
     with open_database() as connection:
@@ -337,6 +346,24 @@ def decide(
             )
             if cursor.fetchone() is None:
                 raise HTTPException(status_code=404, detail="This request was taken back.")
+            # In the store's own log: the seller asked for it.
+            cursor.execute(
+                """
+                SELECT p.name, e.name_en
+                FROM wasl_products AS p, wasl_events AS e
+                WHERE p.store_id = %s AND p.id = %s AND e.id = %s
+                """,
+                (store_id, product_id, event_id),
+            )
+            names = cursor.fetchone()
+            if names is not None:
+                record_admin_activity(
+                    cursor,
+                    store_id,
+                    admin,
+                    "Event product approved" if status == "approved" else "Event product refused",
+                    f"{names[0]} in {names[1]}",
+                )
     forget_all()
     log_event(
         "event_product_decided",

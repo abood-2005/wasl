@@ -46,6 +46,25 @@ def record_admin_activity(cursor, store_id, actor_email, action, details):
     record_activity(cursor, store_id, actor_email, action, details, actor_type="admin")
 
 
+# Entries about all of Mooda rather than one store (point values, banners, categories, Mooda
+# coupons, customers, admin sign-in settings...): no store_id (migration 0089). The admin
+# site shows them as this "store" and can filter by it; sellers never see them.
+MOODA = "mooda"
+MOODA_NAME = "Mooda (all stores)"
+
+
+def record_mooda_activity(cursor, actor_email, action, details):
+    """Add an admin's Mooda-wide activity log entry, in the caller's transaction."""
+    cursor.execute(
+        """
+        INSERT INTO wasl_admin_activity
+            (store_id, store_name, actor_email, action, details, actor_type)
+        VALUES (NULL, %s, %s, %s, %s, 'admin')
+        """,
+        (MOODA_NAME, actor_email, action, details[:2000]),
+    )
+
+
 @router.get("/activity")
 def list_admin_activity(
     limit: int = Query(default=100, ge=1, le=500),
@@ -64,7 +83,9 @@ def list_admin_activity(
     filters = []
     params = []
 
-    if store_id:
+    if store_id == MOODA:
+        filters.append("store_id IS NULL")
+    elif store_id:
         filters.append("store_id = %s")
         params.append(store_id)
     if from_at is not None:
@@ -95,7 +116,7 @@ def list_admin_activity(
     return [
         {
             "id": activity_id,
-            "storeId": store_id,
+            "storeId": store_id or MOODA,
             "storeName": store_name,
             # Store users show with their role, e.g. "seller@shop.iq (Seller)".
             "actor": "Mooda (automatic)"

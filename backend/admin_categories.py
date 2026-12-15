@@ -23,6 +23,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, StringConstraints
 
+from backend.admin_activity import record_mooda_activity
 from backend.auth import require_admin
 from backend.database import open_database
 from backend.observability import log_event
@@ -99,7 +100,7 @@ def list_categories(_admin: str = Depends(require_admin)):
 
 
 @router.post("", status_code=201)
-def add_category(request: CategoryRequest, _admin: str = Depends(require_admin)):
+def add_category(request: CategoryRequest, admin: str = Depends(require_admin)):
     with open_database() as connection:
         with connection.cursor() as cursor:
             # One change at a time, so two new categories can't take the same id or place.
@@ -124,6 +125,9 @@ def add_category(request: CategoryRequest, _admin: str = Depends(require_admin))
                     request.sizeType or "none",
                 ),
             )
+            record_mooda_activity(
+                cursor, admin, "Category added", f"{request.nameEn} / {request.nameAr}"
+            )
     forget_all()
     log_event("category_added", "Admin added a category", actor="admin", categoryId=category_id)
     return {"id": category_id}
@@ -131,12 +135,17 @@ def add_category(request: CategoryRequest, _admin: str = Depends(require_admin))
 
 @router.patch("/{category_id}")
 def rename_category(
-    category_id: str, request: CategoryRequest, _admin: str = Depends(require_admin)
+    category_id: str, request: CategoryRequest, admin: str = Depends(require_admin)
 ):
     with open_database() as connection:
         with connection.cursor() as cursor:
             cursor.execute("LOCK TABLE wasl_categories IN SHARE ROW EXCLUSIVE MODE")
             check_names(cursor, request, category_id)
+            cursor.execute(
+                "SELECT name_en, name_ar, size_type FROM wasl_categories WHERE id = %s",
+                (category_id,),
+            )
+            before = cursor.fetchone()
             # A new size type applies to the category's next product saves; products already
             # in it keep their sizes until edited.
             cursor.execute(
@@ -147,15 +156,23 @@ def rename_category(
                 """,
                 (request.nameEn, request.nameAr, request.sizeType, category_id),
             )
-            if cursor.rowcount == 0:
+            if cursor.rowcount == 0 or before is None:
                 raise HTTPException(status_code=404, detail=NOT_FOUND)
+            after = (request.nameEn, request.nameAr, request.sizeType or before[2])
+            record_mooda_activity(
+                cursor,
+                admin,
+                "Category changed",
+                f"{before[0]} / {before[1]} (sizes: {before[2]}) -> "
+                f"{after[0]} / {after[1]} (sizes: {after[2]})",
+            )
     forget_all()
     log_event("category_renamed", "Admin renamed a category", actor="admin", categoryId=category_id)
     return {"id": category_id}
 
 
 @router.post("/{category_id}/move")
-def move_category(category_id: str, request: MoveRequest, _admin: str = Depends(require_admin)):
+def move_category(category_id: str, request: MoveRequest, admin: str = Depends(require_admin)):
     """Swap places with the category just above or below."""
     with open_database() as connection:
         with connection.cursor() as cursor:
@@ -176,6 +193,13 @@ def move_category(category_id: str, request: MoveRequest, _admin: str = Depends(
                     WHERE c.id = n.id
                     """,
                     (order,),
+                )
+                cursor.execute("SELECT name_en FROM wasl_categories WHERE id = %s", (category_id,))
+                record_mooda_activity(
+                    cursor,
+                    admin,
+                    "Category moved",
+                    f"{cursor.fetchone()[0]}: {request.direction}, now place {other + 1}",
                 )
     forget_all()
     return {"order": order}

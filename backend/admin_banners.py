@@ -25,6 +25,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, StringConstraints, model_validator
 
+from backend.admin_activity import record_mooda_activity
 from backend.auth import require_admin
 from backend.database import open_database
 from backend.events import TODAY
@@ -144,6 +145,18 @@ def banner_json(row) -> dict:
     }
 
 
+def banner_text(request: BannerRequest) -> str:
+    """A banner for the activity log: its title, where it opens, its last day, and hidden."""
+    parts = [request.titleEn]
+    if request.linkKind != "none":
+        parts.append(f"opens {request.linkKind} {request.linkTarget}")
+    if request.lastDay:
+        parts.append(f"until {request.lastDay}")
+    if not request.shown:
+        parts.append("hidden")
+    return "; ".join(parts)
+
+
 @router.get("")
 def list_banners(_admin: str = Depends(require_admin)):
     with open_database() as connection:
@@ -167,7 +180,7 @@ def list_banners(_admin: str = Depends(require_admin)):
 
 
 @router.post("", status_code=201)
-def add_banner(request: BannerRequest, _admin: str = Depends(require_admin)):
+def add_banner(request: BannerRequest, admin: str = Depends(require_admin)):
     banner_id = uuid.uuid4().hex
     with open_database() as connection:
         with connection.cursor() as cursor:
@@ -198,12 +211,13 @@ def add_banner(request: BannerRequest, _admin: str = Depends(require_admin)):
                     last + 1,
                 ),
             )
+            record_mooda_activity(cursor, admin, "Banner added", banner_text(request))
     log_event("banner_added", "Admin added a Home banner", actor="admin", bannerId=banner_id)
     return {"id": banner_id}
 
 
 @router.put("/{banner_id}")
-def update_banner(banner_id: str, request: BannerRequest, _admin: str = Depends(require_admin)):
+def update_banner(banner_id: str, request: BannerRequest, admin: str = Depends(require_admin)):
     with open_database() as connection:
         with connection.cursor() as cursor:
             check_target(cursor, request)
@@ -227,6 +241,7 @@ def update_banner(banner_id: str, request: BannerRequest, _admin: str = Depends(
             )
             if cursor.fetchone() is None:
                 raise HTTPException(status_code=404, detail=NOT_FOUND)
+            record_mooda_activity(cursor, admin, "Banner changed", banner_text(request))
     forget_all()
     log_event("banner_changed", "Admin changed a Home banner", actor="admin", bannerId=banner_id)
     return {"id": banner_id}
@@ -256,7 +271,7 @@ def get_banner_photo(
 
 @router.put("/{banner_id}/photo", status_code=204)
 async def update_banner_photo(
-    banner_id: str, request: Request, _admin: str = Depends(require_admin)
+    banner_id: str, request: Request, admin: str = Depends(require_admin)
 ):
     image, content_type = await read_photo_upload(request, keep_transparency=False, allow_gif=True)
     key = await save_upload("banners", image, content_type)
@@ -267,12 +282,14 @@ async def update_banner_photo(
                 UPDATE wasl_banners
                 SET photo_key = %s, photo_content_type = %s, photo_version = %s
                 WHERE id = %s
-                RETURNING id
+                RETURNING title_en
                 """,
                 (key, content_type, photo_version(image), banner_id),
             )
-            if cursor.fetchone() is None:
+            row = cursor.fetchone()
+            if row is None:
                 raise HTTPException(status_code=404, detail=NOT_FOUND)
+            record_mooda_activity(cursor, admin, "Banner picture changed", row[0])
     forget_all()
     log_event(
         "banner_photo", "Admin changed a Home banner's picture", actor="admin", bannerId=banner_id
@@ -280,7 +297,7 @@ async def update_banner_photo(
 
 
 @router.post("/{banner_id}/move")
-def move_banner(banner_id: str, request: MoveRequest, _admin: str = Depends(require_admin)):
+def move_banner(banner_id: str, request: MoveRequest, admin: str = Depends(require_admin)):
     """Swap places with the banner just above or below."""
     with open_database() as connection:
         with connection.cursor() as cursor:
@@ -302,16 +319,27 @@ def move_banner(banner_id: str, request: MoveRequest, _admin: str = Depends(requ
                     """,
                     (order,),
                 )
+                cursor.execute("SELECT title_en FROM wasl_banners WHERE id = %s", (banner_id,))
+                record_mooda_activity(
+                    cursor,
+                    admin,
+                    "Banner moved",
+                    f"{cursor.fetchone()[0]}: {request.direction}, now place {other + 1}",
+                )
     forget_all()
     return {"order": order}
 
 
 @router.delete("/{banner_id}", status_code=204)
-def delete_banner(banner_id: str, _admin: str = Depends(require_admin)):
+def delete_banner(banner_id: str, admin: str = Depends(require_admin)):
     with open_database() as connection:
         with connection.cursor() as cursor:
-            cursor.execute("DELETE FROM wasl_banners WHERE id = %s RETURNING id", (banner_id,))
-            if cursor.fetchone() is None:
+            cursor.execute(
+                "DELETE FROM wasl_banners WHERE id = %s RETURNING title_en", (banner_id,)
+            )
+            row = cursor.fetchone()
+            if row is None:
                 raise HTTPException(status_code=404, detail=NOT_FOUND)
+            record_mooda_activity(cursor, admin, "Banner deleted", row[0])
     forget_all()
     log_event("banner_deleted", "Admin deleted a Home banner", actor="admin", bannerId=banner_id)

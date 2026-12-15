@@ -276,8 +276,9 @@ class HomeSwitchTests(unittest.TestCase):
         self.assertEqual(state, {"homeSection": False, "running": 1, "scheduled": 0})
         self.assertIn("INSERT INTO wasl_app_switches", statements[0][0])
         self.assertEqual(statements[0][1][1:], (False, "admin@mooda.company"))
-        # Nothing for the per-store activity log, which needs a store.
-        self.assertFalse(any("wasl_admin_activity" in sql for sql, _ in statements))
+        # In the activity log as a Mooda-wide entry (no store).
+        (entry,) = [values for sql, values in statements if "wasl_admin_activity" in sql]
+        self.assertEqual(entry[1:3], ("admin@mooda.company", "Home flash sale row turned off"))
         logged.assert_called_once()
 
 

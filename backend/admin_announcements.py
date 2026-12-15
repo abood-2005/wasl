@@ -29,6 +29,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Response
 from pydantic import BaseModel, ConfigDict, StringConstraints, model_validator
 
 from backend import push
+from backend.admin_activity import record_mooda_activity
 from backend.admin_money_report import amount
 from backend.auth import require_admin
 from backend.customer_push import PushToken
@@ -291,6 +292,12 @@ def send_now(
                 ),
             )
             announcement_id = cursor.fetchone()[0]
+            record_mooda_activity(
+                cursor,
+                admin,
+                "Announcement sent",
+                f"{request.titleEn}: to {len(devices):,} phones",
+            )
     texts = {"en": (request.titleEn, request.bodyEn), "ar": (request.titleAr, request.bodyAr)}
     background_tasks.add_task(send_announcement, announcement_id, devices, texts, url)
     log_event(

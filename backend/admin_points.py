@@ -22,7 +22,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
 from backend import customer_tiers
-from backend.admin_activity import record_admin_activity
+from backend.admin_activity import record_admin_activity, record_mooda_activity
 from backend.auth import require_admin
 from backend.database import open_database
 from backend.loyalty_points import MOST_POINTS_PER_1000_IQD, earning_rate
@@ -94,6 +94,24 @@ def get_points(_admin: str = Depends(require_admin)):
     }
 
 
+def point_changes(before: dict, earning_before, values: dict, earning: int) -> str:
+    """What a save of the point values changed, e.g. "Points per 1,000 IQD: 10 -> 12; Gold:
+    6 -> 8 IQD a point"."""
+
+    def shown(value) -> str:
+        return "not set" if value is None else f"{value:,}"
+
+    changes = []
+    if earning_before != earning:
+        changes.append(f"Points per 1,000 IQD: {shown(earning_before)} -> {earning:,}")
+    for tier in customer_tiers.ORDER:
+        if before.get(tier) != values[tier]:
+            changes.append(
+                f"{tier.capitalize()}: {shown(before.get(tier))} -> {values[tier]:,} IQD a point"
+            )
+    return "; ".join(changes) or "Saved with no change"
+
+
 @router.put("/values")
 def set_point_values(request: ValuesRequest, admin: str = Depends(require_admin)):
     if not request.bronze <= request.silver <= request.gold:
@@ -104,6 +122,13 @@ def set_point_values(request: ValuesRequest, admin: str = Depends(require_admin)
     values = request.model_dump(exclude={"pointsPer1000Iqd"})
     with open_database() as connection:
         with connection.cursor() as cursor:
+            # The values before, for the activity log; locked so two saves can't both read
+            # the same "before".
+            cursor.execute("SELECT tier, iqd_per_point FROM wasl_point_values FOR UPDATE")
+            before = dict(cursor.fetchall())
+            cursor.execute("SELECT points_per_1000_iqd FROM wasl_points_earning FOR UPDATE")
+            row = cursor.fetchone()
+            earning_before = row[0] if row else None
             cursor.executemany(
                 """
                 INSERT INTO wasl_point_values (tier, iqd_per_point, changed_at, changed_by)
@@ -125,6 +150,12 @@ def set_point_values(request: ValuesRequest, admin: str = Depends(require_admin)
                     changed_by = EXCLUDED.changed_by
                 """,
                 (request.pointsPer1000Iqd, admin),
+            )
+            record_mooda_activity(
+                cursor,
+                admin,
+                "Point values changed",
+                point_changes(before, earning_before, values, request.pointsPer1000Iqd),
             )
     log_event(
         "point_values_changed",

@@ -11,7 +11,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, StringConstraints
 
-from backend.admin_activity import record_admin_activity
+from backend.admin_activity import record_admin_activity, record_mooda_activity
 from backend.auth import require_admin
 from backend.database import open_database
 from backend.observability import log_event
@@ -95,8 +95,15 @@ def delete_store_forever(
             cursor.execute("DELETE FROM wasl_store_accounts WHERE store_id = %s", (store_id,))
             cursor.execute("DELETE FROM wasl_admin_activity WHERE store_id = %s", (store_id,))
             cursor.execute("DELETE FROM wasl_stores WHERE id = %s", (store_id,))
+            # The store's own activity log is gone with it: the record goes in Mooda's.
+            record_mooda_activity(
+                cursor,
+                actor_email,
+                "Store deleted forever",
+                f"{name}: {orders:,} orders and {products:,} products removed",
+            )
 
-    # The store's activity log is gone with it, so the server's log keeps the record.
+    # The server's log keeps a record too.
     log_event(
         "store_deleted_forever",
         f"Store deleted forever: {name}",

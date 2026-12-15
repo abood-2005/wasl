@@ -11,6 +11,7 @@ goes to the API log, like the other whole-app settings (the activity log is per 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, ConfigDict
 
+from backend.admin_activity import record_mooda_activity
 from backend.auth import require_admin
 from backend.database import open_database
 from backend.flash_sales import HOME_SWITCH, home_section_on
@@ -55,6 +56,12 @@ def set_flash_sales_switch(request: SwitchRequest, admin: str = Depends(require_
                 SET is_on = EXCLUDED.is_on, changed_at = now(), changed_by = EXCLUDED.changed_by
                 """,
                 (HOME_SWITCH, request.homeSection, admin),
+            )
+            record_mooda_activity(
+                cursor,
+                admin,
+                "Home flash sale row turned " + ("on" if request.homeSection else "off"),
+                "The app's Home flash sale row",
             )
             state = flash_sales_state(cursor)
     log_event(
