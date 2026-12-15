@@ -25,6 +25,12 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 0
+    ignore:
+      # Only inside react-native-svg (css-select 5 needs css-what 6); its fix is css-what 8,
+      # which css-select can't take, so the update always fails. A failed Dependabot run on
+      # main's latest commit makes Railway skip deploying it ("Wait for CI"). Remove this
+      # when react-native-svg moves to a css-select that takes css-what 8.
+      - dependency-name: "css-what"
 
   # The website checks (eslint), used only on your computer: security alerts only.
   - package-ecosystem: npm
