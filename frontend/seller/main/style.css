@@ -1950,6 +1950,11 @@ html[dir="rtl"] .customer-phone {
 .mooda-owes-figures strong {
   font-size: 1.25rem;
 }
+/* The orders a payment from Mooda covered, under its count. */
+.mooda-paid-orders {
+  font-size: 0.85rem;
+  margin-top: 2px;
+}
 
 /* Share store: the store's link and the poster and story pictures. */
 .share-link-row {

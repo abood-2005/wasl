@@ -3,6 +3,41 @@ import { formatIqd, localDate, showMessage } from "./helpers.js";
 
 const orderCount = (count) => (count === 1 ? "1 order" : `${count} orders`);
 
+// Why Mooda pays the store for an order: one line per Mooda-paid discount.
+function reasonText(reason) {
+  if (reason.kind === "coupon") return `Mooda coupon ${reason.code}`;
+  if (reason.kind === "invite code") return `Invite code ${reason.code}`;
+  if (reason.kind === "invite reward") return `Invite reward ${reason.code}`;
+  if (reason.kind === "points") return `Mooda points: ${reason.used} used`;
+  return reason.kind;
+}
+
+// The orders behind "Delivered orders" and "On their way", newest first.
+function fillOwedOrders(orders, limited) {
+  const body = document.querySelector("#mooda-owed-body");
+  body.replaceChildren();
+  for (const order of orders) {
+    const row = body.insertRow();
+    row.insertCell().textContent = order.reference;
+    row.insertCell().textContent = order.status;
+    row.insertCell().textContent = order.placedAt ? localDate(order.placedAt) : "—";
+    const why = row.insertCell();
+    for (const reason of order.reasons ?? []) {
+      const line = document.createElement("div");
+      line.dir = "auto";
+      line.textContent = reasonText(reason);
+      why.append(line);
+    }
+    row.insertCell().textContent = formatIqd(order.moodaPaysIqd);
+  }
+  if (!orders.length) {
+    const cell = body.insertRow().insertCell();
+    cell.colSpan = 5;
+    cell.textContent = "Mooda owes you nothing right now.";
+  }
+  document.querySelector("#mooda-owed-limited").hidden = !limited;
+}
+
 // Settlements: the store's coupons (coupons.js) and the Excel settlement reports. A report
 // lists the orders marked Delivered in the chosen day, week or month; an order whose status
 // changes away from Delivered leaves the report by itself.
@@ -19,12 +54,21 @@ export const settlementMethods = {
         `${formatIqd(result.deliveredIqd)} · ${orderCount(result.deliveredOrders)}`;
       document.querySelector("#mooda-owes-open").textContent =
         `${formatIqd(result.openIqd)} · ${orderCount(result.openOrders)}`;
+      fillOwedOrders(Array.isArray(result.orders) ? result.orders : [], result.ordersLimited);
       body.replaceChildren();
       for (const payment of result.payments) {
         const row = body.insertRow();
         row.insertCell().textContent = payment.paidOn;
         row.insertCell().textContent = formatIqd(payment.amountIqd);
-        row.insertCell().textContent = String(payment.orders);
+        // How many orders, and which ones.
+        const orders = row.insertCell();
+        orders.textContent = String(payment.orders);
+        if (payment.references?.length) {
+          const list = document.createElement("div");
+          list.className = "muted mooda-paid-orders";
+          list.textContent = payment.references.join(", ");
+          orders.append(list);
+        }
         const note = row.insertCell();
         note.dir = "auto";
         note.textContent = payment.note || "—";

@@ -415,6 +415,10 @@ window.moodaArabic = {
     "Flash sale": "عروض مؤقتة",
     // Settlements > What Mooda owes you.
     "What Mooda owes you": "ما تدين به مودة لك",
+    "Orders Mooda owes you for": "الطلبات التي تدين لك مودة عنها",
+    Why: "السبب",
+    "Mooda owes you nothing right now.": "لا تدين لك مودة بشيء حالياً.",
+    "Showing the newest 200 orders.": "تُعرض أحدث 200 طلب.",
     "When a customer uses a Mooda coupon, an invite code or Mooda points, Mooda pays you its part. Delivered orders are ready to be paid; orders on their way are added once delivered.":
       "عندما يستخدم الزبون كوبون مودة أو رمز دعوة أو نقاط مودة، تدفع لك مودة حصتها. الطلبات المسلَّمة جاهزة للدفع، والطلبات في الطريق تُضاف بعد تسليمها.",
     "Delivered orders": "الطلبات المسلَّمة",
@@ -1325,6 +1329,10 @@ window.moodaArabic = {
     ["{} + {} delivery", "{1} + {2} توصيل"],
     ["{} + free delivery (the courier's {}: {} from the store, {} from Mooda)", "{1} + توصيل مجاني (أجرة المندوب {2}: {3} من المتجر، {4} من مودة)"],
     ["{} + free delivery (paid by Mooda)", "{1} + توصيل مجاني (على مودة)"],
+    ["Mooda coupon {}", "كوبون مودة {1}"],
+    ["Invite code {}", "رمز دعوة {1}"],
+    ["Invite reward {}", "مكافأة دعوة {1}"],
+    ["Mooda points: {} used", "نقاط مودة: {1} مستخدمة"],
     ["{} returned to stock", "{1} عادت إلى المخزون"],
     ["{} taken from stock again", "{1} أُخذت من المخزون مجدداً"],
     ["not returned to stock: {} (its product was deleted, or its sizes or colours changed)", "لم تعد إلى المخزون: {1} (حُذف منتجها، أو تغيّرت مقاساته أو ألوانه)"],

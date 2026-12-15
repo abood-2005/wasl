@@ -119,19 +119,83 @@ class PayStoreTests(unittest.TestCase):
 
 class SellerViewTests(unittest.TestCase):
     def test_amounts_and_payments_without_who_saved_them(self):
+        owed = [
+            (
+                "ORD-1050",
+                "Delivered",
+                {
+                    "createdAt": "2026-12-14T10:00:00+00:00",
+                    "coupon": {"code": "EID10", "moodaPaysIqd": 5000},
+                },
+                False,
+                False,
+            ),
+            ("ORD-1051", "New", {"points": {"used": 300, "moodaPaysIqd": 3000}}, False, False),
+        ]
         database = Database(
-            one=[(1, 10000, 2, 6000)], many=[[(TODAY, 7000, 2, "ZainCash transfer")]]
+            one=[(1, 5000, 1, 3000)],
+            many=[
+                owed,
+                [("p1", TODAY, 7000, 2, "ZainCash transfer")],
+                [("p1", "ORD-1001"), ("p1", "ORD-1003")],
+            ],
         )
         with mock.patch.object(store_mooda_payments, "open_database", database.open):
             result = store_mooda_payments.mooda_payments(identity={"store_id": "s1"})
         self.assertEqual(
-            (result["deliveredIqd"], result["openIqd"], result["openOrders"]), (10000, 6000, 2)
+            (result["deliveredIqd"], result["openIqd"], result["openOrders"]), (5000, 3000, 1)
         )
         self.assertEqual(
             result["payments"],
-            [{"paidOn": "2026-12-15", "amountIqd": 7000, "orders": 2, "note": "ZainCash transfer"}],
+            [
+                {
+                    "paidOn": "2026-12-15",
+                    "amountIqd": 7000,
+                    "orders": 2,
+                    "references": ["ORD-1001", "ORD-1003"],
+                    "note": "ZainCash transfer",
+                }
+            ],
         )
+        # Only this store's rows, in every query.
         self.assertEqual(database.statements[0][1], ("s1",))
+        self.assertEqual(database.statements[1][1], ("s1",))
+        self.assertEqual(database.statements[3][1], ("s1", ["p1"]))
+
+    def test_each_order_behind_the_amounts(self):
+        owed = [
+            (
+                "ORD-1050",
+                "Delivered",
+                {
+                    "createdAt": "2026-12-14T10:00:00+00:00",
+                    "coupon": {"code": "EID10", "moodaPaysIqd": 5000},
+                },
+                False,
+                False,
+            ),
+            ("ORD-1051", "New", {"points": {"used": 300, "moodaPaysIqd": 3000}}, False, False),
+        ]
+        database = Database(one=[(1, 5000, 1, 3000)], many=[owed, []])
+        with mock.patch.object(store_mooda_payments, "open_database", database.open):
+            result = store_mooda_payments.mooda_payments(identity={"store_id": "s1"})
+        first, second = result["orders"]
+        self.assertEqual(
+            first,
+            {
+                "reference": "ORD-1050",
+                "status": "Delivered",
+                "placedAt": "2026-12-14T10:00:00+00:00",
+                "reasons": [{"kind": "coupon", "code": "EID10", "moodaPaysIqd": 5000}],
+                "moodaPaysIqd": 5000,
+            },
+        )
+        self.assertEqual((second["status"], second["moodaPaysIqd"]), ("New", 3000))
+        self.assertFalse(result["ordersLimited"])
+        # The same orders as the totals: not paid yet, not cancelled.
+        self.assertIn("o.mooda_payout_id IS NULL", database.statements[1][0])
+        # No payments yet: no query for their orders.
+        self.assertEqual((result["payments"], len(database.statements)), ([], 3))
 
 
 class MoneyReportTests(unittest.TestCase):
