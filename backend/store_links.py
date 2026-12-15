@@ -11,7 +11,7 @@ Settings (Railway variables, all optional):
 - STORE_LINK_BASE: the address links start with, such as https://mooda.company once that
   address sends /s/... to the API. Without it, the API's own address.
 - APP_STORE_URL: the app's App Store page. Without it the page shows no App Store button.
-- PLAY_STORE_URL: the app's Google Play page; without it, the page for com.mooda.app.
+- PLAY_STORE_URL: the app's Google Play page; without it, the page for company.mooda.app.
 """
 
 import base64
@@ -38,7 +38,9 @@ from backend.totp import qr_svg
 router = APIRouter(prefix="/api/store/share-link", tags=["store"])
 page_router = APIRouter(tags=["customer"])
 
-ANDROID_PACKAGE = "com.mooda.app"
+# The Android app's ID (mobile/app.json android.package). Not com.mooda.app: another
+# developer's app on Google Play has that one.
+ANDROID_PACKAGE = "company.mooda.app"
 DEFAULT_PLAY_URL = f"https://play.google.com/store/apps/details?id={ANDROID_PACKAGE}"
 # Lowercase letters and digits, single dashes between them, 3 to 30 long; the same as the
 # database's check (migration 0080).

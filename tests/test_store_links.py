@@ -179,7 +179,9 @@ class PageTests(unittest.TestCase):
     def test_android_opens_the_app_or_google_play(self):
         response, body, _ = self.page(agent="Mozilla/5.0 (Linux; Android 14)")
         self.assertEqual(response.status_code, 200)
-        self.assertIn(f"intent://store/{STORE_ID}#Intent;scheme=mooda;package=com.mooda.app;", body)
+        self.assertIn(
+            f"intent://store/{STORE_ID}#Intent;scheme=mooda;package=company.mooda.app;", body
+        )
         self.assertIn("S.browser_fallback_url=https%3A%2F%2Fplay.google.com", body)
         self.assertNotIn("App Store", body)
 
