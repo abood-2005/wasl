@@ -167,13 +167,18 @@ def email_failure(error: Exception) -> dict:
 def store_recipients(cursor, store_ids: list[str]) -> dict[str, tuple[str, list[str]]]:
     """Each store's name and the emails of its active Owner, Admin and Seller accounts,
     without addresses no mail can reach (backend/email_rules.py): Resend would refuse the
-    whole email for one of them. A store with none left is left out."""
+    whole email for one of them. A store with none left is left out.
+
+    An account Mooda blocked gets none: that person no longer works with the store. One
+    blocked only by wrong passwords (blocked_reason 'failed_sign_ins', a lock against someone
+    guessing) still gets them: it is still the store's own person, who can be unblocked."""
     cursor.execute(
         """
         SELECT s.id, s.name, array_agg(a.email ORDER BY a.email)
         FROM wasl_stores AS s
         JOIN wasl_store_accounts AS a ON a.store_id = s.id
         WHERE s.id = ANY(%s) AND a.deleted_at IS NULL AND a.role = ANY(%s)
+          AND NOT (a.blocked AND a.blocked_reason IS DISTINCT FROM 'failed_sign_ins')
         GROUP BY s.id, s.name
         """,
         (store_ids, ROLES),

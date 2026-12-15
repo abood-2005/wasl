@@ -102,5 +102,27 @@ class FailureTests(unittest.TestCase):
         self.assertEqual(len(unmarked), 1)
 
 
+class RecipientTests(unittest.TestCase):
+    """Who gets the "orders waiting" and "with courier" emails (store_recipients)."""
+
+    def recipients(self, rows):
+        cursor = mock.MagicMock()
+        cursor.fetchall.return_value = rows
+        return cursor, order_reminders.store_recipients(cursor, ["store-1"])
+
+    def test_accounts_mooda_blocked_are_left_out(self):
+        cursor, stores = self.recipients([("store-1", "Rose", ["owner@rose.iq"])])
+        sql = " ".join(cursor.execute.call_args.args[0].split())
+        self.assertIn(
+            "AND NOT (a.blocked AND a.blocked_reason IS DISTINCT FROM 'failed_sign_ins')", sql
+        )
+        self.assertIn("a.deleted_at IS NULL", sql)
+        self.assertEqual(stores, {"store-1": ("Rose", ["owner@rose.iq"])})
+
+    def test_a_store_with_no_one_left_gets_no_email(self):
+        _cursor, stores = self.recipients([])
+        self.assertEqual(stores, {})
+
+
 if __name__ == "__main__":
     unittest.main()
