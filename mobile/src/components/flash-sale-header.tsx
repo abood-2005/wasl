@@ -3,7 +3,7 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { AccessibilityInfo, StyleSheet, Text, View } from 'react-native';
 
-import { timeLeft } from '@/components/flash-countdown';
+import { daysText, pad, timeParts } from '@/components/flash-countdown';
 import { biggestPercent, FLASH_BLACK, FLASH_YELLOW, FlashStrip } from '@/components/home-banners';
 import type { ProductCardItem } from '@/data/types';
 import { useSettings } from '@/settings/settings-context';
@@ -43,13 +43,17 @@ export default function FlashSaleHeader({ products, now }: Props) {
   const percent = biggestPercent(products);
   // The products come soonest to end first.
   const endsAt = products[0]?.flashSale?.endsAt;
-  const left = endsAt ? timeLeft(endsAt, now) : null;
-  const [hours, minutes, seconds] = left ? left.split(':') : ['00', '00', '00'];
-  const blocks: [string, string][] = [
-    [hours, t('flashHours')],
-    [minutes, t('flashMinutes')],
-    [seconds, t('flashSeconds')],
-  ];
+  const left = endsAt ? timeParts(endsAt, now) : null;
+  // A day or more left: only the days, one block ("2 DAYS"); under a day: hours, minutes,
+  // seconds.
+  const blocks: [string, string][] =
+    left && left.days > 0
+      ? [[String(left.days), daysText(left.days, t('flashDayLabels'))]]
+      : [
+          [pad(left?.hours ?? 0), t('flashHours')],
+          [pad(left?.minutes ?? 0), t('flashMinutes')],
+          [pad(left?.seconds ?? 0), t('flashSeconds')],
+        ];
 
   return (
     <View style={styles.box}>

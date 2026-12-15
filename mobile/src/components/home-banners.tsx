@@ -73,7 +73,8 @@ export function FlashStrip({ moving }: { moving: boolean }) {
   );
 }
 
-// "Ends in 20:40:21", the time in bold, each second; nothing once the time is up.
+// "Ends in 20:40:21" (or "Ends in 2 days"), the time in bold, each second; nothing once the
+// time is up.
 function FlashEnds({ endsAt }: { endsAt: string }) {
   const { t } = useSettings();
   const [now, setNow] = useState(() => Date.now());
@@ -81,14 +82,13 @@ function FlashEnds({ endsAt }: { endsAt: string }) {
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, []);
-  const left = timeLeft(endsAt, now);
+  const left = timeLeft(endsAt, now, t('flashDayForms'));
   if (!left) return null;
   const [before, after = ''] = t('flashEndsIn').split('{time}');
   return (
     <Text numberOfLines={1} style={styles.flashEnds}>
       {before}
-      {/* The digits always left to right, also in Arabic. */}
-      <Text style={styles.flashEndsTime}>{`\u2066${left}\u2069`}</Text>
+      <Text style={styles.flashEndsTime}>{left}</Text>
       {after}
     </Text>
   );

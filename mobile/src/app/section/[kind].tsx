@@ -122,7 +122,7 @@ export default function SectionScreen() {
         renderItem={({ item }) => {
           if (!flash || !item.flashSale) return <ProductCard product={item} width={cardWidth} />;
           // Under each flash sale card: its own countdown, and how few are left at this price.
-          const ends = timeLeft(item.flashSale.endsAt, now);
+          const ends = timeLeft(item.flashSale.endsAt, now, t('flashDayForms'));
           const left = item.flashSale.left;
           return (
             <View style={{ width: cardWidth }}>
@@ -130,7 +130,7 @@ export default function SectionScreen() {
               <View style={styles.flashLine}>
                 {ends && (
                   <View style={styles.flashChip}>
-                    <Text style={styles.flashChipText}>{`\u2066${ends}\u2069`}</Text>
+                    <Text style={styles.flashChipText}>{ends}</Text>
                   </View>
                 )}
                 {left !== null && left <= LOW_LEFT && (
