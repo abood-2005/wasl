@@ -11,9 +11,9 @@ cash the courier collects for the products. With Mooda points (backend/loyalty_p
 usePoints), their discount is in data.points and comes off productValueIqd too; rating a
 delivered order earns points (data.pointsEarned). With the store's free delivery offer
 (backend/free_delivery.py: no coupon or points, products at the minimum or more),
-deliveryFeeIqd is 0 and data.freeDelivery keeps the courier's fee and who pays it; a Gold
-customer's free delivery of the month (backend/customer_tiers.py) is kept the same way, with
-"goldTier": true, Mooda paying all of it.
+deliveryFeeIqd is 0 and data.freeDelivery keeps the courier's fee, which Mooda pays (Mooda
+deals with the delivery company: delivery is never the store's money); a Gold customer's free
+delivery of the month (backend/customer_tiers.py) is kept the same way, with "goldTier": true.
 The store's bundle deals (backend/bundle_deals.py) come off first, kept in data.bundles and
 data.bundleDiscountIqd; the coupon, points and free delivery then work on the price after.
 
@@ -620,9 +620,7 @@ def place_order(request: PlaceOrderRequest, customer: dict = Depends(require_cus
                 + (f" − {iqd(discount)} coupon {coupon['code']}" if coupon else "")
                 + (f" − {iqd(points_discount)} for {points['used']} points" if points else "")
                 + (
-                    f" + free delivery (the courier's {iqd(free_delivery['feeIqd'])}:"
-                    f" {iqd(free_delivery['storePaysIqd'])} from the store,"
-                    f" {iqd(free_delivery['moodaPaysIqd'])} from Mooda)."
+                    " + free delivery (paid by Mooda)."
                     if free_delivery
                     else f" + {iqd(fee)} delivery."
                 ),

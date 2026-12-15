@@ -77,7 +77,6 @@ function reasonText(reason) {
   if (reason.kind === "invite code") return `Invite code ${reason.code} · ${amount}`;
   if (reason.kind === "invite reward") return `Invite reward ${reason.code} · ${amount}`;
   if (reason.kind === "points") return `Mooda points (${reason.used} used) · ${amount}`;
-  if (reason.kind === "free delivery") return `Free delivery · ${amount}`;
   return amount;
 }
 

@@ -123,12 +123,16 @@ export function renderOrderDetails(order) {
         ? "Free delivery (Mooda Gold customer)"
         : `Free delivery (orders of ${formatIqd(free.minimumIqd)} or more)`
     );
-    addRow(body, "The courier's fee", formatIqd(free.feeIqd));
-    if (free.moodaPaysIqd) addRow(body, "Mooda pays you for delivery", formatIqd(free.moodaPaysIqd));
   } else {
-    addRow(body, "Delivery fee", formatIqd(order.deliveryFeeIqd));
+    // App orders go with Mooda's delivery company: their delivery fee is Mooda's, not the
+    // store's (the store gets the products total).
+    addRow(
+      body,
+      order.source === "app" ? "Delivery fee (Mooda's delivery company)" : "Delivery fee",
+      formatIqd(order.deliveryFeeIqd)
+    );
   }
-  addRow(body, "Order total", formatIqd(order.productValueIqd + order.deliveryFeeIqd));
+  addRow(body, "Customer pays", formatIqd(order.productValueIqd + order.deliveryFeeIqd));
 
   if (order.addressChangedAt) {
     addRow(body, "Address changed", new Date(order.addressChangedAt).toLocaleString("en-GB"));

@@ -143,7 +143,7 @@ class MoneyReportTests(unittest.TestCase):
         database = Database(
             one=[(10000, 6000)],
             many=[
-                [("2026-12", 4, 3, 200000, 12000, 30000, 9000)],
+                [("2026-12", 4, 3, 200000, 12000, 5000, 30000, 9000)],
                 [("2026-12", 50000, 2)],
                 [("2026-11", 7000)],
             ],
@@ -159,11 +159,19 @@ class MoneyReportTests(unittest.TestCase):
         self.assertEqual(december["period"], "2026-12")
         self.assertEqual((december["discountsIqd"], december["moodaPaidIqd"]), (30000, 9000))
         self.assertEqual(december["storesPaidIqd"], 21000)
+        self.assertEqual(december["freeDeliveryIqd"], 5000)
         self.assertEqual(december["subscriptionsIqd"], 50000)
         self.assertEqual(november["paidToStoresIqd"], 7000)
         self.assertEqual(november["deliveredOrders"], 0)
         self.assertEqual(result["owedNow"], {"deliveredIqd": 10000, "onTheWayIqd": 6000})
         self.assertEqual(database.statements[0][1], (date(2026, 11, 1),))
+
+    def test_free_delivery_is_never_store_money(self):
+        # Mooda deals with the delivery company: free delivery isn't owed to stores, and the
+        # money report keeps it apart from discounts (so it isn't counted as "Stores paid").
+        for sql in (admin_coupons.MOODA_PAYS, admin_coupons.OWED, admin_money_report.DISCOUNTS):
+            self.assertNotIn("freeDelivery", sql)
+        self.assertIn("freeDelivery,feeIqd", admin_money_report.orders_sql("month"))
 
     def test_weeks_saturday_to_friday(self):
         # Tuesday 15 December 2026: its week started on Saturday 12 December.
@@ -175,7 +183,7 @@ class MoneyReportTests(unittest.TestCase):
         self.assertIn("% 7", admin_money_report.period_of("paid_on", "week"))
         database = Database(
             one=[(0, 0)],
-            many=[[("2026-12-12", 2, 2, 50000, 6000, 3000, 3000)], [], [("2026-12-05", 7000)]],
+            many=[[("2026-12-12", 2, 2, 50000, 6000, 0, 3000, 3000)], [], [("2026-12-05", 7000)]],
         )
         with (
             mock.patch.object(admin_money_report, "open_database", database.open),

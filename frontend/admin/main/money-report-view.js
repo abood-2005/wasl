@@ -2,14 +2,16 @@ import { apiRequest } from "../api.js";
 import { iqd } from "./coupons-view.js";
 
 // Analytics > Money by month or week (GET /api/admin/money-report): each period's delivered
-// orders, sales, discounts and who paid them, subscriptions, and payments to stores; the same
-// table as a CSV file for the accountant.
+// orders, sales, delivery fees, the courier's fees Mooda paid for free delivery, discounts and
+// who paid them, subscriptions, and payments to stores; the same table as a CSV file for the
+// accountant.
 const COLUMNS = [
   ["Period", "period"],
   ["Delivered orders", "deliveredOrders"],
   ["App orders", "appOrders"],
   ["Sales (IQD)", "salesIqd"],
   ["Delivery fees (IQD)", "deliveryFeesIqd"],
+  ["Free delivery by Mooda (IQD)", "freeDeliveryIqd"],
   ["Discounts (IQD)", "discountsIqd"],
   ["Stores paid (IQD)", "storesPaidIqd"],
   ["Mooda paid (IQD)", "moodaPaidIqd"],
@@ -99,7 +101,7 @@ export class MoneyReportView {
 
   emptyRow(text) {
     const cell = this.body.insertRow().insertCell();
-    cell.colSpan = 9;
+    cell.colSpan = 10;
     cell.textContent = text;
   }
 
@@ -140,7 +142,14 @@ export class MoneyReportView {
       row.insertCell().textContent = month.appOrders
         ? `${month.deliveredOrders} (${month.appOrders} from the app)`
         : String(month.deliveredOrders);
-      for (const key of ["salesIqd", "deliveryFeesIqd", "discountsIqd", "storesPaidIqd", "moodaPaidIqd"]) {
+      for (const key of [
+        "salesIqd",
+        "deliveryFeesIqd",
+        "freeDeliveryIqd",
+        "discountsIqd",
+        "storesPaidIqd",
+        "moodaPaidIqd"
+      ]) {
         row.insertCell().textContent = iqd(month[key]);
       }
       row.insertCell().textContent = month.subscriptionPayments

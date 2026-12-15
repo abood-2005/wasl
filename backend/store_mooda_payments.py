@@ -1,5 +1,5 @@
 """What Mooda owes a store, on the seller site (Settlements): its part of discounts it pays
-for (Mooda coupons, invite codes and rewards, Mooda points, free delivery), on delivered
+for (Mooda coupons, invite codes and rewards, Mooda points; never delivery), on delivered
 orders and on orders still on their way, and the payments Mooda made (backend/admin_coupons.py
 records them). The same numbers as "What Mooda owes stores" on the admin site.
 

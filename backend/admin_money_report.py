@@ -3,7 +3,8 @@ accountant; the admin site also downloads it as a CSV file.
 
 For each Baghdad calendar month, or each Saturday-to-Friday week: the orders marked Delivered in
 it, what customers paid for
-products (after every discount) and for delivery, the discounts given and who paid them (the
+products (after every discount) and for delivery, the courier's fees Mooda paid for free
+delivery (Mooda deals with the delivery company), the discounts given and who paid them (the
 stores or Mooda), the subscriptions stores paid Mooda (wasl_subscription_payments), and what
 Mooda paid stores for its part of discounts (wasl_store_payouts). Also what Mooda owes stores
 now, as on the Mooda coupons page.
@@ -30,10 +31,7 @@ def amount(path: str) -> str:
 
 
 COUPON_OFF = f"CASE WHEN o.data ? 'coupon' THEN {amount('discountIqd')} ELSE 0 END"
-DISCOUNTS = (
-    f"({COUPON_OFF} + {amount('bundleDiscountIqd')} + {amount('points,discountIqd')}"
-    f" + {amount('freeDelivery,feeIqd')})"
-)
+DISCOUNTS = f"({COUPON_OFF} + {amount('bundleDiscountIqd')} + {amount('points,discountIqd')})"
 DELIVERED_ON = "(o.delivered_at AT TIME ZONE 'Asia/Baghdad')::date"
 
 
@@ -52,6 +50,7 @@ def orders_sql(by: str) -> str:
            count(*) FILTER (WHERE o.data ->> 'source' = 'app'),
            sum({amount("productValueIqd")}),
            sum({amount("deliveryFeeIqd")}),
+           sum({amount("freeDelivery,feeIqd")}),
            sum({DISCOUNTS}),
            sum({MOODA_PAYS})
     FROM wasl_orders AS o
@@ -106,6 +105,7 @@ def money_report(
             "appOrders": 0,
             "salesIqd": 0,
             "deliveryFeesIqd": 0,
+            "freeDeliveryIqd": 0,
             "discountsIqd": 0,
             "storesPaidIqd": 0,
             "moodaPaidIqd": 0,
@@ -118,7 +118,7 @@ def money_report(
     with open_database() as connection:
         with connection.cursor() as cursor:
             cursor.execute(orders_sql(by), (start,))
-            for key, orders, app_orders, sales, fees, discounts, mooda in cursor.fetchall():
+            for key, orders, app_orders, sales, fees, free, discounts, mooda in cursor.fetchall():
                 if key not in rows:
                     continue
                 rows[key].update(
@@ -126,6 +126,7 @@ def money_report(
                     appOrders=app_orders,
                     salesIqd=sales or 0,
                     deliveryFeesIqd=fees or 0,
+                    freeDeliveryIqd=free or 0,
                     discountsIqd=discounts or 0,
                     storesPaidIqd=(discounts or 0) - (mooda or 0),
                     moodaPaidIqd=mooda or 0,

@@ -47,7 +47,9 @@ class OwedOrdersTests(unittest.TestCase):
                 {"kind": "points", "used": 200, "moodaPaysIqd": 2000},
             ],
         )
-        self.assertEqual(second["reasons"], [{"kind": "free delivery", "moodaPaysIqd": 3000}])
+        # Free delivery is Mooda's own cost with the delivery company: never owed to a store,
+        # even on orders saved with the old store/Mooda split.
+        self.assertEqual((second["reasons"], second["moodaPaysIqd"]), ([], 0))
         self.assertEqual(second["placedAt"], None)
         self.assertEqual(third["reasons"][0]["kind"], "invite code")
         self.assertFalse(result["limited"])

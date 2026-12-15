@@ -3,13 +3,13 @@
 GET /api/admin/free-delivery                  Every store and its offer (null: never set),
                                               and whether it runs today.
 PUT /api/admin/free-delivery/stores/{store_id}
-        {"on", "minimumIqd", "storeSharePercent": 0 | 50 | 100, "startsOn", "endsOn"}
+        {"on", "minimumIqd", "startsOn", "endsOn"}
         The offer for new orders from now on (startsOn and endsOn: YYYY-MM-DD or null).
+        Mooda always pays the courier: free delivery is never the store's money.
         Orders already placed keep theirs. The store's activity log notes it.
 """
 
 from datetime import date
-from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
 from psycopg.types.json import Jsonb
@@ -24,15 +24,12 @@ from backend.store_helpers import iqd
 
 router = APIRouter(prefix="/api/admin/free-delivery", tags=["admin"])
 
-WHO_PAYS = {100: "the store pays the courier", 50: "half each", 0: "Mooda pays the courier"}
-
 
 class FreeDeliveryRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     on: bool
     minimumIqd: int = Field(strict=True, ge=1_000, le=100_000_000)
-    storeSharePercent: Literal[0, 50, 100]
     startsOn: date | None = None
     endsOn: date | None = None
 
@@ -48,15 +45,12 @@ def offer_text(offer: dict) -> str:
         return "off"
     days = ""
     if offer["startsOn"] and offer["endsOn"]:
-        days = f", {offer['startsOn']} to {offer['endsOn']}"
+        days = f" ({offer['startsOn']} to {offer['endsOn']})"
     elif offer["startsOn"]:
-        days = f", from {offer['startsOn']}"
+        days = f" (from {offer['startsOn']})"
     elif offer["endsOn"]:
-        days = f", until {offer['endsOn']}"
-    return (
-        f"on orders of {iqd(offer['minimumIqd'])} or more without a coupon or points"
-        f" ({WHO_PAYS[offer['storeSharePercent']]}{days})"
-    )
+        days = f" (until {offer['endsOn']})"
+    return f"on orders of {iqd(offer['minimumIqd'])} or more without a coupon or points{days}"
 
 
 @router.get("")
@@ -124,7 +118,6 @@ def set_free_delivery(
             storeId=store_id,
             on=request.on,
             minimumIqd=request.minimumIqd,
-            storeSharePercent=request.storeSharePercent,
         )
     return {
         "id": store_id,

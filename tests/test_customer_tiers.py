@@ -122,17 +122,8 @@ class GoldDeliveryTests(unittest.TestCase):
     def test_gold_gets_this_months_free_delivery(self):
         cursor = customer_cursor(7)
         free = customer_tiers.gold_free_delivery(cursor, "c1", 5_000)
-        self.assertEqual(
-            free,
-            {
-                "feeIqd": 5_000,
-                "minimumIqd": 0,
-                "storeSharePercent": 0,
-                "storePaysIqd": 0,
-                "moodaPaysIqd": 5_000,
-                "goldTier": True,
-            },
-        )
+        # Mooda pays the courier: no store part, nothing owed to the store.
+        self.assertEqual(free, {"feeIqd": 5_000, "minimumIqd": 0, "goldTier": True})
         # The customer is locked first, so two orders can't both use it.
         self.assertIn("FROM wasl_customers WHERE id = %s FOR UPDATE", cursor.statements[0][0])
         (month,) = cursor.sql("SELECT NOT EXISTS")

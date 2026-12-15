@@ -283,7 +283,7 @@ window.moodaArabic = {
     Any: "أي قطعة",
     "Customers who asked the app to tell them when it's back in stock":
       "زبائن طلبوا من التطبيق إخبارهم عند توفره من جديد",
-    "Order total": "مجموع الطلب",
+    "Customer pays": "يدفع الزبون",
     "Address changed": "تغيّر العنوان",
     "Mooda store": "متجر مودة",
     "Cash on delivery: collect": "الدفع عند الاستلام: استلم",
@@ -294,8 +294,7 @@ window.moodaArabic = {
     "Free delivery": "توصيل مجاني",
     "Free delivery (Mooda Gold customer)": "توصيل مجاني (زبون مودا الذهبي)",
     Free: "مجاني",
-    "The courier's fee": "أجور المندوب",
-    "Mooda pays you for delivery": "تدفع لك مودة عن التوصيل",
+    "Delivery fee (Mooda's delivery company)": "أجور التوصيل (شركة التوصيل الخاصة بمودة)",
     "Exchange requests": "طلبات الاستبدال",
     "1 request waiting": "طلب واحد بانتظار الرد",
     "Customers can ask to exchange a size or colour for a few days after delivery (Mooda sets how many for your store). If you accept, the new pieces leave stock and the returned ones go back at once; the customer pays the courier the delivery fee for the trip.":
@@ -416,8 +415,8 @@ window.moodaArabic = {
     "Flash sale": "عروض مؤقتة",
     // Settlements > What Mooda owes you.
     "What Mooda owes you": "ما تدين به مودة لك",
-    "When a customer uses a Mooda coupon, an invite code, Mooda points or free delivery paid by Mooda, Mooda pays you its part. Delivered orders are ready to be paid; orders on their way are added once delivered.":
-      "عندما يستخدم الزبون كوبون مودة أو رمز دعوة أو نقاط مودة أو توصيلاً مجانياً تدفعه مودة، تدفع لك مودة حصتها. الطلبات المسلَّمة جاهزة للدفع، والطلبات في الطريق تُضاف بعد تسليمها.",
+    "When a customer uses a Mooda coupon, an invite code or Mooda points, Mooda pays you its part. Delivered orders are ready to be paid; orders on their way are added once delivered.":
+      "عندما يستخدم الزبون كوبون مودة أو رمز دعوة أو نقاط مودة، تدفع لك مودة حصتها. الطلبات المسلَّمة جاهزة للدفع، والطلبات في الطريق تُضاف بعد تسليمها.",
     "Delivered orders": "الطلبات المسلَّمة",
     "On their way": "في الطريق",
     "Payments from Mooda": "دفعات مودة",
@@ -1325,6 +1324,7 @@ window.moodaArabic = {
     ["{} − {} for {} points", "{1} − {2} مقابل {3} نقطة"],
     ["{} + {} delivery", "{1} + {2} توصيل"],
     ["{} + free delivery (the courier's {}: {} from the store, {} from Mooda)", "{1} + توصيل مجاني (أجرة المندوب {2}: {3} من المتجر، {4} من مودة)"],
+    ["{} + free delivery (paid by Mooda)", "{1} + توصيل مجاني (على مودة)"],
     ["{} returned to stock", "{1} عادت إلى المخزون"],
     ["{} taken from stock again", "{1} أُخذت من المخزون مجدداً"],
     ["not returned to stock: {} (its product was deleted, or its sizes or colours changed)", "لم تعد إلى المخزون: {1} (حُذف منتجها، أو تغيّرت مقاساته أو ألوانه)"],

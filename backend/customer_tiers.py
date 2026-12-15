@@ -15,7 +15,7 @@ What each tier gets:
   the value it used (data.points.iqdPerPoint).
 - Gold: one free delivery each Baghdad calendar month, on the first order of the month that
   would pay a delivery fee and isn't already free by the store's own offer. Mooda pays the
-  courier (data.freeDelivery with "goldTier": true, in "What Mooda owes stores"). A
+  courier (data.freeDelivery with "goldTier": true); it is never the store's money. A
   cancelled order gives it back.
 """
 
@@ -97,14 +97,7 @@ def gold_free_delivery(cursor, customer_id: str, fee: int) -> dict | None:
         return None
     if not gold_delivery_left(cursor, customer_id):
         return None
-    return {
-        "feeIqd": fee,
-        "minimumIqd": 0,
-        "storeSharePercent": 0,
-        "storePaysIqd": 0,
-        "moodaPaysIqd": fee,
-        "goldTier": True,
-    }
+    return {"feeIqd": fee, "minimumIqd": 0, "goldTier": True}
 
 
 def tier_json(cursor, customer_id: str) -> dict:

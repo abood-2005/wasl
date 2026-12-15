@@ -1,19 +1,17 @@
 // Free delivery, on the Coupons page (backend/admin_free_delivery.py): for each store, an
 // offer of free delivery on orders of at least an amount, without a coupon or Mooda points.
 // It runs while it is on and today is within its days (both optional). Each store is one
-// line with its offer in short; clicking it opens the offer's fields under it.
+// line with its offer in short; clicking it opens the offer's fields under it. Mooda always
+// pays the courier (it deals with the delivery company): free delivery is never store money.
 import { apiRequest } from "../api.js";
-import { iqd, whoPays } from "./coupons-view.js";
+import { iqd } from "./coupons-view.js";
 
 const NEW_OFFER = {
   on: false,
   minimumIqd: 50000,
-  storeSharePercent: 100,
   startsOn: null,
   endsOn: null
 };
-
-const PAYS = { 100: "the store pays", 50: "half each", 0: "Mooda pays" };
 
 function dayText(day) {
   return new Date(`${day}T12:00:00`).toLocaleDateString("en-GB", {
@@ -25,7 +23,7 @@ function dayText(day) {
 
 function offerText(offer) {
   if (!offer?.on) return "Off";
-  const parts = ["On", `${iqd(offer.minimumIqd)} or more`, PAYS[offer.storeSharePercent]];
+  const parts = ["On", `${iqd(offer.minimumIqd)} or more`];
   if (offer.startsOn && offer.endsOn) parts.push(`${dayText(offer.startsOn)} – ${dayText(offer.endsOn)}`);
   else if (offer.startsOn) parts.push(`from ${dayText(offer.startsOn)}`);
   else if (offer.endsOn) parts.push(`until ${dayText(offer.endsOn)}`);
@@ -116,10 +114,6 @@ export class FreeDeliveryView {
     minimum.min = "1000";
     minimum.step = "1000";
     minimum.classList.add("free-delivery-amount");
-    const share = document.createElement("select");
-    share.className = "role-select";
-    for (const percent of [100, 50, 0]) share.add(new Option(whoPays[percent], String(percent)));
-    share.value = String(offer.storeSharePercent);
     const starts = input("date", offer.startsOn);
     const ends = input("date", offer.endsOn);
 
@@ -144,17 +138,14 @@ export class FreeDeliveryView {
     box.append(
       onField,
       field("Minimum (IQD)", minimum),
-      field("Who pays the courier", share),
       field("First day (optional)", starts),
       field("Last day (optional)", ends),
       buttons
     );
     cell.append(box);
 
-    const controls = [on, minimum, share, starts, ends, save, cancel];
-    save.addEventListener("click", () =>
-      this.save(store, { on, minimum, share, starts, ends }, controls)
-    );
+    const controls = [on, minimum, starts, ends, save, cancel];
+    save.addEventListener("click", () => this.save(store, { on, minimum, starts, ends }, controls));
     minimum.focus();
   }
 
@@ -181,7 +172,6 @@ export class FreeDeliveryView {
           body: {
             on: fields.on.checked,
             minimumIqd,
-            storeSharePercent: Number(fields.share.value),
             startsOn,
             endsOn
           }

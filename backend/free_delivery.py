@@ -4,21 +4,21 @@ site (backend/admin_free_delivery.py).
 The offer (wasl_stores.free_delivery, migration 0055) holds:
   on                 the admin's switch
   minimumIqd         the products' price that gets free delivery (this much or more)
-  storeSharePercent  who pays the courier's fee: 100 the store, 50 half each, 0 Mooda
   startsOn, endsOn   optional Baghdad days (both included); the offer runs only between them
+(Offers saved before 2026-12-15 may also hold storeSharePercent; it is ignored.)
 
 It runs while it is on and today is within its days. An order gets it when it has no coupon
 and no Mooda points, and its products cost at least the minimum: the customer then pays no
-delivery fee (data.deliveryFeeIqd is 0), and data.freeDelivery keeps the fee the store's
-courier still charges and who pays it. Mooda's part is in "What Mooda owes stores" on the
-admin site (backend/admin_coupons.py), like Mooda coupons and points.
+delivery fee (data.deliveryFeeIqd is 0), and data.freeDelivery keeps the courier's fee.
+Mooda deals with the delivery company, so Mooda pays that fee itself: it is never the store's
+money, and never in "What Mooda owes stores". The money report on the admin site shows it as
+Mooda's free delivery cost (backend/admin_money_report.py).
 """
 
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
 BAGHDAD = ZoneInfo("Asia/Baghdad")
-SHARES = (0, 50, 100)
 
 
 def baghdad_today() -> date:
@@ -41,7 +41,7 @@ def offer_now(offer, today: date) -> dict | None:
     if not isinstance(offer, dict) or offer.get("on") is not True:
         return None
     minimum = _amount(offer.get("minimumIqd"))
-    if minimum is None or offer.get("storeSharePercent") not in SHARES:
+    if minimum is None:
         return None
     starts, ends = _day(offer.get("startsOn")), _day(offer.get("endsOn"))
     if (starts and today < starts) or (ends and today > ends):
@@ -56,11 +56,4 @@ def free_delivery_for(
     running = offer_now(offer, today)
     if running is None or coupon or points or fee <= 0 or subtotal < running["minimumIqd"]:
         return None
-    store_pays = fee * offer["storeSharePercent"] // 100
-    return {
-        "feeIqd": fee,
-        "minimumIqd": running["minimumIqd"],
-        "storeSharePercent": offer["storeSharePercent"],
-        "storePaysIqd": store_pays,
-        "moodaPaysIqd": fee - store_pays,
-    }
+    return {"feeIqd": fee, "minimumIqd": running["minimumIqd"]}

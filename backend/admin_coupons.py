@@ -8,7 +8,8 @@ placed with, so changing it later only changes new orders.
 The page also shows what Mooda owes each store for those discounts: on delivered orders
 (the customer has paid), and on orders still on their way. GET /api/admin/coupons/owed/{store_id}
 lists that store's orders behind it, each with its reasons (a Mooda coupon, an invite code or
-reward, Mooda points, free delivery) and Mooda's part of each.
+reward, Mooda points) and Mooda's part of each. Free delivery is never in it: Mooda pays the
+delivery company itself, so it is not the store's money (backend/free_delivery.py).
 
 POST /api/admin/coupons/owed/{store_id}/pay records that Mooda paid a store: it covers every
 delivered order still owed (wasl_orders.mooda_payout_id), so those leave what Mooda owes.
@@ -114,16 +115,15 @@ LIST_SQL = """
 """
 
 # What Mooda owes each store, for the Mooda part of discounts on its orders: Mooda coupons
-# (invite codes and their rewards among them), Mooda points (backend/loyalty_points.py) and
-# free delivery (backend/free_delivery.py). Orders of deleted coupons count too: the store
-# gave the discount.
+# (invite codes and their rewards among them) and Mooda points (backend/loyalty_points.py).
+# Orders of deleted coupons count too: the store gave the discount. Free delivery isn't here:
+# Mooda pays the delivery company itself (backend/free_delivery.py).
 MOODA_PAYS = """(
     coalesce((o.data -> 'coupon' ->> 'moodaPaysIqd')::bigint, 0)
     + coalesce((o.data -> 'points' ->> 'moodaPaysIqd')::bigint, 0)
-    + coalesce((o.data -> 'freeDelivery' ->> 'moodaPaysIqd')::bigint, 0)
 )"""
 # The orders Mooda still owes a store for: a Mooda part, not cancelled, not paid yet.
-OWED = f"""(o.coupon_id IS NOT NULL OR o.data ? 'points' OR o.data ? 'freeDelivery')
+OWED = f"""(o.coupon_id IS NOT NULL OR o.data ? 'points')
       AND {MOODA_PAYS} > 0
       AND o.deleted_at IS NULL
       AND o.status IS DISTINCT FROM 'Cancelled'
@@ -214,9 +214,6 @@ def owed_order_json(row) -> dict:
         reasons.append(
             {"kind": "points", "used": points.get("used"), "moodaPaysIqd": mooda_part(points)}
         )
-    free = data.get("freeDelivery")
-    if mooda_part(free):
-        reasons.append({"kind": "free delivery", "moodaPaysIqd": mooda_part(free)})
     return {
         "reference": reference,
         "status": status_text,
