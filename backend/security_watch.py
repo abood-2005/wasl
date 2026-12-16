@@ -15,7 +15,10 @@ saved in wasl_security_alerts and emailed:
   which the admin site can't delete, is the record of what was removed
 
 The same alert is not raised again within an hour, so a long attack sends a few emails,
-not hundreds.
+not hundreds, and at most SECURITY_ALERT_EMAILS_PER_HOUR (12) alert emails go out in an hour:
+the rest are only saved. Text a visitor typed goes into an alert only as one short plain
+line, and wrong passwords for an email that isn't an admin's raise one alert an hour that
+doesn't show it.
 
 Email needs three Railway variables, never in code or git:
   RESEND_API_KEY    a Resend API key with sending access (resend.com)
@@ -41,10 +44,21 @@ ADMIN_FAILURES_ALERT = 3
 EMAILS_PER_ADDRESS_ALERT = 5
 QUIET_MINUTES = 60
 FAILED = ("wrong_password", "wrong_code", "blocked")
+# At most this many alert emails an hour; past it the alerts are still saved and shown on the
+# Security page, but not emailed, so a flood of sign-in attempts can't use up the email
+# account that also sends store and courier emails.
+EMAILS_PER_HOUR = int(os.getenv("SECURITY_ALERT_EMAILS_PER_HOUR", "12"))
+_sending = threading.Lock()
+
+
+def plain(text: str, most: int = 120) -> str:
+    """Text a visitor typed, safe to put in an alert: one short line, no control characters."""
+    cleaned = "".join(character if character.isprintable() else " " for character in text)
+    return " ".join(cleaned.split())[:most]
 
 
 def where(ip: str, country: str | None) -> str:
-    return f"{ip} ({country})" if country else ip
+    return f"{plain(ip, 64)} ({plain(country, 8)})" if country else plain(ip, 64)
 
 
 def _raise_alert(cursor, alerts: list, key: str, title: str, details: str) -> None:
@@ -129,14 +143,30 @@ def note_sign_in(
         )
         failures = cursor.fetchone()[0]
         if failures >= ADMIN_FAILURES_ALERT:
-            _raise_alert(
-                cursor,
-                alerts,
-                f"admin-failures:{email}",
-                "Wrong admin passwords",
-                f"{failures} wrong passwords or codes for the admin email {email} in the last "
-                f"{WINDOW_MINUTES} minutes, the last from {where(ip, country)}.",
+            cursor.execute(
+                "SELECT EXISTS (SELECT 1 FROM wasl_platform_admins WHERE email = %s)", (email,)
             )
+            if cursor.fetchone()[0]:
+                _raise_alert(
+                    cursor,
+                    alerts,
+                    f"admin-failures:{email}",
+                    "Wrong admin passwords",
+                    f"{failures} wrong passwords or codes for the admin email {plain(email)} in "
+                    f"the last {WINDOW_MINUTES} minutes, the last from {where(ip, country)}.",
+                )
+            else:
+                # Not an admin's email: one alert an hour for all of them, without the typed
+                # text, so a visitor can't choose what alert emails say or how many go out.
+                _raise_alert(
+                    cursor,
+                    alerts,
+                    "admin-failures:unknown-email",
+                    "Wrong admin passwords",
+                    f"{failures} wrong passwords in the last {WINDOW_MINUTES} minutes for an "
+                    f"email that isn't a Mooda admin's, the last from {where(ip, country)}. "
+                    "The sign-ins on the Security page show the emails typed.",
+                )
 
     cursor.execute(
         """
@@ -177,7 +207,7 @@ def note_account_blocked(cursor, email: str, ip: str, country: str | None) -> li
         alerts,
         f"blocked:{email}",
         "Seller account blocked",
-        f"{email} ({stores}) was blocked after 6 wrong passwords, the last from "
+        f"{plain(email)} ({plain(stores, 300)}) was blocked after 6 wrong passwords, the last from "
         f"{where(ip, country)}. An Owner or Admin of the store, or you on the Security page, "
         "can unblock it.",
     )
@@ -265,7 +295,35 @@ def _email(alert: dict) -> None:
         response.read()
 
 
+def _emails_left() -> int:
+    """How many more alert emails may go out this hour (EMAILS_PER_HOUR)."""
+    try:
+        with open_database() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    "SELECT count(*) FROM wasl_security_alerts"
+                    " WHERE emailed AND at > now() - interval '1 hour'"
+                )
+                emailed = cursor.fetchone()[0]
+    except Exception:
+        logger.exception("Could not count this hour's security alert emails")
+        return EMAILS_PER_HOUR
+    return max(0, EMAILS_PER_HOUR - emailed)
+
+
 def _send(alerts: list) -> None:
+    # One sender at a time, so this hour's count is right.
+    with _sending:
+        left = _emails_left()
+        if len(alerts) > left:
+            logger.warning(
+                "%s security alerts not emailed: the hourly email limit is reached",
+                len(alerts) - left,
+            )
+        _send_now(alerts[:left])
+
+
+def _send_now(alerts: list) -> None:
     sent = []
     for alert in alerts:
         try:

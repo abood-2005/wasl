@@ -14,6 +14,7 @@ don't put a location in GIFs, and only the admin site uploads them.
 import io
 import threading
 import warnings
+from contextlib import contextmanager
 
 from fastapi import HTTPException, Request
 from PIL import Image, ImageOps, ImageSequence, UnidentifiedImageError
@@ -42,11 +43,49 @@ def _has_transparency(image: Image.Image) -> bool:
 # At most this many photos are decoded at once: a full-size one can take a few hundred MB,
 # and the API is one process for every store and customer.
 _DECODING = threading.BoundedSemaphore(2)
+# How long a photo waits for its turn before the answer is "busy". A waiting photo keeps one
+# of the server's threads, so photos can't queue up without end and leave none for the rest.
+WAIT_SECONDS = 20
+BUSY = "Many photos are being prepared right now. Try again in a moment."
+_working: set[str] = set()
+_working_lock = threading.Lock()
+
+
+class PhotosBusy(Exception):
+    """No turn to prepare a photo came within WAIT_SECONDS, or this customer's last photo is
+    still being prepared. Answer 503: try again in a moment."""
+
+
+@contextmanager
+def _decoding_turn():
+    if not _DECODING.acquire(timeout=WAIT_SECONDS):
+        raise PhotosBusy(BUSY)
+    try:
+        yield
+    finally:
+        _DECODING.release()
+
+
+@contextmanager
+def one_at_a_time(who: str):
+    """One photo at a time for `who` (a customer): a second one sent while the first is
+    still being prepared is refused with PhotosBusy, so one account can't fill the server's
+    threads with photos waiting for their turn."""
+    with _working_lock:
+        if who in _working:
+            raise PhotosBusy(BUSY)
+        _working.add(who)
+    try:
+        yield
+    finally:
+        with _working_lock:
+            _working.discard(who)
 
 
 def prepare_photo(data: bytes, *, keep_transparency: bool) -> tuple[bytes, str]:
-    """Return (smaller clean image, content type). Raises ValueError if unusable."""
-    with _DECODING:
+    """Return (smaller clean image, content type). Raises ValueError if unusable, and
+    PhotosBusy when no turn to prepare it comes in time."""
+    with _decoding_turn():
         return _prepare_photo(data, keep_transparency=keep_transparency)
 
 
@@ -98,7 +137,7 @@ def _prepare_photo(data: bytes, *, keep_transparency: bool) -> tuple[bytes, str]
 def check_gif(data: bytes) -> None:
     """Raises ValueError unless `data` is a GIF Mooda can show: every frame decodes, at most
     MAX_GIF_SIDE pixels on each side and MAX_GIF_FRAMES frames."""
-    with _DECODING:
+    with _decoding_turn():
         with warnings.catch_warnings():
             warnings.simplefilter("error", Image.DecompressionBombWarning)
             try:
@@ -150,6 +189,8 @@ async def read_photo_upload(
             await run_in_threadpool(check_gif, data)
         except ValueError as error:
             raise HTTPException(status_code=415, detail=str(error)) from None
+        except PhotosBusy as error:
+            raise HTTPException(status_code=503, detail=str(error)) from None
         return data, "image/gif"
     if content_type not in SIGNATURES:
         detail = "Choose a PNG, JPEG or GIF image." if allow_gif else "Choose a PNG or JPEG image."
@@ -164,3 +205,5 @@ async def read_photo_upload(
         return await run_in_threadpool(prepare_photo, data, keep_transparency=keep_transparency)
     except ValueError as error:
         raise HTTPException(status_code=415, detail=str(error)) from None
+    except PhotosBusy as error:
+        raise HTTPException(status_code=503, detail=str(error)) from None

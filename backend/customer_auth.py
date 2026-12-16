@@ -62,6 +62,11 @@ ALL_CODES_PER_HOUR = int(os.getenv("CUSTOMER_CODES_PER_HOUR", "300"))
 # The same over the last 24 hours, so codes asked for slowly, just under the hourly limit
 # every hour, can't add up to a big bill in a day.
 ALL_CODES_PER_DAY = int(os.getenv("CUSTOMER_CODES_PER_DAY", "1500"))
+# Codes for numbers with no account from one address (an IPv6 address's /64) in 24 hours.
+# Without it a few addresses could use up the daily limit above with made-up numbers and stop
+# new customers signing up; with it that takes many addresses. Raise it on Railway if many
+# real new customers share one address.
+NEW_CODES_PER_ADDRESS_DAY = int(os.getenv("CUSTOMER_NEW_CODES_PER_ADDRESS_DAY", "50"))
 # A phone stays signed in until it goes this long without using the app, or signs out.
 IDLE_DAYS = 90
 
@@ -296,12 +301,20 @@ def request_code(request: CodeRequest, http_request: Request):
             if account is None:
                 cursor.execute(
                     """
-                    SELECT count(*) FILTER (WHERE at > now() - interval '1 hour'), count(*)
+                    SELECT count(*) FILTER (WHERE at > now() - interval '1 hour'), count(*),
+                           count(*) FILTER (WHERE ip = %s)
                     FROM wasl_customer_code_requests
                     WHERE at > now() - interval '1 day'
-                    """
+                    """,
+                    (ip,),
                 )
-                last_hour, last_day = cursor.fetchone()
+                last_hour, last_day, from_address = cursor.fetchone()
+                if from_address >= NEW_CODES_PER_ADDRESS_DAY:
+                    raise HTTPException(
+                        status_code=429,
+                        detail="Too many codes asked for. Try again later.",
+                        headers={"Retry-After": "3600"},
+                    )
                 if last_hour >= ALL_CODES_PER_HOUR:
                     paused = "hour"
                 elif last_day >= ALL_CODES_PER_DAY:

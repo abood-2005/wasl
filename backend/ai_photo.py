@@ -23,7 +23,7 @@ from backend.customer_auth import require_customer
 from backend.customer_products import list_products_by_ids
 from backend.looks import LooksError, available, closest_products, fingerprints
 from backend.observability import log_context
-from backend.photos import prepare_photo
+from backend.photos import PhotosBusy, one_at_a_time, prepare_photo
 
 logger = logging.getLogger(__name__)
 
@@ -97,7 +97,12 @@ def search_by_photo(request: PhotoRequest, customer: dict = Depends(require_cust
     require_ai()
     if not available():
         raise unavailable()
-    data, kind = decode_photo(request.image)
+    # One photo at a time for each customer, so one account can't fill the server's threads.
+    try:
+        with one_at_a_time(f"customer:{customer['id']}"):
+            data, kind = decode_photo(request.image)
+    except PhotosBusy:
+        raise unavailable() from None
     left = use_allowance(customer["id"], "photos")
     # Given back only when Voyage was never paid (no fingerprint came back).
     vector = None

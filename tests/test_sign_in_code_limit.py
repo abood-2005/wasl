@@ -77,7 +77,7 @@ class SharedLimitTests(unittest.TestCase):
         )
 
     def test_a_new_number_under_it_gets_a_code(self):
-        database = Database([None, OWN_LIMITS, (299, 1499)])
+        database = Database([None, OWN_LIMITS, (299, 1499, 0)])
         result, send_code, _alerts = ask(database)
         self.assertIsInstance(result, dict)
         send_code.assert_called_once()
@@ -85,7 +85,7 @@ class SharedLimitTests(unittest.TestCase):
     def test_reaching_it_refuses_new_numbers_and_alerts(self):
         # No account, 300 codes this hour: no code, and the admin is told (the alert is
         # saved with the request's transaction, which commits before the refusal).
-        database = Database([None, OWN_LIMITS, (300, 900), (7,)])
+        database = Database([None, OWN_LIMITS, (300, 900, 0), (7,)])
         result, send_code, send_alerts = ask(database)
         self.assertIsInstance(result, HTTPException)
         self.assertEqual(result.status_code, 429)
@@ -100,14 +100,14 @@ class SharedLimitTests(unittest.TestCase):
 
     def test_one_alert_an_hour(self):
         # Already alerted within the hour: the insert returns nothing, nothing is emailed.
-        database = Database([None, OWN_LIMITS, (300, 900), None])
+        database = Database([None, OWN_LIMITS, (300, 900, 0), None])
         result, _send_code, send_alerts = ask(database)
         self.assertEqual(result.status_code, 429)
         send_alerts.assert_called_once_with([])
 
     def test_the_daily_limit(self):
         # Under 300 this hour, but 1,500 in the last 24 hours: refused, with its own alert.
-        database = Database([None, OWN_LIMITS, (40, 1500), (8,)])
+        database = Database([None, OWN_LIMITS, (40, 1500, 0), (8,)])
         result, send_code, send_alerts = ask(database)
         self.assertEqual(result.status_code, 429)
         self.assertEqual(result.headers["Retry-After"], "3600")

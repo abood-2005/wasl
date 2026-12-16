@@ -53,6 +53,11 @@ MAX_FILE_BYTES = 2 * 1024 * 1024
 # An .xlsx is a zip: what it may hold once unpacked (a 200-product sheet is under 1 MB).
 MAX_UNZIPPED_BYTES = 40 * 1024 * 1024
 MAX_ROWS = 2000
+# How far into a sheet the reader looks. A sheet file says its own size, and the reader fills
+# every missing cell up to it, so a few-KB file claiming 16,384 columns and a million rows
+# would keep the server busy for an hour: only this many columns and rows are read.
+SHEET_COLUMNS = 40
+SHEET_ROWS = 20_000
 MAX_PRODUCTS = 500
 MAX_ERRORS = 50
 TEMPLATE_ROWS = 1000
@@ -165,13 +170,25 @@ def xlsx_rows(data: bytes) -> list[tuple[int, list]]:
     try:
         sheet = book["Products"] if "Products" in book.sheetnames else book.worksheets[0]
         rows, filled = [], 0
-        for number, cells in enumerate(sheet.iter_rows(values_only=True), start=1):
+        cells_by_row = sheet.iter_rows(
+            max_col=SHEET_COLUMNS, max_row=SHEET_ROWS + 1, values_only=True
+        )
+        for number, cells in enumerate(cells_by_row, start=1):
+            if number > SHEET_ROWS:
+                if any(text(cell) for cell in cells):
+                    raise SheetError(
+                        f"A sheet can have up to {SHEET_ROWS:,} rows, empty ones included. "
+                        "Delete the empty rows between the products."
+                    )
+                break
             if any(text(cell) for cell in cells):
                 filled += 1
                 if filled > MAX_ROWS + 1:
                     break
                 rows.append((number, list(cells)))
         return rows
+    except SheetError:
+        raise
     except Exception:
         raise SheetError(CANT_READ) from None
     finally:

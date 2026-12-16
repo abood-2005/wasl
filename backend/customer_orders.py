@@ -56,6 +56,7 @@ from backend.free_delivery import baghdad_today, free_delivery_for
 from backend.loyalty_points import earning_rate, plan_spending, points_for, settle_order
 from backend.observability import log_event
 from backend.photo_store import forget, save_now
+from backend.photos import PhotosBusy, one_at_a_time
 from backend.rating_photos import Base64Photo, read_rating_photo, save_rating_photo
 from backend.store_helpers import (
     Color,
@@ -913,16 +914,21 @@ def rate_my_order(
     and photo."""
     photo = None
     if request.photo:
-        # Made smaller before the order is locked: it takes a moment.
-        try:
-            photo = read_rating_photo(request.photo)
-        except ValueError as error:
-            raise problem(422, "bad_photo", str(error)) from None
-        # Into R2 before the order is locked too, but only once every check the rating
-        # makes below has passed now, so a request that will be refused stores nothing.
+        # Every check the rating makes below, done first: a request that will be refused
+        # costs no photo work and stores nothing.
         with open_database() as connection:
             with connection.cursor() as cursor:
                 check_rating(cursor, customer, store_id, reference, request.photoProduct, True)
+        # Made smaller before the order is locked: it takes a moment. One photo at a time for
+        # each customer, so one account can't fill the server's threads.
+        try:
+            with one_at_a_time(f"customer:{customer['id']}"):
+                photo = read_rating_photo(request.photo)
+        except ValueError as error:
+            raise problem(422, "bad_photo", str(error)) from None
+        except PhotosBusy as error:
+            raise problem(503, "photos_busy", str(error)) from None
+        # Into R2 before the order is locked too.
         photo = (*photo, save_now("ratings", *photo))
     try:
         return save_rating(store_id, reference, request, customer, photo)

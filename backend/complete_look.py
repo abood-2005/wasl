@@ -9,12 +9,15 @@ for the same people (men, women, or either for unisex). The AI (Claude, backend/
 only text: each one's name, category, colours and the start of its description, numbered,
 and answers with the numbers that go together. The answer is saved per product with a
 fingerprint of what it was asked, so every visitor gets the same row with no new AI call;
-it is worked out again only when the product or its candidates change. A failed call is
+it is worked out again when the product or its candidates change, at most once a day
+(REDO_AFTER), within a daily budget of new looks (COMPLETE_LOOKS_PER_DAY for all stores,
+COMPLETE_LOOKS_PER_STORE_DAY for one; past it the last look is shown). A failed call is
 tried again after RETRY_AFTER at the earliest. With the AI off (AI_ENABLED), no look.
 """
 
 import hashlib
 import json
+import os
 import threading
 from datetime import datetime, timedelta, timezone
 
@@ -34,6 +37,10 @@ SMALLEST_LOOK = 2
 BIGGEST_LOOK = 4
 DESCRIPTION_CHARACTERS = 160
 RETRY_AFTER = timedelta(hours=1)
+# A good look is worked out again at most once a day, even when the store's products change:
+# until then the saved one is shown. Each new look is a paid AI call that a visitor's view
+# starts, so a store's edits and views can't add up to a big bill.
+REDO_AFTER = timedelta(hours=24)
 MAX_TOKENS = 300
 
 SYSTEM = (
@@ -59,6 +66,23 @@ ANSWER_FORMAT = {
 # both ask the AI.
 _locks: dict[str, threading.Lock] = {}
 _locks_lock = threading.Lock()
+
+
+def _whole_number(name: str, default: int) -> int:
+    try:
+        return max(0, int(os.getenv(name, str(default))))
+    except ValueError:
+        return default
+
+
+def looks_per_day() -> int:
+    """New looks in 24 hours for all stores together (COMPLETE_LOOKS_PER_DAY)."""
+    return _whole_number("COMPLETE_LOOKS_PER_DAY", 1000)
+
+
+def store_looks_per_day() -> int:
+    """New looks in 24 hours for one store (COMPLETE_LOOKS_PER_STORE_DAY)."""
+    return _whole_number("COMPLETE_LOOKS_PER_STORE_DAY", 200)
 
 
 def lock_for(product_id: str) -> threading.Lock:
@@ -203,6 +227,9 @@ def saved_look(cursor, store_id: str, product_id: str, print_: str, now: datetim
         return None
     saved_print, ids, failed, made_at = row
     if saved_print != print_:
+        # Changed products: a good look made within REDO_AFTER is still shown.
+        if not failed and made_at > now - REDO_AFTER:
+            return list(ids or [])
         return None
     if failed and made_at <= now - RETRY_AFTER:
         return None
@@ -223,6 +250,39 @@ def save_look(store_id: str, product_id: str, print_: str, ids: list[str], faile
                 """,
                 (store_id, product_id, print_, ids, failed),
             )
+
+
+def budget_left(store_id: str) -> bool:
+    """Whether a new look may be asked for now: fewer than looks_per_day() made in the last
+    24 hours for all stores, and fewer than store_looks_per_day() for this store."""
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT count(*), count(*) FILTER (WHERE store_id = %s)
+                FROM wasl_complete_looks
+                WHERE made_at > now() - interval '1 day'
+                """,
+                (store_id,),
+            )
+            row = cursor.fetchone()
+    made, made_here = row or (0, 0)
+    return made < looks_per_day() and made_here < store_looks_per_day()
+
+
+def last_ids(store_id: str, product_id: str) -> list[str]:
+    """The product's last good look, whatever it was asked: shown when the budget is used."""
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT product_ids FROM wasl_complete_looks
+                WHERE store_id = %s AND product_id = %s AND NOT failed
+                """,
+                (store_id, product_id),
+            )
+            row = cursor.fetchone()
+    return list(row[0] or []) if row else []
 
 
 def look_ids(product_id: str) -> list[str]:
@@ -247,6 +307,9 @@ def look_ids(product_id: str) -> list[str]:
                 ids = saved_look(cursor, store_id, product_id, print_, now)
         if ids is not None:
             return ids
+        if not budget_left(store_id):
+            log_context(errorCode="look_budget")
+            return last_ids(store_id, product_id)
         try:
             ids = ask_ai(product, found)
         except (anthropic.APIError, RuntimeError, ValueError) as error:
