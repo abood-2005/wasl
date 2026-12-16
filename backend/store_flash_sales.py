@@ -263,7 +263,8 @@ def end_flash_sale(
                 cursor,
                 identity,
                 "Flash sale ended",
-                f"{row[2]} ({row[3]}): {row[5]}% off, ended before its time.",
+                f"{row[2]} ({row[3]}): {flash_sales.discount_text(row[5], row[13])},"
+                " ended before its time.",
             )
     return read_sale(identity["store_id"], sale_id)
 

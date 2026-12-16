@@ -86,9 +86,21 @@ def code_choices(name: str) -> list[str]:
     return choices + [random_code() for _ in range(3)]
 
 
+# Link names are given out one at a time across Mooda (a lock held until the transaction
+# ends). Without it, store A moving from "sunny" to "sun" and store B taking "sunny" at the
+# same moment could both pass the checks: B gets "sunny" and A keeps it as an old link, so
+# /s/sunny would mean two stores.
+LINKS_LOCK = "mooda-store-link-names"
+
+
 def save_code(connection, cursor, store_id: str, code: str) -> bool:
     """Set the store's link name; False when another store has it, now or before (its old
-    links keep working, so its printed posters never open another store)."""
+    links keep working, so its printed posters never open another store).
+
+    Takes the link names lock first, so the check below sees every change made before it,
+    and nothing else changes a link name until this transaction (and the old link it
+    keeps) is saved."""
+    cursor.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (LINKS_LOCK,))
     cursor.execute("SELECT store_id FROM wasl_store_old_links WHERE code = %s", (code,))
     before = cursor.fetchone()
     if before is not None and before[0] != store_id:
