@@ -3,7 +3,6 @@
 No sign-in, like customer_stores.py, whose columns and JSON shapes this reuses.
 """
 
-import hashlib
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -211,6 +210,34 @@ def for_you_candidates(conditions: list[str], values: list) -> list[Candidate]:
             return [Candidate(*row) for row in cursor.fetchall()]
 
 
+# The For you candidates of the whole shop, kept once for everyone. A filtered list takes its
+# products from it after a light query for their ids, so however many different filters are
+# asked for, only this one list is kept (each filter used to keep its own copy of the matching
+# products, which let a guest fill the API's memory by changing the price a little each time).
+ALL_CANDIDATES_KEY = "for-you:all"
+
+
+def matching_candidates(conditions: list[str], values: list) -> list[Candidate]:
+    """The For you candidates matching `conditions` (SHOWN_PRODUCT and the filters)."""
+    everything = remembered(
+        ALL_CANDIDATES_KEY, CANDIDATES_SECONDS, lambda: for_you_candidates([SHOWN_PRODUCT], [])
+    )
+    if conditions == [SHOWN_PRODUCT]:
+        return everything
+    if len(everything) >= FOR_YOU_LIMIT:
+        # A shop bigger than the shared list: this filter's own products, read and not kept.
+        return for_you_candidates(conditions, values)
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                f"SELECT p.id {FROM_PRODUCTS} WHERE {' AND '.join(conditions)}",
+                values,
+            )
+            matching = {row[0] for row in cursor.fetchall()}
+    # A product added in the last minute shows once the shared list is next worked out.
+    return [candidate for candidate in everything if candidate.id in matching]
+
+
 def for_you_page(
     conditions: list[str],
     values: list,
@@ -223,8 +250,7 @@ def for_you_page(
     customer_id: str | None,
 ) -> dict:
     """One page of the "For you" order of the products matching `conditions`."""
-    key = "for-you:" + hashlib.sha256(repr((conditions, values)).encode()).hexdigest()
-    candidates = remembered(key, CANDIDATES_SECONDS, lambda: for_you_candidates(conditions, values))
+    candidates = matching_candidates(conditions, values)
     with open_database() as connection:
         with connection.cursor() as cursor:
             ordered = []
