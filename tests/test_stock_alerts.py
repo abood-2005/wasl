@@ -105,42 +105,62 @@ class AddAlertTests(unittest.TestCase):
         self.assertEqual(caught.exception.status_code, 400)
 
 
+MADE = datetime(2026, 12, 1, 9, 0)
+PRODUCTS = [("s1", "p1", "Dress", COLOURS, 2)]
+
+
 class SendTests(unittest.TestCase):
     def test_only_pieces_back_in_stock_are_sent_once(self):
-        rows = [
-            (TOKEN, "p1", "Black", "Medium", "Dress", COLOURS, 2, "en"),
-            (TOKEN, "p1", "Red", "", "Dress", COLOURS, 2, "ar"),
-        ]
-        database = PretendDatabase(rows=[rows, [(TOKEN, "p1", "Black", "Medium")]])
+        pieces = [("s1", "p1", "Black", "Medium"), ("s1", "p1", "Red", "")]
+        claimed = [(TOKEN, "p1", "Black", "Medium", "s1", MADE, "en")]
+        database = PretendDatabase(rows=[PRODUCTS, pieces, claimed])
         with (
             mock.patch.object(push, "open_database", database.open),
             mock.patch.object(push, "send") as send,
             mock.patch.object(push, "log_event"),
         ):
             push.send_back_in_stock_alerts()
-        # Only Black, Medium is claimed (Red is still sold out).
-        self.assertEqual(database.statements[2][1][2], ["Black"])
+        # Only Black, Medium is claimed (Red is still sold out), and at most a round's worth.
+        sql, values = database.statements[-1]
+        self.assertEqual(values[2], ["Black"])
+        self.assertIn("LIMIT %s", sql)
+        self.assertEqual(values[4], push.MOST_ALERTS_PER_ROUND)
         (sent,) = send.call_args.args[0]
         self.assertEqual(sent["data"], {"url": "/product/p1"})
         self.assertIn('"Dress" (Black, Medium) is back in stock', sent["body"])
+
+    def test_a_round_never_reads_every_alert(self):
+        database = PretendDatabase(rows=[PRODUCTS, [("s1", "p1", "Red", "")]])
+        with (
+            mock.patch.object(push, "open_database", database.open),
+            mock.patch.object(push, "send") as send,
+        ):
+            push.send_back_in_stock_alerts()
+        # Products waited for, then their pieces; nothing back in stock, nothing claimed.
+        self.assertIn("EXISTS", database.statements[1][0])
+        self.assertTrue(database.statements[2][0].startswith("SELECT DISTINCT"))
+        self.assertEqual(3, len(database.statements))
+        send.assert_not_called()
+
+    def test_nothing_waited_for_has_stock(self):
+        database = PretendDatabase(rows=[[]])
+        with mock.patch.object(push, "open_database", database.open):
+            push.send_back_in_stock_alerts()
+        self.assertEqual(len(database.statements), 2)
 
     def test_arabic_names_of_the_piece(self):
         self.assertEqual(push.piece_words("ar", "Black", "Small"), " (أسود، صغير)")
         self.assertEqual(push.piece_words("en", "", ""), "")
 
 
-MADE = datetime(2026, 12, 1, 9, 0)
 BLACK = (TOKEN, "p1", "Black", "Medium", "s1", MADE)
 OTHER = ("ExponentPushToken[b]", "p1", "Black", "Medium", "s1", MADE)
 
 
 def two_claimed():
     """Two phones waited for Black, Medium; both alerts are claimed."""
-    rows = [
-        (TOKEN, "p1", "Black", "Medium", "Dress", COLOURS, 2, "en"),
-        (OTHER[0], "p1", "Black", "Medium", "Dress", COLOURS, 2, "ar"),
-    ]
-    return PretendDatabase(rows=[rows, [BLACK, OTHER]])
+    pieces = [("s1", "p1", "Black", "Medium")]
+    return PretendDatabase(rows=[PRODUCTS, pieces, [(*BLACK, "en"), (*OTHER, "ar")]])
 
 
 def run_with(database, send):
@@ -158,7 +178,7 @@ class PutBackTests(unittest.TestCase):
     def test_all_sent_nothing_put_back(self):
         database = two_claimed()
         run_with(database, lambda messages, retry: len(messages))
-        self.assertEqual(len(database.statements), 3)
+        self.assertEqual(len(database.statements), 4)
 
     def test_expo_away_puts_them_all_back(self):
         def away(messages, retry):
@@ -167,7 +187,7 @@ class PutBackTests(unittest.TestCase):
 
         database = two_claimed()
         run_with(database, away)
-        sql, values = database.statements[3]
+        sql, values = database.statements[4]
         self.assertTrue(sql.startswith("INSERT INTO wasl_stock_alerts"))
         self.assertIn("ON CONFLICT DO NOTHING", sql)
         self.assertIn("FROM wasl_push_devices", sql)  # not for a phone that's gone
@@ -190,7 +210,7 @@ class PutBackTests(unittest.TestCase):
 
         database = two_claimed()
         run_with(database, one_lost)
-        self.assertEqual(database.statements[3][1][0], [OTHER[0]])
+        self.assertEqual(database.statements[4][1][0], [OTHER[0]])
 
     def test_a_crash_while_sending_puts_them_back(self):
         def broken(messages, retry):
@@ -199,7 +219,7 @@ class PutBackTests(unittest.TestCase):
         database = two_claimed()
         with self.assertRaises(RuntimeError):  # the minute loop logs it
             run_with(database, broken)
-        self.assertEqual(database.statements[3][1][0], [TOKEN, OTHER[0]])
+        self.assertEqual(database.statements[4][1][0], [TOKEN, OTHER[0]])
 
 
 if __name__ == "__main__":

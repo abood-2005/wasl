@@ -153,12 +153,30 @@ class BodyLimitTests(unittest.TestCase):
 class PushDeviceLimitTests(unittest.TestCase):
     def setUp(self):
         customer_push._new_devices.clear()
+        customer_push._all_new_devices.clear()
+        self.addCleanup(customer_push._new_devices.clear)
+        self.addCleanup(customer_push._all_new_devices.clear)
 
     def test_new_phones_per_address_are_limited(self):
         for _ in range(customer_push.NEW_DEVICES_PER_HOUR):
             self.assertTrue(customer_push._may_add_device("203.0.113.7"))
         self.assertFalse(customer_push._may_add_device("203.0.113.7"))
         self.assertTrue(customer_push._may_add_device("203.0.113.8"))
+
+    def test_ipv6_counts_by_its_64(self):
+        # Different addresses in one /64 are one connection.
+        for number in range(customer_push.NEW_DEVICES_PER_HOUR):
+            key = customer_push.code_ip_key(f"2001:db8:1:2::{number + 1:x}")
+            self.assertTrue(customer_push._may_add_device(key))
+        key = customer_push.code_ip_key("2001:db8:1:2::ffff")
+        self.assertFalse(customer_push._may_add_device(key))
+        self.assertTrue(customer_push._may_add_device(customer_push.code_ip_key("2001:db8:1:3::1")))
+
+    def test_all_addresses_together_are_limited(self):
+        with mock.patch.object(customer_push, "ALL_NEW_DEVICES_PER_HOUR", 3):
+            for number in range(3):
+                self.assertTrue(customer_push._may_add_device(f"198.51.100.{number}"))
+            self.assertFalse(customer_push._may_add_device("198.51.100.200"))
 
 
 if __name__ == "__main__":

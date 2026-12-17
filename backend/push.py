@@ -806,6 +806,9 @@ def send_low_stock_alerts() -> None:
 
 # An alert nobody needed in this long is dropped.
 ALERT_DAYS = 90
+# Alerts sent in one round (about a minute); the rest go in the next rounds. However many
+# alerts pile up, a round reads only the products and pieces waited for, never every alert.
+MOST_ALERTS_PER_ROUND = 2000
 
 
 def send_back_in_stock_alerts() -> None:
@@ -814,7 +817,11 @@ def send_back_in_stock_alerts() -> None:
 
     The alerts are claimed (removed) before sending, so each is sent once. Those whose
     notification didn't get through for a passing reason (Expo down or busy) are put back,
-    so the next round (about a minute later) tries again."""
+    so the next round (about a minute later) tries again.
+
+    A round reads the products with stock that phones wait for, then the pieces waited for
+    on them (a few per product, however many phones wait), and claims at most
+    MOST_ALERTS_PER_ROUND alerts of the pieces back in stock."""
     with open_database() as connection:
         with connection.cursor() as cursor:
             cursor.execute(
@@ -823,49 +830,83 @@ def send_back_in_stock_alerts() -> None:
             )
             # Only products with some stock can have a waited piece back.
             cursor.execute("""
-                SELECT a.token, a.product_id, a.color, a.size, p.name, p.data, p.stock,
-                       d.language
-                FROM wasl_stock_alerts AS a
-                JOIN wasl_products AS p ON p.store_id = a.store_id AND p.id = a.product_id
+                SELECT p.store_id, p.id, p.name, p.data, p.stock
+                FROM wasl_products AS p
                 JOIN wasl_stores AS s ON s.id = p.store_id
-                JOIN wasl_push_devices AS d ON d.token = a.token
                 WHERE p.stock > 0
                   AND p.deleted_at IS NULL AND s.deleted_at IS NULL AND p.hidden_at IS NULL
+                  AND EXISTS (
+                      SELECT 1 FROM wasl_stock_alerts AS a
+                      WHERE a.store_id = p.store_id AND a.product_id = p.id
+                  )
             """)
-            back = [
-                row for row in cursor.fetchall() if piece_stock(row[5], row[6], row[2], row[3]) > 0
-            ]
-            if not back:
+            products = {
+                (store_id, product_id): (name, data, stock)
+                for store_id, product_id, name, data, stock in cursor.fetchall()
+            }
+            if not products:
                 return
-            # Claimed by removing them, so each alert is sent once.
+            # The pieces waited for on them: a few per product, however many phones wait.
             cursor.execute(
                 """
-                DELETE FROM wasl_stock_alerts AS a
-                USING unnest(%s::text[], %s::text[], %s::text[], %s::text[])
-                    AS b (token, product_id, color, size)
-                WHERE a.token = b.token AND a.product_id = b.product_id
-                  AND a.color = b.color AND a.size = b.size
-                RETURNING a.token, a.product_id, a.color, a.size, a.store_id, a.created_at
+                SELECT DISTINCT a.store_id, a.product_id, a.color, a.size
+                FROM wasl_stock_alerts AS a
+                JOIN unnest(%s::text[], %s::text[]) AS w (store_id, product_id)
+                  ON a.store_id = w.store_id AND a.product_id = w.product_id
                 """,
-                tuple([row[index] for row in back] for index in range(4)),
+                ([store_id for store_id, _ in products], [product for _, product in products]),
             )
-            # (token, product, colour, size) -> the whole alert, to put it back if needed
-            claimed = {tuple(alert[:4]): alert for alert in cursor.fetchall()}
-    alerts = [
-        (
-            claimed[(token, product_id, color, size)],
-            message(
-                token,
-                language,
-                BACK_IN_STOCK_TEXT,
-                f"/product/{product_id}",
-                product=name,
-                piece=piece_words(language, color, size),
-            ),
+            back = []
+            for store_id, product_id, color, size in cursor.fetchall():
+                _name, data, stock = products[(store_id, product_id)]
+                if piece_stock(data, stock, color, size) > 0:
+                    back.append((store_id, product_id, color, size))
+            if not back:
+                return
+            # Claimed by removing them, so each alert is sent once; at most
+            # MOST_ALERTS_PER_ROUND, the rest wait for the next round.
+            cursor.execute(
+                """
+                WITH picked AS (
+                    SELECT a.token, a.product_id, a.color, a.size
+                    FROM wasl_stock_alerts AS a
+                    JOIN unnest(%s::text[], %s::text[], %s::text[], %s::text[])
+                        AS b (store_id, product_id, color, size)
+                      ON a.store_id = b.store_id AND a.product_id = b.product_id
+                     AND a.color = b.color AND a.size = b.size
+                    LIMIT %s
+                    FOR UPDATE OF a SKIP LOCKED
+                )
+                DELETE FROM wasl_stock_alerts AS a
+                USING picked, wasl_push_devices AS d
+                WHERE a.token = picked.token AND a.product_id = picked.product_id
+                  AND a.color = picked.color AND a.size = picked.size AND d.token = a.token
+                RETURNING a.token, a.product_id, a.color, a.size, a.store_id, a.created_at,
+                          d.language
+                """,
+                (
+                    *([piece[index] for piece in back] for index in range(4)),
+                    MOST_ALERTS_PER_ROUND,
+                ),
+            )
+            claimed = cursor.fetchall()
+    alerts = []
+    for token, product_id, color, size, store_id, made, language in claimed:
+        name = products[(store_id, product_id)][0]
+        alerts.append(
+            (
+                # The whole alert, to put it back if needed.
+                (token, product_id, color, size, store_id, made),
+                message(
+                    token,
+                    language,
+                    BACK_IN_STOCK_TEXT,
+                    f"/product/{product_id}",
+                    product=name,
+                    piece=piece_words(language, color, size),
+                ),
+            )
         )
-        for token, product_id, color, size, name, _data, _stock, language in back
-        if (token, product_id, color, size) in claimed
-    ]
     if not alerts:
         return
     retry: list[dict] = []

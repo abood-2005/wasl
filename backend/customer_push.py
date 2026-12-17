@@ -5,8 +5,13 @@ the stores and products saved in Favorites. With a signed-in customer's token in
 header, the phone also gets that customer's order notifications; without one (signed
 out), it gets none. The app sends this when it opens and whenever the language, the
 saved stores and products, or the signed-in customer change.
+
+New phones are limited to NEW_DEVICES_PER_HOUR an hour from one internet address (an IPv6
+address's /64, like sign-in codes) and PUSH_NEW_DEVICES_PER_HOUR an hour from all addresses
+together, so made-up phones can't be added without end.
 """
 
+import os
 import threading
 import time
 from collections import deque
@@ -16,7 +21,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
-from backend.customer_auth import bearer, require_customer
+from backend.customer_auth import bearer, code_ip_key, require_customer
 from backend.database import open_database
 from backend.login_limits import client_ip
 
@@ -40,6 +45,10 @@ class PushDeviceRequest(BaseModel):
 # New phones one internet address may register per hour (the app registers a phone once;
 # later calls update it). Kept in memory: the API is a single process.
 NEW_DEVICES_PER_HOUR = 30
+# New phones per hour from all addresses together: raise it on Railway (wasl_api) if real new
+# phones are refused (the app tries again the next time it opens).
+ALL_NEW_DEVICES_PER_HOUR = int(os.getenv("PUSH_NEW_DEVICES_PER_HOUR", "1000"))
+_all_new_devices: deque = deque()
 # Phones that haven't opened the app for this long are forgotten.
 FORGET_AFTER_DAYS = 120
 _new_devices: dict[str, deque] = {}
@@ -56,9 +65,14 @@ def _may_add_device(ip: str) -> bool:
         recent = _new_devices.setdefault(ip, deque())
         while recent and now - recent[0] > 3600:
             recent.popleft()
+        while _all_new_devices and now - _all_new_devices[0] > 3600:
+            _all_new_devices.popleft()
         if len(recent) >= NEW_DEVICES_PER_HOUR:
             return False
+        if len(_all_new_devices) >= ALL_NEW_DEVICES_PER_HOUR:
+            return False
         recent.append(now)
+        _all_new_devices.append(now)
         return True
 
 
@@ -91,7 +105,9 @@ def save_push_device(
                     (FORGET_AFTER_DAYS,),
                 )
             cursor.execute("SELECT 1 FROM wasl_push_devices WHERE token = %s", (request.token,))
-            if cursor.fetchone() is None and not _may_add_device(client_ip(http_request)):
+            if cursor.fetchone() is None and not _may_add_device(
+                code_ip_key(client_ip(http_request))
+            ):
                 raise HTTPException(
                     status_code=429,
                     detail="Too many phones registered. Try again later.",
