@@ -264,6 +264,9 @@ const en = {
   placeOrder: 'Place order',
   placingOrder: 'Placing your order…',
   orderFailedTitle: 'Couldn’t place the order',
+  orderNoAnswerTitle: 'No answer yet',
+  orderNoAnswer:
+    'The connection dropped before Mooda answered, so your order may have gone through. Tap Place order again when you are online: it won’t be sent twice.',
   notEnoughStock: 'Only {n} left of {name}. Change the amount in your cart.',
   pricesChanged: 'Prices changed since you opened your cart. Check the new total and try again.',
   productUnavailable: 'A product in your cart is no longer available. Remove it and try again.',
@@ -776,6 +779,9 @@ const ar: Record<StringKey, string> = {
   placeOrder: 'تأكيد الطلب',
   placingOrder: 'جارٍ إرسال طلبك…',
   orderFailedTitle: 'تعذّر إرسال الطلب',
+  orderNoAnswerTitle: 'لم يصل الرد بعد',
+  orderNoAnswer:
+    'انقطع الاتصال قبل وصول رد مودا، لذا ربما وصل طلبك. اضغط «تأكيد الطلب» مرة أخرى عند عودة الإنترنت: لن يُرسل مرتين.',
   notEnoughStock: 'بقي {n} فقط من {name}. غيّر الكمية في السلة.',
   pricesChanged: 'تغيّرت الأسعار منذ فتحت السلة. راجع المجموع الجديد وحاول مرة أخرى.',
   productUnavailable: 'منتج في سلتك لم يعد متوفراً. احذفه وحاول مرة أخرى.',

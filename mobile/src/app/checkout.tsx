@@ -38,6 +38,7 @@ import { piecesLeft } from '@/data/stock';
 import { sizeLabel } from '@/data/size-labels';
 import type { ProductDetails } from '@/data/types';
 import { orderProblem } from '@/orders/order-problems';
+import { orderAnswered, requestIdFor } from '@/orders/pending-order';
 import { useOrders, type Order } from '@/orders/orders-context';
 import { SECTION } from '@/constants/colors';
 import { useSettings } from '@/settings/settings-context';
@@ -248,6 +249,12 @@ export default function CheckoutScreen() {
     // the customer can place the order without it, or try another code.
     const couponProblem = error instanceof ApiError && error.code?.startsWith('coupon_');
     if (couponProblem) setCoupon(null);
+    if (error instanceof ApiError && error.status === 0) {
+      // No answer came: the order may have been placed. Placing it again is safe: it is sent
+      // with the same request id (orders/pending-order.ts), so it can't be placed twice.
+      Alert.alert(t('orderNoAnswerTitle'), t('orderNoAnswer'));
+      return;
+    }
     Alert.alert(
       t('orderFailedTitle'),
       orderProblem(error, t, nameOf) + (couponProblem ? `\n\n${t('couponRemoved')}` : ''),
@@ -278,6 +285,8 @@ export default function CheckoutScreen() {
       usePoints: pointsUsed > 0,
       expectedBundleDiscount: bundleDiscount,
     };
+    // The same cart sent again after a lost answer (even after the app closed) keeps its id.
+    request.requestId = await requestIdFor(JSON.stringify({ storeId: store.id, lines: request.lines }), requestId);
     let order: Order;
     try {
       order = await placeOrder(request);
@@ -285,6 +294,7 @@ export default function CheckoutScreen() {
       orderFailed(error);
       return;
     }
+    orderAnswered();
     if (choice === NEW_ADDRESS && saveAddress) addAddress(address);
     track('order_placed', {
       store_id: store.id,
