@@ -76,7 +76,14 @@ class WhoIsNudgedTests(unittest.TestCase):
         self.assertEqual(first_order_nudge.NUDGE_DAYS, 1)
 
     def test_due_customers_are_marked_and_get_a_code(self):
-        database = Database({"SELECT c.id FROM wasl_customers": [("c1",), ("c2",)]})
+        database = Database(
+            {
+                "SELECT c.id, c.phone FROM wasl_customers": [
+                    ("c1", "+9647700000001"),
+                    ("c2", "+9647700000002"),
+                ]
+            }
+        )
         with mock.patch.object(first_order_nudge, "open_database", database.open):
             nudged = first_order_nudge.claim_nudges()
         self.assertEqual([customer for customer, _code in nudged], ["c1", "c2"])
@@ -106,7 +113,7 @@ class WhoIsNudgedTests(unittest.TestCase):
     def test_a_taken_code_is_replaced(self):
         database = Database(
             {
-                "SELECT c.id FROM wasl_customers": [("c1",)],
+                "SELECT c.id, c.phone FROM wasl_customers": [("c1", "+9647700000001")],
                 "INSERT INTO wasl_coupons": UniqueViolation("taken"),
             }
         )

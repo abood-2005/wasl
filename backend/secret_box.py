@@ -15,6 +15,8 @@ Saved form: "v1:" then base64 of a random 12-byte nonce followed by the encrypte
 
 import base64
 import binascii
+import hashlib
+import hmac
 import os
 import secrets
 
@@ -37,6 +39,20 @@ def _cipher() -> AESGCM:
     if len(key) != 32:
         raise RuntimeError("TWO_FACTOR_KEY must be 32 bytes in base64 (44 characters).")
     return AESGCM(key)
+
+
+def phone_fingerprint(phone: str) -> str:
+    """A fingerprint of a phone number (HMAC-SHA256 with TWO_FACTOR_KEY): the same number
+    always gives the same text, but without the key it can't be turned back into the number
+    (a plain hash could: every Iraqi number can be tried in minutes). For remembering a
+    number after its account is deleted (backend/first_order_nudge.py). On this computer,
+    without the key, a fixed stand-in key is used; on Railway the key must be set."""
+    text = os.getenv("TWO_FACTOR_KEY", "").strip()
+    if not text and os.getenv("RAILWAY_ENVIRONMENT_NAME"):
+        raise RuntimeError("TWO_FACTOR_KEY is not set: phone fingerprints can't be made.")
+    key = (text or "local-only").encode("utf-8")
+    message = b"wasl first-order phone:" + phone.encode("utf-8")
+    return hmac.new(key, message, hashlib.sha256).hexdigest()
 
 
 def encrypt_secret(secret: str) -> str:

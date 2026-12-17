@@ -43,6 +43,7 @@ from backend.otpiq import OtpiqError
 from backend.otpiq import configured as otpiq_configured
 from backend.otpiq import send_code as send_otpiq_code
 from backend.photo_store import forget
+from backend.secret_box import phone_fingerprint
 from backend.security_watch import note_codes_paused, send_alerts
 from backend.turnstile import MOST_TOKEN, check_page, check_person, turned_on
 from backend.whatsapp import WhatsAppError
@@ -592,6 +593,16 @@ def delete_customer(cursor, customer_id: str, phone: str) -> list[str]:
     )
     cursor.execute("DELETE FROM wasl_customer_sessions WHERE customer_id = %s", (customer_id,))
     cursor.execute("DELETE FROM wasl_customer_codes WHERE phone = %s", (phone,))
+    # A number that got a first-order code keeps that fact (as a fingerprint, not the number),
+    # so an account deleted and made again gets no second code (backend/first_order_nudge.py).
+    cursor.execute(
+        """
+        INSERT INTO wasl_first_order_phones (phone_key)
+        SELECT %s FROM wasl_customers WHERE id = %s AND first_order_nudge_at IS NOT NULL
+        ON CONFLICT DO NOTHING
+        """,
+        (phone_fingerprint(phone), customer_id),
+    )
     cursor.execute("DELETE FROM wasl_customers WHERE id = %s", (customer_id,))
     return photo_keys
 

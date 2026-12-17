@@ -5,8 +5,9 @@ VALID_DAYS, on their first order only, Mooda pays it (the store gets its full pr
 with invite codes; it shows in "What Mooda owes stores").
 
 Sent by the background jobs (backend/push.py send_first_order_nudges) in Baghdad's daytime,
-once per customer, and once per phone number (an account deleted and made again gets no
-second code). Only customers with notifications on are nudged: without them they'd never
+once per customer, and once per phone number: an account deleted and made again gets no
+second code (a deleted account's number is kept as a fingerprint in
+wasl_first_order_phones, migration 0092). Only customers with notifications on are nudged: without them they'd never
 see the code. A customer who signed up over LATEST_DAYS ago isn't nudged any more.
 
 GET /api/customer/first-order-coupon   The customer's code while it can still be used (no
@@ -23,6 +24,7 @@ from psycopg.errors import UniqueViolation
 
 from backend.customer_auth import require_customer
 from backend.database import open_database
+from backend.secret_box import phone_fingerprint
 
 router = APIRouter(prefix="/api/customer", tags=["customer"])
 
@@ -53,7 +55,7 @@ TEXT = {
 # Customers due a nudge: signed up NUDGE_DAYS to LATEST_DAYS ago, not nudged (nor their phone
 # number on an earlier account), with a phone that gets notifications, and no order at all.
 DUE = """
-    SELECT c.id FROM wasl_customers AS c
+    SELECT c.id, c.phone FROM wasl_customers AS c
     WHERE c.deleted_at IS NULL AND c.blocked_at IS NULL
       AND c.first_order_nudge_at IS NULL
       AND c.created_at <= now() - make_interval(days => %(after)s)
@@ -114,18 +116,30 @@ def make_coupon(cursor, customer_id: str) -> str:
 
 def claim_nudges() -> list[tuple[str, str]]:
     """Mark the due customers as nudged and give each their coupon, in one transaction (a
-    second worker skips them). Returns (customer id, code)."""
+    second worker skips them). Returns (customer id, code). A customer whose number had a
+    code on a deleted account is marked too (so not picked again), but gets none."""
     with open_database() as connection:
         with connection.cursor() as cursor:
             cursor.execute(DUE, {"after": NUDGE_DAYS, "latest": LATEST_DAYS, "batch": BATCH})
-            ids = [row[0] for row in cursor.fetchall()]
-            if not ids:
+            due = cursor.fetchall()
+            if not due:
                 return []
+            ids = [customer_id for customer_id, _phone in due]
             cursor.execute(
                 "UPDATE wasl_customers SET first_order_nudge_at = now() WHERE id = ANY(%s)",
                 (ids,),
             )
-            return [(customer_id, make_coupon(cursor, customer_id)) for customer_id in ids]
+            keys = {customer_id: phone_fingerprint(phone) for customer_id, phone in due}
+            cursor.execute(
+                "SELECT phone_key FROM wasl_first_order_phones WHERE phone_key = ANY(%s)",
+                (list(set(keys.values())),),
+            )
+            had_one = {row[0] for row in cursor.fetchall()}
+            return [
+                (customer_id, make_coupon(cursor, customer_id))
+                for customer_id in ids
+                if keys[customer_id] not in had_one
+            ]
 
 
 def devices_of(customer_ids: list[str]) -> list[tuple[str, str, str]]:
