@@ -17,6 +17,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import FilterSheet from '@/components/filter-sheet';
 import HomeBanners from '@/components/home-banners';
 import { tourTarget } from '@/components/first-tour';
+import EmptyState from '@/components/empty-state';
 import ErrorState, { LoadMoreError } from '@/components/error-state';
 import AssistantButton from '@/components/assistant-button';
 import { useTabBarSpace } from '@/components/floating-tab-bar';
@@ -445,8 +446,15 @@ export default function HomeScreen() {
               <SkeletonGrid cardWidth={cardWidth} />
             ) : failed ? (
               <ErrorState onRetry={() => setAttempt((n) => n + 1)} />
+            ) : isDefaultList ? (
+              <EmptyState icon="shirt-outline" title={t('noProductsYet')} hint={t('noProductsYetHint')} />
             ) : (
-              <Text style={[styles.empty, { color: colors.muted }]}>{t('noProducts')}</Text>
+              <EmptyState
+                icon="search-outline"
+                title={t('noProducts')}
+                hint={t('noProductsHint')}
+                action={{ label: t('clearFilters'), onPress: () => setFilters(EMPTY_FILTERS) }}
+              />
             )
           }
           ListFooterComponent={
@@ -527,11 +535,6 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
     gap: GAP,
-  },
-  empty: {
-    textAlign: 'center',
-    marginTop: 48,
-    fontSize: 15,
   },
   spinner: {
     marginVertical: 16,

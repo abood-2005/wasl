@@ -21,6 +21,7 @@ import { rememberStoreLink } from '@/analytics/came-from';
 import CartButton from '@/components/cart-button';
 import Chip from '@/components/chip';
 import ProductCard from '@/components/product-card';
+import EmptyState from '@/components/empty-state';
 import ErrorState, { LoadMoreError } from '@/components/error-state';
 import MarkLoader from '@/components/mark-loader';
 import { SkeletonBlock, SkeletonGrid } from '@/components/skeleton';
@@ -413,8 +414,22 @@ export default function StoreScreen() {
             </View>
           ) : failed ? (
             <ErrorState onRetry={() => setAttempt((n) => n + 1)} />
+          ) : query !== '' || categoryId !== null ? (
+            <EmptyState
+              icon="search-outline"
+              title={t('noStoreProducts')}
+              hint={t('noStoreProductsHint')}
+              action={{
+                label: t('showAllProducts'),
+                onPress: () => {
+                  setSearchText('');
+                  setQuery('');
+                  setCategoryId(null);
+                },
+              }}
+            />
           ) : (
-            <Text style={[styles.message, { color: colors.muted }]}>{t('noStoreProducts')}</Text>
+            <EmptyState icon="shirt-outline" title={t('noProductsYet')} hint={t('storeNoProductsHint')} />
           )
         }
         ListFooterComponent={
