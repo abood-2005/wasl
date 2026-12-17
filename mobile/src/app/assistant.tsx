@@ -23,7 +23,7 @@ import MarkLoader from '@/components/mark-loader';
 import StatusBadge, { formatOrderDate } from '@/components/order-status';
 import ProductCard from '@/components/product-card';
 import { ApiError } from '@/data/api-client';
-import { askAssistant, fetchLeftToday, searchByPhoto } from '@/data/assistant-api';
+import { askAssistantStreaming, fetchLeftToday, searchByPhoto } from '@/data/assistant-api';
 import type { ProductCardItem } from '@/data/types';
 import type { StringKey } from '@/i18n/strings';
 import { orderKey, type Order } from '@/orders/orders-context';
@@ -85,6 +85,8 @@ export default function AssistantScreen() {
   const [loadedFor, setLoadedFor] = useState<string | null>(null);
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
+  // The answer so far, shown while Claude is still writing it.
+  const [writing, setWriting] = useState('');
   const [notice, setNotice] = useState<StringKey | null>(null);
   const [left, setLeft] = useState<number | null>(null);
   const [photosLeft, setPhotosLeft] = useState<number | null>(null);
@@ -129,6 +131,11 @@ export default function AssistantScreen() {
     return () => clearTimeout(timer);
   }, [messages.length, sending, notice]);
 
+  // The words being written stay in view as they come.
+  useEffect(() => {
+    if (writing) listRef.current?.scrollToEnd({ animated: false });
+  }, [writing]);
+
   async function send(typed: string) {
     const question = typed.trim().slice(0, LONGEST_MESSAGE);
     if (!question || sending || !token || left === 0) return;
@@ -140,7 +147,7 @@ export default function AssistantScreen() {
     setNotice(null);
     setSending(true);
     try {
-      const answer = await askAssistant(
+      const answer = await askAssistantStreaming(
         token,
         history.map((message) => ({
           role: message.role,
@@ -148,6 +155,7 @@ export default function AssistantScreen() {
           productIds: message.products?.map((product) => product.id),
         })),
         language,
+        setWriting,
       );
       setMessages((shown) => [
         ...shown,
@@ -177,6 +185,7 @@ export default function AssistantScreen() {
       }
     } finally {
       setSending(false);
+      setWriting('');
     }
   }
 
@@ -330,7 +339,11 @@ export default function AssistantScreen() {
           </View>
         }
         ListFooterComponent={
-          sending ? (
+          sending && writing ? (
+            <View style={styles.message}>
+              <Bubble role="assistant" text={writing} />
+            </View>
+          ) : sending ? (
             <View style={styles.thinking} accessibilityLabel={t('assistantThinking')}>
               <MarkLoader size={24} />
               <Text style={[styles.thinkingText, { color: colors.muted }]}>{t('assistantThinking')}</Text>

@@ -1,6 +1,7 @@
+import { fetch as streamingFetch } from 'expo/fetch';
 import { useEffect, useState } from 'react';
 
-import { apiGet, apiSend } from '@/data/api-client';
+import { API_URL, ApiError, apiGet, apiSend } from '@/data/api-client';
 import { toOrder, type ApiOrder } from '@/data/orders-api';
 import { toDetails, type ApiDetails } from '@/data/products-api';
 import type { ProductCardItem } from '@/data/types';
@@ -120,4 +121,118 @@ export async function askAssistant(token: string, turns: ChatTurn[], language: L
     orders: answer.orders.map(toOrder),
     messagesLeft: answer.messagesLeft,
   };
+}
+
+type StreamEvent =
+  | { type: 'delta'; text: string }
+  | { type: 'reset' }
+  | ({ type: 'done' } & ApiAnswer)
+  | { type: 'error'; code?: string; message?: string };
+
+// Like askAssistant, but the answer comes while Claude writes it: `onText` gets the reply so
+// far each time more arrives ('' to start again), then the whole answer is returned
+// (backend/ai_chat.py /chat/stream). On an API without it, askAssistant is used instead.
+export async function askAssistantStreaming(
+  token: string,
+  turns: ChatTurn[],
+  language: Language,
+  onText: (text: string) => void,
+): Promise<AssistantAnswer> {
+  const messages = turns.slice(-TURNS_SENT).map((turn) => ({
+    role: turn.role,
+    text: turn.text.slice(0, LONGEST_TEXT),
+    productIds: (turn.productIds ?? []).slice(0, 6),
+  }));
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), ANSWER_TIMEOUT);
+  try {
+    let response;
+    try {
+      // expo/fetch, because React Native's own fetch can't read an answer while it arrives.
+      response = await streamingFetch(`${API_URL}/api/customer/ai/chat/stream`, {
+        method: 'POST',
+        headers: {
+          Accept: 'text/event-stream',
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ messages, language }),
+        signal: controller.signal,
+      });
+    } catch {
+      throw new ApiError(0, 'No answer from the server.');
+    }
+    // An API from before streaming gets the whole answer at once, as before; a sign-in that
+    // ended is handled there too (the app signs out).
+    if (response.status === 404 || response.status === 405 || response.status === 401) {
+      return askAssistant(token, turns, language);
+    }
+    if (!response.ok) {
+      const body = await response.json().catch(() => null);
+      const detail = body?.detail;
+      if (detail && typeof detail === 'object' && typeof detail.code === 'string') {
+        throw new ApiError(response.status, String(detail.message ?? detail.code), detail.code, detail);
+      }
+      throw new ApiError(response.status, typeof detail === 'string' ? detail : `Request failed (${response.status}).`);
+    }
+
+    let shown = '';
+    const result: { answer: AssistantAnswer | null } = { answer: null };
+    let waiting = '';
+    // Each event is a "data: {json}" line and an empty line.
+    const take = (text: string) => {
+      waiting += text;
+      let end = waiting.indexOf('\n\n');
+      while (end !== -1) {
+        const data = waiting
+          .slice(0, end)
+          .split('\n')
+          .filter((line) => line.startsWith('data: '))
+          .map((line) => line.slice(6))
+          .join('\n');
+        waiting = waiting.slice(end + 2);
+        end = waiting.indexOf('\n\n');
+        if (!data) continue;
+        const event = JSON.parse(data) as StreamEvent;
+        if (event.type === 'delta') {
+          shown += event.text;
+          onText(shown);
+        } else if (event.type === 'reset') {
+          shown = '';
+          onText('');
+        } else if (event.type === 'done') {
+          result.answer = {
+            reply: event.reply,
+            products: event.products.map(toCard),
+            orders: event.orders.map(toOrder),
+            messagesLeft: event.messagesLeft,
+          };
+        } else if (event.type === 'error') {
+          throw new ApiError(503, event.message ?? 'The assistant is busy.', event.code ?? 'ai_unavailable');
+        }
+      }
+    };
+
+    try {
+      const reader = response.body?.getReader();
+      if (reader) {
+        const decoder = new TextDecoder();
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          take(decoder.decode(value, { stream: true }));
+        }
+        take(decoder.decode());
+      } else {
+        take(await response.text());
+      }
+    } catch (error) {
+      if (error instanceof ApiError) throw error;
+      throw new ApiError(0, 'The answer stopped coming.');
+    }
+    if (!result.answer) throw new ApiError(0, 'The answer stopped coming.');
+    return result.answer;
+  } finally {
+    clearTimeout(timer);
+  }
 }

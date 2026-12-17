@@ -8,16 +8,24 @@ uses one of the day's AI messages (backend/ai.py); a failure gives it back.
 
 The conversation is kept on the phone: the app sends the recent turns each time, with the
 products shown under each answer, and gets back the reply, the product and order cards to
-show under it, and how many messages are left today.
+show under it, and how many messages are left today. /chat/stream gives the same
+answer while Claude writes it, so the app can show the words as they come.
 """
 
+import contextvars
 import datetime
 import json
 import logging
+import queue
+import re
+import threading
+from collections.abc import Callable
 from typing import Annotated, Literal
 
 import anthropic
 from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi.encoders import jsonable_encoder
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
 
 from backend.ai import client as ai_client
@@ -389,23 +397,113 @@ def system_blocks(language: str, conversation: Conversation) -> list[dict]:
     ]
 
 
-def ask_claude(messages: list[dict], language: str, conversation: Conversation) -> Answer | None:
+class ReplyReader:
+    """Picks the reply out of Claude's JSON answer ({"reply": "...", ...}) while it is still
+    being written, so its words can be shown as they come."""
+
+    ESCAPES = {
+        '"': '"',
+        "\\": "\\",
+        "/": "/",
+        "b": "\b",
+        "f": "\f",
+        "n": "\n",
+        "r": "\r",
+        "t": "\t",
+    }
+
+    def __init__(self):
+        self.state = "looking"  # then "reading" the reply, then "done"
+        self.before = ""  # the text before the reply's opening quote (its end only)
+        self.escape = ""  # an escape not finished yet, such as "\\" or "\\u06"
+        self.high = 0  # the first half of a character written as two \u escapes
+        self.started = False
+
+    def feed(self, text: str) -> str:
+        """The reply's next characters in `text`, the answer's next piece."""
+        out = []
+        for char in text:
+            if self.state == "looking":
+                self.before = (self.before + char)[-60:]
+                if REPLY_START.search(self.before):
+                    self.state = "reading"
+                    self.started = True
+            elif self.state == "reading":
+                if self.escape:
+                    self.escape += char
+                    if self.escape[1] != "u":
+                        out.append(self.ESCAPES.get(self.escape[1], self.escape[1]))
+                        self.escape = ""
+                    elif len(self.escape) == 6:
+                        out.append(self.character(self.escape[2:]))
+                        self.escape = ""
+                elif char == "\\":
+                    self.escape = char
+                elif char == '"':
+                    self.state = "done"
+                else:
+                    out.append(char)
+        return "".join(out)
+
+    def character(self, digits: str) -> str:
+        try:
+            code = int(digits, 16)
+        except ValueError:
+            return ""
+        if 0xD800 <= code < 0xDC00:
+            self.high = code
+            return ""
+        if 0xDC00 <= code < 0xE000 and self.high:
+            code = 0x10000 + ((self.high - 0xD800) << 10) + (code - 0xDC00)
+        self.high = 0
+        return chr(code)
+
+
+REPLY_START = re.compile(r'"reply"\s*:\s*"$')
+
+
+def streamed_round(arguments: dict, show: Callable[[dict], None]):
+    """One round with Claude, the reply's words shown (`show`) while it writes them."""
+    reader = ReplyReader()
+    with ai_client().messages.stream(**arguments) as stream:
+        for text in stream.text_stream:
+            piece = reader.feed(text)
+            if piece:
+                show({"type": "delta", "text": piece})
+        response = stream.get_final_message()
+    if reader.started and response.stop_reason != "end_turn":
+        # Words shown in a round that wasn't the answer: the app forgets them.
+        show({"type": "reset"})
+    return response
+
+
+def ask_claude(
+    messages: list[dict],
+    language: str,
+    conversation: Conversation,
+    show: Callable[[dict], None] | None = None,
+) -> Answer | None:
     """Claude's answer, after as many rounds of tool use as it needs; None when it
-    declined. Raises anthropic.APIError (or RuntimeError) when it could not answer."""
+    declined. Raises anthropic.APIError (or RuntimeError) when it could not answer. With
+    `show`, the reply's words are given to it as Claude writes them."""
     model = text_model()
     system = system_blocks(language, conversation)
     totals = {"input": 0, "output": 0, "cache_creation": 0, "cache_read": 0}
     try:
         for _ in range(MOST_ROUNDS):
-            response = ai_client().messages.create(
-                model=model,
-                max_tokens=MAX_TOKENS,
-                system=system,
-                tools=TOOLS,
-                messages=messages,
-                output_config={"effort": "medium", "format": ANSWER_FORMAT},
-                cache_control={"type": "ephemeral"},
-            )
+            arguments = {
+                "model": model,
+                "max_tokens": MAX_TOKENS,
+                "system": system,
+                "tools": TOOLS,
+                "messages": messages,
+                "output_config": {"effort": "medium", "format": ANSWER_FORMAT},
+                "cache_control": {"type": "ephemeral"},
+            }
+            if show is None:
+                response = ai_client().messages.create(**arguments)
+            else:
+                response = streamed_round(arguments, show)
             conversation.billed_rounds += 1
             usage = response.usage
             totals["input"] += usage.input_tokens or 0
@@ -448,10 +546,9 @@ class Usage:
         self.cache_read_input_tokens = totals["cache_read"]
 
 
-@router.post("/chat")
-def chat(request: ChatRequest, customer: dict = Depends(require_customer)):
-    """One answer from the shopping assistant. 503 `ai_unavailable` when the AI is off or
-    busy, 429 `ai_daily_limit` when today's messages are used up."""
+def start_answer(request: ChatRequest, customer: dict) -> tuple[list[dict], int, Conversation]:
+    """The checks before an answer, then one of today's messages used: (Claude's messages,
+    messages left today, the conversation)."""
     require_ai()
     messages = claude_messages(request.messages)
     if not messages or messages[-1]["role"] != "user":
@@ -460,8 +557,20 @@ def chat(request: ChatRequest, customer: dict = Depends(require_customer)):
     conversation = Conversation(customer, list_categories())
     for turn in request.messages:
         conversation.seen_products.update(turn.productIds)
+    return messages, left, conversation
+
+
+def answer_or_busy(
+    messages: list[dict],
+    language: str,
+    conversation: Conversation,
+    show: Callable[[dict], None] | None = None,
+) -> Answer | None:
+    """Claude's answer; 503 `ai_unavailable` (the message given back when Claude was never
+    paid) when it couldn't answer."""
+    customer = conversation.customer
     try:
-        answer = ask_claude(messages, request.language, conversation)
+        return ask_claude(messages, language, conversation, show)
     except (anthropic.APIError, RuntimeError, ValidationError, ValueError) as error:
         # Given back only when Claude was never paid: a failure it was paid for (too
         # long, too many rounds, an unreadable answer) still counts.
@@ -476,6 +585,11 @@ def chat(request: ChatRequest, customer: dict = Depends(require_customer)):
             give_back(customer["id"], "messages")
         raise
 
+
+def answer_json(
+    answer: Answer | None, request: ChatRequest, conversation: Conversation, left: int
+) -> dict:
+    """What the app gets: the reply, the product and order cards, the messages left today."""
     if answer is None:
         return {
             "reply": DECLINED[request.language],
@@ -484,6 +598,7 @@ def chat(request: ChatRequest, customer: dict = Depends(require_customer)):
             "messagesLeft": left,
         }
 
+    customer = conversation.customer
     # Only cards for what the tools showed in this conversation, and only the customer's orders.
     product_ids = [i for i in dict.fromkeys(answer.productIds) if i in conversation.seen_products]
     wanted_orders = [
@@ -501,3 +616,55 @@ def chat(request: ChatRequest, customer: dict = Depends(require_customer)):
         "orders": orders,
         "messagesLeft": left,
     }
+
+
+@router.post("/chat")
+def chat(request: ChatRequest, customer: dict = Depends(require_customer)):
+    """One answer from the shopping assistant. 503 `ai_unavailable` when the AI is off or
+    busy, 429 `ai_daily_limit` when today's messages are used up."""
+    messages, left, conversation = start_answer(request, customer)
+    answer = answer_or_busy(messages, request.language, conversation)
+    return answer_json(answer, request, conversation, left)
+
+
+@router.post("/chat/stream")
+def chat_stream(request: ChatRequest, customer: dict = Depends(require_customer)):
+    """/chat's answer while Claude writes it, as Server-Sent Events ("data: {json}"):
+    "delta" events with the reply's next words, "reset" (forget the words shown so far),
+    then one "done" event with what /chat answers, or one "error" event with a code and a
+    message (as /chat's 503). The checks before it starts (AI off, today's messages used
+    up) answer as /chat does. Older app builds keep using /chat."""
+    messages, left, conversation = start_answer(request, customer)
+    events: queue.Queue[dict | None] = queue.Queue()
+
+    def work() -> None:
+        try:
+            answer = answer_or_busy(messages, request.language, conversation, events.put)
+            events.put({"type": "done", **answer_json(answer, request, conversation, left)})
+        except HTTPException as error:
+            detail = error.detail if isinstance(error.detail, dict) else {}
+            events.put(
+                {
+                    "type": "error",
+                    "code": detail.get("code", "ai_unavailable"),
+                    "message": detail.get("message", BUSY),
+                }
+            )
+        except Exception:
+            logger.exception("AI chat failed")
+            events.put({"type": "error", "code": "ai_unavailable", "message": BUSY})
+        finally:
+            events.put(None)
+
+    # Claude is asked on its own thread, so its words are sent while it is still writing.
+    threading.Thread(target=contextvars.copy_context().run, args=(work,), daemon=True).start()
+
+    def lines():
+        while (event := events.get()) is not None:
+            yield "data: " + json.dumps(jsonable_encoder(event), ensure_ascii=False) + "\n\n"
+
+    return StreamingResponse(
+        lines(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
+    )
