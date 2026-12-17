@@ -16,6 +16,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/auth/auth-context';
 import { track } from '@/analytics/analytics';
+import { BotCheck, type CheckState } from '@/components/bot-check';
 import { ApiError } from '@/data/api-client';
 import { requestCode, saveName, verifyCode, type Channel, type Customer } from '@/data/auth-api';
 import type { StringKey } from '@/i18n/strings';
@@ -30,6 +31,10 @@ const CODE_LENGTH = 6;
 
 // What to tell the customer when the server couldn't send or check a code.
 function problem(error: unknown): StringKey {
+  // The Turnstile check didn't pass (403), or this build is too old to make it (426).
+  if (error instanceof ApiError && (error.code === 'bot_check_failed' || error.status === 426)) {
+    return 'botCheckFailed';
+  }
   if (error instanceof ApiError && error.status === 429) return 'tooManyCodes';
   if (error instanceof ApiError && error.status === 503) return 'signInUnavailable';
   // Blocked on the admin site.
@@ -55,6 +60,9 @@ export default function SignInScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [secondsLeft, setSecondsLeft] = useState(0);
+  // The Turnstile check (components/bot-check.tsx); a new round after every code request.
+  const [check, setCheck] = useState<CheckState>({ status: 'waiting' });
+  const [checkRound, setCheckRound] = useState(0);
 
   // Counts down to when "Resend" can be used.
   useEffect(() => {
@@ -80,7 +88,7 @@ export default function SignInScreen() {
     setError('');
     try {
       // The server says how long until another code can be asked for.
-      const wait = await requestCode(phone, how);
+      const wait = await requestCode(phone, how, check.status === 'ready' ? check.token : null);
       setChannel(how);
       setCode('');
       setSecondsLeft(wait);
@@ -88,6 +96,9 @@ export default function SignInScreen() {
     } catch (failure) {
       setError(t(problem(failure)));
     }
+    // A check's token works once: a new check for the next request.
+    setCheck({ status: 'waiting' });
+    setCheckRound((round) => round + 1);
     setBusy(false);
   }
 
@@ -188,7 +199,7 @@ export default function SignInScreen() {
             </View>
             {error !== '' && <Text style={[styles.error, { color: colors.danger, textAlign }]}>{error}</Text>}
 
-            {button(t('sendCode'), () => sendCode('whatsapp'), isValidLocal(digits))}
+            {button(t('sendCode'), () => sendCode('whatsapp'), isValidLocal(digits) && check.status === 'ready')}
           </>
         )}
 
@@ -224,10 +235,13 @@ export default function SignInScreen() {
               </Text>
             ) : (
               <View style={styles.links}>
-                <Pressable onPress={() => sendCode('whatsapp')} disabled={busy} hitSlop={6}>
+                <Pressable
+                  onPress={() => sendCode('whatsapp')}
+                  disabled={busy || check.status !== 'ready'}
+                  hitSlop={6}>
                   <Text style={[styles.link, { color: colors.tint, textAlign }]}>{t('resendWhatsApp')}</Text>
                 </Pressable>
-                <Pressable onPress={() => sendCode('sms')} disabled={busy} hitSlop={6}>
+                <Pressable onPress={() => sendCode('sms')} disabled={busy || check.status !== 'ready'} hitSlop={6}>
                   <Text style={[styles.link, { color: colors.tint, textAlign }]}>{t('sendSmsInstead')}</Text>
                 </Pressable>
               </View>
@@ -243,6 +257,8 @@ export default function SignInScreen() {
             </Pressable>
           </>
         )}
+
+        {step !== 'name' && <BotCheck key={checkRound} onChange={setCheck} />}
 
         {step === 'name' && (
           <>

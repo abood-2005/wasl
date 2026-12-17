@@ -20,10 +20,11 @@ export type VerifyResult =
 type ApiCustomer = { id: string; phone: string; name: string | null };
 
 // Asks for a code by WhatsApp or SMS. Answers how many seconds before another one can be asked for.
-export async function requestCode(phone: string, channel: Channel): Promise<number> {
+// check: the one-time token of the Turnstile check (components/bot-check.tsx), when there is one.
+export async function requestCode(phone: string, channel: Channel, check: string | null = null): Promise<number> {
   const answer = await apiSend<{ resendAfterSeconds: number }>('/api/customer/auth/code', {
     method: 'POST',
-    body: { phone, channel },
+    body: check ? { phone, channel, check } : { phone, channel },
   });
   return answer?.resendAfterSeconds ?? 60;
 }

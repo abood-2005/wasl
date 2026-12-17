@@ -17,6 +17,9 @@ answers 503. When CUSTOMER_TEST_CODE is set, the code is that number and
 nothing is sent: on the test environment for every phone, on production only for the numbers
 in CUSTOMER_TEST_PHONES (the owner's test phone, and later the App Store and Google Play
 reviewers'). With neither set up, every phone gets 503.
+
+Before a code is sent, Cloudflare Turnstile checks that a person in the app asked for it, not
+a script (backend/turnstile.py; the app shows GET /api/customer/auth/check).
 """
 
 import hashlib
@@ -41,6 +44,7 @@ from backend.otpiq import configured as otpiq_configured
 from backend.otpiq import send_code as send_otpiq_code
 from backend.photo_store import forget
 from backend.security_watch import note_codes_paused, send_alerts
+from backend.turnstile import MOST_TOKEN, check_page, check_person, turned_on
 from backend.whatsapp import WhatsAppError
 from backend.whatsapp import configured as whatsapp_configured
 from backend.whatsapp import send_code as send_whatsapp_code
@@ -179,6 +183,8 @@ class PhoneModel(BaseModel):
 
 class CodeRequest(PhoneModel):
     channel: Literal["whatsapp", "sms"] = "whatsapp"
+    # The Turnstile token from the check page (backend/turnstile.py); older builds send none.
+    check: Annotated[str, StringConstraints(min_length=1, max_length=MOST_TOKEN)] | None = None
 
 
 class CameFrom(BaseModel):
@@ -242,6 +248,14 @@ def customer_json(customer_id: str, phone: str, name: str | None) -> dict:
     return {"id": customer_id, "phone": phone, "name": name}
 
 
+@router.get("/auth/check", include_in_schema=False)
+def bot_check_page(lang: Literal["en", "ar"] = "en"):
+    """The Turnstile check the app shows before asking for a code; 404 while it is off."""
+    if not turned_on():
+        raise HTTPException(status_code=404, detail="Not found")
+    return check_page(lang)
+
+
 @router.post("/auth/code")
 def request_code(request: CodeRequest, http_request: Request):
     """Send a sign-in code. Answers how many seconds to wait before asking again."""
@@ -250,6 +264,8 @@ def request_code(request: CodeRequest, http_request: Request):
     code = new_code(phone, request.channel)
     if code is None:
         raise HTTPException(status_code=503, detail="Sign-in by phone isn't available yet.")
+    # A person in the app, not a script (backend/turnstile.py).
+    check_person(request.check, client_ip(http_request))
 
     # When a limit for new numbers is reached: "hour" or "day", and its alert (sent after it
     # is saved).
