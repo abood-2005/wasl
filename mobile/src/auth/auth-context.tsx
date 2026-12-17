@@ -1,11 +1,14 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
-import { createContext, useContext, useEffect, useState, type PropsWithChildren } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type PropsWithChildren } from 'react';
+import { Alert, AppState } from 'react-native';
 
 import { forgetCustomer, identifyCustomer } from '@/analytics/analytics';
+import { whenSignInEnds } from '@/data/api-client';
 import { deleteAccount, endSession, fetchMe, saveName, type Customer } from '@/data/auth-api';
 import { forgetCache } from '@/data/cache';
 import { thisPhonesPushToken } from '@/notifications/push-token';
+import { useSettings } from '@/settings/settings-context';
 import { holdOpening } from '@/utils/opening-gate';
 
 type Session = Customer & {
@@ -27,6 +30,9 @@ type Auth = {
 };
 
 const AuthContext = createContext<Auth | null>(null);
+
+// Coming back to the app after this long checks the sign-in again.
+const RECHECK_MS = 60 * 60 * 1000;
 
 // In the phone's secure storage (the iPhone Keychain, Android's Keystore), because the token signs in.
 const SESSION_KEY = 'mooda.session';
@@ -70,6 +76,54 @@ function saveSession(session: Session | null) {
 export function AuthProvider({ children }: PropsWithChildren) {
   const [customer, setCustomer] = useState<Session | null>(null);
   const [ready, setReady] = useState(false);
+  const { t } = useSettings();
+  // The signed-in customer and the words as of now, for the listeners below (set up once).
+  const current = useRef<Session | null>(null);
+  const words = useRef(t);
+  useEffect(() => {
+    current.current = customer;
+  }, [customer]);
+  useEffect(() => {
+    words.current = t;
+  }, [t]);
+  // When the sign-in was last checked with the API.
+  const lastCheck = useRef(0);
+
+  // The API said this token's sign-in no longer works (blocked, deleted, signed out on every
+  // phone, or unused for 90 days): sign out here too and say so, instead of leaving the
+  // customer with "check your internet" errors. A late answer for an older sign-in changes
+  // nothing. Uses only refs and setters, so the copy the listeners keep stays right.
+  function ended(token: string) {
+    if (current.current?.token !== token) return;
+    current.current = null;
+    forgetCustomer();
+    setCustomer(null);
+    saveSession(null);
+    Alert.alert(words.current('signInEndedTitle'), words.current('signInEnded'));
+  }
+
+  useEffect(() => {
+    whenSignInEnds(ended);
+    return () => whenSignInEnds(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Back in the app after a while (it may have sat in the background for days): check the
+  // sign-in again, as when it opens. No answer (offline): stay signed in.
+  useEffect(() => {
+    const listener = AppState.addEventListener('change', (state) => {
+      const saved = current.current;
+      if (state !== 'active' || !saved || Date.now() - lastCheck.current < RECHECK_MS) return;
+      lastCheck.current = Date.now();
+      fetchMe(saved.token)
+        .then((me) => {
+          if (me === null) ended(saved.token);
+        })
+        .catch(() => {});
+    });
+    return () => listener.remove();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   function keep(session: Session | null) {
     setCustomer(session);
@@ -91,6 +145,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
         }
         setCustomer(saved);
         identifyCustomer(saved.id);
+        lastCheck.current = Date.now();
         fetchMe(saved.token)
           .then((me) => {
             if (me === null) {

@@ -20,6 +20,13 @@ export class ApiError extends Error {
   }
 }
 
+// Told when the API refuses a request sent with a customer's token as signed out (401):
+// auth/auth-context.tsx signs out then. Gets the token that was refused.
+let signInEnded: ((token: string) => void) | null = null;
+export function whenSignInEnds(listener: ((token: string) => void) | null) {
+  signInEnded = listener;
+}
+
 type QueryValue = string | number | null | undefined;
 type Query = Record<string, QueryValue | QueryValue[]>;
 
@@ -59,6 +66,7 @@ async function request<T>(url: string, init: RequestInit, token?: string, timeou
   }
 
   if (!response.ok) {
+    if (response.status === 401 && token) signInEnded?.(token);
     const body = await response.json().catch(() => null);
     const detail = body?.detail;
     if (detail && typeof detail === 'object' && typeof detail.code === 'string') {
