@@ -7,6 +7,7 @@ import { useAddresses, type NewAddress } from '@/checkout/addresses-context';
 import {
   AddressChoices,
   AddressFields,
+  AddressMissing,
   completeAddress,
   EMPTY_DRAFT,
   NEW_ADDRESS,
@@ -64,6 +65,7 @@ export default function AddressSheet({ governorates, onSave, onClose }: Props) {
         </ScrollView>
 
         <View style={styles.footer}>
+          {choice === NEW_ADDRESS && <AddressMissing draft={draft} />}
           <Pressable
             onPress={save}
             disabled={!address}

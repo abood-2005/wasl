@@ -71,6 +71,29 @@ export function completeAddress(draft: AddressDraft): NewAddress | null {
   return typed;
 }
 
+// What a typed address still needs (the first missing part), for the line under a grey
+// button; null when the address is complete.
+export function missingAddressPart(draft: AddressDraft): StringKey | null {
+  if (completeAddress(draft)) return null;
+  if (!draft.governorateId) return 'addressNeedsGovernorate';
+  if (!draft.regionId) return 'addressNeedsRegion';
+  if (draft.street.trim().length < 3) return 'addressNeedsStreet';
+  return 'addressNeedsLandmark';
+}
+
+// One line saying what the address still needs; nothing once it is complete.
+export function AddressMissing({ draft }: { draft: AddressDraft }) {
+  const { colors, t } = useSettings();
+  const missing = missingAddressPart(draft);
+  if (!missing) return null;
+  return (
+    <View style={styles.missing} accessibilityLiveRegion="polite">
+      <Ionicons name="information-circle-outline" size={18} color={colors.muted} />
+      <Text style={[styles.missingText, { color: colors.muted }]}>{t(missing)}</Text>
+    </View>
+  );
+}
+
 // The address's name as the customer reads it: "Home", "Work" or their own words.
 export function labelText(label: string | undefined, t: (key: StringKey) => string): string | undefined {
   if (label === 'home') return t('labelHome');
@@ -407,6 +430,18 @@ export function AddressFields({
 }
 
 const styles = StyleSheet.create({
+  missing: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    marginBottom: 10,
+  },
+  missingText: {
+    flexShrink: 1,
+    fontSize: 14,
+    textAlign: 'center',
+  },
   choices: {
     gap: 10,
   },

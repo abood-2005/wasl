@@ -13,6 +13,7 @@ import { useAddresses, type NewAddress } from '@/checkout/addresses-context';
 import {
   AddressChoices,
   AddressFields,
+  AddressMissing,
   addressText,
   completeAddress,
   EMPTY_DRAFT,
@@ -480,6 +481,7 @@ export default function CheckoutScreen() {
           styles.footer,
           { borderColor: colors.border, backgroundColor: colors.background, paddingBottom: insets.bottom + 12 },
         ]}>
+        {choice === NEW_ADDRESS && <AddressMissing draft={draft} />}
         <Pressable
           onPress={submit}
           disabled={!ready}

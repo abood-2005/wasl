@@ -4,7 +4,13 @@ import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from '
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { NewAddress } from '@/checkout/addresses-context';
-import { AddressFields, completeAddress, LabelPicker, type AddressDraft } from '@/components/address-form';
+import {
+  AddressFields,
+  AddressMissing,
+  completeAddress,
+  LabelPicker,
+  type AddressDraft,
+} from '@/components/address-form';
 import type { Governorate } from '@/data/checkout-api';
 import { useSettings } from '@/settings/settings-context';
 
@@ -50,6 +56,7 @@ export default function AddressEditSheet({ title, governorates, initial, onSave,
         </ScrollView>
 
         <View style={styles.footer}>
+          <AddressMissing draft={draft} />
           <Pressable
             onPress={() => address && onSave(address)}
             disabled={!address}
