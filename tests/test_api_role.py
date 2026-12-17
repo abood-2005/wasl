@@ -20,6 +20,14 @@ def load_migration():
     return module
 
 
+def load_function_rights():
+    path = ROOT / "migration" / "versions" / "0091_function_rights.py"
+    spec = importlib.util.spec_from_file_location("migration_0091", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 class ApiRolePasswordTests(unittest.TestCase):
     def test_no_variable_no_password(self):
         with mock.patch.dict(os.environ, {"API_DB_PASSWORD": ""}):
@@ -43,7 +51,12 @@ class ApiRoleRightsTests(unittest.TestCase):
     def test_a_restore_gives_the_same_rights_as_the_migration(self):
         sql = (ROOT / "backup" / "api_grants.sql").read_text(encoding="utf-8")
         statements = "\n".join(line for line in sql.splitlines() if not line.startswith("--"))
-        self.assertEqual(statements.strip(), load_migration().GRANTS.strip())
+        expected = (
+            load_migration().GRANTS.strip()
+            + "\n\n"
+            + load_function_rights().FUNCTION_RIGHTS.strip()
+        )
+        self.assertEqual(statements.strip(), expected)
 
     def test_only_rows_never_tables(self):
         grants = load_migration().GRANTS
