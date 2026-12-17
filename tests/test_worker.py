@@ -54,6 +54,7 @@ class WhereTests(unittest.TestCase):
         with (
             mock.patch.dict(os.environ, {"BACKGROUND_JOBS": value}),
             mock.patch.object(main, "open_pool"),
+            mock.patch.object(main, "check_row_rules"),
             mock.patch.object(main, "close_pool"),
             mock.patch.object(main, "start_all", return_value=[]) as started,
             mock.patch.object(main, "stop_all") as stopped,

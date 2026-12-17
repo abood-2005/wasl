@@ -75,6 +75,7 @@ from backend.product_videos import store_router as store_videos_router
 from backend.r2 import SETTINGS as R2_SETTINGS
 from backend.rating_photos import customer_router as customer_rating_photos_router
 from backend.rating_photos import store_router as store_rating_photos_router
+from backend.row_rules_guard import check_row_rules
 from backend.search_log import router as search_log_router
 from backend.security_headers import SecurityHeadersMiddleware
 from backend.stock_alerts import router as stock_alerts_router
@@ -134,6 +135,9 @@ async def lifespan(app: FastAPI):
     # The schema is managed by Alembic (`alembic upgrade head`), which Railway
     # runs as the pre-deploy command before this process starts.
     open_pool()
+    # The database account must not be able to skip the row rules (superuser,
+    # BYPASSRLS or table owner): on Railway the API refuses to start with one.
+    check_row_rules()
     logger.info("Startup complete: database pool open")
     # The background jobs run here unless the worker service runs them (BACKGROUND_JOBS=worker,
     # backend/background_jobs.py).
