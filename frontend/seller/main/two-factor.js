@@ -107,7 +107,10 @@ export const twoFactorMethods = {
 
     this.twoFactor.enabled = false;
     this.renderTwoFactor();
-    showMessage("#two-factor-message", "Two-step sign-in is off.");
+    showMessage(
+      "#two-factor-message",
+      "Two-step sign-in is off. Your other sessions were signed out."
+    );
   }
 };
 

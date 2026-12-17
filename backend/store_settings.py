@@ -12,6 +12,7 @@ from backend.store_helpers import lock_active_store, record_store_activity
 router = APIRouter(prefix="/api/store", tags=["store"])
 
 NAME_TAKEN = "Another store already uses this name. Choose a different one."
+OWNER_ONLY_OFF = "Only the store's Owner can stop requiring two-step sign-in."
 
 StoreName = Annotated[
     str,
@@ -66,6 +67,9 @@ def update_store_settings(
             required = (
                 old_required if request.requireTwoFactor is None else request.requireTwoFactor
             )
+            if old_required and not required and identity["role"] != "Owner":
+                # An Admin turning it off would weaken every account of the store.
+                raise HTTPException(status_code=403, detail=OWNER_ONLY_OFF)
             if required and not old_required:
                 # Otherwise the person turning it on would be locked out first.
                 cursor.execute(

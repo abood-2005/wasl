@@ -534,10 +534,14 @@ def require_permission(permission: Permission):
     return dependency
 
 
-def require_admin(
+ADMIN_SETUP_NEEDED = "Two-step sign-in is required for every admin. Set it up first."
+
+
+def admin_session(
     request: Request,
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
-) -> str:
+) -> tuple[str, bool]:
+    """(email, two-step sign-in still to set up) for a valid admin session."""
     if credentials is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -550,7 +554,7 @@ def require_admin(
         with connection.cursor() as cursor:
             cursor.execute(
                 """
-                SELECT sessions.email
+                SELECT sessions.email, admins.totp_secret IS NULL
                 FROM wasl_sessions AS sessions
                 JOIN wasl_platform_admins AS admins
                   ON admins.email = sessions.email
@@ -572,7 +576,22 @@ def require_admin(
         )
 
     log_context(actor="admin")
-    return row[0]
+    return row[0], row[1]
+
+
+def require_admin_session(session: tuple[str, bool] = Depends(admin_session)) -> str:
+    """Signed in as an admin, even one who hasn't set up two-step sign-in yet. Only for
+    setting it up (backend/admin_two_factor.py); everything else uses require_admin."""
+    return session[0]
+
+
+def require_admin(session: tuple[str, bool] = Depends(admin_session)) -> str:
+    """Signed in as an admin who uses two-step sign-in. Every admin must: one without it
+    can only set it up (the admin site's sign-in page does that first)."""
+    email, setup_needed = session
+    if setup_needed:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=ADMIN_SETUP_NEEDED)
+    return email
 
 
 @router.post("/admin/password", status_code=status.HTTP_204_NO_CONTENT)
@@ -625,5 +644,7 @@ def admin_logout(credentials: HTTPAuthorizationCredentials | None = Depends(bear
 
 
 @router.get("/me")
-def current_admin(email: str = Depends(require_admin)):
-    return {"email": email, "role": "admin"}
+def current_admin(session: tuple[str, bool] = Depends(admin_session)):
+    """Also for an admin still to set up two-step sign-in: the site then shows the setup."""
+    email, setup_needed = session
+    return {"email": email, "role": "admin", "twoFactorSetupRequired": setup_needed}

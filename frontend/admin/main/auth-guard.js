@@ -37,7 +37,12 @@ async function startAdminPage() {
   }
 
   try {
-    await apiRequest("/api/auth/me");
+    const me = await apiRequest("/api/auth/me");
+    // Every admin must use two-step sign-in: the sign-in page sets it up before the site opens.
+    if (me?.twoFactorSetupRequired) {
+      signOut();
+      return;
+    }
   } catch (error) {
     if (error.status === 401) {
       signOut();

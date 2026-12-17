@@ -1,4 +1,5 @@
-"""Turn two-step sign-in on or off for the signed-in platform admin.
+"""Two-step sign-in for the signed-in platform admin. Every admin must use it
+(backend/auth.py require_admin), so it can be set up here but not turned off.
 
 Turning it on: the admin enters their password and gets a QR code (/setup),
 scans it with an authenticator app, then confirms with a code (/enable).
@@ -9,7 +10,8 @@ Wrong passwords and codes here count toward the admin sign-in limit
 (backend/login_limits.py), so a session left open can't be used to guess them.
 
 Phone lost? Set the totp_* columns of that email in wasl_platform_admins back
-to NULL with SQL in the Railway database.
+to NULL with SQL in the Railway database. The admin then sets it up again at the
+next sign-in, before the admin site opens.
 """
 
 import hashlib
@@ -19,7 +21,7 @@ from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import BaseModel, Field
 
 from backend.admin_activity import record_mooda_activity
-from backend.auth import bearer, require_admin
+from backend.auth import bearer, require_admin_session
 from backend.database import open_database
 from backend.login_limits import client_ip, record_failure, refuse_if_limited
 from backend.secret_box import decrypt_secret, encrypt_secret
@@ -29,6 +31,7 @@ from backend.totp import WRONG_CODE, matching_step, new_secret, qr_svg, setup_li
 router = APIRouter(prefix="/api/auth/admin/two-factor", tags=["auth"])
 
 WRONG_PASSWORD = "Current admin password is incorrect."
+ADMIN_REQUIRES_IT = "Two-step sign-in is required for every admin, so it can't be turned off."
 
 
 class PasswordRequest(BaseModel):
@@ -36,11 +39,6 @@ class PasswordRequest(BaseModel):
 
 
 class CodeRequest(BaseModel):
-    code: str = Field(min_length=1, max_length=12)
-
-
-class TurnOffRequest(BaseModel):
-    current_password: str = Field(min_length=1, max_length=1024)
     code: str = Field(min_length=1, max_length=12)
 
 
@@ -60,7 +58,7 @@ def _locked_admin(cursor, email: str):
 
 
 @router.get("")
-def two_factor_status(email: str = Depends(require_admin)):
+def two_factor_status(email: str = Depends(require_admin_session)):
     with open_database() as connection:
         with connection.cursor() as cursor:
             cursor.execute(
@@ -73,7 +71,7 @@ def two_factor_status(email: str = Depends(require_admin)):
 
 @router.post("/setup")
 def start_setup(
-    request: PasswordRequest, http_request: Request, email: str = Depends(require_admin)
+    request: PasswordRequest, http_request: Request, email: str = Depends(require_admin_session)
 ):
     """Make a new key for the authenticator app. It is used only after /enable."""
     ip = client_ip(http_request)
@@ -105,7 +103,7 @@ def start_setup(
 @router.post("/enable")
 def enable(
     request: CodeRequest,
-    email: str = Depends(require_admin),
+    email: str = Depends(require_admin_session),
     credentials: HTTPAuthorizationCredentials = Depends(bearer),
 ):
     """Confirm the new key with a code from the app. Other admin sessions end."""
@@ -145,35 +143,7 @@ def enable(
 
 
 @router.post("/disable")
-def disable(request: TurnOffRequest, http_request: Request, email: str = Depends(require_admin)):
-    """Needs the password and a current code, so a left-open session can't turn it off."""
-    ip = client_ip(http_request)
-    with open_database() as connection:
-        with connection.cursor() as cursor:
-            refuse_if_limited(cursor, "admin", email, ip)
-            password_hash, secret, _, last_step = _locked_admin(cursor, email)
-            password_ok = verify_password(request.current_password, password_hash)
-            code_ok = secret is None or matching_step(secret, request.code, last_step) is not None
-            if not (password_ok and code_ok):
-                # Saved when the block ends normally; the error is raised after.
-                record_failure(cursor, "admin", email, ip)
-            else:
-                cursor.execute(
-                    """
-                    UPDATE wasl_platform_admins
-                    SET totp_secret = NULL, totp_pending_secret = NULL,
-                        totp_last_step = NULL, totp_enabled_at = NULL
-                    WHERE email = %s
-                    """,
-                    (email,),
-                )
-                if secret is not None:
-                    record_mooda_activity(
-                        cursor, email, "Two-step sign-in turned off", f"For {email}"
-                    )
-
-    if not password_ok:
-        raise HTTPException(status_code=403, detail=WRONG_PASSWORD)
-    if not code_ok:
-        raise HTTPException(status_code=400, detail=WRONG_CODE)
-    return {"enabled": False}
+def disable(email: str = Depends(require_admin_session)):
+    """Every admin must use two-step sign-in, so it can't be turned off. Lost phone: see the
+    top of this file."""
+    raise HTTPException(status_code=409, detail=ADMIN_REQUIRES_IT)

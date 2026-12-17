@@ -11,8 +11,25 @@ export const clearAdminToken = adminApi.clearToken;
 
 export function apiRequest(
   path,
-  { method = "GET", body, file, authenticated = true, background = false, responseType } = {}
+  {
+    method = "GET",
+    body,
+    file,
+    authenticated = true,
+    background = false,
+    responseType,
+    token
+  } = {}
 ) {
-  // file: a picture sent as it is (Home banners).
-  return adminApi.request(path, { method, body, file, authenticated, background, responseType });
+  // file: a picture sent as it is (Home banners). token: this sign-in instead of the saved one
+  // (right after signing in, before two-step sign-in is set up).
+  return adminApi.request(path, {
+    method,
+    body,
+    file,
+    authenticated,
+    background,
+    responseType,
+    token
+  });
 }

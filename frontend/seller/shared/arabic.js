@@ -857,7 +857,8 @@ window.moodaArabic = {
     "Something went wrong. Please try again.": "حدث خطأ. يرجى المحاولة مرة أخرى.",
     "Two-step sign-in is on. Your other sessions were signed out.":
       "التحقق بخطوتين مفعّل. سُجّل خروج جلساتك الأخرى.",
-    "Two-step sign-in is off.": "التحقق بخطوتين مطفأ.",
+    "Two-step sign-in is off. Your other sessions were signed out.":
+      "التحقق بخطوتين مطفأ. سُجّل خروج جلساتك الأخرى.",
 
     // The sign-in page.
     "Welcome back to Mooda.": "أهلاً بعودتك إلى مودة.",
@@ -913,6 +914,8 @@ window.moodaArabic = {
     "Unknown governorate.": "محافظة غير معروفة.",
     "Turn on two-step sign-in for yourself first, in Profile.":
       "فعّل التحقق بخطوتين لنفسك أولاً، في الملف الشخصي.",
+    "Only the store's Owner can stop requiring two-step sign-in.":
+      "فقط مالك المتجر يمكنه إيقاف اشتراط التحقق بخطوتين.",
     "This order's coupon has been used up since, so it can't be reopened.":
       "استُنفد كوبون هذا الطلب منذ ذلك الحين، لذا لا يمكن إعادة فتحه.",
     "This order's flash sale pieces were bought by other customers since, so it can't be reopened.":

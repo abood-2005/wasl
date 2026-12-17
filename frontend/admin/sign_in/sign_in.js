@@ -8,11 +8,22 @@ const codeStep = document.querySelector("#code-step");
 const codeInput = document.querySelector("#admin-code");
 const message = document.querySelector("#sign-in-message");
 const submitButton = form.querySelector('button[type="submit"]');
+const setupForm = document.querySelector("#admin-setup-form");
+const setupQr = document.querySelector("#admin-setup-qr");
+const setupSecret = document.querySelector("#admin-setup-secret");
+const setupCode = document.querySelector("#admin-setup-code");
+const setupMessage = document.querySelector("#admin-setup-message");
+// The new sign-in, kept here (not saved) until two-step sign-in is set up.
+let setupToken = null;
 
 async function continueExistingSession() {
   try {
     if (!getAdminToken()) return;
-    await apiRequest("/api/auth/me");
+    const me = await apiRequest("/api/auth/me");
+    if (me?.twoFactorSetupRequired) {
+      clearAdminToken();
+      return;
+    }
     window.location.replace("../main/");
   } catch {
     clearAdminToken();
@@ -50,6 +61,45 @@ for (const input of [emailInput, passwordInput]) {
   input.addEventListener("input", () => showCodeStep(false));
 }
 
+async function startSetup(token, password) {
+  const setup = await apiRequest("/api/auth/admin/two-factor/setup", {
+    method: "POST",
+    token,
+    body: { current_password: password }
+  });
+  setupToken = token;
+  // The QR code comes as SVG text; a blob address shows it as a picture.
+  setupQr.src = URL.createObjectURL(new Blob([setup.qrSvg], { type: "image/svg+xml" }));
+  setupSecret.textContent = setup.secret.replace(/(.{4})/g, "$1 ").trim();
+  message.textContent = "";
+  form.hidden = true;
+  setupForm.hidden = false;
+  setupCode.focus();
+}
+
+setupForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  setupMessage.textContent = "";
+  const button = setupForm.querySelector('button[type="submit"]');
+  button.disabled = true;
+  try {
+    await apiRequest("/api/auth/admin/two-factor/enable", {
+      method: "POST",
+      token: setupToken,
+      body: { code: setupCode.value.trim() }
+    });
+    saveAdminToken(setupToken);
+    setupToken = null;
+    window.location.replace("../main/");
+  } catch (error) {
+    setupCode.value = "";
+    setupCode.focus();
+    setupMessage.textContent = error.message || "Could not turn on two-step sign-in.";
+  } finally {
+    button.disabled = false;
+  }
+});
+
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
   message.textContent = "Signing in...";
@@ -72,6 +122,14 @@ form.addEventListener("submit", async (event) => {
     }
     if (typeof result?.access_token !== "string") {
       throw new Error("Sign-in response is incomplete");
+    }
+
+    const me = await apiRequest("/api/auth/me", { token: result.access_token });
+    if (me?.twoFactorSetupRequired) {
+      // Every admin must use two-step sign-in: set it up now, before the admin site opens.
+      await startSetup(result.access_token, passwordInput.value);
+      passwordInput.value = "";
+      return;
     }
 
     saveAdminToken(result.access_token);

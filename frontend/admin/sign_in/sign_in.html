@@ -87,6 +87,32 @@
             <p id="sign-in-message" class="message" role="status" aria-live="polite"></p>
           </form>
 
+          <form id="admin-setup-form" hidden>
+            <p class="form-description">
+              Every Mooda admin must use two-step sign-in. Set it up once to continue.
+            </p>
+            <p class="setup-step">
+              1. In an authenticator app on your phone (Google Authenticator, Microsoft
+              Authenticator, or similar), add an account and scan this QR code.
+            </p>
+            <img id="admin-setup-qr" class="setup-qr" alt="QR code for your authenticator app" />
+            <p class="setup-step">
+              Can't scan it? Enter this key instead:
+              <strong id="admin-setup-secret" class="setup-secret"></strong>
+            </p>
+            <label for="admin-setup-code">2. Enter the 6-digit code the app shows</label>
+            <input
+              id="admin-setup-code"
+              type="text"
+              inputmode="numeric"
+              autocomplete="one-time-code"
+              maxlength="7"
+              required
+            />
+            <button class="sign-in-button" type="submit">Turn on and continue</button>
+            <p id="admin-setup-message" class="message" role="status" aria-live="polite"></p>
+          </form>
+
           <p id="demo-admin-access" class="preview-note">Use your Mooda admin email and password.</p>
         </div>
       </section>

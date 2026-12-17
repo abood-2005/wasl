@@ -194,9 +194,13 @@ def enable(
 
 @router.post("/disable")
 def disable(
-    request: TurnOffRequest, http_request: Request, identity: dict = Depends(require_own_account)
+    request: TurnOffRequest,
+    http_request: Request,
+    identity: dict = Depends(require_own_account),
+    credentials: HTTPAuthorizationCredentials = Depends(bearer),
 ):
-    """Needs the password and a current code, so a left-open session can't turn it off."""
+    """Needs the password and a current code, so a left-open session can't turn it off.
+    The account's other sessions end, as when it is turned on."""
     ip = client_ip(http_request)
     blocked = False
     with open_database() as connection:
@@ -220,8 +224,20 @@ def disable(
                     """,
                     (identity["store_id"], identity["email"]),
                 )
+                this_session = hashlib.sha256(credentials.credentials.encode("utf-8")).hexdigest()
+                cursor.execute(
+                    """
+                    DELETE FROM wasl_sessions
+                    WHERE subject_type = 'store' AND store_id = %s AND email = %s
+                      AND token_hash <> %s
+                    """,
+                    (identity["store_id"], identity["email"], this_session),
+                )
                 record_store_activity(
-                    cursor, identity, "Two-step sign-in turned off", f"{identity['email']}."
+                    cursor,
+                    identity,
+                    "Two-step sign-in turned off",
+                    f"{identity['email']}; other sessions ended.",
                 )
 
     if blocked:

@@ -62,11 +62,13 @@ export class AdminTwoFactorView {
     }
   }
 
+  // Every admin must use two-step sign-in, so it can't be turned off here. Lost phone: it is
+  // reset in the database (backend/admin_two_factor.py), then set up again at sign-in.
   render(enabled) {
     this.status.textContent = enabled
-      ? "On: sign-in asks for a code from your authenticator app."
-      : "Off: sign-in asks only for your password.";
-    this.showStep(enabled ? "off" : "start");
+      ? "On: sign-in asks for a code from your authenticator app. Every admin must use it."
+      : "Off: set it up now. Every admin must use two-step sign-in.";
+    this.showStep(enabled ? null : "start");
   }
 
   async send(form, path, body) {
