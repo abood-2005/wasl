@@ -1,6 +1,8 @@
 """The customer's Mooda points in the app (backend/loyalty_points.py).
 
-GET /api/customer/points   The balance, what it is worth, the rules (so the app shows the
+GET /api/customer/points   The balance (never below 0; "owed" is the points the customer
+                           owes when an order's points were taken back after they spent
+                           them, backend/loyalty_points.py), what it is worth, the rules (so the app shows the
                            same numbers), the customer's tier (backend/customer_tiers.py)
                            and the last 50 changes, newest first: points earned on a rated
                            order, used on an order, or given back when an order was
@@ -27,7 +29,8 @@ def get_my_points(customer: dict = Depends(require_customer)):
                 "SELECT coalesce(sum(points), 0) FROM wasl_loyalty_points WHERE customer_id = %s",
                 (customer["id"],),
             )
-            balance = int(cursor.fetchone()[0])
+            total = int(cursor.fetchone()[0])
+            balance, owed = max(0, total), max(0, -total)
             cursor.execute(
                 """
                 SELECT p.kind, p.points, p.created_at, p.store_id, p.order_reference, s.name
@@ -44,6 +47,7 @@ def get_my_points(customer: dict = Depends(require_customer)):
             per_1000_iqd = earning_rate(cursor)
     return {
         "balance": balance,
+        "owed": owed,
         "valueIqd": balance * tier["iqdPerPoint"],
         "pointsPer1000Iqd": per_1000_iqd,
         "mostDiscountPercent": MOST_DISCOUNT_PERCENT,

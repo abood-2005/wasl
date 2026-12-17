@@ -4,7 +4,10 @@ discount, how many points customers hold, and what a point is worth in each cust
 
 GET /api/admin/points                     Every store and its share; the points customers
                                           hold now and what they are worth (each at their
-                                          tier's value); each tier's IQD per point.
+                                          tier's value); the points customers owe (taken
+                                          back from orders after they were spent,
+                                          backend/loyalty_points.py); each tier's IQD per
+                                          point.
 PUT /api/admin/points/values              {"pointsPer1000Iqd", "bronze", "silver", "gold"}:
                                           points earned per 1,000 IQD (1 to 100, on orders
                                           rated from now on), and IQD per point, 1 to 1,000,
@@ -82,12 +85,16 @@ def get_points(_admin: str = Depends(require_admin)):
             per_1000_iqd = earning_rate(cursor)
     return {
         "stores": stores,
-        "heldPoints": sum(int(points) for points, _delivered in held),
+        "heldPoints": sum(max(0, int(points)) for points, _delivered in held),
         "heldIqd": sum(
-            int(points) * customer_tiers.value_of(values, customer_tiers.tier_for(delivered))
+            max(0, int(points))
+            * customer_tiers.value_of(values, customer_tiers.tier_for(delivered))
             for points, delivered in held
         ),
         "customers": len(held),
+        # Customers whose balance is below 0, and how many points they owe together.
+        "owedPoints": sum(max(0, -int(points)) for points, _delivered in held),
+        "customersOwing": sum(1 for points, _delivered in held if int(points) < 0),
         "values": values,
         "pointsPer1000Iqd": per_1000_iqd,
         "tierOrders": {tier: needed for tier, needed in customer_tiers.TIERS},

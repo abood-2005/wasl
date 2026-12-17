@@ -34,9 +34,15 @@ export class PointsView {
   render(result) {
     this.summary.classList.remove("error");
     const customers = result.customers === 1 ? "1 customer" : `${result.customers} customers`;
+    // Points owed: taken back from orders cancelled after the customer had spent them.
+    const owing = result.customersOwing === 1 ? "1 customer owes" : `${result.customersOwing} customers owe`;
+    const owed = result.owedPoints > 0
+      ? ` ${owing} ${result.owedPoints.toLocaleString("en-US")} points, taken back from cancelled orders ` +
+        "after they were spent (paid off by their next points)."
+      : "";
     this.summary.textContent =
       `Customers hold ${result.heldPoints.toLocaleString("en-US")} points ` +
-      `(${iqd(result.heldIqd)} at their tiers' values) · ${customers}.`;
+      `(${iqd(result.heldIqd)} at their tiers' values) · ${customers}.${owed}`;
     for (const tier of ["bronze", "silver", "gold"]) {
       this.valuesForm.elements[tier].value = String(result.values?.[tier] ?? "");
     }

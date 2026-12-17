@@ -21,13 +21,19 @@ settle_order makes an order's rows match the order as it is now:
 - spent: the points it used, unless it is Cancelled (cancelling gives them back, and
   reopening takes them again, or is refused when they were spent since);
 - earned: its pointsEarned while it is Delivered (moving it away from Delivered takes them
-  back, as many as the customer still has).
+  back, all of them).
+When the customer has spent those points since, their balance goes below 0: they owe the
+rest. Points given back (a cancelled order) or earned later pay it off first, and a balance
+below 0 buys nothing. Without this, earning points on one order, spending them on a second,
+having the first cancelled and then cancelling the second left points nothing paid for. The
+app shows 0 and the admin site the points owed (backend/customer_points.py, admin_points.py).
 The customer's row is locked first, so two orders can't spend the same points.
 """
 
 from fastapi import HTTPException
 
 from backend import customer_tiers
+from backend.observability import log_event
 
 # Points per 1,000 IQD before the admin changes it, and the most the admin may set.
 POINTS_PER_1000_IQD = 5
@@ -116,14 +122,22 @@ def settle_order(cursor, store_id: str, reference: str, data: dict, customer_id)
     now = dict(cursor.fetchall())
     change = {kind: want[kind] - int(now.get(kind) or 0) for kind in want}
     after = balance + change["spent"] + change["earned"]
-    if after < 0 and change["earned"] < 0:
-        # Points earned on it and already spent: take back only what is left.
-        change["earned"] = min(0, change["earned"] - after)
-        after = balance + change["spent"] + change["earned"]
-    if after < 0:
+    if after < 0 and change["spent"] < 0:
+        # Reopening a cancelled order needs its points again.
         raise HTTPException(
             status_code=409,
             detail="The customer has spent this order's points since, so it can't be reopened.",
+        )
+    if after < 0 and change["earned"] < 0:
+        # Points earned on it and already spent: all are taken back, and the customer owes
+        # what they don't have (paid off by the next points they get).
+        log_event(
+            "points_owed",
+            "Points taken back from an order were already spent: the customer owes them",
+            storeId=store_id,
+            reference=reference,
+            customerId=customer_id,
+            owed=min(-after, -change["earned"]),
         )
     for kind, points in change.items():
         if points:

@@ -2,6 +2,7 @@
 order's points follow it when it is placed, cancelled, reopened, delivered or moved back."""
 
 import unittest
+from unittest import mock
 
 from fastapi import HTTPException
 
@@ -73,11 +74,29 @@ class SettleTests(unittest.TestCase):
         _change, written = settle({"status": "Delivered", "pointsEarned": 250}, balance=0)
         self.assertEqual(written, [("earned", 250)])
 
-    def test_no_longer_delivered_takes_back_what_is_left(self):
-        _change, written = settle(
-            {"status": "With courier", "pointsEarned": 250}, balance=100, rows=[("earned", 250)]
-        )
-        self.assertEqual(written, [("earned", -100)])
+    def test_no_longer_delivered_takes_them_all_back(self):
+        # 150 of the 250 were spent since: the customer owes them.
+        with mock.patch.object(loyalty_points, "log_event") as log_event:
+            _change, written = settle(
+                {"status": "With courier", "pointsEarned": 250},
+                balance=100,
+                rows=[("earned", 250)],
+            )
+        self.assertEqual(written, [("earned", -250)])
+        self.assertEqual(log_event.call_args.kwargs["owed"], 150)
+
+    def test_taking_back_unspent_points_owes_nothing(self):
+        with mock.patch.object(loyalty_points, "log_event") as log_event:
+            _change, written = settle(
+                {"status": "With courier", "pointsEarned": 250}, balance=400, rows=[("earned", 250)]
+            )
+        self.assertEqual(written, [("earned", -250)])
+        log_event.assert_not_called()
+
+    def test_reopening_is_refused_while_owing(self):
+        with self.assertRaises(HTTPException) as caught:
+            settle({"status": "New", "points": {"used": 100}}, balance=-50, rows=[("spent", 0)])
+        self.assertEqual(caught.exception.status_code, 409)
 
     def test_nothing_changes_twice(self):
         _change, written = settle(
@@ -90,6 +109,77 @@ class SettleTests(unittest.TestCase):
     def test_an_order_without_an_account_has_no_points(self):
         change, written = settle({"status": "Cancelled", "points": {"used": 9}}, 0, customer=None)
         self.assertEqual((change, written), ({"earned": 0, "spent": 0}, []))
+
+
+class Ledger:
+    """A pretend wasl_loyalty_points: the balance and each order's rows come from what
+    settle_order wrote before."""
+
+    def __init__(self):
+        self.rows = []
+        self.order = None
+        self.answer = None
+
+    def execute(self, sql, values=()):
+        if "INSERT INTO wasl_loyalty_points" in sql:
+            self.rows.append((values[2], values[3], values[4]))
+        elif "wasl_points_balance" in sql:
+            self.answer = (sum(points for _order, _kind, points in self.rows),)
+        elif "GROUP BY kind" in sql:
+            totals = {}
+            for order, kind, points in self.rows:
+                if order == values[1]:
+                    totals[kind] = totals.get(kind, 0) + points
+            self.answer = list(totals.items())
+
+    def fetchone(self):
+        return self.answer
+
+    def fetchall(self):
+        return self.answer
+
+    def balance(self):
+        return sum(points for _order, _kind, points in self.rows)
+
+    def settle(self, reference, data):
+        loyalty_points.settle_order(self, "s1", reference, data, "c1")
+
+
+class OwedTests(unittest.TestCase):
+    def test_earned_spent_cancelled_then_given_back_leaves_nothing(self):
+        ledger = Ledger()
+        with mock.patch.object(loyalty_points, "log_event"):
+            # Order A is delivered and rated: 500 points.
+            ledger.settle("A", {"status": "Delivered", "pointsEarned": 500})
+            # All 500 spent on order B.
+            ledger.settle("B", {"status": "New", "points": {"used": 500}})
+            self.assertEqual(ledger.balance(), 0)
+            # The store cancels A: the customer owes the 500.
+            ledger.settle("A", {"status": "Cancelled", "pointsEarned": 500})
+            self.assertEqual(ledger.balance(), -500)
+            # The customer cancels B: its 500 come back and pay what is owed.
+            ledger.settle("B", {"status": "Cancelled", "points": {"used": 500}})
+        self.assertEqual(ledger.balance(), 0)
+
+    def test_owing_buys_nothing(self):
+        self.assertEqual(loyalty_points.points_to_use(-500, 50_000, 0), 0)
+
+    def test_the_app_sees_0_and_what_is_owed(self):
+        from backend import customer_points
+
+        cursor = mock.Mock()
+        cursor.fetchone.return_value = (-300,)
+        cursor.fetchall.return_value = []
+        connection = mock.MagicMock()
+        connection.__enter__.return_value.cursor.return_value.__enter__.return_value = cursor
+        tier = {"iqdPerPoint": 10}
+        with (
+            mock.patch.object(customer_points, "open_database", return_value=connection),
+            mock.patch.object(customer_points, "tier_json", return_value=tier),
+            mock.patch.object(customer_points, "earning_rate", return_value=5),
+        ):
+            answer = customer_points.get_my_points(customer={"id": "c1"})
+        self.assertEqual((answer["balance"], answer["owed"], answer["valueIqd"]), (0, 300, 0))
 
 
 class OrderJsonTests(unittest.TestCase):
