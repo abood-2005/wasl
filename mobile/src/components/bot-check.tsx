@@ -17,16 +17,34 @@ const PAGE = `${API_URL}/api/customer/auth/check`;
 const GIVE_UP_MS = 20000;
 const BOX_HEIGHT = 72;
 
-type PageMessage = { type: 'token'; token: string } | { type: 'expired' | 'error' | 'show' | 'hide' };
+type PageMessage =
+  | { type: 'token'; token: string }
+  | { type: 'error'; code: string }
+  | { type: 'expired' | 'show' | 'hide' };
+
+// What Cloudflare's frame inside the check page loads. Android reports every load as the page's own
+// (isTopFrame is never false there), so Cloudflare's address is allowed by name: a load stopped here
+// leaves the check without a token.
+const CLOUDFLARE = 'https://challenges.cloudflare.com/';
+
+function mayLoad(request: { url: string; isTopFrame?: boolean }) {
+  const { url } = request;
+  return (
+    request.isTopFrame === false || url.startsWith(PAGE) || url.startsWith(CLOUDFLARE) || url.startsWith('about:')
+  );
+}
 
 function readMessage(data: string): PageMessage | null {
   try {
-    const message = JSON.parse(data) as { type?: unknown; token?: unknown };
+    const message = JSON.parse(data) as { type?: unknown; token?: unknown; code?: unknown };
     if (message.type === 'token') {
       const { token } = message;
       return typeof token === 'string' && token.length > 0 && token.length <= 2048 ? { type: 'token', token } : null;
     }
-    if (message.type === 'expired' || message.type === 'error' || message.type === 'show' || message.type === 'hide') {
+    if (message.type === 'error') {
+      return { type: 'error', code: typeof message.code === 'string' ? message.code.slice(0, 40) : '' };
+    }
+    if (message.type === 'expired' || message.type === 'show' || message.type === 'hide') {
       return { type: message.type };
     }
   } catch {
@@ -72,17 +90,21 @@ export function BotCheck({ onChange }: { onChange: (state: CheckState) => void }
     } else if (message?.type === 'expired') {
       // Cloudflare makes a new token by itself.
       onChange({ status: 'waiting' });
+    } else if (message?.type === 'error' && __DEV__) {
+      // Cloudflare tries again by itself; if it never works, the timer gives up. In development the
+      // console shows Cloudflare's error code (Turnstile's "Error codes" page says what it means).
+      console.warn(`Turnstile error ${message.code}`);
     }
-    // 'error': Cloudflare tries again by itself; if it never works, the timer gives up.
   }
 
   return (
     <View style={[styles.box, { height: boxShown ? BOX_HEIGHT : 1 }]}>
       <WebView
         source={{ uri: `${PAGE}?lang=${language}` }}
-        originWhitelist={['https://*']}
-        // The page itself only; Cloudflare's frame inside it may load what it needs.
-        onShouldStartLoadWithRequest={(request) => request.isTopFrame === false || request.url.startsWith(PAGE)}
+        // Cloudflare's frame also uses about:blank and about:srcdoc (Cloudflare's WebView guide).
+        originWhitelist={['https://*', 'about:blank', 'about:srcdoc']}
+        // The check page and Cloudflare's frame only (mayLoad).
+        onShouldStartLoadWithRequest={mayLoad}
         setSupportMultipleWindows={false}
         onMessage={onMessage}
         onError={couldNotLoad}

@@ -53,7 +53,7 @@ PAGE_SCRIPT = (
     "window.ReactNativeWebView.postMessage(JSON.stringify(m))}}"
     "function moodaDone(t){send({type:'token',token:t})}"
     "function moodaExpired(){send({type:'expired'})}"
-    "function moodaError(){send({type:'error'})}"
+    "function moodaError(c){send({type:'error',code:String(c)})}"
     "function moodaShow(){send({type:'show'})}"
     "function moodaHide(){send({type:'hide'})}"
 )
@@ -67,7 +67,7 @@ def _hash(text: str) -> str:
 # Only Cloudflare's script and this page's own script and style run; nothing can frame it.
 PAGE_CSP = (
     f"default-src 'none'; script-src {CLOUDFLARE} {_hash(PAGE_SCRIPT)}; "
-    f"frame-src {CLOUDFLARE}; style-src {_hash(PAGE_STYLE)}; "
+    f"frame-src {CLOUDFLARE}; connect-src {CLOUDFLARE}; style-src {_hash(PAGE_STYLE)}; "
     "base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 )
 
