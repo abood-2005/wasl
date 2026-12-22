@@ -1061,7 +1061,9 @@
           </div>
           <p>
             One row per store, the stores with problems first. Orders are this month's (Baghdad
-            time); a sign-in is anyone of the store on the seller site (kept 90 days).
+            time); a sign-in is anyone of the store on the seller site (kept 90 days). Usually
+            confirms in: the middle time from an order placed to the store first moving it on from
+            New, with how many orders that counts.
           </p>
           <div class="subscription-filters">
             <label for="store-health-filter"
@@ -1072,11 +1074,14 @@
                 <option value="none">All good</option>
                 <option value="subscription">Subscription</option>
                 <option value="signIn">No sign-in</option>
+                <option value="stuckNew">Still New after a day</option>
+                <option value="slowConfirm">Slow to confirm</option>
                 <option value="cancelled">Many cancelled orders</option>
                 <option value="stars">Low stars</option>
                 <option value="noProducts">No products</option>
                 <option value="outOfStock">Out of stock</option>
                 <option value="noPhoto">Without a photo</option>
+                <option value="noSizes">Without sizes</option>
                 <option value="hidden">Hidden by Mooda</option>
               </select>
             </label>
@@ -1091,6 +1096,7 @@
                   <th scope="col">Orders this month</th>
                   <th scope="col">Delivered</th>
                   <th scope="col">Cancelled</th>
+                  <th scope="col">Usually confirms in</th>
                   <th scope="col">Stars</th>
                   <th scope="col">Products</th>
                   <th scope="col">Last sign-in</th>

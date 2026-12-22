@@ -69,6 +69,10 @@ def health_row(store_id, name, **numbers):
         "hidden": 0,
         "last_at": AT,
         "days": 1,
+        "confirmed": 0,
+        "median_seconds": None,
+        "stuck": 0,
+        "no_sizes": 0,
         **numbers,
     }
     return (store_id, name, *values.values())

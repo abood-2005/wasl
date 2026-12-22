@@ -10,17 +10,29 @@ const day = (iso) =>
       })
     : "—";
 const share = (value) => (value === null || value === undefined ? "—" : `${value}%`);
+// 3.5 -> "3.5 h", 0.4 -> "24 min", 50 -> "2 d 2 h" (how long a store usually takes to confirm).
+function hoursText(hours) {
+  if (hours === null || hours === undefined) return "—";
+  if (hours < 1) return `${Math.max(1, Math.round(hours * 60))} min`;
+  if (hours < 24) return `${Math.round(hours * 10) / 10} h`;
+  const days = Math.floor(Math.round(hours) / 24);
+  const rest = Math.round(hours) % 24;
+  return rest ? `${days} d ${rest} h` : `${days} d`;
+}
 
 // The "Needs a look" filter: each kind matches the start of a problem's words
 // (backend/admin_store_health.py problems).
 const PROBLEM_KINDS = {
   subscription: /^(Subscription |No subscription start date)/,
   signIn: /^No sign-in /,
+  stuckNew: / still New after a day$/,
+  slowConfirm: /^Slow to confirm:/,
   cancelled: /% of this month's orders cancelled$/,
   stars: /^Low stars:/,
   noProducts: /^No products$/,
   outOfStock: / out of stock$/,
   noPhoto: / without a photo$/,
+  noSizes: / without sizes$/,
   hidden: / hidden by Mooda$/
 };
 
@@ -82,7 +94,7 @@ export class StoreHealthView {
     this.body.replaceChildren();
     if (!stores.length) {
       const empty = this.body.insertRow().insertCell();
-      empty.colSpan = 9;
+      empty.colSpan = 10;
       empty.textContent = this.stores.length ? "No stores match this filter." : "No stores.";
     }
     for (const store of stores) {
@@ -113,12 +125,18 @@ export class StoreHealthView {
       );
       cell(
         row,
+        store.confirmed ? `${hoursText(store.confirmHours)} (${store.confirmed})` : "—",
+        store.confirmed >= 3 && store.confirmHours >= 3 ? "health-bad" : ""
+      );
+      cell(
+        row,
         store.averageStars === null ? "—" : `${store.averageStars} ★ (${store.ratings})`,
         store.ratings >= 3 && store.averageStars < 3.5 ? "health-bad" : ""
       );
       cell(
         row,
         `${store.products} · ${store.noPhoto} no photo · ${store.outOfStock} out of stock` +
+          (store.noSizes ? ` · ${store.noSizes} no sizes` : "") +
           (store.hidden ? ` · ${store.hidden} hidden` : "")
       );
       cell(
