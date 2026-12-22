@@ -674,23 +674,6 @@ h2 {
     min-width: 600px;
   }
 }
-.attention-heading {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin: 0 0 12px;
-}
-
-.attention-icon {
-  width: 20px;
-  height: 20px;
-  flex: none;
-  fill: none;
-  stroke: #b66a00;
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
 .sign-out-button {
   display: inline-flex;
   align-items: center;
@@ -2244,4 +2227,99 @@ textarea {
 .health-unpaid .health-sub,
 .health-unpaid div:only-child {
   color: #b3261e;
+}
+
+/* Overview, polished (overview-view.js): even figures, red only for money owed, status dots on
+   the due payments, and the busiest stores as a ranked list with thin navy bars. */
+.overview-card strong,
+.overview-figures,
+.overview-rank,
+.overview-count {
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+.overview-card strong {
+  font-weight: 500;
+  line-height: 1;
+}
+.overview-card strong.is-owed {
+  color: #b3261e;
+}
+.overview-heading {
+  margin: 0 0 8px;
+}
+.overview-due .overview-figures {
+  white-space: nowrap;
+}
+.overview-due :is(th, td):nth-child(3) {
+  text-align: right;
+}
+.overview-due :is(th, td):nth-child(4) {
+  padding-left: 48px;
+}
+.overview-timing {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+.overview-timing::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background-color: #b9afa2;
+}
+.overview-timing.is-today::before {
+  background-color: #b66a00;
+}
+.overview-timing.is-overdue {
+  color: #b3261e;
+}
+.overview-timing.is-overdue::before {
+  background-color: #b3261e;
+}
+.overview-ranking {
+  display: grid;
+  gap: 4px;
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.overview-ranking li {
+  display: grid;
+  grid-template-columns: 24px minmax(120px, 220px) 1fr 40px;
+  align-items: center;
+  gap: 12px;
+  min-height: 40px;
+  padding: 0 12px;
+  border-bottom: 1px solid #e4e0d6;
+}
+.overview-ranking li.overview-ranking-empty {
+  display: block;
+  padding: 12px;
+}
+.overview-rank {
+  color: #6b5d52;
+  font-size: 13px;
+}
+.overview-store {
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.overview-bar {
+  height: 6px;
+  border-radius: 3px;
+  background-color: #e4e0d6;
+}
+.overview-bar span {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background-color: #0c1736;
+}
+.overview-count {
+  text-align: right;
 }

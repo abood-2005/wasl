@@ -234,7 +234,7 @@
       <main id="page-content">
         <section data-view="overview">
           <h2>Overview</h2>
-          <p>A quick view of stores, accounts, and subscriptions.</p>
+          <p>Who still owes a subscription, and which stores are busy today.</p>
 
           <div class="overview-grid">
             <div class="overview-card">
@@ -259,18 +259,11 @@
           </div>
 
           <div class="details-panel">
-            <h3 class="attention-heading">
-              <span>Needs attention</span>
-              <svg class="attention-icon" viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M12 3 2 21h20L12 3Z"></path>
-                <path d="M12 9v5"></path>
-                <circle cx="12" cy="17" r="1"></circle>
-              </svg>
-            </h3>
+            <h3 class="overview-heading">Needs attention</h3>
             <p>Overdue subscription payments and payments due within the next 7 days.</p>
 
             <div class="table-scroll">
-              <table class="data-table">
+              <table class="data-table overview-due">
                 <thead>
                   <tr>
                     <th scope="col">Store</th>
@@ -285,20 +278,10 @@
           </div>
 
           <div class="details-panel">
-            <h3>Busiest stores today</h3>
+            <h3 class="overview-heading">Busiest stores today</h3>
             <p>The 5 stores with the most orders today (Baghdad time), most orders first.</p>
 
-            <div class="table-scroll">
-              <table class="data-table">
-                <thead>
-                  <tr>
-                    <th scope="col">Store</th>
-                    <th scope="col">Orders today</th>
-                  </tr>
-                </thead>
-                <tbody id="overview-top-stores-body"></tbody>
-              </table>
-            </div>
+            <ol id="overview-top-stores" class="overview-ranking"></ol>
           </div>
         </section>
 
