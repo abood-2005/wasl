@@ -29,6 +29,7 @@ import { EventsView } from "./events-view.js";
 import { OrdersView } from "./orders-view.js";
 import { ExchangesView } from "./exchanges-view.js";
 import { CategoriesView } from "./categories-view.js";
+import { LaunchView } from "./launch-view.js";
 import { dateRangePicker } from "../shared/date-picker.js";
 class AdminNavigation {
   constructor(buttons, pages) {
@@ -538,6 +539,10 @@ const customersView = new CustomersView(document.querySelector('[data-view="cust
 document
   .querySelector('[data-page="customers"]')
   .addEventListener("click", () => customersView.load());
+
+// Launch day: loaded when opened, then every minute while it stays open (launch-view.js).
+const launchView = new LaunchView(document.querySelector('[data-view="launch"]'));
+document.querySelector('[data-page="launch"]').addEventListener("click", () => launchView.open());
 
 // Store health, Products and Comments: loaded when their page is opened.
 const storeHealthView = new StoreHealthView(document.querySelector('[data-view="store-health"]'));

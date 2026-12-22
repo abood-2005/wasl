@@ -83,6 +83,15 @@
             <span>Overview</span>
           </button>
 
+          <button type="button" class="nav-button" data-page="launch">
+            <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 3c3 2 5 5.5 5 9.5L15 16H9l-2-3.5C7 8.5 9 5 12 3Z"></path>
+              <circle cx="12" cy="10" r="1.5"></circle>
+              <path d="M9 16l-2 4 3-1.5M15 16l2 4-3-1.5"></path>
+            </svg>
+            <span>Launch day</span>
+          </button>
+
           <button type="button" class="nav-button" data-page="stores">
             <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
               <path d="M3 9h18v12H3z"></path>
@@ -933,6 +942,80 @@
                   </tr>
                 </thead>
                 <tbody id="customer-orders-body"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <section data-view="launch" class="launch-page" hidden>
+          <div class="health-heading">
+            <h2>Launch day</h2>
+            <button id="launch-refresh" class="table-action" type="button">Refresh</button>
+          </div>
+          <p id="launch-message" role="status" aria-live="polite"></p>
+          <ul id="launch-warnings" class="launch-warnings" hidden></ul>
+
+          <div class="overview-grid launch-grid">
+            <div class="overview-card">
+              <span>Orders</span>
+              <strong data-launch="orders">0</strong>
+              <small data-launch="orders-note"></small>
+            </div>
+            <div class="overview-card">
+              <span>Order value</span>
+              <strong data-launch="value">0</strong>
+              <small>Products only, not counting cancelled orders</small>
+            </div>
+            <div class="overview-card">
+              <span>Sign-ups</span>
+              <strong data-launch="sign-ups">0</strong>
+              <small>New customer accounts</small>
+            </div>
+            <div class="overview-card">
+              <span>Sign-in codes asked for</span>
+              <strong data-launch="codes">0</strong>
+              <small>Sign-ins completed: <b data-launch="sign-ins">0</b></small>
+            </div>
+            <div class="overview-card">
+              <span>Orders waiting for a store</span>
+              <strong data-launch="waiting">0</strong>
+              <small>Still New after 30 minutes</small>
+            </div>
+            <div class="overview-card">
+              <span>AI assistant messages today</span>
+              <strong data-launch="ai">0</strong>
+              <small data-launch="ai-note"></small>
+            </div>
+            <div class="overview-card">
+              <span>Server errors in the last hour</span>
+              <strong data-launch="errors">0</strong>
+              <small data-launch="errors-note"></small>
+            </div>
+          </div>
+
+          <div class="details-panel">
+            <h3>Orders and sign-ups per hour</h3>
+            <p id="launch-chart-unavailable" hidden>
+              The chart could not load; the numbers above are still right.
+            </p>
+            <div class="launch-canvas">
+              <canvas id="launch-chart-canvas" role="img"></canvas>
+            </div>
+          </div>
+
+          <div class="details-panel">
+            <h3>Orders waiting for a store</h3>
+            <p id="launch-waiting-note"></p>
+            <div class="table-scroll">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Store</th>
+                    <th scope="col">Order</th>
+                    <th scope="col">Waiting</th>
+                  </tr>
+                </thead>
+                <tbody id="launch-waiting-body"></tbody>
               </table>
             </div>
           </div>

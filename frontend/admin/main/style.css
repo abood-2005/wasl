@@ -1860,3 +1860,32 @@ textarea {
 .point-values input {
   width: 9rem;
 }
+
+/* Launch day page (launch-view.js). */
+.launch-warnings {
+  margin: 0 0 8px;
+  padding: 12px 16px 12px 34px;
+  border: 1px solid #e2b04a;
+  border-radius: 10px;
+  background: #fff6e0;
+  color: #5c3d00;
+}
+.launch-warnings[hidden],
+.launch-canvas[hidden] {
+  display: none;
+}
+.launch-warnings li + li {
+  margin-top: 6px;
+}
+.launch-grid .overview-card {
+  gap: 8px;
+}
+.launch-grid .overview-card small {
+  color: #6b5d52;
+  font-size: 13px;
+}
+.launch-canvas {
+  position: relative;
+  height: 300px;
+  margin-top: 12px;
+}

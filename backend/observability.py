@@ -21,7 +21,9 @@ show only with LOG_LEVEL=DEBUG, unless they fail or are slow.
 LOG_FORMAT=text gives the older plain lines, easier to read in a local terminal.
 """
 
+import collections
 import contextvars
+import datetime
 import json
 import logging
 import os
@@ -43,6 +45,21 @@ log_fields_var: contextvars.ContextVar[dict | None] = contextvars.ContextVar(
     "log_fields", default=None
 )
 logger = logging.getLogger("wasl")
+
+# When the API's server errors (5xx) happened, for the admin's Launch day page
+# (backend/admin_launch.py): kept in memory, so counted since the API last started.
+STARTED_AT = time.time()
+_server_errors: collections.deque[float] = collections.deque(maxlen=10000)
+
+
+def server_errors() -> dict:
+    now = time.time()
+    return {
+        "lastHour": sum(1 for at in _server_errors if now - at <= 3600),
+        "last24Hours": sum(1 for at in _server_errors if now - at <= 86400),
+        "since": datetime.datetime.fromtimestamp(STARTED_AT, datetime.timezone.utc).isoformat(),
+    }
+
 
 _INCOMING_ID = re.compile(r"^[A-Za-z0-9._-]{8,64}$")
 _EMAIL_IN_PATH = re.compile(r"[^/@]+@[^/]+")
@@ -235,6 +252,8 @@ class RequestContextMiddleware:
             await send({"type": "http.response.body", "body": body})
         finally:
             duration_ms = (time.perf_counter() - started) * 1000
+            if status >= 500:
+                _server_errors.append(time.time())
             if status >= 500 or duration_ms > 1000:
                 level = logging.WARNING
             elif background:
