@@ -23,8 +23,15 @@ jobs:
           python-version: "3.13"
       - run: pip install pip-audit==2.10.1
       # Every version in requirements.txt is exact, so they are checked as they are.
+      # Skipped, one by one, with the reason:
+      # - GHSA-rr9w-vmjp-9cg9 (2026-12-22): Pillow's ImageMath can crash on a crafted TIFF, in
+      #   every Pillow up to 13.0.0 with no fixed version yet. The API never uses ImageMath and
+      #   opens only PNG, JPEG and GIF (backend/photos.py). Remove this skip, and update pillow
+      #   in requirements.txt, once a fixed Pillow is out.
       - name: Known security holes in requirements.txt
-        run: pip-audit --requirement requirements.txt --no-deps --disable-pip --progress-spinner off
+        run: >-
+          pip-audit --requirement requirements.txt --no-deps --disable-pip --progress-spinner off
+          --ignore-vuln GHSA-rr9w-vmjp-9cg9
 
   app:
     name: App packages (npm audit)
