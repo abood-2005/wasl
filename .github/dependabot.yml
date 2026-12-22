@@ -31,6 +31,11 @@ updates:
       # main's latest commit makes Railway skip deploying it ("Wait for CI"). Remove this
       # when react-native-svg moves to a css-select that takes css-what 8.
       - dependency-name: "css-what"
+      # Only inside Expo's build tools (expo-splash-screen -> @expo/config-plugins -> xcode ->
+      # simple-plist -> plist 3), run when building, not in the app on phones. The fix is
+      # plist 5, which simple-plist can't take, so the update always fails (and blocks
+      # Railway like css-what). Remove this when Expo's xcode package moves off simple-plist.
+      - dependency-name: "plist"
 
   # The website checks (eslint), used only on your computer: security alerts only.
   - package-ecosystem: npm
