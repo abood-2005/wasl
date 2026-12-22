@@ -1059,11 +1059,11 @@
             <h2>Store health</h2>
             <button id="store-health-refresh" class="table-action" type="button">Refresh</button>
           </div>
-          <p>
-            One row per store, the stores with problems first. Orders are this month's (Baghdad
-            time); a sign-in is anyone of the store on the seller site (kept 90 days). Usually
-            confirms in: the middle time from an order placed to the store first moving it on from
-            New, with how many orders that counts.
+          <p class="health-lead">Stores with problems first. Orders are this month's, Baghdad time.</p>
+          <p class="health-note">
+            Confirms in is the middle time from an order being placed to the store first moving it on
+            from New, and how many orders that counts. A sign-in is anyone of the store on the seller
+            site, kept for 90 days.
           </p>
           <div class="subscription-filters">
             <label for="store-health-filter"
@@ -1093,14 +1093,14 @@
                 <tr>
                   <th scope="col">Store</th>
                   <th scope="col">Needs a look</th>
-                  <th scope="col">Orders this month</th>
+                  <th scope="col">Orders</th>
                   <th scope="col">Delivered</th>
                   <th scope="col">Cancelled</th>
-                  <th scope="col">Usually confirms in</th>
+                  <th scope="col">Confirms in</th>
                   <th scope="col">Stars</th>
                   <th scope="col">Products</th>
                   <th scope="col">Last sign-in</th>
-                  <th scope="col">Subscription due</th>
+                  <th scope="col">Subscription</th>
                 </tr>
               </thead>
               <tbody id="store-health-body"></tbody>

@@ -1,14 +1,17 @@
 import { apiRequest } from "../api.js";
 
-const day = (iso) =>
-  iso
-    ? new Date(iso).toLocaleDateString("en-GB", {
-        timeZone: "Asia/Baghdad",
-        day: "numeric",
-        month: "short",
-        year: "numeric"
-      })
-    : "—";
+// "4 Dec", with the year only when it isn't this year (Baghdad time).
+const yearOf = (date) => date.toLocaleDateString("en-GB", { timeZone: "Asia/Baghdad", year: "numeric" });
+function day(iso) {
+  if (!iso) return "—";
+  const date = new Date(iso);
+  return date.toLocaleDateString("en-GB", {
+    timeZone: "Asia/Baghdad",
+    day: "numeric",
+    month: "short",
+    ...(yearOf(date) === yearOf(new Date()) ? {} : { year: "numeric" })
+  });
+}
 const share = (value) => (value === null || value === undefined ? "—" : `${value}%`);
 // 3.5 -> "3.5 h", 0.4 -> "24 min", 50 -> "2 d 2 h" (how long a store usually takes to confirm).
 function hoursText(hours) {
@@ -36,6 +39,11 @@ const PROBLEM_KINDS = {
   hidden: / hidden by Mooda$/
 };
 
+// Problems a store should hear about now (money, customers waiting, a quiet store); the rest
+// are catalog chores and are shown quieter.
+const CHORES = [PROBLEM_KINDS.outOfStock, PROBLEM_KINDS.noPhoto, PROBLEM_KINDS.noSizes, PROBLEM_KINDS.hidden];
+const isChore = (text) => CHORES.some((kind) => kind.test(text));
+
 function shown(store, filter) {
   if (filter === "all") return true;
   if (filter === "any") return store.problems.length > 0;
@@ -48,6 +56,22 @@ function cell(row, text, className = "") {
   const element = row.insertCell();
   element.textContent = text;
   if (className) element.className = className;
+  return element;
+}
+
+// A cell with a figure on top and quieter detail lines under it.
+function lines(row, [first, ...rest], className = "") {
+  const element = row.insertCell();
+  element.className = className ? `health-figures ${className}` : "health-figures";
+  const top = document.createElement("div");
+  top.textContent = first;
+  element.append(top);
+  for (const text of rest.filter(Boolean)) {
+    const line = document.createElement("div");
+    line.className = "health-sub";
+    line.textContent = text;
+    element.append(line);
+  }
   return element;
 }
 
@@ -85,9 +109,11 @@ export class StoreHealthView {
     const stores = this.stores.filter((store) => shown(store, this.filter.value));
     this.render(stores);
     const troubled = this.stores.filter((store) => store.problems.length).length;
-    const total = `${this.stores.length} stores, ${troubled} need a look.`;
+    const needLook = `${troubled} need a look`;
     this.message.textContent =
-      this.filter.value === "all" ? total : `Showing ${stores.length}. ${total}`;
+      this.filter.value === "all"
+        ? `${this.stores.length} stores, ${needLook}`
+        : `Showing ${stores.length} of ${this.stores.length} stores, ${needLook}`;
   }
 
   render(stores) {
@@ -99,7 +125,8 @@ export class StoreHealthView {
     }
     for (const store of stores) {
       const row = this.body.insertRow();
-      cell(row, store.name).dir = "auto";
+      const name = cell(row, store.name, "health-store");
+      name.dir = "auto";
 
       const problems = row.insertCell();
       if (store.problems.length) {
@@ -107,6 +134,7 @@ export class StoreHealthView {
         list.className = "health-problems";
         for (const text of store.problems) {
           const item = document.createElement("li");
+          item.className = isChore(text) ? "is-chore" : "is-urgent";
           item.textContent = text;
           list.append(item);
         }
@@ -116,40 +144,42 @@ export class StoreHealthView {
         problems.className = "health-ok";
       }
 
-      cell(row, String(store.ordersThisMonth));
-      cell(row, share(store.deliveredPercent));
-      cell(
+      lines(row, [String(store.ordersThisMonth)]);
+      lines(row, [share(store.deliveredPercent)]);
+      lines(
         row,
-        share(store.cancelledPercent),
+        [share(store.cancelledPercent)],
         store.ordersThisMonth >= 5 && store.cancelledPercent >= 30 ? "health-bad" : ""
       );
-      cell(
+      lines(
         row,
-        store.confirmed ? `${hoursText(store.confirmHours)} (${store.confirmed})` : "—",
+        store.confirmed
+          ? [hoursText(store.confirmHours), `${store.confirmed} ${store.confirmed === 1 ? "order" : "orders"}`]
+          : ["—"],
         store.confirmed >= 3 && store.confirmHours >= 3 ? "health-bad" : ""
       );
-      cell(
+      lines(
         row,
-        store.averageStars === null ? "—" : `${store.averageStars} ★ (${store.ratings})`,
+        store.averageStars === null
+          ? ["—"]
+          : [`${store.averageStars} ★`, `${store.ratings} ${store.ratings === 1 ? "rating" : "ratings"}`],
         store.ratings >= 3 && store.averageStars < 3.5 ? "health-bad" : ""
       );
-      cell(
+      const details = [
+        store.noPhoto && `${store.noPhoto} no photo`,
+        store.outOfStock && `${store.outOfStock} out of stock`,
+        store.noSizes && `${store.noSizes} no sizes`,
+        store.hidden && `${store.hidden} hidden`
+      ].filter(Boolean);
+      lines(row, [String(store.products), details.join(" · ")], "health-products");
+      lines(
         row,
-        `${store.products} · ${store.noPhoto} no photo · ${store.outOfStock} out of stock` +
-          (store.noSizes ? ` · ${store.noSizes} no sizes` : "") +
-          (store.hidden ? ` · ${store.hidden} hidden` : "")
-      );
-      cell(
-        row,
-        store.lastSignInAt ? day(store.lastSignInAt) : "Not in 90 days",
+        [store.lastSignInAt ? day(store.lastSignInAt) : "Not in 90 days"],
         store.daysSinceSignIn === null || store.daysSinceSignIn >= 14 ? "health-bad" : ""
       );
       const due = store.subscription;
-      cell(
-        row,
-        due.dueDate ? `${day(due.dueDate)} (${due.status})` : "Unknown",
-        due.status !== "Paid" ? "health-bad" : ""
-      );
+      const subscription = lines(row, due.dueDate ? [day(due.dueDate), due.status] : ["Unknown"]);
+      if (due.status !== "Paid") subscription.classList.add("health-unpaid");
     }
   }
 }

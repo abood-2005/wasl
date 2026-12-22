@@ -2160,3 +2160,88 @@ textarea {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Store health, polished (store-health-view.js): red only for what needs doing now, catalog
+   chores quieter, even figures right-aligned, every header on one line. */
+.health-lead {
+  margin: 8px 0 4px;
+}
+.health-note {
+  max-width: 720px;
+  margin: 0;
+  color: #6b5d52;
+  font-size: 14px;
+}
+.health-table th,
+.health-table td {
+  padding: 12px 8px;
+}
+.health-table :is(th, td):first-child {
+  padding-left: 12px;
+}
+.health-table th {
+  font-size: 14px;
+  white-space: nowrap;
+}
+.health-table :is(th, td):nth-child(n + 3):nth-child(-n + 7) {
+  text-align: right;
+}
+.health-store {
+  min-width: 96px;
+}
+.health-table .health-problems {
+  min-width: 184px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: inherit;
+}
+.health-problems li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.health-problems li + li {
+  margin-top: 4px;
+}
+.health-problems li::before {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  transform: translateY(-2px);
+}
+.health-problems .is-urgent {
+  color: #b3261e;
+}
+.health-problems .is-urgent::before {
+  background-color: #b3261e;
+}
+.health-problems .is-chore {
+  color: #6b5d52;
+}
+.health-problems .is-chore::before {
+  background-color: #b9afa2;
+}
+.health-figures {
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-variant-numeric: lining-nums tabular-nums;
+  white-space: nowrap;
+}
+.health-sub {
+  margin-top: 4px;
+  color: #6b5d52;
+  font-size: 13px;
+}
+.health-products .health-sub {
+  max-width: 128px;
+  white-space: normal;
+}
+.health-table .health-bad {
+  font-weight: 500;
+}
+.health-unpaid .health-sub,
+.health-unpaid div:only-child {
+  color: #b3261e;
+}
