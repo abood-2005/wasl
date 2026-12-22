@@ -116,6 +116,84 @@ export function shownName(name) {
   return (window.moodaLanguage === "ar" && name?.ar) || name?.en || "";
 }
 
+// A day as Baghdad sees it: a "2026-12-15" day as it is, a moment in Baghdad time.
+function baghdadParts(value) {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    const [year, month, day] = value.split("-").map(Number);
+    return { year, month, day, time: "" };
+  }
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Asia/Baghdad",
+      year: "numeric",
+      month: "numeric",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23"
+    })
+      .formatToParts(new Date(value))
+      .map((part) => [part.type, part.value])
+  );
+  return {
+    year: Number(parts.year),
+    month: Number(parts.month),
+    day: Number(parts.day),
+    time: `${parts.hour}:${parts.minute}`
+  };
+}
+const MONTHS_EN = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+// The month names used in Iraq, as in shared/date-picker.js.
+const MONTHS_AR = [
+  "كانون الثاني",
+  "شباط",
+  "آذار",
+  "نيسان",
+  "أيار",
+  "حزيران",
+  "تموز",
+  "آب",
+  "أيلول",
+  "تشرين الأول",
+  "تشرين الثاني",
+  "كانون الأول"
+];
+
+// "22 Dec" ("22 Dec 2025" in another year), or with `withTime` "22 Dec, 04:16"; Baghdad time,
+// and the Iraqi month names in Arabic.
+export function shortDate(value, withTime = false) {
+  if (!value) return "—";
+  const date = baghdadParts(value);
+  const arabic = window.moodaLanguage === "ar";
+  const thisYear = baghdadParts(new Date().toISOString()).year;
+  const month = (arabic ? MONTHS_AR : MONTHS_EN)[date.month - 1];
+  const text = `${date.day} ${month}${date.year === thisYear ? "" : ` ${date.year}`}`;
+  return withTime && date.time ? `${text}${arabic ? " " : ", "}${date.time}` : text;
+}
+
+// A status word with a small dot before it: green when `live` (running, working, or ready to
+// be paid), grey otherwise.
+export function statusCell(row, text, live) {
+  const status = document.createElement("span");
+  status.className = live ? "discount-status is-live" : "discount-status";
+  status.textContent = text;
+  row.insertCell().append(status);
+}
+
+// A figure with quieter lines under it.
+export function linesCell(row, [first, ...rest], className = "discount-figures") {
+  const cell = row.insertCell();
+  cell.className = className;
+  cell.textContent = first;
+  for (const text of rest.filter(Boolean)) {
+    const line = document.createElement("span");
+    line.className = "discount-sub";
+    line.textContent = text;
+    cell.append(line);
+  }
+  return cell;
+}
+
 export function localDate(value) {
   const date = new Date(value);
   const year = date.getFullYear();

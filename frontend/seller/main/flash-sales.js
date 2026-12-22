@@ -1,5 +1,5 @@
 import { sellerApi } from "../api.js";
-import { emptyRow, formatIqd, showMessage } from "./helpers.js";
+import { emptyRow, formatIqd, shortDate, showMessage, statusCell } from "./helpers.js";
 
 // Flash sales on the Discounts page (backend/store_flash_sales.py): a discount on one
 // product for a set time, optionally only for a set number of pieces. The page lists them
@@ -13,22 +13,8 @@ const inputValue = (date) =>
   `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}` +
   `T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 
-// "15/12 20:00", in Baghdad time, the same in English and Arabic.
-function when(iso) {
-  const parts = Object.fromEntries(
-    new Intl.DateTimeFormat("en-GB", {
-      timeZone: "Asia/Baghdad",
-      day: "2-digit",
-      month: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-      hourCycle: "h23"
-    })
-      .formatToParts(new Date(iso))
-      .map((part) => [part.type, part.value])
-  );
-  return `${parts.day}/${parts.month} ${parts.hour}:${parts.minute}`;
-}
+// "15 Dec, 20:00", in Baghdad time.
+const when = (iso) => shortDate(iso, true);
 
 // The same rule as the API (flash_sales.flash_price): `value` percent or IQD off, rounded
 // down to 250 IQD.
@@ -40,7 +26,7 @@ function flashPrice(price, kind, value) {
   return cut > 0 && cut < price ? cut : null;
 }
 
-// Short, on the card: "−20% · Until 15/12 15:31 · 7/7 left" (the ⚡ comes from the style).
+// Short, on the card: "−20% · Until 15 Dec, 15:31 · 7/7 left" (the ⚡ comes from the style).
 function saleLine(sale) {
   const parts = [
     sale.amountIqd ? `−${formatIqd(sale.amountIqd)}` : `−${sale.percent}%`,
@@ -63,14 +49,16 @@ export function fillFlashSaleCells(row, sale) {
   const name = row.insertCell();
   name.textContent = sale.sku ? `${sale.productName} (${sale.sku})` : sale.productName;
   name.setAttribute("translate", "no");
-  row.insertCell().textContent = sale.amountIqd
-    ? `−${formatIqd(sale.amountIqd)}`
-    : `−${sale.percent}%`;
-  row.insertCell().textContent = `${when(sale.startsAt)} to ${when(sale.endsAt)}`;
-  row.insertCell().textContent = sale.quantity
-    ? `${sale.sold}/${sale.quantity} sold`
-    : `${sale.sold} sold`;
-  row.insertCell().textContent = STATUS_TEXT[sale.state] ?? sale.state;
+  const discount = row.insertCell();
+  discount.className = "discount-figures discount-nowrap";
+  discount.textContent = sale.amountIqd ? `−${formatIqd(sale.amountIqd)}` : `−${sale.percent}%`;
+  const dates = row.insertCell();
+  dates.className = "discount-figures discount-nowrap";
+  dates.textContent = `${when(sale.startsAt)} to ${when(sale.endsAt)}`;
+  const pieces = row.insertCell();
+  pieces.className = "discount-figures discount-nowrap";
+  pieces.textContent = sale.quantity ? `${sale.sold}/${sale.quantity} sold` : `${sale.sold} sold`;
+  statusCell(row, STATUS_TEXT[sale.state] ?? sale.state, sale.state === "running");
 }
 
 export const flashSaleMethods = {
@@ -115,7 +103,7 @@ export const flashSaleMethods = {
         // Ended or cancelled: it can leave this page for Back office.
         const button = document.createElement("button");
         button.type = "button";
-        button.className = "table-action";
+        button.className = "text-button";
         button.textContent = "Move to back office";
         button.addEventListener("click", () => this.moveFlashSaleToBackOffice(sale, button));
         actions.append(button);

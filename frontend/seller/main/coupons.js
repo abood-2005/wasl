@@ -1,7 +1,14 @@
 // Coupons, on the Discounts page: the store's own (made, changed, paused and deleted here)
 // and the Mooda coupons that work in this store (only Wasl changes those).
 import { sellerApi } from "../api.js";
-import { emptyRow, formatIqd, showMessage } from "./helpers.js";
+import {
+  emptyRow,
+  formatIqd,
+  linesCell,
+  shortDate,
+  showMessage,
+  statusCell
+} from "./helpers.js";
 
 export const whoPays = {
   100: "Your store pays all",
@@ -18,7 +25,8 @@ export function couponDiscountText(coupon) {
   return `${formatIqd(coupon.value)} off`;
 }
 
-export function rulesText(coupon) {
+// Each rule of a coupon, such as "Once per customer"; none for a coupon without limits.
+function rulesList(coupon) {
   const rules = [];
   if (coupon.forChosenStores) rules.push("For chosen stores, yours included");
   if (coupon.minOrderIqd) rules.push(`Products from ${formatIqd(coupon.minOrderIqd)}`);
@@ -30,13 +38,19 @@ export function rulesText(coupon) {
     );
   }
   if (coupon.maxUses) rules.push(`${coupon.maxUses} uses in all`);
-  return rules.join(" · ") || "No limits";
+  return rules;
+}
+
+export function rulesText(coupon) {
+  return rulesList(coupon).join(" · ") || "No limits";
 }
 
 function datesText(coupon) {
-  if (coupon.startsOn && coupon.endsOn) return `${coupon.startsOn} to ${coupon.endsOn}`;
-  if (coupon.startsOn) return `From ${coupon.startsOn}`;
-  if (coupon.endsOn) return `Until ${coupon.endsOn}`;
+  if (coupon.startsOn && coupon.endsOn) {
+    return `${shortDate(coupon.startsOn)} to ${shortDate(coupon.endsOn)}`;
+  }
+  if (coupon.startsOn) return `From ${shortDate(coupon.startsOn)}`;
+  if (coupon.endsOn) return `Until ${shortDate(coupon.endsOn)}`;
   return "Any time";
 }
 
@@ -52,6 +66,27 @@ function statusText(coupon) {
   if (!coupon.fromMooda && coupon.maxUses && coupon.uses >= coupon.maxUses) return "Used up";
   return "Working";
 }
+
+// The code in a dashed tag, like a coupon slip.
+function codeCell(row, code) {
+  const tag = document.createElement("span");
+  tag.className = "coupon-code";
+  tag.setAttribute("translate", "no");
+  tag.textContent = code;
+  row.insertCell().append(tag);
+}
+
+// The rules one per line, and the days under them.
+function rulesCell(row, coupon) {
+  const rules = rulesList(coupon);
+  linesCell(row, [rules[0] ?? "No limits", ...rules.slice(1)], "coupon-rules");
+  const days = document.createElement("span");
+  days.className = "discount-sub";
+  days.textContent = datesText(coupon);
+  row.cells[row.cells.length - 1].append(days);
+}
+
+const usesLine = (coupon) => (coupon.uses === 1 ? "1 order" : `${coupon.uses} orders`);
 
 export function usesText(coupon) {
   const uses = coupon.uses === 1 ? "1 order" : `${coupon.uses} orders`;
@@ -128,11 +163,14 @@ export const couponMethods = {
 
     this.coupons.forEach((coupon) => {
       const row = body.insertRow();
-      row.insertCell().textContent = coupon.code;
-      row.insertCell().textContent = couponDiscountText(coupon);
-      row.insertCell().textContent = `${rulesText(coupon)} · ${datesText(coupon)}`;
-      row.insertCell().textContent = usesText(coupon);
-      row.insertCell().textContent = statusText(coupon);
+      codeCell(row, coupon.code);
+      linesCell(row, [couponDiscountText(coupon)]);
+      rulesCell(row, coupon);
+      linesCell(row, [
+        usesLine(coupon),
+        coupon.discountGivenIqd ? `${formatIqd(coupon.discountGivenIqd)} off` : ""
+      ]);
+      statusCell(row, statusText(coupon), statusText(coupon) === "Working");
 
       const actions = document.createElement("div");
       actions.className = "account-actions";
@@ -156,14 +194,16 @@ export const couponMethods = {
 
     this.moodaCoupons.forEach((coupon) => {
       const row = moodaBody.insertRow();
-      row.insertCell().textContent = coupon.code;
-      row.insertCell().textContent = couponDiscountText(coupon);
-      row.insertCell().textContent = `${rulesText(coupon)} · ${datesText(coupon)}`;
+      codeCell(row, coupon.code);
+      linesCell(row, [couponDiscountText(coupon)]);
+      rulesCell(row, coupon);
       row.insertCell().textContent = whoPays[coupon.storeSharePercent] ?? "—";
-      row.insertCell().textContent = coupon.storePaidIqd
-        ? `${usesText(coupon)} · you paid ${formatIqd(coupon.storePaidIqd)}`
-        : usesText(coupon);
-      row.insertCell().textContent = statusText(coupon);
+      linesCell(row, [
+        usesLine(coupon),
+        coupon.discountGivenIqd ? `${formatIqd(coupon.discountGivenIqd)} off` : "",
+        coupon.storePaidIqd ? `you paid ${formatIqd(coupon.storePaidIqd)}` : ""
+      ]);
+      statusCell(row, statusText(coupon), statusText(coupon) === "Working");
     });
   },
 

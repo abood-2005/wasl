@@ -2015,3 +2015,93 @@ html[dir="rtl"] .customer-phone {
     width: 100%;
   }
 }
+
+/* Discounts and Settlements, polished (flash-sales.js, coupons.js, bundle-deals.js,
+   settlements.js): one date format, a status dot (green when live or ready to be paid),
+   coupon codes in a dashed tag, even figures, quiet second lines, buttons on one line. */
+.section-lead {
+  margin: 8px 0 4px;
+  line-height: 1.5;
+}
+.section-note {
+  max-width: 720px;
+  margin: 0 0 24px;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.discount-figures {
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size: 14px;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+.discount-nowrap {
+  white-space: nowrap;
+}
+.discount-amount {
+  text-align: end;
+  white-space: nowrap;
+}
+.discount-sub {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.discount-figures .discount-sub {
+  white-space: nowrap;
+}
+.coupon-rules .discount-sub:not(:last-child) {
+  color: var(--ink);
+  font-size: inherit;
+}
+.discount-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+.discount-status::before {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background-color: #b9afa2;
+}
+.discount-status.is-live::before {
+  background-color: #2e6b3a;
+}
+.coupon-code {
+  display: inline-block;
+  padding: 2px 8px;
+  border: 1px dashed #b5a893;
+  border-radius: 6px;
+  background-color: white;
+  color: var(--brand-text);
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.coupon-section .account-actions {
+  flex-wrap: nowrap;
+}
+.coupon-section td .text-button {
+  font-weight: 400;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.mooda-owes-figures strong {
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size: 28px;
+  font-weight: 400;
+  font-variant-numeric: lining-nums tabular-nums;
+  line-height: 1.2;
+}
+.mooda-owes-figures small {
+  color: var(--muted);
+  font-size: 13px;
+}
+.settlement-card h3 {
+  margin: 28px 0 12px;
+}

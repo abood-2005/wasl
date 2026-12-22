@@ -1,5 +1,5 @@
 import { sellerApi } from "../api.js";
-import { formatIqd, localDate, showMessage } from "./helpers.js";
+import { formatIqd, localDate, shortDate, showMessage, statusCell } from "./helpers.js";
 
 const orderCount = (count) => (count === 1 ? "1 order" : `${count} orders`);
 
@@ -18,9 +18,14 @@ function fillOwedOrders(orders, limited) {
   body.replaceChildren();
   for (const order of orders) {
     const row = body.insertRow();
-    row.insertCell().textContent = order.reference;
-    row.insertCell().textContent = order.status;
-    row.insertCell().textContent = order.placedAt ? localDate(order.placedAt) : "—";
+    const reference = row.insertCell();
+    reference.className = "discount-figures discount-nowrap";
+    reference.textContent = order.reference;
+    // Green: delivered, so ready to be paid.
+    statusCell(row, order.status, order.status === "Delivered");
+    const placed = row.insertCell();
+    placed.className = "discount-figures discount-nowrap";
+    placed.textContent = shortDate(order.placedAt);
     const why = row.insertCell();
     for (const reason of order.reasons ?? []) {
       const line = document.createElement("div");
@@ -28,7 +33,9 @@ function fillOwedOrders(orders, limited) {
       line.textContent = reasonText(reason);
       why.append(line);
     }
-    row.insertCell().textContent = formatIqd(order.moodaPaysIqd);
+    const pays = row.insertCell();
+    pays.className = "discount-figures discount-amount";
+    pays.textContent = formatIqd(order.moodaPaysIqd);
   }
   if (!orders.length) {
     const cell = body.insertRow().insertCell();
@@ -50,18 +57,25 @@ export const settlementMethods = {
     try {
       const result = await sellerApi.request("/api/store/mooda-payments");
       if (!Array.isArray(result?.payments)) throw new Error("Invalid payments response.");
-      document.querySelector("#mooda-owes-delivered").textContent =
-        `${formatIqd(result.deliveredIqd)} · ${orderCount(result.deliveredOrders)}`;
-      document.querySelector("#mooda-owes-open").textContent =
-        `${formatIqd(result.openIqd)} · ${orderCount(result.openOrders)}`;
+      document.querySelector("#mooda-owes-delivered").textContent = formatIqd(result.deliveredIqd);
+      document.querySelector("#mooda-owes-delivered-count").textContent = orderCount(
+        result.deliveredOrders
+      );
+      document.querySelector("#mooda-owes-open").textContent = formatIqd(result.openIqd);
+      document.querySelector("#mooda-owes-open-count").textContent = orderCount(result.openOrders);
       fillOwedOrders(Array.isArray(result.orders) ? result.orders : [], result.ordersLimited);
       body.replaceChildren();
       for (const payment of result.payments) {
         const row = body.insertRow();
-        row.insertCell().textContent = payment.paidOn;
-        row.insertCell().textContent = formatIqd(payment.amountIqd);
+        const paidOn = row.insertCell();
+        paidOn.className = "discount-figures discount-nowrap";
+        paidOn.textContent = shortDate(payment.paidOn);
+        const amount = row.insertCell();
+        amount.className = "discount-figures discount-amount";
+        amount.textContent = formatIqd(payment.amountIqd);
         // How many orders, and which ones.
         const orders = row.insertCell();
+        orders.className = "discount-figures";
         orders.textContent = String(payment.orders);
         if (payment.references?.length) {
           const list = document.createElement("div");
@@ -71,7 +85,7 @@ export const settlementMethods = {
         }
         const note = row.insertCell();
         note.dir = "auto";
-        note.textContent = payment.note || "—";
+        note.textContent = payment.note || "";
       }
       if (!result.payments.length) {
         const cell = body.insertRow().insertCell();

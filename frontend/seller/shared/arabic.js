@@ -1146,6 +1146,14 @@ window.moodaArabic = {
     "Could not load flash sales.": "تعذّر تحميل العروض المؤقتة.",
     "No product can have a flash sale now.": "لا يوجد منتج يمكن وضعه في عرض مؤقت الآن.",
     "Tell customers who saved my store": "أبلغ الزبائن الذين حفظوا متجري",
+    "Codes customers type at checkout in the Mooda app for money off your products (never the delivery fee).":
+      "أكواد يكتبها الزبائن عند الدفع في تطبيق مودة للحصول على خصم على منتجاتك (وليس على أجور التوصيل).",
+    "Your store pays the discount of its own coupons. One coupon per order; a cancelled order gives its use back.":
+      "يدفع متجرك خصم كوبوناته. كوبون واحد لكل طلب؛ والطلب الملغى يُرجع استخدامه.",
+    "What Mooda owes you for discounts, and Excel reports of your delivered orders":
+      "ما تدين به مودة لك عن الخصومات، وتقارير Excel لطلباتك الموصلة",
+    "An order is added to the report of the day it is marked Delivered, and leaves it if its status changes from Delivered.":
+      "يُضاف الطلب إلى تقرير اليوم الذي تصبح فيه حالته \"تم التوصيل\"، ويخرج منه إذا تغيرت حالته.",
     "Untick \"Tell customers\" for a code meant for a few people only. A coupon that starts on a later day is announced on that day.": "ألغِ تحديد \"أبلغ الزبائن\" للكود المخصص لعدد قليل من الأشخاص. الكوبون الذي يبدأ في يوم لاحق يُعلن عنه في ذلك اليوم."
   },
 

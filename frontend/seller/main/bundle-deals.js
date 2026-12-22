@@ -3,7 +3,7 @@
 // whole list each time.
 
 import { sellerApi } from "../api.js";
-import { emptyRow, showMessage } from "./helpers.js";
+import { emptyRow, shortDate, showMessage, statusCell } from "./helpers.js";
 
 // Today in Baghdad, as YYYY-MM-DD, like the deal's days.
 function baghdadToday() {
@@ -15,9 +15,9 @@ function dealText(deal) {
 }
 
 function daysText(deal) {
-  if (deal.startsOn && deal.endsOn) return `${deal.startsOn} to ${deal.endsOn}`;
-  if (deal.startsOn) return `From ${deal.startsOn}`;
-  if (deal.endsOn) return `Until ${deal.endsOn}`;
+  if (deal.startsOn && deal.endsOn) return `${shortDate(deal.startsOn)} to ${shortDate(deal.endsOn)}`;
+  if (deal.startsOn) return `From ${shortDate(deal.startsOn)}`;
+  if (deal.endsOn) return `Until ${shortDate(deal.endsOn)}`;
   return "Any time";
 }
 
@@ -85,10 +85,14 @@ export const bundleDealMethods = {
     }
     this.bundleDeals.forEach((deal) => {
       const row = body.insertRow();
-      row.insertCell().textContent = dealText(deal);
+      const name = row.insertCell();
+      name.className = "discount-nowrap";
+      name.textContent = dealText(deal);
       row.insertCell().textContent = this.bundleProductsText(deal);
-      row.insertCell().textContent = daysText(deal);
-      row.insertCell().textContent = statusText(deal);
+      const days = row.insertCell();
+      days.className = "discount-figures discount-nowrap";
+      days.textContent = daysText(deal);
+      statusCell(row, statusText(deal), statusText(deal) === "Working");
       const actions = document.createElement("div");
       actions.className = "account-actions";
       row.insertCell().append(actions);

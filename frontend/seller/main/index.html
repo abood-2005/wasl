@@ -677,10 +677,13 @@
             <div class="section-heading">
               <div>
                 <h2 id="flash-heading">Flash sales</h2>
-                <p class="page-description">
+                <p class="section-lead">
                   A discount on one product for a set time, up to 7 days, optionally only for a
-                  number of pieces. The price changes by itself when it starts and goes back when
-                  it ends, and the app shows a countdown.
+                  number of pieces.
+                </p>
+                <p class="section-note">
+                  The price changes by itself when it starts and goes back when it ends, and the
+                  app shows a countdown.
                 </p>
               </div>
               <button id="show-flash-form" class="action-button" type="button">
@@ -709,10 +712,13 @@
             <div class="section-heading">
               <div>
                 <h2 id="coupons-heading">Coupons</h2>
-                <p class="page-description">
+                <p class="section-lead">
                   Codes customers type at checkout in the Mooda app for money off your products
-                  (never the delivery fee). Your store pays the discount of its own coupons. One
-                  coupon per order; a cancelled order gives its use back.
+                  (never the delivery fee).
+                </p>
+                <p class="section-note">
+                  Your store pays the discount of its own coupons. One coupon per order; a cancelled
+                  order gives its use back.
                 </p>
               </div>
               <button id="show-coupon-form" class="action-button" type="button">New coupon</button>
@@ -831,11 +837,13 @@
             <div class="section-heading">
               <div>
                 <h2 id="bundle-heading">Bundle deals</h2>
-                <p class="page-description">
+                <p class="section-lead">
                   Money off when a customer buys several pieces from your store in one order in
-                  the Mooda app, such as "Buy 2, get 10% off". Your store pays the discount. Pieces
-                  in a flash sale don't count. A coupon, Mooda points and free delivery still work,
-                  on the price after the deal.
+                  the Mooda app, such as "Buy 2, get 10% off".
+                </p>
+                <p class="section-note">
+                  Your store pays the discount. Pieces in a flash sale don't count. A coupon, Mooda
+                  points and free delivery still work, on the price after the deal.
                 </p>
               </div>
               <button id="show-bundle-form" class="action-button" type="button">New deal</button>
@@ -973,10 +981,12 @@
 
         <section data-view="settlements" hidden>
           <h1>Settlements</h1>
-          <p class="page-description">
-            Excel reports of your delivered orders. An order is
-            added to the report of the day it is marked Delivered, and leaves it if its status
-            changes from Delivered.
+          <p class="section-lead">
+            What Mooda owes you for discounts, and Excel reports of your delivered orders
+          </p>
+          <p class="section-note">
+            An order is added to the report of the day it is marked Delivered, and leaves it if its
+            status changes from Delivered.
           </p>
 
           <div class="content-card settlement-card">
@@ -990,10 +1000,12 @@
               <div>
                 <span class="muted">Delivered orders</span>
                 <strong id="mooda-owes-delivered">—</strong>
+                <small id="mooda-owes-delivered-count"></small>
               </div>
               <div>
                 <span class="muted">On their way</span>
                 <strong id="mooda-owes-open">—</strong>
+                <small id="mooda-owes-open-count"></small>
               </div>
             </div>
             <h3>Orders Mooda owes you for</h3>
@@ -1005,7 +1017,7 @@
                     <th scope="col">Status</th>
                     <th scope="col">Placed</th>
                     <th scope="col">Why</th>
-                    <th scope="col">Mooda pays you</th>
+                    <th scope="col" class="discount-amount">Mooda pays you</th>
                   </tr>
                 </thead>
                 <tbody id="mooda-owed-body"></tbody>
@@ -1018,7 +1030,7 @@
                 <thead>
                   <tr>
                     <th scope="col">Paid on</th>
-                    <th scope="col">Amount</th>
+                    <th scope="col" class="discount-amount">Amount</th>
                     <th scope="col">Orders</th>
                     <th scope="col">Note</th>
                   </tr>
