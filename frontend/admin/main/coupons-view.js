@@ -70,6 +70,59 @@ export function usesText(coupon) {
   return `${orders} in ${stores} · ${iqd(coupon.discountGivenIqd)} off · Mooda's part ${iqd(coupon.moodaPaidIqd)}`;
 }
 
+// A coupon or invite code, set like a cut-out coupon (the dashed .code-tag).
+export function codeTag(code) {
+  const tag = document.createElement("span");
+  tag.className = "code-tag";
+  tag.textContent = code;
+  return tag;
+}
+
+// "20 Dec", with the year only when it isn't this year.
+function dayText(day) {
+  const text = new Date(`${day}T00:00:00Z`).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+    timeZone: "UTC"
+  });
+  return day.slice(0, 4) === baghdadToday().slice(0, 4) ? text : `${text} ${day.slice(0, 4)}`;
+}
+
+// The coupon's rules, one per line in the table.
+function ruleLines(coupon) {
+  const rules = [];
+  if (coupon.onlyStores) rules.push(whereText(coupon));
+  if (coupon.minOrderIqd) rules.push(`Products from ${iqd(coupon.minOrderIqd)}`);
+  if (coupon.maxUsesPerCustomer) {
+    rules.push(
+      coupon.maxUsesPerCustomer === 1
+        ? "Once per customer"
+        : `${coupon.maxUsesPerCustomer} times per customer`
+    );
+  }
+  if (coupon.maxUses) rules.push(`${coupon.maxUses} uses in all`);
+  if (coupon.startsOn && coupon.endsOn) {
+    rules.push(`${dayText(coupon.startsOn)} – ${dayText(coupon.endsOn)}`);
+  } else if (coupon.startsOn) rules.push(`From ${dayText(coupon.startsOn)}`);
+  else if (coupon.endsOn) rules.push(`Until ${dayText(coupon.endsOn)}`);
+  return rules.length ? rules : ["No limits"];
+}
+
+function usedLines(coupon) {
+  if (!coupon.uses) return ["Not used yet"];
+  const orders = coupon.uses === 1 ? "1 order" : `${coupon.uses} orders`;
+  const stores = coupon.storesUsed === 1 ? "1 store" : `${coupon.storesUsed} stores`;
+  return [`${orders} · ${stores}`, `${iqd(coupon.discountGivenIqd)} off`, `Mooda's part ${iqd(coupon.moodaPaidIqd)}`];
+}
+
+function appendLines(cell, lines) {
+  for (const text of lines) {
+    const line = document.createElement("div");
+    line.textContent = text;
+    cell.append(line);
+  }
+}
+
 // Why Mooda owes a store for one order, such as "Coupon EID10 · 5,000 IQD".
 function reasonText(reason) {
   const amount = iqd(reason.moodaPaysIqd);
@@ -223,7 +276,7 @@ export class CouponsView {
     this.payoutBody.replaceChildren();
     if (this.state !== "ready") {
       const failed = this.state === "error";
-      emptyRow(this.body, 7, failed ? "Could not load coupons." : "Loading coupons...");
+      emptyRow(this.body, 6, failed ? "Could not load coupons." : "Loading coupons...");
       emptyRow(this.owedBody, 3, failed ? "Could not load." : "Loading...");
       emptyRow(this.payoutBody, 6, failed ? "Could not load." : "Loading...");
       return;
@@ -232,21 +285,31 @@ export class CouponsView {
     for (const coupon of this.coupons) {
       const row = this.body.insertRow();
       const codeCell = row.insertCell();
-      codeCell.textContent = coupon.code;
+      codeCell.className = "coupon-code-cell";
+      const status = statusText(coupon);
+      const state = document.createElement("span");
+      state.className = status === "Working" ? "coupon-status is-working" : "coupon-status";
+      state.textContent = status;
+      codeCell.append(codeTag(coupon.code), state);
       if (coupon.storesWithOwnCode) {
         const note = document.createElement("small");
         note.className = "coupon-note";
         note.textContent =
           coupon.storesWithOwnCode === 1
-            ? "1 store has its own coupon with this code; it uses its own."
-            : `${coupon.storesWithOwnCode} stores have their own coupon with this code; they use their own.`;
+            ? "1 store has its own coupon with this code and uses its own"
+            : `${coupon.storesWithOwnCode} stores have their own coupon with this code and use their own`;
         codeCell.append(note);
       }
-      row.insertCell().textContent = discountText(coupon);
-      row.insertCell().textContent = rulesText(coupon);
-      row.insertCell().textContent = whoPays[coupon.storeSharePercent] ?? "—";
-      row.insertCell().textContent = usesText(coupon);
-      row.insertCell().textContent = statusText(coupon);
+      const discount = row.insertCell();
+      discount.className = "coupon-figures";
+      discount.textContent = discountText(coupon);
+      appendLines(row.insertCell(), ruleLines(coupon));
+      const pays = row.insertCell();
+      pays.className = "coupon-nowrap";
+      pays.textContent = whoPays[coupon.storeSharePercent] ?? "—";
+      const used = row.insertCell();
+      used.className = coupon.uses ? "coupon-figures" : "coupon-figures coupon-unused";
+      appendLines(used, usedLines(coupon));
 
       const actions = document.createElement("div");
       actions.className = "coupon-actions";
@@ -254,7 +317,7 @@ export class CouponsView {
       const addButton = (text, onClick, danger = false) => {
         const button = document.createElement("button");
         button.type = "button";
-        button.className = danger ? "table-action danger" : "table-action";
+        button.className = danger ? "table-action danger coupon-delete" : "table-action";
         button.textContent = text;
         button.setAttribute("aria-label", `${text} ${coupon.code}`);
         button.addEventListener("click", () => onClick(button));
@@ -266,7 +329,7 @@ export class CouponsView {
       );
       addButton("Delete", (button) => this.remove(coupon, button), true);
     }
-    if (!this.coupons.length) emptyRow(this.body, 7, "No Mooda coupons yet.");
+    if (!this.coupons.length) emptyRow(this.body, 6, "No Mooda coupons yet.");
 
     for (const store of this.owed) {
       const row = this.owedBody.insertRow();

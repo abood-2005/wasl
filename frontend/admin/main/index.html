@@ -592,76 +592,94 @@
           </div>
         </section>
         <section data-view="coupons" hidden>
-          <h2>Mooda coupons</h2>
-          <button id="show-coupon-form" class="table-action" type="button">New coupon</button>
+          <div class="health-heading coupon-heading">
+            <h2>Mooda coupons</h2>
+            <button id="show-coupon-form" class="table-action" type="button">New coupon</button>
+          </div>
 
-          <form id="coupon-form" class="details-panel" hidden>
+          <form id="coupon-form" class="details-panel coupon-form" hidden>
             <h3 id="coupon-form-title">New Mooda coupon</h3>
-            <div class="store-form-grid">
-              <label
-                >Code
-                <input name="code" maxlength="30" autocomplete="off" placeholder="EID2026" required
-              /></label>
-              <label
-                >Who pays the discount
-                <select name="storeSharePercent">
-                  <option value="0">Mooda pays all</option>
-                  <option value="50">Half Mooda, half the store</option>
-                  <option value="100">The store pays all</option>
-                </select>
-              </label>
-              <label
-                >Where it works
-                <select name="where">
-                  <option value="all">Every store</option>
-                  <option value="chosen">Only the stores I choose</option>
-                </select>
-              </label>
-              <fieldset id="coupon-store-picker" class="coupon-store-picker" hidden>
-                <legend>Stores (one or more)</legend>
-                <input
-                  id="coupon-store-search"
-                  type="search"
-                  placeholder="Search stores"
-                  autocomplete="off"
-                  aria-label="Search stores"
-                />
-                <div id="coupon-store-list" class="coupon-store-list"></div>
-                <p id="coupon-store-count"></p>
-              </fieldset>
-              <label
-                >Discount
-                <select name="kind">
-                  <option value="percent">Percent off</option>
-                  <option value="amount">Amount off (IQD)</option>
-                </select>
-              </label>
-              <label
-                ><span id="coupon-value-label">Percent off (1 to 100)</span>
-                <input name="value" type="number" min="1" step="1" required
-              /></label>
-              <label id="coupon-max-field"
-                >At most (IQD, optional)
-                <input name="maxDiscountIqd" type="number" min="1" step="1"
-              /></label>
-              <label
-                >Products worth at least (IQD, optional)
-                <input name="minOrderIqd" type="number" min="0" step="1"
-              /></label>
-              <label
-                >Uses per customer (optional)
-                <input name="maxUsesPerCustomer" type="number" min="1" step="1"
-              /></label>
-              <label
-                >Uses in all stores (optional) <input name="maxUses" type="number" min="1" step="1"
-              /></label>
-              <label
-                >Days (optional) <input name="startsOn" type="date" /><input
-                  name="endsOn"
-                  type="date"
-              /></label>
-            </div>
-            <p>Empty means no limit.</p>
+            <fieldset class="coupon-group">
+              <legend>Discount</legend>
+              <div class="store-form-grid coupon-grid">
+                <label
+                  >Code
+                  <input name="code" maxlength="30" autocomplete="off" placeholder="EID2026" required
+                /></label>
+                <label
+                  >Kind of discount
+                  <select name="kind">
+                    <option value="percent">Percent off</option>
+                    <option value="amount">Amount off (IQD)</option>
+                  </select>
+                </label>
+                <label
+                  ><span id="coupon-value-label">Percent off (1 to 100)</span>
+                  <input name="value" type="number" min="1" step="1" required
+                /></label>
+                <label id="coupon-max-field"
+                  >At most, in IQD
+                  <input name="maxDiscountIqd" type="number" min="1" step="1"
+                /></label>
+              </div>
+            </fieldset>
+            <fieldset class="coupon-group">
+              <legend>Who pays and where</legend>
+              <div class="store-form-grid coupon-grid">
+                <label
+                  >Who pays the discount
+                  <select name="storeSharePercent">
+                    <option value="0">Mooda pays all</option>
+                    <option value="50">Half Mooda, half the store</option>
+                    <option value="100">The store pays all</option>
+                  </select>
+                </label>
+                <label
+                  >Where it works
+                  <select name="where">
+                    <option value="all">Every store</option>
+                    <option value="chosen">Only the stores I choose</option>
+                  </select>
+                </label>
+                <fieldset id="coupon-store-picker" class="coupon-store-picker" hidden>
+                  <legend>Stores (one or more)</legend>
+                  <input
+                    id="coupon-store-search"
+                    type="search"
+                    placeholder="Search stores"
+                    autocomplete="off"
+                    aria-label="Search stores"
+                  />
+                  <div id="coupon-store-list" class="coupon-store-list"></div>
+                  <p id="coupon-store-count"></p>
+                </fieldset>
+              </div>
+            </fieldset>
+            <fieldset class="coupon-group">
+              <legend>Limits <span>Empty means no limit</span></legend>
+              <div class="store-form-grid coupon-grid coupon-grid-limits">
+                <label
+                  >Products worth at least, in IQD
+                  <input name="minOrderIqd" type="number" min="0" step="1"
+                /></label>
+                <label
+                  >Uses per customer
+                  <input name="maxUsesPerCustomer" type="number" min="1" step="1"
+                /></label>
+                <label
+                  >Uses in all stores
+                  <input name="maxUses" type="number" min="1" step="1"
+                /></label>
+                <label
+                  >First day
+                  <input name="startsOn" type="date"
+                /></label>
+                <label
+                  >Last day
+                  <input name="endsOn" type="date"
+                /></label>
+              </div>
+            </fieldset>
             <div class="store-form-actions">
               <button class="table-action" type="submit">Save coupon</button>
               <button id="cancel-coupon-form" class="table-action" type="button">Cancel</button>
@@ -671,7 +689,7 @@
 
           <p id="coupon-message" role="status"></p>
           <div class="table-scroll">
-            <table class="data-table">
+            <table class="data-table coupon-table">
               <thead>
                 <tr>
                   <th scope="col">Code</th>
@@ -679,7 +697,6 @@
                   <th scope="col">Rules</th>
                   <th scope="col">Who pays</th>
                   <th scope="col">Used</th>
-                  <th scope="col">Status</th>
                   <th scope="col">Actions</th>
                 </tr>
               </thead>
@@ -734,7 +751,8 @@
           </div>
           </details>
 
-          <h3>Invite a friend</h3>
+          <details class="collapsible-section" open>
+          <summary><h3>Invite a friend</h3></summary>
           <p id="invites-summary" role="status"></p>
           <div class="table-scroll">
             <table class="data-table">
@@ -750,6 +768,7 @@
               <tbody id="invites-body"></tbody>
             </table>
           </div>
+          </details>
         </section>
 
         <section data-view="activity" hidden>

@@ -2008,3 +2008,155 @@ textarea {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Mooda coupons page (coupons-view.js): the form in three groups, the coupon table as a
+   ledger, codes as dashed tags like a cut-out coupon, and even-width digits for amounts. */
+.coupon-heading #show-coupon-form {
+  margin: 0;
+}
+.coupon-form h3 {
+  margin: 0;
+}
+.coupon-group {
+  min-inline-size: 0;
+  margin: 24px 0 0;
+  padding: 0;
+  border: 0;
+}
+.coupon-group > legend {
+  padding: 0;
+  font-weight: 600;
+}
+.coupon-group > legend span {
+  margin-left: 8px;
+  color: #6b5d52;
+  font-size: 13px;
+  font-weight: 400;
+}
+.coupon-form .coupon-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: end;
+  margin: 12px 0 0;
+}
+.coupon-form .coupon-grid-limits {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.coupon-grid > label > input,
+.coupon-grid > label > select {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 40px;
+  background-color: white;
+}
+.coupon-form .store-form-actions {
+  margin-top: 24px;
+}
+.coupon-form .store-form-actions .table-action,
+.coupon-heading .table-action {
+  padding: 10px 16px;
+  font: inherit;
+}
+.code-tag {
+  display: inline-block;
+  padding: 2px 8px;
+  border: 1px dashed #b5a893;
+  border-radius: 6px;
+  background-color: white;
+  color: #0c1736;
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.coupon-table td {
+  vertical-align: top;
+}
+.coupon-code-cell {
+  min-width: 160px;
+}
+.coupon-status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  color: #6b5d52;
+  font-size: 13px;
+}
+.coupon-status::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background-color: #b9afa2;
+}
+.coupon-status.is-working::before {
+  background-color: #2e6b3a;
+}
+.coupon-figures {
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size: 14px;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+.coupon-figures div + div,
+.coupon-table td div + div {
+  margin-top: 4px;
+}
+.coupon-figures div {
+  white-space: nowrap;
+}
+.coupon-code-cell .coupon-note {
+  max-width: 220px;
+}
+.coupon-figures div:not(:first-child) {
+  color: #6b5d52;
+}
+.coupon-unused {
+  color: #6b5d52;
+}
+.coupon-nowrap {
+  white-space: nowrap;
+}
+.coupon-table .coupon-actions {
+  flex-wrap: nowrap;
+}
+.coupon-actions .coupon-delete {
+  border-color: transparent;
+  background-color: transparent;
+}
+.coupon-actions .coupon-delete:hover,
+.coupon-actions .coupon-delete:focus-visible {
+  border-color: #b3261e;
+}
+.point-values {
+  gap: 16px;
+}
+.point-values p {
+  max-width: 72ch;
+  color: #6b5d52;
+  font-size: 14px;
+}
+.point-values label {
+  gap: 6px;
+}
+.point-values input {
+  box-sizing: border-box;
+  min-height: 40px;
+  padding: 8px 10px;
+  border: 1px solid #e4e0d6;
+  border-radius: 8px;
+  background-color: white;
+  font: inherit;
+}
+.point-values .table-action {
+  padding: 10px 16px;
+  font: inherit;
+}
+@media (max-width: 1100px) {
+  .coupon-form .coupon-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 600px) {
+  .coupon-form .coupon-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

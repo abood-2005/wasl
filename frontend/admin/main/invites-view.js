@@ -1,6 +1,7 @@
 // Invite a friend, on the Coupons page: how many invite codes were made and used
 // (backend/admin_invites.py), and the last orders that used a code, to spot a customer who
 // invites themself.
+import { codeTag } from "./coupons-view.js";
 import { apiRequest } from "../api.js";
 
 export class InvitesView {
@@ -23,11 +24,11 @@ export class InvitesView {
   render(result) {
     this.summary.classList.remove("error");
     this.summary.textContent =
-      `${result.codes} invite codes made · ${result.used} used by a friend.`;
+      `${result.codes} invite codes made · ${result.used} used by a friend`;
     this.body.replaceChildren();
     for (const item of result.items) {
       const row = this.body.insertRow();
-      row.insertCell().textContent = item.code;
+      row.insertCell().append(codeTag(item.code));
       row.insertCell().textContent = item.inviterName || "Deleted account";
       row.insertCell().textContent = item.friendName;
       row.insertCell().textContent = `${item.storeName} · ${item.reference}`;
