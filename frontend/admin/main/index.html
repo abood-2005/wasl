@@ -952,49 +952,61 @@
             <h2>Launch day</h2>
             <button id="launch-refresh" class="table-action" type="button">Refresh</button>
           </div>
-          <p id="launch-message" role="status" aria-live="polite"></p>
+          <p class="launch-status" role="status" aria-live="polite">
+            <span id="launch-live" class="launch-live" aria-hidden="true"></span>
+            <span id="launch-message"></span>
+          </p>
           <ul id="launch-warnings" class="launch-warnings" hidden></ul>
+          <p id="launch-all-clear" class="launch-all-clear" hidden>Nothing needs you right now</p>
 
-          <div class="overview-grid launch-grid">
-            <div class="overview-card">
-              <span>Orders</span>
-              <strong data-launch="orders">0</strong>
-              <small data-launch="orders-note"></small>
-            </div>
-            <div class="overview-card">
-              <span>Order value</span>
-              <strong data-launch="value">0</strong>
-              <small>Products only, not counting cancelled orders</small>
-            </div>
-            <div class="overview-card">
-              <span>Sign-ups</span>
-              <strong data-launch="sign-ups">0</strong>
-              <small>New customer accounts</small>
-            </div>
-            <div class="overview-card">
-              <span>Sign-in codes asked for</span>
-              <strong data-launch="codes">0</strong>
-              <small>Sign-ins completed: <b data-launch="sign-ins">0</b></small>
-            </div>
-            <div class="overview-card">
+          <h3 class="launch-group-title">Needs you</h3>
+          <div class="launch-grid launch-grid-watch">
+            <div class="launch-card" data-launch-card="waiting">
               <span>Orders waiting for a store</span>
               <strong data-launch="waiting">0</strong>
               <small>Still New after 30 minutes</small>
             </div>
-            <div class="overview-card">
-              <span>AI assistant messages today</span>
-              <strong data-launch="ai">0</strong>
-              <small data-launch="ai-note"></small>
+            <div class="launch-card" data-launch-card="codes">
+              <span>Sign-in codes asked for</span>
+              <strong data-launch="codes">0</strong>
+              <small><span data-launch="sign-ins">0</span> sign-ins completed</small>
             </div>
-            <div class="overview-card">
+            <div class="launch-card" data-launch-card="errors">
               <span>Server errors in the last hour</span>
               <strong data-launch="errors">0</strong>
               <small data-launch="errors-note"></small>
             </div>
           </div>
 
-          <div class="details-panel">
-            <h3>Orders and sign-ups per hour</h3>
+          <h3 class="launch-group-title">Last 24 hours</h3>
+          <div class="launch-grid launch-grid-activity">
+            <div class="launch-card">
+              <span>Orders</span>
+              <strong data-launch="orders">0</strong>
+              <small data-launch="orders-note"></small>
+            </div>
+            <div class="launch-card">
+              <span>Order value</span>
+              <strong><span data-launch="value">0</span> <span class="launch-unit">IQD</span></strong>
+              <small>Products only, without cancelled orders</small>
+            </div>
+            <div class="launch-card">
+              <span>Sign-ups</span>
+              <strong data-launch="sign-ups">0</strong>
+              <small>New customer accounts</small>
+            </div>
+            <div class="launch-card">
+              <span>AI assistant messages today</span>
+              <strong data-launch="ai">0</strong>
+              <small data-launch="ai-note"></small>
+            </div>
+          </div>
+
+          <div class="details-panel launch-panel">
+            <div class="launch-panel-heading">
+              <h3>Orders and sign-ups per hour</h3>
+              <small>Baghdad time · the lightest bar is the hour so far</small>
+            </div>
             <p id="launch-chart-unavailable" hidden>
               The chart could not load; the numbers above are still right.
             </p>
@@ -1003,16 +1015,18 @@
             </div>
           </div>
 
-          <div class="details-panel">
-            <h3>Orders waiting for a store</h3>
-            <p id="launch-waiting-note"></p>
+          <div class="details-panel launch-panel">
+            <div class="launch-panel-heading">
+              <h3>Waiting orders</h3>
+              <small id="launch-waiting-note"></small>
+            </div>
             <div class="table-scroll">
-              <table class="data-table">
+              <table class="data-table launch-table">
                 <thead>
                   <tr>
                     <th scope="col">Store</th>
                     <th scope="col">Order</th>
-                    <th scope="col">Waiting</th>
+                    <th scope="col" class="launch-number">Waiting</th>
                   </tr>
                 </thead>
                 <tbody id="launch-waiting-body"></tbody>
