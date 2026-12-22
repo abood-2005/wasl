@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { AccessibilityInfo, Animated, Easing, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 
 import type { StringKey } from '@/i18n/strings';
@@ -33,6 +34,11 @@ const MOVE = 480;
 const START_DELAY = 500;
 // The longest wait for Home's first products; without them the tour starts at the filters.
 const PRODUCTS_WAIT = 4000;
+// Room kept free at the bottom for the floating tab bar, and at the top for the status bar.
+const BOTTOM_ROOM = 110;
+const TOP_ROOM = 60;
+// How long a scroll into view takes before the part is measured again.
+const SCROLL_WAIT = 450;
 
 // The parts of the app the tour points at, put here by the screens that draw them.
 type Target = ComponentRef<typeof View>;
@@ -50,6 +56,14 @@ export function tourTarget(id: TourStop) {
     callbacks.set(id, callback);
   }
   return callback;
+}
+
+// Home lends the tour its list, so a part low on Home can be scrolled into view.
+type Scroller = { by: (distance: number) => void; top: () => void };
+let scroller: Scroller | null = null;
+
+export function tourScroller(next: Scroller | null) {
+  scroller = next;
 }
 
 type Spot = { cx: number; cy: number; r: number };
@@ -75,6 +89,20 @@ function wait(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+// Measured again until it stops moving (Home's banners arrive after its products).
+async function measureSettled(id: TourStop): Promise<Spot | null> {
+  let last = await measure(id);
+  for (let round = 0; last && round < 6; round += 1) {
+    await wait(200);
+    const now = await measure(id);
+    if (!now) return null;
+    const moved = Math.abs(now.cx - last.cx) + Math.abs(now.cy - last.cy) + Math.abs(now.r - last.r);
+    last = now;
+    if (moved < 2) break;
+  }
+  return last;
+}
+
 // The dimmed screen with a round hole: the whole screen, then the circle drawn the other way.
 function dimPath(width: number, height: number, { cx, cy, r }: Spot) {
   return (
@@ -86,6 +114,7 @@ function dimPath(width: number, height: number, { cx, cy, r }: Spot) {
 export default function FirstTour() {
   const { colors, t } = useSettings();
   const { width, height } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const [stops, setStops] = useState<{ id: TourStop; text: StringKey }[] | null>(null);
   const [index, setIndex] = useState(0);
   const [spot, setSpot] = useState<Spot | null>(null);
@@ -172,7 +201,7 @@ export default function FirstTour() {
     let at = next;
     let found: Spot | null = null;
     while (at < list.length && !found) {
-      found = await measure(list[at].id);
+      found = await inView(list[at].id);
       if (!found) at += 1;
     }
     if (!found) {
@@ -198,6 +227,22 @@ export default function FirstTour() {
     });
   }
 
+  // Where a part is once it can be seen whole: scrolled into view on Home when it is under
+  // the tab bar or off the screen; null when it still can't be seen (that stop is skipped).
+  async function inView(id: TourStop): Promise<Spot | null> {
+    const top = insets.top + TOP_ROOM;
+    const bottom = height - insets.bottom - BOTTOM_ROOM;
+    const fits = (spot: Spot) => spot.cy - spot.r >= top - 20 && spot.cy + spot.r <= bottom + 20;
+    let spot = await measureSettled(id);
+    if (spot && !fits(spot) && scroller && (id === 'product' || id === 'heart')) {
+      // The part a little above the middle of the free space.
+      scroller.by(spot.cy - (top + (bottom - top) * 0.4));
+      await wait(SCROLL_WAIT);
+      spot = await measureSettled(id);
+    }
+    return spot && fits(spot) ? spot : null;
+  }
+
   useEffect(() => {
     if (stops) show(0, stops);
     // Runs once, when the stops are known.
@@ -212,6 +257,8 @@ export default function FirstTour() {
 
   function finish() {
     AsyncStorage.setItem(DONE_KEY, '1').catch(() => {});
+    // Home back at its top, as it was before the tour.
+    scroller?.top();
     Animated.timing(screen, { toValue: 0, duration: reduceMotion ? 0 : 250, useNativeDriver: true }).start(() =>
       setStops(null),
     );

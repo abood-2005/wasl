@@ -16,7 +16,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import FilterSheet from '@/components/filter-sheet';
 import HomeBanners from '@/components/home-banners';
-import { tourTarget } from '@/components/first-tour';
+import { tourScroller, tourTarget } from '@/components/first-tour';
 import EmptyState from '@/components/empty-state';
 import ErrorState, { LoadMoreError } from '@/components/error-state';
 import AssistantButton from '@/components/assistant-button';
@@ -172,6 +172,17 @@ export default function HomeScreen() {
   // Tapping the Home icon while already on Home scrolls back to the top.
   const listRef = useRef<FlatList<Row>>(null);
   useScrollToTop(listRef);
+  // How far the list is scrolled, for the first-open tour.
+  const scrolled = useRef(0);
+  // The first-open tour may scroll Home to show the first product card (components/first-tour.tsx).
+  useEffect(() => {
+    tourScroller({
+      by: (distance) =>
+        listRef.current?.scrollToOffset({ offset: Math.max(0, scrolled.current + distance), animated: true }),
+      top: () => listRef.current?.scrollToOffset({ offset: 0, animated: true }),
+    });
+    return () => tourScroller(null);
+  }, []);
   // How far the list is pulled down past its top; shows the M behind it (iPhone).
   const [pull] = useState(() => new Animated.Value(0));
   const pullMarkOpacity = useMemo(
@@ -421,7 +432,10 @@ export default function HomeScreen() {
           contentContainerStyle={[styles.list, { paddingBottom: tabBarSpace }]}
           onEndReached={loadMore}
           onEndReachedThreshold={0.5}
-          onScroll={(event) => pull.setValue(-event.nativeEvent.contentOffset.y)}
+          onScroll={(event) => {
+            scrolled.current = event.nativeEvent.contentOffset.y;
+            pull.setValue(-event.nativeEvent.contentOffset.y);
+          }}
           scrollEventThrottle={16}
           refreshControl={
             <RefreshControl
