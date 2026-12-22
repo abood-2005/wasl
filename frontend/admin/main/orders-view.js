@@ -1,9 +1,16 @@
 import { apiRequest } from "../api.js";
-import { fillTimeline, iqd, waitingDays, when } from "./customers-view.js";
+import {
+  appendStoreEmails,
+  fillTimeline,
+  fillTotal,
+  shortWhen,
+  waitingDays
+} from "./customers-view.js";
 
-function cell(row, text) {
+function cell(row, text, className = "") {
   const element = row.insertCell();
   element.textContent = text;
+  if (className) element.className = className;
   return element;
 }
 
@@ -70,25 +77,19 @@ export class OrdersView {
       row.tabIndex = 0;
       row.setAttribute("role", "button");
       row.setAttribute("aria-expanded", String(this.openOrder === key));
-      cell(row, when(order.placedAt));
+      cell(row, shortWhen(order.placedAt), "customer-figures customer-nowrap");
 
       const store = row.insertCell();
       const storeName = document.createElement("span");
       storeName.dir = "auto";
       storeName.textContent = order.storeName;
       store.append(storeName);
-      for (const email of storeOwners?.[order.storeId] ?? []) {
-        const link = document.createElement("a");
-        link.className = "customer-store-email";
-        link.href = `mailto:${email}?subject=${encodeURIComponent(`Order ${order.reference}`)}`;
-        link.textContent = email;
-        store.append(link);
-      }
+      appendStoreEmails(store, storeOwners?.[order.storeId], order.reference);
 
       const statusText = order.status ?? "—";
       const status = cell(row, order.deletedAt ? `${statusText} (deleted by the store)` : statusText);
-      if (order.deliveredAt) status.title = `Delivered ${when(order.deliveredAt)}`;
-      if (order.cancelledAt) status.title = `Cancelled ${when(order.cancelledAt)}`;
+      if (order.deliveredAt) status.title = `Delivered ${shortWhen(order.deliveredAt)}`;
+      if (order.cancelledAt) status.title = `Cancelled ${shortWhen(order.cancelledAt)}`;
       const days = order.deletedAt ? null : waitingDays(order);
       if (days !== null) {
         const badge = document.createElement("span");
@@ -98,12 +99,8 @@ export class OrdersView {
       }
       cell(row, `${order.customer || "—"} · ${order.phone || "—"}`).dir = "auto";
       cell(row, order.products || "—").dir = "auto";
-      cell(
-        row,
-        `${iqd((order.productValueIqd ?? 0) + (order.deliveryFeeIqd ?? 0))} ` +
-          `(${iqd(order.deliveryFeeIqd)} delivery)`
-      );
-      cell(row, order.source === "app" ? "Mooda app" : "Seller site");
+      fillTotal(row.insertCell(), order);
+      cell(row, order.source === "app" ? "Mooda app" : "Seller site", "customer-nowrap");
 
       const toggle = () => this.toggle(order);
       row.addEventListener("click", (event) => {

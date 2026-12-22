@@ -2323,3 +2323,139 @@ textarea {
 .overview-count {
   text-align: right;
 }
+
+/* Customers and Find an order, polished (customers-view.js, orders-view.js): one date format,
+   no bold or pills, even figures, red dots only for blocked and waiting, and the order
+   timeline as a line with a dot per step. */
+.customers-lead {
+  margin-bottom: 4px;
+}
+.customers-note {
+  max-width: 760px;
+  margin-top: 0;
+  color: #6b5d52;
+  font-size: 14px;
+}
+.customer-figures {
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size: 14px;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+.customer-nowrap {
+  white-space: nowrap;
+}
+.customer-number {
+  text-align: right;
+}
+.customer-muted {
+  color: #6b5d52;
+}
+.customer-sub {
+  display: block;
+  margin-top: 4px;
+  color: #6b5d52;
+  font-size: 13px;
+}
+.customer-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: #6b5d52;
+}
+.customer-state.is-blocked {
+  color: #b3261e;
+}
+.customer-state.is-blocked::before,
+.customer-alert::before,
+.customer-waiting-badge::before {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background-color: #b3261e;
+}
+.customer-facts {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 16px;
+}
+.customer-facts dd {
+  font-weight: 400;
+}
+.customer-facts-wide {
+  grid-column: 1 / -1;
+}
+.customer-alert {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  background-color: transparent;
+  font-weight: 400;
+}
+.customer-alert[hidden] {
+  display: none;
+}
+.customer-waiting-badge {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  border-radius: 0;
+  background-color: transparent;
+  font-size: 13px;
+  font-weight: 400;
+  white-space: nowrap;
+}
+.customer-store-email {
+  max-width: 160px;
+  overflow: hidden;
+  color: #6b5d52;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  word-break: normal;
+}
+.customer-timeline-row > td {
+  padding: 8px 16px 16px 24px;
+}
+.customer-timeline-to {
+  margin: 4px 0 12px;
+  font-weight: 400;
+}
+.customer-timeline {
+  gap: 0;
+  padding-left: 0;
+  list-style: none;
+}
+.customer-timeline li {
+  position: relative;
+  padding: 0 0 12px 24px;
+}
+.customer-timeline li::before {
+  content: "";
+  position: absolute;
+  top: 6px;
+  left: 4px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background-color: #0c1736;
+}
+.customer-timeline li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: 16px;
+  bottom: 0;
+  left: 7px;
+  width: 1px;
+  background-color: #cfc7bb;
+}
+.customer-timeline li:last-child {
+  padding-bottom: 0;
+}
+.customer-timeline-time {
+  color: #6b5d52;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size: 13px;
+  font-variant-numeric: lining-nums tabular-nums;
+}

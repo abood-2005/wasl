@@ -2,15 +2,31 @@ import { apiRequest } from "../api.js";
 
 export const when = (iso) =>
   iso ? new Date(iso).toLocaleString("en-GB", { timeZone: "Asia/Baghdad" }) : "—";
-const day = (iso) =>
-  iso
-    ? new Date(iso).toLocaleDateString("en-GB", {
-        timeZone: "Asia/Baghdad",
-        day: "numeric",
-        month: "short",
-        year: "numeric"
-      })
-    : "—";
+// The year only when it isn't this year (Baghdad time).
+const yearOf = (date) =>
+  date.toLocaleDateString("en-GB", { timeZone: "Asia/Baghdad", year: "numeric" });
+const yearIfOld = (date) => (yearOf(date) === yearOf(new Date()) ? {} : { year: "numeric" });
+// "20 Dec" (or "20 Dec 2025").
+const day = (iso) => {
+  if (!iso) return "—";
+  const date = new Date(iso);
+  return date.toLocaleDateString("en-GB", {
+    timeZone: "Asia/Baghdad",
+    day: "numeric",
+    month: "short",
+    ...yearIfOld(date)
+  });
+};
+// "18 Dec, 17:20" (or "18 Dec 2025, 17:20"), Baghdad time. Also used by orders-view.js.
+export function shortWhen(iso) {
+  if (!iso) return "—";
+  const time = new Date(iso).toLocaleTimeString("en-GB", {
+    timeZone: "Asia/Baghdad",
+    hour: "2-digit",
+    minute: "2-digit"
+  });
+  return `${day(iso)}, ${time}`;
+}
 export const iqd = (value) => `${Number(value ?? 0).toLocaleString("en-US")} IQD`;
 
 // A customer's tier (backend/customer_tiers.py): from their delivered app orders.
@@ -49,10 +65,44 @@ export function waitingDays(order) {
   return waited > WAIT_DAYS * DAY_MS ? Math.floor(waited / DAY_MS) : null;
 }
 
-function cell(row, text) {
+function cell(row, text, className = "") {
   const element = row.insertCell();
   element.textContent = text;
+  if (className) element.className = className;
   return element;
+}
+
+// An order's total, its delivery fee under it, and the coupon it used (if any). Also used by
+// orders-view.js.
+export function fillTotal(element, order) {
+  element.classList.add("customer-figures");
+  const total = document.createElement("div");
+  total.textContent = iqd((order.productValueIqd ?? 0) + (order.deliveryFeeIqd ?? 0));
+  const delivery = document.createElement("div");
+  delivery.className = "customer-sub";
+  delivery.textContent = `${iqd(order.deliveryFeeIqd)} delivery`;
+  element.append(total, delivery);
+  if (order.coupon) {
+    const coupon = document.createElement("div");
+    coupon.className = "customer-sub";
+    coupon.textContent =
+      `Coupon ${order.coupon.code}${order.coupon.fromMooda ? " (Mooda)" : ""}, ` +
+      `${iqd(order.coupon.discountIqd)} off`;
+    element.append(coupon);
+  }
+}
+
+// The store's Owners' emails, cut short, each a mail link about the order. Also used by
+// orders-view.js.
+export function appendStoreEmails(element, emails, reference) {
+  for (const email of emails ?? []) {
+    const link = document.createElement("a");
+    link.className = "customer-store-email";
+    link.href = `mailto:${email}?subject=${encodeURIComponent(`Order ${reference}`)}`;
+    link.title = email;
+    link.textContent = email;
+    element.append(link);
+  }
 }
 
 function emptyRow(body, columns, text) {
@@ -85,8 +135,9 @@ export function fillTimeline(space, order) {
   list.className = "customer-timeline";
   for (const step of steps) {
     const item = document.createElement("li");
-    const time = document.createElement("strong");
-    time.textContent = when(step.at);
+    const time = document.createElement("span");
+    time.className = "customer-timeline-time";
+    time.textContent = shortWhen(step.at);
     const what = document.createElement("span");
     what.dir = "auto";
     what.textContent = `${step.action}: ${step.details}`;
@@ -190,10 +241,11 @@ export class CustomersView {
     for (const item of items) {
       const row = this.watchBody.insertRow();
       const person = row.insertCell();
-      const name = document.createElement("strong");
+      const name = document.createElement("div");
       name.dir = "auto";
-      name.textContent = item.name || "(no name yet)";
+      name.textContent = item.name || "No name yet";
       const phone = document.createElement("div");
+      phone.className = "customer-sub customer-figures";
       phone.dir = "ltr";
       phone.textContent = item.phone;
       person.append(name, phone);
@@ -278,8 +330,8 @@ export class CustomersView {
           ? "No customer found. Try fewer digits, or the name."
           : "No customers yet."
         : q
-          ? `${count} found.`
-          : `Showing ${count} customers, newest first.`;
+          ? `${count} found`
+          : `Showing ${count} customers, newest first`;
     } catch (error) {
       if (requestId !== this.requestId) return;
       this.message.textContent = error.message || "Could not search.";
@@ -296,14 +348,16 @@ export class CustomersView {
       row.className = "customer-result";
       row.tabIndex = 0;
       row.setAttribute("role", "button");
-      cell(row, customer.name || "(no name yet)").dir = "auto";
-      cell(row, customer.phone).dir = "ltr";
-      cell(row, day(customer.joinedAt));
-      cell(row, String(customer.orders));
-      cell(row, tierName(customer.tier));
-      cell(row, customer.blocked ? "Blocked" : "Active").className = customer.blocked
-        ? "customer-blocked-text"
-        : "";
+      cell(row, customer.name || "No name yet", customer.name ? "" : "customer-muted").dir =
+        "auto";
+      cell(row, customer.phone, "customer-figures customer-nowrap").dir = "ltr";
+      cell(row, day(customer.joinedAt), "customer-figures customer-nowrap");
+      cell(row, String(customer.orders), "customer-figures customer-number");
+      cell(row, tierName(customer.tier), customer.tier ? "" : "customer-muted");
+      const state = document.createElement("span");
+      state.className = customer.blocked ? "customer-state is-blocked" : "customer-state";
+      state.textContent = customer.blocked ? "Blocked" : "Active";
+      row.insertCell().append(state);
       const open = () => this.open(customer.id);
       row.addEventListener("click", open);
       row.addEventListener("keydown", (event) => {
@@ -337,16 +391,19 @@ export class CustomersView {
     const field = (id, text) => {
       this.panel.querySelector(id).textContent = text;
     };
-    field("#customer-name", customer.name || "(no name yet)");
+    field("#customer-name", customer.name || "No name yet");
     field("#customer-phone", customer.phone);
-    field("#customer-joined", when(customer.joinedAt));
-    field(
-      "#customer-tier",
-      `${tierName(customer.tier)} (${customer.deliveredOrders} delivered app ` +
-        `${customer.deliveredOrders === 1 ? "order" : "orders"})`
-    );
-    field("#customer-last-seen", when(customer.lastSeenAt));
-    field("#customer-phones", String(customer.signedInPhones));
+    field("#customer-joined", shortWhen(customer.joinedAt));
+    const tier = this.panel.querySelector("#customer-tier");
+    tier.textContent = tierName(customer.tier);
+    const delivered = document.createElement("span");
+    delivered.className = "customer-sub";
+    const count = customer.deliveredOrders;
+    delivered.textContent = `${count} delivered app ${count === 1 ? "order" : "orders"}`;
+    tier.append(delivered);
+    field("#customer-last-seen", shortWhen(customer.lastSeenAt));
+    const phones = customer.signedInPhones;
+    field("#customer-phones", `${phones} ${phones === 1 ? "phone" : "phones"}`);
     field("#customer-coupons", couponsUsedText(customer.orders));
 
     const blocked = customer.blocked;
@@ -354,7 +411,7 @@ export class CustomersView {
     banner.hidden = !blocked;
     if (blocked) {
       banner.textContent =
-        `Blocked on ${when(blocked.at)}${blocked.by ? ` by ${blocked.by}` : ""}: ${blocked.reason}. ` +
+        `Blocked on ${shortWhen(blocked.at)}${blocked.by ? ` by ${blocked.by}` : ""}: ${blocked.reason}. ` +
         "This number can't get a sign-in code or use the app.";
     }
     this.blockForm.hidden = Boolean(blocked);
@@ -387,7 +444,7 @@ export class CustomersView {
       row.tabIndex = 0;
       row.setAttribute("role", "button");
       row.setAttribute("aria-expanded", String(this.openOrder === key));
-      cell(row, when(order.placedAt));
+      cell(row, shortWhen(order.placedAt), "customer-figures customer-nowrap");
 
       // The store, and its Owners' emails to contact it.
       const store = row.insertCell();
@@ -395,18 +452,12 @@ export class CustomersView {
       storeName.dir = "auto";
       storeName.textContent = order.storeName;
       store.append(storeName);
-      for (const email of customer.storeOwners?.[order.storeId] ?? []) {
-        const link = document.createElement("a");
-        link.className = "customer-store-email";
-        link.href = `mailto:${email}?subject=${encodeURIComponent(`Order ${order.reference}`)}`;
-        link.textContent = email;
-        store.append(link);
-      }
+      appendStoreEmails(store, customer.storeOwners?.[order.storeId], order.reference);
 
-      cell(row, order.reference);
+      cell(row, order.reference, "customer-figures customer-nowrap");
       const status = cell(row, order.status ?? "—");
-      if (order.deliveredAt) status.title = `Delivered ${when(order.deliveredAt)}`;
-      if (order.cancelledAt) status.title = `Cancelled ${when(order.cancelledAt)}`;
+      if (order.deliveredAt) status.title = `Delivered ${shortWhen(order.deliveredAt)}`;
+      if (order.cancelledAt) status.title = `Cancelled ${shortWhen(order.cancelledAt)}`;
       const days = waitingDays(order);
       if (days !== null) {
         const badge = document.createElement("span");
@@ -415,21 +466,8 @@ export class CustomersView {
         status.append(badge);
       }
       cell(row, order.products || "—").dir = "auto";
-      const total = cell(
-        row,
-        `${iqd((order.productValueIqd ?? 0) + (order.deliveryFeeIqd ?? 0))} ` +
-          `(${iqd(order.deliveryFeeIqd)} delivery)`
-      );
-      if (order.coupon) {
-        // The coupon this order used, under its total.
-        const badge = document.createElement("span");
-        badge.className = "customer-coupon-badge";
-        badge.textContent =
-          `Coupon ${order.coupon.code}${order.coupon.fromMooda ? " (Mooda)" : ""}: ` +
-          `${iqd(order.coupon.discountIqd)} off`;
-        total.append(badge);
-      }
-      cell(row, order.source === "app" ? "Mooda app" : "Seller site");
+      fillTotal(row.insertCell(), order);
+      cell(row, order.source === "app" ? "Mooda app" : "Seller site", "customer-nowrap");
 
       const toggle = () => this.toggleTimeline(order, key);
       row.addEventListener("click", (event) => {

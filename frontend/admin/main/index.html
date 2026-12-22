@@ -829,19 +829,18 @@
         </section>
         <section data-view="customers" class="customers-page" hidden>
           <h2>App customers</h2>
-          <p>
-            Find a Mooda app customer by phone number (any part, typed any way) or name. See their
-            orders in every store, block a number that places fake orders, or delete an account
-            when the customer asks.
+          <p class="customers-lead">
+            Find an app customer by phone or name, see their orders in every store, block or delete
           </p>
-          <p>
-            Every customer shows here, newest first; an empty search shows them all again. Blocked
-            customers are only in Database &gt; All customers, where you can unblock them.
+          <p class="customers-note">
+            A phone number matches any part, typed any way. Every customer shows here, newest
+            first; an empty search shows them all again. Blocked customers are only in Database
+            &gt; All customers, where you can unblock them.
           </p>
 
           <details class="collapsible-section" id="customer-watch" open>
             <summary><h3 id="customer-watch-title">Customers to watch</h3></summary>
-            <p>
+            <p class="customers-note">
               Worth a look before you block anyone: many cancelled or refused orders in the last
               90 days, one phone signed in to 3 or more accounts, or an invite code used by
               another account on its owner's phone. Phones are counted from 15 Dec 2026, when the
@@ -881,7 +880,7 @@
                   <th scope="col">Name</th>
                   <th scope="col">Phone</th>
                   <th scope="col">Joined</th>
-                  <th scope="col">App orders</th>
+                  <th scope="col" class="customer-number">App orders</th>
                   <th scope="col">Tier</th>
                   <th scope="col">Status</th>
                 </tr>
@@ -901,10 +900,13 @@
               <div><dt>Joined</dt><dd id="customer-joined"></dd></div>
               <div><dt>Tier</dt><dd id="customer-tier"></dd></div>
               <div><dt>Last used the app</dt><dd id="customer-last-seen"></dd></div>
-              <div><dt>Signed in on</dt><dd><span id="customer-phones"></span> phone(s)</dd></div>
-              <div><dt>Coupons used</dt><dd id="customer-coupons"></dd></div>
+              <div><dt>Signed in on</dt><dd id="customer-phones"></dd></div>
+              <div class="customer-facts-wide">
+                <dt>Coupons used</dt>
+                <dd id="customer-coupons"></dd>
+              </div>
             </dl>
-            <p id="customer-blocked" class="customer-blocked" hidden></p>
+            <p id="customer-blocked" class="customer-blocked customer-alert" hidden></p>
             <div class="customer-actions">
               <form id="customer-block-form" class="customer-block-form">
                 <input
@@ -929,7 +931,7 @@
               App orders of this account, and orders typed on a seller site with the same number.
               Click an order for where it goes and its timeline: who changed it, and when.
             </p>
-            <p id="customer-waiting" class="customer-blocked" hidden></p>
+            <p id="customer-waiting" class="customer-blocked customer-alert" hidden></p>
             <div class="table-scroll">
               <table class="data-table customer-orders">
                 <thead>
