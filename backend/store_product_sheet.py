@@ -15,13 +15,14 @@ other rows may leave them empty. Every product is checked by the same rules as t
 import csv
 import io
 import re
+import threading
 import zipfile
 from datetime import date, datetime, timezone
 from uuid import uuid4
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, Response
 from fastapi.concurrency import run_in_threadpool
-from openpyxl import Workbook, load_workbook
+from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill
 from openpyxl.worksheet.datavalidation import DataValidation
 from psycopg.errors import UniqueViolation
@@ -33,6 +34,7 @@ from backend.database import open_database
 from backend.permissions import Permission
 from backend.push import notify_new_products
 from backend.sale_limits import price_problem, sale_limits
+from backend.sheet_file import TooMuchInside, open_sheet_file
 from backend.store_helpers import (
     COLORS,
     SHOE_SIZES,
@@ -126,6 +128,10 @@ COLOR_NAMES = {color.lower(): color for color in COLORS} | {
 }
 DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "0123456789" * 2)
 CANT_READ = "This file can't be read. Upload the Mooda sheet as .xlsx (or .csv)."
+TOO_MUCH_INSIDE = "This sheet has too much formatting. Copy your products into a new Mooda sheet."
+# Reading a sheet takes memory, so only this many are read at the same time.
+SHEETS_AT_ONCE = 2
+_reading = threading.BoundedSemaphore(SHEETS_AT_ONCE)
 
 
 class SheetError(Exception):
@@ -165,7 +171,9 @@ def xlsx_rows(data: bytes) -> list[tuple[int, list]]:
     if unzipped > MAX_UNZIPPED_BYTES:
         raise SheetError("This sheet is too large. Keep only the products' rows.")
     try:
-        book = load_workbook(io.BytesIO(data), read_only=True, data_only=True)
+        book = open_sheet_file(data)
+    except TooMuchInside:
+        raise SheetError(TOO_MUCH_INSIDE) from None
     except Exception:
         raise SheetError(CANT_READ) from None
     try:
@@ -190,6 +198,8 @@ def xlsx_rows(data: bytes) -> list[tuple[int, list]]:
         return rows
     except SheetError:
         raise
+    except TooMuchInside:
+        raise SheetError(TOO_MUCH_INSIDE) from None
     except Exception:
         raise SheetError(CANT_READ) from None
     finally:
@@ -525,10 +535,18 @@ def product_data(request: CreateProductRequest, measurements: dict | None, creat
 
 
 def import_sheet(data: bytes, identity: dict, *, check: bool) -> dict:
+    if not _reading.acquire(blocking=False):
+        raise HTTPException(
+            status_code=429,
+            detail="Other sheets are being read right now. Try again in a few seconds.",
+            headers={"Retry-After": "5"},
+        )
     try:
         rows = read_rows(data)
     except SheetError as error:
         raise HTTPException(status_code=400, detail=str(error)) from None
+    finally:
+        _reading.release()
 
     with open_database() as connection:
         with connection.cursor() as cursor:
