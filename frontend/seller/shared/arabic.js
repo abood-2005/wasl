@@ -701,8 +701,9 @@ window.moodaArabic = {
     "Could not load analytics.": "تعذر تحميل الإحصائيات.",
 
     // Ratings.
-    "What customers say after their order is delivered: the store's stars, each product's stars, and their comments and photos.":
-      "ما يقوله الزبائن بعد توصيل طلبهم: نجوم المتجر، ونجوم كل منتج، وتعليقاتهم وصورهم.",
+    "What customers say after their order is delivered": "ما يقوله الزبائن بعد توصيل طلبهم",
+    "The store's stars, each product's stars, then comments and photos, newest first":
+      "نجوم المتجر، ونجوم كل منتج، ثم التعليقات والصور، الأحدث أولاً",
     "Average stars": "متوسط النجوم",
     "Rated products": "المنتجات المقيّمة",
     "Recent comments and photos": "أحدث التعليقات والصور",
@@ -1203,6 +1204,7 @@ window.moodaArabic = {
     ["{} products", "{1} منتج", "strict"],
     ["{} problems", "{1} مشكلة", "strict"],
     ["from {} ratings", "من {1} تقييم"],
+    ["{} of 5 stars", "{1} من 5 نجوم", "strict"],
     ["SKU: {}", "رمز المنتج: {1}"],
     ["Request failed ({}).", "فشل الطلب ({1})."],
     ["Status for {}", "حالة {1}"],

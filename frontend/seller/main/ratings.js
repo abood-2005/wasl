@@ -1,18 +1,32 @@
 // The Ratings page: the store's average stars, each rated product's average (highest or
 // lowest first), and the customers' comments and photos, newest first (GET /api/store/ratings).
 import { sellerApi } from "../api.js";
-import { emptyRow, showMessage } from "./helpers.js";
+import { emptyRow, shortDate, showMessage } from "./helpers.js";
 
-// "★★★★☆" for 4 stars (rounded to whole stars).
-function starText(stars) {
-  const full = Math.max(0, Math.min(5, Math.round(stars ?? 0)));
-  return "★".repeat(full) + "☆".repeat(5 - full);
+// Five stars in gold up to the exact average: 4.5 is four and a half (style.css draws them).
+function fillStars(element, stars) {
+  const value = Math.max(0, Math.min(5, stars ?? 0));
+  const fill = document.createElement("span");
+  fill.className = "rating-stars-fill";
+  fill.style.width = `${value * 20}%`;
+  element.replaceChildren(fill);
+  element.setAttribute("role", "img");
+  element.setAttribute("aria-label", `${value} of 5 stars`);
+  return element;
 }
 
 function part(tag, className, text) {
   const element = document.createElement(tag);
   if (className) element.className = className;
   if (text !== undefined) element.textContent = text;
+  return element;
+}
+
+// A name or comment as the customer or the store wrote it: Arabic or English, it reads in its
+// own direction, but stays on the page's side and never mixes with the text beside it.
+function written(text, className) {
+  const element = part("bdi", className, text);
+  element.translate = false;
   return element;
 }
 
@@ -85,7 +99,7 @@ export const ratingsMethods = {
     const { average, ratings: count } = ratings.store;
     document.querySelector("#ratings-average").textContent =
       average == null ? "—" : average.toFixed(1);
-    document.querySelector("#ratings-average-stars").textContent = starText(average);
+    fillStars(document.querySelector("#ratings-average-stars"), average);
     document.querySelector("#ratings-count").textContent =
       count === 1 ? "from 1 rating" : `from ${count} ratings`;
 
@@ -100,16 +114,20 @@ export const ratingsMethods = {
     for (const product of products) {
       const row = body.insertRow();
       const name = row.insertCell();
-      name.textContent = product.name;
-      name.dir = "auto";
+      name.append(written(product.name));
       if (product.deleted) name.append(part("small", "muted", " (deleted)"));
-      row.insertCell().textContent = product.sku;
+      const sku = row.insertCell();
+      sku.className = "discount-figures";
+      sku.append(written(product.sku));
       const stars = row.insertCell();
+      stars.className = "discount-figures discount-nowrap";
       stars.append(
-        part("span", "rating-stars", starText(product.average)),
-        ` ${product.average.toFixed(1)}`
+        fillStars(part("span", "rating-stars"), product.average),
+        part("span", "rating-value", product.average.toFixed(1))
       );
-      row.insertCell().textContent = String(product.ratings);
+      const count = row.insertCell();
+      count.className = "discount-figures discount-amount";
+      count.textContent = String(product.ratings);
     }
     if (!products.length) emptyRow(body, 4, "No product has been rated yet.");
 
@@ -119,24 +137,15 @@ export const ratingsMethods = {
     for (const comment of ratings.comments) {
       const item = part("li", "rating-comment");
       const heading = part("div", "rating-comment-heading");
-      heading.append(
-        part("span", "rating-stars", starText(comment.stars)),
-        part(
-          "small",
-          "muted",
-          [
-            comment.reference,
-            comment.customer,
-            comment.ratedAt ? new Date(comment.ratedAt).toLocaleDateString("en-GB") : ""
-          ]
-            .filter(Boolean)
-            .join(" · ")
-        )
-      );
+      heading.append(fillStars(part("span", "rating-stars"), comment.stars));
+      if (comment.customer) heading.append(written(comment.customer));
+      if (comment.ratedAt) {
+        heading.append(part("span", "rating-quiet", shortDate(comment.ratedAt)));
+      }
       item.append(heading);
       if (comment.comment) {
-        const text = part("p", "", comment.comment);
-        text.dir = "auto";
+        const text = part("p");
+        text.append(written(comment.comment));
         item.append(text);
       }
       if (comment.photoVersion) {
@@ -145,20 +154,22 @@ export const ratingsMethods = {
         item.append(photo);
         // The product the photo is of; the app's reviews show it on that product only.
         if (comment.photoProduct) {
-          const about = part("small", "muted", `Photo of: ${comment.photoProduct}`);
-          about.dir = "auto";
-          item.append(about);
+          item.append(part("span", "rating-quiet", `Photo of: ${comment.photoProduct}`));
         }
       }
-      if (comment.products.length) {
-        const products = part(
-          "small",
-          "muted",
-          comment.products.map((product) => `${product.name} ${product.stars}★`).join(" · ")
+      // The stars of each product, then the order's number.
+      const about = part("div", "rating-about rating-quiet");
+      for (const product of comment.products) {
+        const rated = part("span", "rating-product");
+        rated.append(
+          written(product.name),
+          part("span", "rating-value", String(product.stars)),
+          part("span", "rating-star", "★")
         );
-        products.dir = "auto";
-        item.append(products);
+        about.append(rated);
       }
+      about.append(written(comment.reference));
+      item.append(about);
       list.append(item);
     }
     if (!ratings.comments.length) {

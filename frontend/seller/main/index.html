@@ -1370,22 +1370,20 @@
 
         <section data-view="ratings" hidden>
           <h1>Ratings</h1>
-          <p class="page-description">
-            What customers say after their order is delivered: the store's stars, each product's
-            stars, and their comments and photos.
+          <p class="section-lead">What customers say after their order is delivered</p>
+          <p class="section-note">
+            The store's stars, each product's stars, then comments and photos, newest first
           </p>
           <p id="ratings-message" class="form-message" role="status"></p>
           <div class="content-card settlement-card ratings-summary">
             <strong id="ratings-average" class="ratings-average">—</strong>
             <div>
-              <span id="ratings-average-stars" class="rating-stars ratings-average-stars"
-                >☆☆☆☆☆</span
-              >
+              <span id="ratings-average-stars" class="rating-stars ratings-average-stars"></span>
               <p id="ratings-count" class="muted">from 0 ratings</p>
             </div>
           </div>
           <div class="content-card settlement-card">
-            <div class="form-heading">
+            <div class="form-heading ratings-heading">
               <h2>Rated products</h2>
               <label class="ratings-sort"
                 >Sort
@@ -1402,7 +1400,7 @@
                     <th scope="col">Product</th>
                     <th scope="col">SKU</th>
                     <th scope="col">Average stars</th>
-                    <th scope="col">Ratings</th>
+                    <th scope="col" class="discount-amount">Ratings</th>
                   </tr>
                 </thead>
                 <tbody id="ratings-products-body"></tbody>

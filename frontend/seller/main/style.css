@@ -776,27 +776,57 @@ input[type="file"] {
   color: #c62828;
 }
 
-/* Ratings page (ratings.js). */
+/* Ratings page (ratings.js): gold only for stars, filled to the exact average; even figures;
+   each comment: stars, customer and day, the words, the photo, then quiet details. */
 .ratings-summary {
   display: flex;
   align-items: center;
-  gap: 18px;
+  gap: 20px;
 }
 .ratings-average {
   color: var(--brand-text);
-  font-size: 46px;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size: 48px;
+  font-weight: 400;
+  font-variant-numeric: lining-nums tabular-nums;
   line-height: 1;
 }
 .ratings-average-stars {
-  font-size: 22px;
+  font-size: 24px;
 }
 .ratings-summary p {
   margin: 4px 0 0;
 }
 .rating-stars {
-  color: #c9a43b;
-  letter-spacing: 1px;
+  position: relative;
+  display: inline-block;
+  color: #d8cfbf;
+  line-height: 1.2;
   white-space: nowrap;
+}
+.rating-stars::before,
+.rating-stars-fill::before {
+  content: "★★★★★";
+}
+.rating-stars-fill {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  overflow: hidden;
+  color: #c9a43b;
+}
+.rating-star {
+  color: #c9a43b;
+}
+.rating-value {
+  margin-inline-start: 8px;
+}
+.ratings-heading {
+  align-items: center;
+  margin-bottom: 16px;
+}
+.ratings-heading h2 {
+  margin: 0;
 }
 .ratings-sort {
   display: flex;
@@ -813,9 +843,12 @@ input[type="file"] {
 }
 .rating-comment {
   display: grid;
-  gap: 4px;
-  padding: 12px 0;
+  gap: 8px;
+  padding: 20px 0;
   border-bottom: 1px solid var(--line);
+}
+.rating-comment:first-child {
+  padding-top: 8px;
 }
 .rating-comment:last-child {
   border-bottom: 0;
@@ -824,15 +857,32 @@ input[type="file"] {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 4px 12px;
 }
 .rating-comment p {
+  max-width: 720px;
   margin: 0;
   line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.rating-quiet {
+  color: var(--muted);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size: 13px;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+.rating-about {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
 }
 /* A customer's photo with their rating (ratings.js): opens whole in a new tab. */
 .rating-photo-box {
   font-size: 14px;
+}
+.rating-photo {
+  display: block;
+  width: max-content;
 }
 .rating-photo img {
   display: block;
