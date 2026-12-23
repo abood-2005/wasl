@@ -14,7 +14,7 @@ from fastapi import FastAPI, Header, HTTPException
 
 HAS_ANTHROPIC = importlib.util.find_spec("anthropic") is not None
 if HAS_ANTHROPIC:
-    import httpx
+    import httpx2
 
     from backend import ai, ai_chat, complete_look
     from tests.test_ai_chat import CUSTOMER, final
@@ -100,8 +100,8 @@ class ManyChatsTests(ChatCase):
 
     def test_the_api_answers_while_60_chats_wait_for_claude(self):
         async def run():
-            transport = httpx.ASGITransport(app=self.app())
-            async with httpx.AsyncClient(transport=transport, base_url="http://api") as api:
+            transport = httpx2.ASGITransport(app=self.app())
+            async with httpx2.AsyncClient(transport=transport, base_url="http://api") as api:
                 chats = [
                     asyncio.create_task(
                         api.post(
