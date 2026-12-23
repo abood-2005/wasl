@@ -508,6 +508,7 @@ window.moodaArabic = {
     "Each colour needs its own photo.": "كل لون يحتاج صورته الخاصة.",
     "Enter a valid whole-number price and stock quantity.":
       "أدخل سعراً وكمية مخزون صحيحة بأرقام كاملة.",
+    "The price can be at most 10,000,000 IQD.": "أعلى سعر مسموح به هو 10,000,000 د.ع.",
     "Choose a PNG or JPEG photo under 8 MB.": "اختر صورة PNG أو JPEG أقل من 8 ميغابايت.",
     "Photo upload failed.": "فشل رفع الصورة.",
     "Could not save product.": "تعذر حفظ المنتج.",

@@ -42,11 +42,15 @@ MOST_POINTS_PER_1000_IQD = 100
 IQD_PER_POINT = 10
 # The coupon and the points together: at most this part of the products' price.
 MOST_DISCOUNT_PERCENT = 50
+# One order earns at most this many, whatever its price, so a store can't make a lot of points
+# with one made-up sale.
+MOST_POINTS_PER_ORDER = 1_000
 
 
 def points_for(value_iqd: int, per_1000_iqd: int = POINTS_PER_1000_IQD) -> int:
-    """The points an order of `value_iqd` (its products, after discounts) earns."""
-    return max(0, int(value_iqd)) * per_1000_iqd // 1000
+    """The points an order of `value_iqd` (its products, after discounts) earns: at most
+    MOST_POINTS_PER_ORDER."""
+    return min(max(0, int(value_iqd)) * per_1000_iqd // 1000, MOST_POINTS_PER_ORDER)
 
 
 def earning_rate(cursor) -> int:

@@ -52,6 +52,8 @@ from backend.store_helpers import (
 router = APIRouter(prefix="/api/store", tags=["store"])
 
 UNKNOWN_CATEGORY = "Choose a category from the list."
+# The most a product can cost. The seller site checks the same number (products.js).
+MAX_PRICE_IQD = 10_000_000
 
 
 @router.get("/categories")
@@ -252,6 +254,8 @@ class CreateProductRequest(BaseModel):
 
     @model_validator(mode="after")
     def sizes_are_complete(self):
+        if self.priceIqd > MAX_PRICE_IQD:
+            raise ValueError(f"The price can be at most {iqd(MAX_PRICE_IQD)}.")
         if self.wasPriceIqd is not None and self.wasPriceIqd <= self.priceIqd:
             raise ValueError("The price before the sale must be more than the price.")
         if self.sizeStock is not None and self.stock != sum(self.sizeStock.values()):

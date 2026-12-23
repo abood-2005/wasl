@@ -42,6 +42,12 @@ class RulesTests(unittest.TestCase):
         self.assertEqual(loyalty_points.points_for(199), 0)
         self.assertEqual(loyalty_points.points_for(-5), 0)
 
+    def test_one_order_earns_at_most_1000_points(self):
+        self.assertEqual(loyalty_points.points_for(199_000), 995)
+        self.assertEqual(loyalty_points.points_for(200_000), 1_000)
+        self.assertEqual(loyalty_points.points_for(10_000_000), 1_000)
+        self.assertEqual(loyalty_points.points_for(200_000, 100), 1_000)
+
     def test_coupon_and_points_together_at_most_half(self):
         # Half of 50,000 is 25,000; the coupon took 10,000, so 1,500 points fit.
         self.assertEqual(loyalty_points.points_to_use(1_000, 50_000, 10_000), 1_000)

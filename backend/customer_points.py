@@ -14,7 +14,7 @@ from fastapi import APIRouter, Depends
 from backend.customer_auth import require_customer
 from backend.customer_tiers import tier_json
 from backend.database import open_database
-from backend.loyalty_points import MOST_DISCOUNT_PERCENT, earning_rate
+from backend.loyalty_points import MOST_DISCOUNT_PERCENT, MOST_POINTS_PER_ORDER, earning_rate
 
 router = APIRouter(prefix="/api/customer", tags=["customer"])
 
@@ -50,6 +50,7 @@ def get_my_points(customer: dict = Depends(require_customer)):
         "owed": owed,
         "valueIqd": balance * tier["iqdPerPoint"],
         "pointsPer1000Iqd": per_1000_iqd,
+        "mostPointsPerOrder": MOST_POINTS_PER_ORDER,
         "mostDiscountPercent": MOST_DISCOUNT_PERCENT,
         # tier, deliveredOrders, nextTier, ordersToNextTier, iqdPerPoint (this tier's),
         # tierValues, tierOrders and goldDeliveryLeft.

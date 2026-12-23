@@ -26,6 +26,8 @@ export type PointsInfo = {
   // The rules, from the server: 5 points for each 1,000 IQD, 1 point = 10 IQD, and a
   // coupon and points together at most 50% of the products' price.
   pointsPer1000Iqd: number;
+  // One order earns at most this many; missing from an older API.
+  mostPointsPerOrder?: number;
   // What a point is worth now, at the customer's tier.
   iqdPerPoint: number;
   tier: Tier | null;
@@ -51,7 +53,9 @@ export function pointsToUse(info: PointsInfo, subtotal: number, couponDiscount: 
   return Math.max(0, Math.min(info.balance, Math.floor(room / info.iqdPerPoint)));
 }
 
-// The points an order earns when it is rated: 5 for each 1,000 IQD of its products' price.
-export function pointsFor(productsValue: number, pointsPer1000Iqd = 5): number {
-  return Math.floor((Math.max(0, productsValue) * pointsPer1000Iqd) / 1000);
+// The points an order earns when it is rated: so many for each 1,000 IQD of its products' price,
+// up to the most one order can earn (backend/loyalty_points.py points_for).
+export function pointsFor(productsValue: number, info: PointsInfo): number {
+  const points = Math.floor((Math.max(0, productsValue) * info.pointsPer1000Iqd) / 1000);
+  return Math.min(points, info.mostPointsPerOrder ?? Infinity);
 }
