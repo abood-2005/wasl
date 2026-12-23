@@ -29,6 +29,7 @@
     <link rel="modulepreload" href="./overview-view.js" />
     <link rel="modulepreload" href="./store-form-view.js" />
     <link rel="modulepreload" href="./delivery-fees-view.js" />
+    <link rel="modulepreload" href="./exchanges-view.js" />
     <link rel="modulepreload" href="./profile-view.js" />
     <link rel="modulepreload" href="./two-factor-view.js" />
     <link rel="modulepreload" href="./database-preview-view.js" />
@@ -434,6 +435,34 @@
               </div>
               <ul id="store-fee-list" class="store-fee-list" hidden></ul>
               <p id="store-fees-message" class="store-fees-message" role="status"></p>
+            </section>
+
+            <section id="store-exchanges" class="store-delivery-fees">
+              <h4>Exchanges</h4>
+              <p class="store-form-note">
+                After an app order is delivered, the customer can ask to exchange a size or colour,
+                for the days you set here. Orders already delivered count too. Turned off, the
+                store gets no new requests but still answers the ones waiting.
+              </p>
+              <div class="announce-form">
+                <label class="banner-switch">
+                  <input id="store-exchanges-allowed" type="checkbox" role="switch" />
+                  <span>Takes exchange requests</span>
+                </label>
+              </div>
+              <div class="fee-editor">
+                <label
+                  >Days after delivery (1 to 30)<input
+                    id="store-exchange-days"
+                    type="number"
+                    min="1"
+                    max="30"
+                    step="1"
+                /></label>
+                <button id="save-store-exchanges" class="table-action" type="button">Save</button>
+              </div>
+              <p id="store-exchanges-waiting" class="store-form-note"></p>
+              <p id="store-exchanges-message" class="store-fees-message" role="status"></p>
             </section>
 
             <h4>Store accounts</h4>
@@ -1301,29 +1330,6 @@
                 </tr>
               </thead>
               <tbody id="order-lookup-body"></tbody>
-            </table>
-          </div>
-
-          <h3>Exchanges</h3>
-          <p>
-            After an app order is delivered, the customer can ask the store to exchange a size or
-            colour, for the days you set here (1 to 30). A store that doesn't take exchanges gets
-            no new requests; it still answers the ones waiting. A change counts for orders already
-            delivered too.
-          </p>
-          <p id="exchange-rules-summary" role="status"></p>
-          <div class="table-scroll">
-            <table class="data-table">
-              <thead>
-                <tr>
-                  <th scope="col">Store</th>
-                  <th scope="col">Takes exchanges</th>
-                  <th scope="col">Days after delivery</th>
-                  <th scope="col">Requests waiting</th>
-                  <th scope="col">Save</th>
-                </tr>
-              </thead>
-              <tbody id="exchange-rules-body"></tbody>
             </table>
           </div>
         </section>

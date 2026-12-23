@@ -27,7 +27,6 @@ import { BannersView } from "./banners-view.js";
 import { FlashSalesView } from "./flash-sales-view.js";
 import { EventsView } from "./events-view.js";
 import { OrdersView } from "./orders-view.js";
-import { ExchangesView } from "./exchanges-view.js";
 import { CategoriesView } from "./categories-view.js";
 import { LaunchView } from "./launch-view.js";
 import { dateRangePicker } from "../shared/date-picker.js";
@@ -583,9 +582,6 @@ document.querySelector('[data-page="events"]').addEventListener("click", () => e
 
 // Find an order by reference (orders-view.js) and the product categories (categories-view.js).
 new OrdersView(document.querySelector('[data-view="orders"]'));
-// Each store's exchange rule, on the Orders page (exchanges-view.js).
-const exchangesView = new ExchangesView(document.querySelector('[data-view="orders"]'));
-document.querySelector('[data-page="orders"]').addEventListener("click", () => exchangesView.load());
 const categoriesView = new CategoriesView(document.querySelector('[data-view="categories"]'));
 document
   .querySelector('[data-page="categories"]')

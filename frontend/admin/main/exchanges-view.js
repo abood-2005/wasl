@@ -1,4 +1,4 @@
-// Exchanges, on the Orders page (backend/admin_exchanges.py): for each store, whether it takes
+// A store's exchange rule, on its page in Stores (backend/admin_exchanges.py): whether it takes
 // exchange requests and for how many days after delivery (1 to 30).
 import { apiRequest } from "../api.js";
 
@@ -6,106 +6,118 @@ function dayText(days) {
   return days === 1 ? "1 day" : `${days} days`;
 }
 
-function ruleText(store) {
-  return store.allowed
-    ? `takes exchange requests within ${dayText(store.days)} after delivery`
-    : "takes no exchanges";
+function waitingText(count) {
+  if (!count) return "No requests waiting for the store's answer.";
+  return `${count} ${count === 1 ? "request" : "requests"} waiting for the store's answer.`;
 }
 
 export class ExchangesView {
-  constructor(section) {
-    this.body = section.querySelector("#exchange-rules-body");
-    this.summary = section.querySelector("#exchange-rules-summary");
+  constructor(section, onSaved) {
+    this.onSaved = onSaved;
+    this.storeId = null;
+    this.rule = null;
+    this.saving = false;
+
+    this.allowed = section.querySelector("#store-exchanges-allowed");
+    this.days = section.querySelector("#store-exchange-days");
+    this.saveButton = section.querySelector("#save-store-exchanges");
+    this.waiting = section.querySelector("#store-exchanges-waiting");
+    this.message = section.querySelector("#store-exchanges-message");
+
+    const changed = () => {
+      this.say("");
+      this.updateControls();
+    };
+    this.allowed.addEventListener("change", changed);
+    this.days.addEventListener("input", changed);
+    this.days.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        if (!this.saveButton.disabled) this.save();
+      }
+    });
+    this.saveButton.addEventListener("click", () => this.save());
   }
 
-  showSummary(text, isError = false) {
-    this.summary.textContent = text;
-    this.summary.classList.toggle("error", isError);
+  say(text, error = false) {
+    this.message.textContent = text;
+    this.message.classList.toggle("error", error);
   }
 
-  async load() {
+  // Days only when the store takes exchanges; Save only when something is different.
+  updateControls() {
+    const { rule, saving } = this;
+    const same =
+      rule && this.allowed.checked === rule.allowed && Number(this.days.value) === rule.days;
+    this.allowed.disabled = !rule || saving;
+    this.days.disabled = !rule || saving || !this.allowed.checked;
+    this.saveButton.disabled = !rule || saving || same;
+  }
+
+  async show(storeId) {
+    this.storeId = storeId;
+    this.rule = null;
+    this.saving = false;
+    this.allowed.checked = false;
+    this.days.value = "";
+    this.waiting.textContent = "";
+    this.updateControls();
+    this.say("Loading the exchange rule...");
     try {
       const result = await apiRequest("/api/admin/exchanges");
-      if (!Array.isArray(result?.stores)) throw new Error("Invalid exchanges response.");
-      this.render(result.stores);
+      if (storeId !== this.storeId) return; // Another store was opened meanwhile.
+      const rule = result?.stores?.find((store) => store.id === storeId);
+      if (!rule) throw new Error("Could not find this store's exchange rule.");
+      this.rule = rule;
+      this.allowed.checked = rule.allowed;
+      this.days.value = String(rule.days);
+      this.waiting.textContent = waitingText(rule.waiting);
+      this.say("");
+      this.updateControls();
     } catch (error) {
-      this.showSummary(error.message || "Could not load the exchange rules.", true);
+      if (storeId === this.storeId) {
+        this.say(error.message || "Could not load the exchange rule.", true);
+      }
     }
   }
 
-  render(stores) {
-    this.showSummary("");
-    this.body.replaceChildren();
-    for (const store of stores) {
-      const row = this.body.insertRow();
-      row.insertCell().textContent = store.name;
-
-      const allowed = document.createElement("input");
-      allowed.type = "checkbox";
-      allowed.checked = store.allowed;
-      allowed.setAttribute("aria-label", `${store.name} takes exchanges`);
-      row.insertCell().append(allowed);
-
-      const days = document.createElement("input");
-      days.type = "number";
-      days.min = "1";
-      days.max = "30";
-      days.step = "1";
-      days.required = true;
-      days.className = "role-select exchange-days";
-      days.value = String(store.days);
-      days.disabled = !store.allowed;
-      days.setAttribute("aria-label", `Days after delivery at ${store.name}`);
-      row.insertCell().append(days);
-
-      row.insertCell().textContent = String(store.waiting);
-
-      const save = document.createElement("button");
-      save.type = "button";
-      save.className = "table-action";
-      save.textContent = "Save";
-      save.disabled = true;
-      row.insertCell().append(save);
-
-      const changed = () => {
-        days.disabled = !allowed.checked;
-        save.disabled = allowed.checked === store.allowed && Number(days.value) === store.days;
-      };
-      allowed.addEventListener("change", changed);
-      days.addEventListener("input", changed);
-      save.addEventListener("click", () => this.save(store, allowed, days, save));
-    }
-    if (!stores.length) {
-      const cell = this.body.insertRow().insertCell();
-      cell.colSpan = 5;
-      cell.textContent = "No stores yet.";
-    }
-  }
-
-  async save(store, allowed, days, save) {
-    const count = Number(days.value);
-    if (!Number.isInteger(count) || count < 1 || count > 30) {
-      this.showSummary(`${store.name}: the days must be a whole number from 1 to 30.`, true);
-      days.focus();
+  async save() {
+    // Turned off, the days don't matter: a box left empty or wrong keeps the saved ones.
+    const typed = Number(this.days.value);
+    const valid = Number.isInteger(typed) && typed >= 1 && typed <= 30;
+    if (!valid && this.allowed.checked) {
+      this.say("The days must be a whole number from 1 to 30.", true);
+      this.days.focus();
       return;
     }
-    save.disabled = true;
-    allowed.disabled = true;
-    days.disabled = true;
+
+    const { storeId, rule } = this;
+    const body = { allowed: this.allowed.checked, days: valid ? typed : rule.days };
+    this.saving = true;
+    this.updateControls();
+    this.say("Saving...");
     try {
-      const saved = await apiRequest(
-        `/api/admin/exchanges/stores/${encodeURIComponent(store.id)}`,
-        { method: "PUT", body: { allowed: allowed.checked, days: count } }
+      const saved = await apiRequest(`/api/admin/exchanges/stores/${encodeURIComponent(storeId)}`, {
+        method: "PUT",
+        body
+      });
+      if (rule !== this.rule) return; // Another store was opened meanwhile.
+      rule.allowed = saved.allowed;
+      rule.days = saved.days;
+      this.days.value = String(saved.days);
+      this.say(
+        saved.allowed
+          ? `Saved. Customers can ask within ${dayText(saved.days)} after delivery.`
+          : "Saved. The store takes no new exchange requests."
       );
-      store.allowed = saved.allowed;
-      store.days = saved.days;
-      this.showSummary(`Saved: ${store.name} ${ruleText(store)}.`);
+      await this.onSaved?.();
     } catch (error) {
-      save.disabled = false;
-      this.showSummary(error.message || "Could not save.", true);
+      if (rule === this.rule) this.say(error.message || "Could not save the exchange rule.", true);
     } finally {
-      allowed.disabled = false;
-      days.disabled = !allowed.checked;
+      if (rule === this.rule) {
+        this.saving = false;
+        this.updateControls();
+      }
     }
   }
 }

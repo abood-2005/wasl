@@ -1,5 +1,6 @@
 import { AccountListView } from "./account-list.js";
 import { DeliveryFeesView } from "./delivery-fees-view.js";
+import { ExchangesView } from "./exchanges-view.js";
 
 export class StoreDetailsView {
   constructor(panel, accountService, onDeleteStore, onAccountsChanged, onSetArea) {
@@ -30,6 +31,10 @@ export class StoreDetailsView {
     this.onSetArea = onSetArea;
     // Saving the fees records "Delivery fees changed" in the activity log.
     this.deliveryFees = new DeliveryFeesView(panel.querySelector("#store-delivery-fees"), () =>
+      this.onAccountsChanged(this.currentStore)
+    );
+    // Saving the exchange rule records "Exchange rule changed" there too.
+    this.exchanges = new ExchangesView(panel.querySelector("#store-exchanges"), () =>
       this.onAccountsChanged(this.currentStore)
     );
     this.accountList = new AccountListView(
@@ -258,6 +263,7 @@ export class StoreDetailsView {
     this.accountForm.reset();
     this.accountForm.hidden = true;
     this.deliveryFees.show(store.id);
+    this.exchanges.show(store.id);
     this.area.value = store.area ?? "";
     this.areaMessage.textContent = "";
 
