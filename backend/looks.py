@@ -95,9 +95,12 @@ def as_vector(numbers: list[float]) -> str:
     return "[" + ",".join(f"{number:.6f}" for number in numbers) + "]"
 
 
-def fingerprints(images: list[tuple[bytes, str]]) -> tuple[list[list[float]], int]:
+def fingerprints(
+    images: list[tuple[bytes, str]], timeout: float = TIMEOUT_SECONDS
+) -> tuple[list[list[float]], int]:
     """Voyage AI's fingerprint of each photo ((bytes, "image/jpeg" or "image/png")), in the same
-    order, and the pixels it counted (what Voyage charges for)."""
+    order, and the pixels it counted (what Voyage charges for). `timeout`: the seconds to wait
+    for Voyage."""
     key = voyage_key()
     if key is None:
         raise LooksError("VOYAGE_API_KEY is missing or not a key")
@@ -123,7 +126,7 @@ def fingerprints(images: list[tuple[bytes, str]]) -> tuple[list[list[float]], in
         method="POST",
     )
     try:
-        with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
             answer = json.load(response)
     except urllib.error.HTTPError as error:
         error.close()

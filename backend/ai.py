@@ -13,6 +13,8 @@ Railway variables:
   Baghdad day. Messages count chat, order help and smart search together.
 - AI_ANSWERS_AT_ONCE (20): the chat answers being written at the same moment, for all customers
   together; one more is told the assistant is busy (backend/ai_chat.py).
+- AI_PHOTOS_AT_ONCE (8): the same for photo searches (backend/ai_photo.py). Each one holds one
+  of the API's 40 or so threads until it ends, so keep it well under that.
 """
 
 import datetime
@@ -37,6 +39,7 @@ Kind = Literal["messages", "photos"]
 COLUMNS: dict[str, str] = {"messages": "messages", "photos": "photos"}
 DEFAULTS = {"messages": 50, "photos": 20}
 ANSWERS_AT_ONCE = 20
+PHOTOS_AT_ONCE = 8
 TODAY = "(now() AT TIME ZONE 'Asia/Baghdad')::date"
 KEEP_DAYS = 90
 
@@ -92,11 +95,19 @@ def per_day(kind: Kind) -> int:
         return DEFAULTS[kind]
 
 
-def answers_at_once() -> int:
+def _at_once(name: str, default: int) -> int:
     try:
-        return max(1, int(os.getenv("AI_ANSWERS_AT_ONCE", "").strip()))
+        return max(1, int(os.getenv(name, "").strip()))
     except ValueError:
-        return ANSWERS_AT_ONCE
+        return default
+
+
+def answers_at_once() -> int:
+    return _at_once("AI_ANSWERS_AT_ONCE", ANSWERS_AT_ONCE)
+
+
+def photos_at_once() -> int:
+    return _at_once("AI_PHOTOS_AT_ONCE", PHOTOS_AT_ONCE)
 
 
 def refusal(status_code: int, code: str, message: str, **extra) -> HTTPException:

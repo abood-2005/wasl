@@ -8,17 +8,22 @@ copy, made like every photo Mooda keeps (backend/photos.py prepare_photo): turne
 most 1200 pixels on its longest side, saved again as a JPEG with none of the file's hidden
 data, so no location, phone model or date the camera wrote leaves Mooda. Each photo uses one
 of the customer's photo searches for the day (backend/ai.py); a failure gives it back.
+
+A search holds one of the API's threads while it waits for Voyage, so each customer gets one at
+a time and at most AI_PHOTOS_AT_ONCE run at once. One refused for that isn't counted.
 """
 
 import base64
 import binascii
 import logging
+import threading
+from contextlib import contextmanager
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, status
 from pydantic import BaseModel, ConfigDict, StringConstraints
 
-from backend.ai import give_back, refusal, require_ai, use_allowance
+from backend.ai import give_back, photos_at_once, refusal, require_ai, use_allowance
 from backend.customer_auth import require_customer
 from backend.customer_products import list_products_by_ids
 from backend.looks import LooksError, available, closest_products, fingerprints
@@ -32,6 +37,8 @@ router = APIRouter(prefix="/api/customer/ai", tags=["customer"])
 # The app sends a JPEG about 1024 pixels wide (a few hundred KB); anything much bigger is refused.
 MOST_BYTES = 1_500_000
 MOST_PRODUCTS = 8
+# How long a customer's search waits for Voyage (the background job waits longer).
+VOYAGE_SECONDS = 10
 # The kinds of image read, by the first bytes of the file.
 KINDS = {
     b"\xff\xd8\xff": "image/jpeg",
@@ -89,6 +96,29 @@ def unavailable():
     return refusal(status.HTTP_503_SERVICE_UNAVAILABLE, "ai_unavailable", BUSY)
 
 
+# The customers whose search is running now (this server).
+_searching: set[str] = set()
+_searching_lock = threading.Lock()
+
+
+@contextmanager
+def a_place(customer_id: str):
+    """One of the places for running searches; 503 `ai_unavailable`, at once, when this customer
+    already has one or all are taken."""
+    with _searching_lock:
+        free = customer_id not in _searching and len(_searching) < photos_at_once()
+        if free:
+            _searching.add(customer_id)
+    if not free:
+        log_context(errorCode="ai_busy")
+        raise unavailable()
+    try:
+        yield
+    finally:
+        with _searching_lock:
+            _searching.discard(customer_id)
+
+
 @router.post("/photo")
 def search_by_photo(request: PhotoRequest, customer: dict = Depends(require_customer)):
     """Products that look like the customer's photo: {reply, products, photosLeft}. 422
@@ -97,7 +127,12 @@ def search_by_photo(request: PhotoRequest, customer: dict = Depends(require_cust
     require_ai()
     if not available():
         raise unavailable()
-    # One photo at a time for each customer, so one account can't fill the server's threads.
+    with a_place(customer["id"]):
+        return search(request, customer)
+
+
+def search(request: PhotoRequest, customer: dict) -> dict:
+    # Not while a photo of this customer's (such as a rating's) is being prepared either.
     try:
         with one_at_a_time(f"customer:{customer['id']}"):
             data, kind = decode_photo(request.image)
@@ -107,7 +142,7 @@ def search_by_photo(request: PhotoRequest, customer: dict = Depends(require_cust
     # Given back only when Voyage was never paid (no fingerprint came back).
     vector = None
     try:
-        (vector,), pixels = fingerprints([(data, kind)])
+        (vector,), pixels = fingerprints([(data, kind)], timeout=VOYAGE_SECONDS)
         alike = closest_products(vector, exclude_id=None, limit=MOST_PRODUCTS)
         # Each with its store, the way the app reads the products of an answer.
         products = list_products_by_ids([product["id"] for product in alike]) if alike else []
