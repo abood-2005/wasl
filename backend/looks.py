@@ -25,7 +25,7 @@ import urllib.error
 import urllib.request
 from typing import Annotated
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Path, Query
 
 from backend import photo_store, r2
 from backend.customer_stores import (
@@ -324,7 +324,9 @@ def read_looks_like(product_id: str, limit: int) -> list[dict]:
 
 @router.get("/products/{product_id}/looks-like")
 def list_looks_like(
-    product_id: str, limit: Annotated[int, Query(ge=1, le=MOST_ALIKE)] = MOST_ALIKE
+    # Kept in memory with its answer, so never a very long one.
+    product_id: Annotated[str, Path(max_length=64)],
+    limit: Annotated[int, Query(ge=1, le=MOST_ALIKE)] = MOST_ALIKE,
 ):
     """A product page's "Looks like this": products for sale whose photos look most like this
     product's photo, closest first. Empty while the photo has no fingerprint yet. The same for

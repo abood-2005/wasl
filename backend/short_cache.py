@@ -26,7 +26,8 @@ _lock = threading.Lock()
 _answers: dict[str, tuple[float, object]] = {}
 # One lock per answer, so it is worked out by one request at a time: when it runs out, the
 # others wait for that one (or get the previous answer) instead of all asking the database at
-# once (a "cache stampede").
+# once (a "cache stampede"). Kept only as long as the answer: when there is none (a store that
+# doesn't exist), the lock goes too, or made-up addresses would fill the memory.
 _working: dict[str, threading.Lock] = {}
 
 
@@ -73,6 +74,9 @@ def remembered(key: str, seconds: float, work_out: Callable[[], T]) -> T:
                 _working.pop(oldest, None)
         return answer
     finally:
+        with _lock:
+            if key not in _answers and _working.get(key) is working:
+                del _working[key]
         working.release()
 
 

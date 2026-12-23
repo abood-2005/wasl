@@ -7,7 +7,7 @@ of the stars customers gave in their rated orders (a delivered order is rated on
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, Path, Query, Request
 
 from backend.bundle_deals import deals_now
 from backend.database import open_database
@@ -410,7 +410,11 @@ def list_store_products(
 
 
 @router.get("/stores/{store_id}/best-sellers")
-def list_best_sellers(store_id: str, limit: Annotated[int, Query(ge=1, le=20)] = 6):
+def list_best_sellers(
+    # Kept in memory with its answer, so never a very long one.
+    store_id: Annotated[str, Path(max_length=64)],
+    limit: Annotated[int, Query(ge=1, le=20)] = 6,
+):
     """The store's page "Most purchased": its products with the most delivered pieces.
 
     It adds up every product's sales, so it is worked out at most once every 2 minutes per
