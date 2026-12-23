@@ -1653,6 +1653,42 @@
             <p id="photo-message" class="form-message" role="status"></p>
           </div>
           <div class="content-card two-factor-card">
+            <h2>Change password</h2>
+            <p class="muted">You will be signed out everywhere, then sign in with the new one</p>
+            <form id="change-password-form">
+              <label
+                >Current password
+                <input
+                  name="currentPassword"
+                  type="password"
+                  autocomplete="current-password"
+                  maxlength="1024"
+                  required
+              /></label>
+              <label
+                >New password (at least 12 characters)
+                <input
+                  name="newPassword"
+                  type="password"
+                  autocomplete="new-password"
+                  minlength="12"
+                  maxlength="128"
+                  required
+              /></label>
+              <label
+                >Repeat the new password
+                <input
+                  name="repeatPassword"
+                  type="password"
+                  autocomplete="new-password"
+                  maxlength="128"
+                  required
+              /></label>
+              <button class="action-button" type="submit">Change password</button>
+            </form>
+            <p id="change-password-message" class="form-message" role="status"></p>
+          </div>
+          <div class="content-card two-factor-card">
             <h2>Two-step sign-in</h2>
             <p id="two-factor-status" class="page-status">Checking...</p>
 

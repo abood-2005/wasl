@@ -14,6 +14,7 @@ import { backOfficeMethods, bindBackOffice } from "./back-office.js";
 import { accountMethods, bindAccounts } from "./accounts.js";
 import { settingsMethods, bindSettings } from "./settings.js";
 import { activityMethods, bindActivity } from "./activity.js";
+import { changePasswordMethods, bindChangePassword } from "./change-password.js";
 import { twoFactorMethods, bindTwoFactor } from "./two-factor.js";
 import { couponMethods, bindCoupons } from "./coupons.js";
 import { bundleDealMethods, bindBundleDeals } from "./bundle-deals.js";
@@ -43,6 +44,7 @@ Object.assign(
   accountMethods,
   settingsMethods,
   activityMethods,
+  changePasswordMethods,
   twoFactorMethods,
   couponMethods,
   bundleDealMethods,
@@ -68,6 +70,7 @@ for (const bind of [
   bindAccounts,
   bindSettings,
   bindActivity,
+  bindChangePassword,
   bindTwoFactor,
   bindCoupons,
   bindBundleDeals,

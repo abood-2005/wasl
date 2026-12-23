@@ -396,10 +396,20 @@ def require_store(
 @router.post("/store/password", status_code=status.HTTP_204_NO_CONTENT)
 def change_store_password(
     request: ChangeStorePasswordRequest,
+    http_request: Request,
     identity: dict = Depends(require_store),
 ):
+    """Ends all the account's sessions. Wrong current passwords count like wrong sign-ins
+    (the 6th blocks the email), so a left-open session can't be used to guess."""
+    # Here, not at the top: backend.store_helpers imports a module that imports this one.
+    from backend.store_helpers import record_store_activity
+
+    email = identity["email"].lower()
+    ip = client_ip(http_request)
+    blocked = False
     with open_database() as connection:
         with connection.cursor() as cursor:
+            refuse_if_limited(cursor, "store", email, ip)
             cursor.execute(
                 """
                 SELECT password_hash
@@ -411,40 +421,47 @@ def change_store_password(
             )
             account = cursor.fetchone()
 
-            if account is None or not verify_password(request.current_password, account[0]):
-                raise HTTPException(
-                    status_code=403,
-                    detail="Current password is incorrect.",
-                )
-
-            if verify_password(request.new_password, account[0]):
+            password_ok = account is not None and verify_password(
+                request.current_password, account[0]
+            )
+            if not password_ok:
+                # Saved when the block ends normally; the error is raised after.
+                record_failure(cursor, "store", email, ip)
+                blocked = block_if_too_many(cursor, email)
+            elif verify_password(request.new_password, account[0]):
                 raise HTTPException(
                     status_code=400,
                     detail="Choose a different password.",
                 )
+            else:
+                cursor.execute(
+                    """
+                    UPDATE wasl_store_accounts
+                    SET password_hash = %s,
+                        password_reset_required = false,
+                        temporary_password_expires_at = NULL
+                    WHERE store_id = %s AND email = %s
+                    """,
+                    (
+                        hash_password(request.new_password),
+                        identity["store_id"],
+                        identity["email"],
+                    ),
+                )
+                cursor.execute(
+                    """
+                    DELETE FROM wasl_sessions
+                    WHERE subject_type = 'store'
+                      AND store_id = %s AND email = %s
+                    """,
+                    (identity["store_id"], identity["email"]),
+                )
+                record_store_activity(cursor, identity, "Password changed", f"{identity['email']}.")
 
-            cursor.execute(
-                """
-                UPDATE wasl_store_accounts
-                SET password_hash = %s,
-                    password_reset_required = false,
-                    temporary_password_expires_at = NULL
-                WHERE store_id = %s AND email = %s
-                """,
-                (
-                    hash_password(request.new_password),
-                    identity["store_id"],
-                    identity["email"],
-                ),
-            )
-            cursor.execute(
-                """
-                DELETE FROM wasl_sessions
-                WHERE subject_type = 'store'
-                  AND store_id = %s AND email = %s
-                """,
-                (identity["store_id"], identity["email"]),
-            )
+    if blocked:
+        raise HTTPException(status_code=403, detail=BLOCKED_MESSAGE)
+    if not password_ok:
+        raise HTTPException(status_code=403, detail="Current password is incorrect.")
 
 
 def end_session(credentials: HTTPAuthorizationCredentials | None, subject_type: str) -> None:

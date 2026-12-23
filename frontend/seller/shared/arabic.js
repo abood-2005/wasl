@@ -836,6 +836,11 @@ window.moodaArabic = {
     // Profile and two-step sign-in.
     "Your account and how you sign in": "حسابك وطريقة تسجيل دخولك",
     "Current password": "كلمة المرور الحالية",
+    "Change password": "تغيير كلمة المرور",
+    "You will be signed out everywhere, then sign in with the new one":
+      "سيُسجَّل خروجك من كل الأجهزة، ثم تدخل بكلمة المرور الجديدة",
+    "Repeat the new password": "أعد كتابة كلمة المرور الجديدة",
+    "The two new passwords are not the same.": "كلمتا المرور الجديدتان غير متطابقتين.",
     "New password (at least 12 characters)": "كلمة المرور الجديدة (12 حرفاً على الأقل)",
     "Two-step sign-in": "التحقق بخطوتين",
     "Set up two-step sign-in": "إعداد التحقق بخطوتين",
@@ -908,6 +913,8 @@ window.moodaArabic = {
     "This account doesn't use two-step sign-in.": "هذا الحساب لا يستخدم التحقق بخطوتين.",
     "Start the setup again.": "ابدأ الإعداد من جديد.",
     "Invalid email or password": "البريد الإلكتروني أو كلمة المرور غير صحيحة",
+    "This account is blocked for 1 hour after 6 wrong passwords. Try again later, or ask your store's Owner or Admin to unblock it now (an Owner: ask Mooda).":
+      "هذا الحساب محظور لمدة ساعة بعد 6 كلمات مرور خاطئة. حاول لاحقاً، أو اطلب من مالك المتجر أو المدير إلغاء الحظر الآن (المالك: تواصل مع مودة).",
     "Current password is incorrect.": "كلمة المرور الحالية غير صحيحة.",
     "Choose a different password.": "اختر كلمة مرور مختلفة.",
     "Change your temporary password first.": "غيّر كلمة المرور المؤقتة أولاً.",
@@ -1045,6 +1052,7 @@ window.moodaArabic = {
     "Product video removed by Mooda": "أزالت مودة فيديو منتج",
     "Product edited": "عُدّل منتج",
     "Store settings changed": "تغيّرت إعدادات المتجر",
+    "Password changed": "تغيّرت كلمة المرور",
     "Two-step sign-in turned on": "فُعّل التحقق بخطوتين",
     "Two-step sign-in turned off": "أُوقف التحقق بخطوتين",
     "Mooda (automatic)": "مودة (تلقائياً)",

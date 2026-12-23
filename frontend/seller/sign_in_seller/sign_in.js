@@ -18,9 +18,13 @@ const setupMessage = document.querySelector("#store-setup-message");
 const storePasswordForm = document.querySelector("#store-password-form");
 const storePasswordMessage = document.querySelector("#store-password-message");
 
-if (new URLSearchParams(window.location.search).has("ended")) {
+const arrival = new URLSearchParams(window.location.search);
+if (arrival.has("ended")) {
   message.textContent =
     "You were signed out: 30 minutes without activity, or 8 hours since you signed in.";
+} else if (arrival.has("changed")) {
+  // From the Profile page (main/change-password.js).
+  message.textContent = "Password changed. Sign in with your new password.";
 }
 
 // Kept only while the seller chooses a store or enters a code, then forgotten.
