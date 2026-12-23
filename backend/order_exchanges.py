@@ -337,23 +337,17 @@ def withdraw_exchange(store_id: str, reference: str, customer: dict = Depends(re
 
 def lock_waiting(cursor, store_id: str, exchange_id: int) -> tuple[str, dict, str | None]:
     """The waiting request's order (reference, data, customer), all locked; 404 or 409."""
+    # Without a lock: only to know which order it is.
     cursor.execute(
-        """
-        SELECT order_reference, status FROM wasl_exchanges
-        WHERE id = %s AND store_id = %s
-        FOR UPDATE
-        """,
+        "SELECT order_reference FROM wasl_exchanges WHERE id = %s AND store_id = %s",
         (exchange_id, store_id),
     )
     row = cursor.fetchone()
     if row is None:
         raise HTTPException(status_code=404, detail="Exchange request not found.")
-    reference, state = row
-    if state != "requested":
-        raise HTTPException(
-            status_code=409,
-            detail="This request was already answered, or the customer withdrew it.",
-        )
+    reference = row[0]
+    # The order first, then its request, as when the customer withdraws it: in the other order
+    # the two could each hold what the other waits for (a deadlock).
     cursor.execute(
         """
         SELECT data, customer_id FROM wasl_orders
@@ -365,6 +359,16 @@ def lock_waiting(cursor, store_id: str, exchange_id: int) -> tuple[str, dict, st
     order = cursor.fetchone()
     if order is None:
         raise HTTPException(status_code=404, detail="Order not found.")
+    cursor.execute(
+        "SELECT status FROM wasl_exchanges WHERE id = %s AND store_id = %s FOR UPDATE",
+        (exchange_id, store_id),
+    )
+    row = cursor.fetchone()
+    if row is None or row[0] != "requested":
+        raise HTTPException(
+            status_code=409,
+            detail="This request was already answered, or the customer withdrew it.",
+        )
     return reference, order[0], order[1]
 
 
