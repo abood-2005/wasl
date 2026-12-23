@@ -8,7 +8,8 @@
 Codes are kept only as hashes, last CODE_MINUTES, and allow MAX_ATTEMPTS tries; expired
 ones are deleted (with the phone number on them) whenever a code is asked for. A phone
 can ask for a code once every RESEND_SECONDS and PHONE_LIMIT times a day; an internet
-address IP_LIMIT times an hour.
+address IP_LIMIT times an hour. A code counts, and is saved, before it is sent: so one that
+couldn't be sent counts too, and no database connection waits for the company that sends it.
 
 Codes go out through OTPIQ (backend/otpiq.py) when OTPIQ_API_KEY is set, by WhatsApp or SMS
 as the customer chose. Without it, by WhatsApp through Meta (backend/whatsapp.py) when that
@@ -28,7 +29,9 @@ import ipaddress
 import os
 import re
 import secrets
+import threading
 import unicodedata
+from contextlib import contextmanager
 from typing import Annotated, Literal
 from uuid import uuid4
 
@@ -58,6 +61,10 @@ MAX_ATTEMPTS = 5
 RESEND_SECONDS = 60
 PHONE_LIMIT = 10
 IP_LIMIT = 30
+# The codes being sent at the same moment (this server). Each holds one of the API's 40 or so
+# threads until the company that sends it answers, so a slow one can't fill them all.
+CODES_AT_ONCE = max(1, int(os.getenv("CUSTOMER_CODES_AT_ONCE", "10")))
+_sending = threading.BoundedSemaphore(CODES_AT_ONCE)
 # Every code sent in the last hour, all phones together: WhatsApp messages cost money,
 # so this caps what someone with many internet addresses can make Mooda send. Numbers that
 # already have a Mooda account skip it (their own limits above still count), so using it up
@@ -257,6 +264,22 @@ def bot_check_page(lang: Literal["en", "ar"] = "en"):
     return check_page(lang)
 
 
+@contextmanager
+def a_sending_place():
+    """One of the CODES_AT_ONCE places to send a code; 429, at once, when all are taken."""
+    if not _sending.acquire(blocking=False):
+        log_event("sign_in_codes_busy", "Too many sign-in codes being sent at once")
+        raise HTTPException(
+            status_code=429,
+            detail="Many codes are being sent right now. Try again in a moment.",
+            headers={"Retry-After": "5"},
+        )
+    try:
+        yield
+    finally:
+        _sending.release()
+
+
 @router.post("/auth/code")
 def request_code(request: CodeRequest, http_request: Request):
     """Send a sign-in code. Answers how many seconds to wait before asking again."""
@@ -267,7 +290,12 @@ def request_code(request: CodeRequest, http_request: Request):
         raise HTTPException(status_code=503, detail="Sign-in by phone isn't available yet.")
     # A person in the app, not a script (backend/turnstile.py).
     check_person(request.check, client_ip(http_request))
+    with a_sending_place():
+        return save_and_send(phone, ip, request.channel, code)
 
+
+def save_and_send(phone: str, ip: str, channel: str, code: str) -> dict:
+    """The limits checked and the code saved, then, with the database free again, sent."""
     # When a limit for new numbers is reached: "hour" or "day", and its alert (sent after it
     # is saved).
     paused: str | None = None
@@ -342,7 +370,6 @@ def request_code(request: CodeRequest, http_request: Request):
                     paused_alerts = note_codes_paused(cursor, limit, paused)
 
             if paused is None:
-                send_code(phone, request.channel, code)
                 cursor.execute(
                     "INSERT INTO wasl_customer_code_requests (phone, ip) VALUES (%s, %s)",
                     (phone, ip),
@@ -359,7 +386,7 @@ def request_code(request: CodeRequest, http_request: Request):
                         sent_at = now(),
                         expires_at = EXCLUDED.expires_at
                     """,
-                    (phone, code_hash(phone, code), request.channel, CODE_MINUTES),
+                    (phone, code_hash(phone, code), channel, CODE_MINUTES),
                 )
 
     if paused is not None:
@@ -374,7 +401,8 @@ def request_code(request: CodeRequest, http_request: Request):
             detail="Too many sign-in codes right now. Try again later.",
             headers={"Retry-After": "600" if paused == "hour" else "3600"},
         )
-    log_event("sign_in_code_sent", "Sign-in code sent", actor="customer", channel=request.channel)
+    send_code(phone, channel, code)
+    log_event("sign_in_code_sent", "Sign-in code sent", actor="customer", channel=channel)
     return {"phone": phone, "resendAfterSeconds": RESEND_SECONDS}
 
 
