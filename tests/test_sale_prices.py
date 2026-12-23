@@ -40,18 +40,6 @@ class SellerTests(unittest.TestCase):
         ending = UpdateProductRequest(**PRODUCT, expectedStock=3, wasPriceIqd=None)
         self.assertIn("wasPriceIqd", ending.model_fields_set)
 
-    def test_a_price_over_the_most_is_refused(self):
-        product = {**PRODUCT, "priceIqd": 10_000_000}
-        self.assertEqual(CreateProductRequest(**product).priceIqd, 10_000_000)
-        product["priceIqd"] += 1
-        for request, extra in (
-            (CreateProductRequest, {}),
-            (UpdateProductRequest, {"expectedStock": 3}),
-        ):
-            with self.assertRaises(ValidationError) as caught:
-                request(**product, **extra)
-            self.assertIn("at most 10,000,000 IQD", str(caught.exception))
-
     def test_the_activity_line(self):
         old = {"priceIqd": 30000}
         new = {"priceIqd": 22000, "wasPriceIqd": 30000}

@@ -27,9 +27,6 @@ const LOW_STOCK = 7;
 // A size's or colour's count that is low: some left, but fewer than LOW_STOCK.
 const lowCount = (count) => Number.isInteger(count) && count > 0 && count < LOW_STOCK;
 
-// The most a product can cost; the API checks the same number (backend/store_products.py).
-const MAX_PRICE_IQD = 10_000_000;
-
 // On sale: a price before the sale more than today's (the app shows only these too).
 const onSale = (product) =>
   Number.isInteger(product.wasPriceIqd) && product.wasPriceIqd > product.priceIqd;
@@ -901,9 +898,6 @@ export const productMethods = {
         "Enter a valid whole-number price and stock quantity.",
         true
       );
-    }
-    if (priceIqd > MAX_PRICE_IQD) {
-      return showMessage("#product-message", "The price can be at most 10,000,000 IQD.", true);
     }
     if (wasPriceIqd !== null && (!Number.isInteger(wasPriceIqd) || wasPriceIqd <= priceIqd)) {
       return showMessage(

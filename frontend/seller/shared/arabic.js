@@ -508,7 +508,6 @@ window.moodaArabic = {
     "Each colour needs its own photo.": "كل لون يحتاج صورته الخاصة.",
     "Enter a valid whole-number price and stock quantity.":
       "أدخل سعراً وكمية مخزون صحيحة بأرقام كاملة.",
-    "The price can be at most 10,000,000 IQD.": "أعلى سعر مسموح به هو 10,000,000 د.ع.",
     "Choose a PNG or JPEG photo under 8 MB.": "اختر صورة PNG أو JPEG أقل من 8 ميغابايت.",
     "Photo upload failed.": "فشل رفع الصورة.",
     "Could not save product.": "تعذر حفظ المنتج.",
@@ -1174,6 +1173,8 @@ window.moodaArabic = {
 
   patterns: [
     ["{}/{} left", "بقي {1}/{2}"],
+    // The limit is set on the admin site (backend/sale_limits.py).
+    ["The price can be at most {} IQD.", "أعلى سعر مسموح به هو {1} د.ع."],
     ["Flash sale until {}", "عرض مؤقت حتى {1}"],
     ["{} · {} orders", "{1} · {2} طلبات"],
     ["{} · 1 order", "{1} · طلب واحد"],

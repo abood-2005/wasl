@@ -267,7 +267,9 @@ class EarningTests(unittest.TestCase):
             "utf-8"
         )
         self.assertIn(
-            'earned = points_for(order.get("productValueIqd") or 0, earning_rate(cursor))', source
+            'earned = points_for( order.get("productValueIqd") or 0, earning_rate(cursor), '
+            "sale_limits(cursor).most_points_per_order, )",
+            " ".join(source.split()),
         )
 
 

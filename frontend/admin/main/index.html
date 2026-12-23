@@ -733,6 +733,18 @@
             <label>Gold (IQD per point) <input name="gold" type="number" min="1" max="1000" step="1" required /></label>
             <button class="table-action" type="submit">Save points</button>
           </form>
+          <form id="sale-limits-form" class="point-values">
+            <p>
+              Limits against fake sales. Highest price: a store can't add a product above it or
+              raise a price above it; a product already above it keeps its price. Most points per
+              order: what one order can earn at most, whatever its price, from the next rated
+              order on.
+            </p>
+            <label>Highest price (IQD) <input name="maxPriceIqd" type="number" min="100000" max="100000000" step="1" required /></label>
+            <label>Most points per order <input name="mostPointsPerOrder" type="number" min="1" max="100000" step="1" required /></label>
+            <button class="table-action" type="submit">Save limits</button>
+          </form>
+          <p id="sale-limits-message" role="status"></p>
           <div class="table-scroll">
             <table class="data-table">
               <thead>

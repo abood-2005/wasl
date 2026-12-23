@@ -32,6 +32,7 @@ from backend.photo_store import save_upload
 from backend.photos import read_photo_upload
 from backend.product_videos import VIDEO_COLUMN, video_json
 from backend.push import notify_new_products, notify_price_drop
+from backend.sale_limits import price_problem, sale_limits
 from backend.store_helpers import (
     COLORS,
     SHOE_SIZES,
@@ -52,8 +53,6 @@ from backend.store_helpers import (
 router = APIRouter(prefix="/api/store", tags=["store"])
 
 UNKNOWN_CATEGORY = "Choose a category from the list."
-# The most a product can cost. The seller site checks the same number (products.js).
-MAX_PRICE_IQD = 10_000_000
 
 
 @router.get("/categories")
@@ -254,8 +253,6 @@ class CreateProductRequest(BaseModel):
 
     @model_validator(mode="after")
     def sizes_are_complete(self):
-        if self.priceIqd > MAX_PRICE_IQD:
-            raise ValueError(f"The price can be at most {iqd(MAX_PRICE_IQD)}.")
         if self.wasPriceIqd is not None and self.wasPriceIqd <= self.priceIqd:
             raise ValueError("The price before the sale must be more than the price.")
         if self.sizeStock is not None and self.stock != sum(self.sizeStock.values()):
@@ -342,6 +339,13 @@ class UpdateProductRequest(CreateProductRequest):
     expectedColorStock: list[ColorStock] | None = None
 
 
+def check_price(cursor, price_iqd: int) -> None:
+    """422 when the price is over the limit set on the admin site (backend/sale_limits.py)."""
+    problem = price_problem(sale_limits(cursor), price_iqd)
+    if problem:
+        raise HTTPException(status_code=422, detail=problem)
+
+
 def sale_text(product: dict) -> str:
     """'was 30,000 IQD' for a product on sale, 'none' otherwise."""
     was = product.get("wasPriceIqd")
@@ -410,6 +414,7 @@ def create_product(
     with open_database() as connection:
         with connection.cursor() as cursor:
             lock_active_store(cursor, identity["store_id"], lock="update")
+            check_price(cursor, request.priceIqd)
             size_type = check_category(cursor, request.categoryId)
             product_data["sizeMeasurements"] = measurements_or_422(
                 product_data["sizeStock"], request, size_type
@@ -512,6 +517,9 @@ def update_product(
                     status_code=409,
                     detail="This product is in a flash sale. End the flash sale to change its price.",
                 )
+            # A price kept from before the limit was lowered doesn't stop other edits.
+            if request.priceIqd != old.get("priceIqd"):
+                check_price(cursor, request.priceIqd)
             current = (old.get("stock"), old.get("sizeStock"), old.get("colorStock"))
             expected = (
                 request.expectedStock,

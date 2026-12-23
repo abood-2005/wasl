@@ -18,6 +18,13 @@ export class PointsView {
       event.preventDefault();
       this.saveValues();
     });
+    // The limits against fake sales (backend/sale_limits.py).
+    this.limitsForm = section.querySelector("#sale-limits-form");
+    this.limitsMessage = section.querySelector("#sale-limits-message");
+    this.limitsForm.addEventListener("submit", (event) => {
+      event.preventDefault();
+      this.saveLimits();
+    });
   }
 
   async load() {
@@ -47,6 +54,9 @@ export class PointsView {
       this.valuesForm.elements[tier].value = String(result.values?.[tier] ?? "");
     }
     this.valuesForm.elements.pointsPer1000Iqd.value = String(result.pointsPer1000Iqd ?? "");
+    for (const limit of ["maxPriceIqd", "mostPointsPerOrder"]) {
+      this.limitsForm.elements[limit].value = String(result.limits?.[limit] ?? "");
+    }
     this.body.replaceChildren();
     for (const store of result.stores) {
       const row = this.body.insertRow();
@@ -93,6 +103,29 @@ export class PointsView {
     } catch (error) {
       this.summary.textContent = error.message || "Could not save the point values.";
       this.summary.classList.add("error");
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  async saveLimits() {
+    const form = this.limitsForm;
+    const maxPriceIqd = Number(form.elements.maxPriceIqd.value);
+    const mostPointsPerOrder = Number(form.elements.mostPointsPerOrder.value);
+    const button = form.querySelector("button");
+    button.disabled = true;
+    try {
+      await apiRequest("/api/admin/points/limits", {
+        method: "PUT",
+        body: { maxPriceIqd, mostPointsPerOrder }
+      });
+      this.limitsMessage.classList.remove("error");
+      this.limitsMessage.textContent =
+        `Saved: a product costs at most ${iqd(maxPriceIqd)}, and an order earns at most ` +
+        `${mostPointsPerOrder.toLocaleString("en-US")} ${mostPointsPerOrder === 1 ? "point" : "points"}.`;
+    } catch (error) {
+      this.limitsMessage.textContent = error.message || "Could not save the limits.";
+      this.limitsMessage.classList.add("error");
     } finally {
       button.disabled = false;
     }

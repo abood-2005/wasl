@@ -5,6 +5,8 @@ Earning: points for each 1,000 IQD of the products' price the customer paid (aft
 coupon or points discount; never the delivery fee), given when they rate the delivered
 order (backend/customer_orders.py, rate_my_order). How many is set on the admin site
 (wasl_points_earning, migration 0085; 5 at first): at 5, a 50,000 IQD order earns 250.
+One order earns at most the limit set there too (backend/sale_limits.py; 1,000 at first), so a
+store can't make a lot of points with one made-up sale.
 
 Spending: each point is worth the IQD of the customer's tier (backend/customer_tiers.py,
 set on the admin site; Bronze 10 IQD at first) off. At checkout the customer can use their points; as many
@@ -34,6 +36,7 @@ from fastapi import HTTPException
 
 from backend import customer_tiers
 from backend.observability import log_event
+from backend.sale_limits import FIRST_LIMITS
 
 # Points per 1,000 IQD before the admin changes it, and the most the admin may set.
 POINTS_PER_1000_IQD = 5
@@ -42,15 +45,16 @@ MOST_POINTS_PER_1000_IQD = 100
 IQD_PER_POINT = 10
 # The coupon and the points together: at most this part of the products' price.
 MOST_DISCOUNT_PERCENT = 50
-# One order earns at most this many, whatever its price, so a store can't make a lot of points
-# with one made-up sale.
-MOST_POINTS_PER_ORDER = 1_000
 
 
-def points_for(value_iqd: int, per_1000_iqd: int = POINTS_PER_1000_IQD) -> int:
-    """The points an order of `value_iqd` (its products, after discounts) earns: at most
-    MOST_POINTS_PER_ORDER."""
-    return min(max(0, int(value_iqd)) * per_1000_iqd // 1000, MOST_POINTS_PER_ORDER)
+def points_for(
+    value_iqd: int,
+    per_1000_iqd: int = POINTS_PER_1000_IQD,
+    most: int = FIRST_LIMITS.most_points_per_order,
+) -> int:
+    """The points an order of `value_iqd` (its products, after discounts) earns: `most` at
+    most."""
+    return min(max(0, int(value_iqd)) * per_1000_iqd // 1000, most)
 
 
 def earning_rate(cursor) -> int:

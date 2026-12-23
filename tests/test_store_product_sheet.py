@@ -142,6 +142,8 @@ class PretendDatabase:
                 database.inserted.extend(rows)
 
             def fetchone(self):
+                if "wasl_sale_limits" in self.sql:
+                    return (10_000_000, 1_000)
                 return ("s1",)
 
             def fetchall(self):
@@ -168,6 +170,21 @@ class ImportTests(unittest.TestCase):
             ),
         ):
             return sheet.import_sheet(data, IDENTITY, check=check)
+
+    def test_a_price_over_the_admins_limit(self):
+        data = workbook(
+            [
+                ["TS-1", "T-shirt", 10_000_000, "Men", "Tops", None, None, None, 20],
+                ["TS-2", "T-shirt", 10_000_001, "Men", "Tops", None, None, None, 20],
+            ]
+        )
+        database = PretendDatabase()
+        result = self.run_import(database, data, check=False)
+        self.assertEqual(
+            result["errors"],
+            [{"row": 3, "message": "The price can be at most 10,000,000 IQD."}],
+        )
+        self.assertEqual((result["products"], database.inserted), (1, []))
 
     def test_check_adds_nothing_then_adding_adds_all(self):
         data = workbook(

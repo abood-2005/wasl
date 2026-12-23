@@ -58,6 +58,7 @@ from backend.observability import log_event
 from backend.photo_store import forget, save_now
 from backend.photos import PhotosBusy, one_at_a_time
 from backend.rating_photos import Base64Photo, read_rating_photo, save_rating_photo
+from backend.sale_limits import sale_limits
 from backend.store_helpers import (
     Color,
     Size,
@@ -977,7 +978,11 @@ def save_rating(store_id, reference, request, customer, photo):
                 if photo_product is not None:
                     rating["photoProduct"] = photo_product
             # Mooda points for the products' price the customer paid.
-            earned = points_for(order.get("productValueIqd") or 0, earning_rate(cursor))
+            earned = points_for(
+                order.get("productValueIqd") or 0,
+                earning_rate(cursor),
+                sale_limits(cursor).most_points_per_order,
+            )
             change = {"rating": rating, "pointsEarned": earned}
             settle_order(cursor, store_id, reference, {**order, **change}, customer["id"])
             record_customer_activity(

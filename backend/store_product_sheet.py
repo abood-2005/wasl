@@ -32,6 +32,7 @@ from backend.auth import require_permission
 from backend.database import open_database
 from backend.permissions import Permission
 from backend.push import notify_new_products
+from backend.sale_limits import price_problem, sale_limits
 from backend.store_helpers import (
     COLORS,
     SHOE_SIZES,
@@ -562,7 +563,17 @@ def import_sheet(data: bytes, identity: dict, *, check: bool) -> dict:
                             "products (or in Deleted). Change it in the sheet.",
                         }
                     )
-            products = [item for item in products if item["request"].sku.lower() not in taken]
+            limits = sale_limits(cursor)
+            for item in products:
+                problem = price_problem(limits, item["request"].priceIqd)
+                if problem:
+                    errors.append({"row": item["row"], "message": problem})
+            products = [
+                item
+                for item in products
+                if item["request"].sku.lower() not in taken
+                and not price_problem(limits, item["request"].priceIqd)
+            ]
             errors.sort(key=lambda error: error["row"])
 
             requests = [item["request"] for item in products]

@@ -7,12 +7,17 @@ GET /api/admin/points                     Every store and its share; the points 
                                           tier's value); the points customers owe (taken
                                           back from orders after they were spent,
                                           backend/loyalty_points.py); each tier's IQD per
-                                          point.
+                                          point; the limits against fake sales.
 PUT /api/admin/points/values              {"pointsPer1000Iqd", "bronze", "silver", "gold"}:
                                           points earned per 1,000 IQD (1 to 100, on orders
                                           rated from now on), and IQD per point, 1 to 1,000,
                                           each tier at least the one below (from the next
                                           order on, on every point the customer has).
+PUT /api/admin/points/limits              {"maxPriceIqd", "mostPointsPerOrder"}: the limits
+                                          against fake sales (backend/sale_limits.py): the
+                                          highest price of a product, for prices set from now
+                                          on, and the most points one order can earn, for
+                                          orders rated from now on.
 PUT /api/admin/points/stores/{store_id}   {"storeSharePercent": 0 | 50 | 100}: the part of
                                           the points discount the store pays from now on
                                           (Mooda pays the rest). Orders already placed keep
@@ -30,6 +35,7 @@ from backend.auth import require_admin
 from backend.database import open_database
 from backend.loyalty_points import MOST_POINTS_PER_1000_IQD, earning_rate
 from backend.observability import log_event
+from backend.sale_limits import POINTS_LIMIT_RANGE, PRICE_LIMIT_RANGE, SaleLimits, sale_limits
 
 router = APIRouter(prefix="/api/admin/points", tags=["admin"])
 
@@ -52,6 +58,20 @@ class ValuesRequest(BaseModel):
     bronze: PointValue
     silver: PointValue
     gold: PointValue
+
+
+class LimitsRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    maxPriceIqd: int = Field(strict=True, ge=PRICE_LIMIT_RANGE[0], le=PRICE_LIMIT_RANGE[1])
+    mostPointsPerOrder: int = Field(strict=True, ge=POINTS_LIMIT_RANGE[0], le=POINTS_LIMIT_RANGE[1])
+
+
+def limits_json(limits: SaleLimits) -> dict:
+    return {
+        "maxPriceIqd": limits.max_price_iqd,
+        "mostPointsPerOrder": limits.most_points_per_order,
+    }
 
 
 @router.get("")
@@ -83,6 +103,7 @@ def get_points(_admin: str = Depends(require_admin)):
             held = cursor.fetchall()
             values = customer_tiers.point_values(cursor)
             per_1000_iqd = earning_rate(cursor)
+            limits = sale_limits(cursor)
     return {
         "stores": stores,
         "heldPoints": sum(max(0, int(points)) for points, _delivered in held),
@@ -97,6 +118,7 @@ def get_points(_admin: str = Depends(require_admin)):
         "customersOwing": sum(1 for points, _delivered in held if int(points) < 0),
         "values": values,
         "pointsPer1000Iqd": per_1000_iqd,
+        "limits": limits_json(limits),
         "tierOrders": {tier: needed for tier, needed in customer_tiers.TIERS},
     }
 
@@ -173,6 +195,47 @@ def set_point_values(request: ValuesRequest, admin: str = Depends(require_admin)
         gold=request.gold,
     )
     return {"values": values, "pointsPer1000Iqd": request.pointsPer1000Iqd}
+
+
+def limit_changes(before: SaleLimits, after: SaleLimits) -> str:
+    """What a save of the limits changed, e.g. "Highest price: 10,000,000 -> 5,000,000 IQD"."""
+    changes = []
+    if before.max_price_iqd != after.max_price_iqd:
+        changes.append(f"Highest price: {before.max_price_iqd:,} -> {after.max_price_iqd:,} IQD")
+    if before.most_points_per_order != after.most_points_per_order:
+        changes.append(
+            f"Most points per order: {before.most_points_per_order:,}"
+            f" -> {after.most_points_per_order:,}"
+        )
+    return "; ".join(changes) or "Saved with no change"
+
+
+@router.put("/limits")
+def set_limits(request: LimitsRequest, admin: str = Depends(require_admin)):
+    limits = SaleLimits(request.maxPriceIqd, request.mostPointsPerOrder)
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            # Locked, so two saves can't both note the same "before" in the activity log.
+            cursor.execute("SELECT 1 FROM wasl_sale_limits FOR UPDATE")
+            before = sale_limits(cursor)
+            cursor.execute(
+                """
+                INSERT INTO wasl_sale_limits
+                    (only_row, max_price_iqd, most_points_per_order, changed_by)
+                VALUES (true, %s, %s, %s)
+                ON CONFLICT (only_row) DO UPDATE SET
+                    max_price_iqd = EXCLUDED.max_price_iqd,
+                    most_points_per_order = EXCLUDED.most_points_per_order,
+                    changed_at = now(),
+                    changed_by = EXCLUDED.changed_by
+                """,
+                (limits.max_price_iqd, limits.most_points_per_order, admin),
+            )
+            record_mooda_activity(
+                cursor, admin, "Limits against fake sales changed", limit_changes(before, limits)
+            )
+    log_event("sale_limits_changed", "Limits against fake sales changed", **limits_json(limits))
+    return {"limits": limits_json(limits)}
 
 
 @router.put("/stores/{store_id}")

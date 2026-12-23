@@ -7,6 +7,7 @@ from unittest import mock
 from fastapi import HTTPException
 
 from backend import customer_orders, loyalty_points
+from backend.sale_limits import SaleLimits
 
 
 class FakeCursor:
@@ -47,6 +48,9 @@ class RulesTests(unittest.TestCase):
         self.assertEqual(loyalty_points.points_for(200_000), 1_000)
         self.assertEqual(loyalty_points.points_for(10_000_000), 1_000)
         self.assertEqual(loyalty_points.points_for(200_000, 100), 1_000)
+        # The limit the admin set.
+        self.assertEqual(loyalty_points.points_for(10_000_000, 5, 300), 300)
+        self.assertEqual(loyalty_points.points_for(10_000_000, 5, 20_000), 20_000)
 
     def test_coupon_and_points_together_at_most_half(self):
         # Half of 50,000 is 25,000; the coupon took 10,000, so 1,500 points fit.
@@ -183,8 +187,10 @@ class OwedTests(unittest.TestCase):
             mock.patch.object(customer_points, "open_database", return_value=connection),
             mock.patch.object(customer_points, "tier_json", return_value=tier),
             mock.patch.object(customer_points, "earning_rate", return_value=5),
+            mock.patch.object(customer_points, "sale_limits", return_value=SaleLimits(1, 300)),
         ):
             answer = customer_points.get_my_points(customer={"id": "c1"})
+        self.assertEqual(answer["mostPointsPerOrder"], 300)
         self.assertEqual((answer["balance"], answer["owed"], answer["valueIqd"]), (0, 300, 0))
 
 
