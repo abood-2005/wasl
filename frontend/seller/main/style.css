@@ -769,12 +769,6 @@ input[type="file"] {
   padding-inline-start: 22px;
   line-height: 1.6;
 }
-.pause-status {
-  font-weight: bold;
-}
-.pause-status.is-closed {
-  color: #c62828;
-}
 
 /* Ratings page (ratings.js): gold only for stars, filled to the exact average; even figures;
    each comment: stars, customer and day, the words, the photo, then quiet details. */
@@ -2154,4 +2148,73 @@ html[dir="rtl"] .customer-phone {
 }
 .settlement-card h3 {
   margin: 28px 0 12px;
+}
+
+/* Settings and Profile, polished (settings.js, two-factor.js, portal.js): cards of one width,
+   labels and boxes without bold, and one status dot: green when taking orders or on, red
+   when the store is closed, grey otherwise. */
+[data-view="profile"] .content-card {
+  max-width: 720px;
+}
+[data-view="profile"] .content-card,
+.settings-form,
+.settings-form input {
+  font-variant-numeric: lining-nums;
+}
+[data-view="profile"] .section-lead {
+  margin-bottom: 24px;
+}
+[data-view="profile"] .content-card h2,
+.settings-form h2 {
+  margin: 0 0 8px;
+}
+[data-view="profile"] .content-card .muted,
+.settings-form .muted {
+  margin: 0 0 16px;
+}
+[data-view="profile"] label,
+.settings-form label,
+.settings-form input {
+  font-weight: 400;
+}
+.settings-form h2 + .form-grid {
+  margin-top: 16px;
+}
+.profile-facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 8px 20px;
+  margin: 0;
+}
+.profile-facts dt {
+  color: var(--muted);
+}
+.profile-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+#store-photo-filename:empty {
+  display: none;
+}
+.two-factor-card form {
+  gap: 16px;
+}
+.two-factor-card form p {
+  line-height: 1.5;
+}
+.settings-form .check-row {
+  margin: 20px 0 4px;
+}
+.settings-form .check-row + .muted {
+  margin: 0;
+  padding-inline-start: 28px;
+}
+.page-status {
+  margin: 0 0 20px;
+}
+.page-status .discount-status {
+  font-weight: 400;
+}
+.discount-status.is-closed::before {
+  background-color: #c62828;
 }

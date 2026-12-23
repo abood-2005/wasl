@@ -180,6 +180,18 @@ export function statusCell(row, text, live) {
   row.insertCell().append(status);
 }
 
+// A page's own status (Settings, Profile): a dot ("live" green, "closed" red, "" grey), the
+// status, and a quieter line under it.
+export function showStatus(selector, text, state, note) {
+  const status = document.createElement("span");
+  status.className = state ? `discount-status is-${state}` : "discount-status";
+  status.textContent = text;
+  const quiet = document.createElement("span");
+  quiet.className = "discount-sub";
+  quiet.textContent = note;
+  document.querySelector(selector).replaceChildren(status, quiet);
+}
+
 // A figure with quieter lines under it.
 export function linesCell(row, [first, ...rest], className = "discount-figures") {
   const cell = row.insertCell();

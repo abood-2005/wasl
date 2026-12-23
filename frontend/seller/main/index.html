@@ -1621,7 +1621,7 @@
 
         <section data-view="profile" hidden>
           <h1>Profile</h1>
-          <p class="page-description">Your account and store identity.</p>
+          <p class="section-lead">Your account and how you sign in</p>
           <div class="content-card profile-card">
             <div class="profile-photo">
               <span id="profile-photo-initials"></span
@@ -1629,26 +1629,32 @@
             </div>
             <div class="profile-details">
               <h2 id="profile-store-name"></h2>
-              <p><strong>Name:</strong> <span id="profile-name"></span></p>
-              <p><strong>Email:</strong> <span id="profile-email"></span></p>
-              <p><strong>Role:</strong> <span id="profile-role"></span></p>
-              <p><strong>Account created:</strong> <time id="profile-created"></time></p>
+              <dl class="profile-facts">
+                <dt>Name</dt>
+                <dd id="profile-name" translate="no"></dd>
+                <dt>Email</dt>
+                <dd id="profile-email" translate="no"></dd>
+                <dt>Role</dt>
+                <dd id="profile-role"></dd>
+                <dt>Created</dt>
+                <dd><time id="profile-created"></time></dd>
+              </dl>
             </div>
           </div>
           <div class="content-card photo-card">
             <h2>Store photo</h2>
-            <p class="muted">Shown here and beside your store name at the top of the page.</p>
+            <p class="muted">Shown here and beside your store name at the top of the page</p>
             <button id="choose-store-photo" class="file-button" type="button">Choose photo</button
             ><input id="store-photo-input" type="file" accept="image/png,image/jpeg" hidden /><span
               id="store-photo-filename"
               class="muted"
-              >No photo selected</span
-            >
+              translate="no"
+            ></span>
             <p id="photo-message" class="form-message" role="status"></p>
           </div>
           <div class="content-card two-factor-card">
             <h2>Two-step sign-in</h2>
-            <p id="two-factor-status" class="muted">Checking...</p>
+            <p id="two-factor-status" class="page-status">Checking...</p>
 
             <form id="two-factor-start-form" hidden>
               <p>
@@ -1721,10 +1727,11 @@
 
         <section data-view="settings" hidden>
           <h1>Settings</h1>
-          <p class="page-description">
-            The sound for new orders and contacting Mooda. Owners and Admins also update the
-            store name and two-step sign-in, or close the store to orders for a while. Coupons are
-            on the Settlements page. Mooda sets the delivery fees and the store's area.
+          <p class="section-lead">How your store runs, and the sound for new orders</p>
+          <p class="section-note">
+            Only Owners and Admins can change the store name and two-step sign-in, or close the
+            store. Coupons are on the Discounts page. Mooda sets the delivery fees and the store's
+            area.
           </p>
           <div class="content-card editor-form settings-form settings-help">
             <h2>Sound and help</h2>
@@ -1762,6 +1769,7 @@
             </div>
           </div>
           <form id="settings-form" class="content-card editor-form settings-form">
+            <h2>Store name and sign-in</h2>
             <div class="form-grid">
               <label>Store name<input name="storeName" maxlength="100" required /></label>
             </div>
@@ -1783,14 +1791,14 @@
               app with your message, but customers can't order until the day you choose. It
               opens again by itself that day.
             </p>
-            <p id="pause-status" class="pause-status" role="status"></p>
+            <p id="pause-status" class="page-status" role="status"></p>
             <div class="form-grid">
               <label>Back on (first day taking orders)<input id="pause-until" name="until" type="date" /></label>
               <label class="full-width"
                 >Message for customers (optional)<input
                   name="message"
                   maxlength="200"
-                  placeholder="We're on holiday. Back on 10 January!"
+                  placeholder="We're on holiday and back soon"
               /></label>
             </div>
             <div class="account-actions">

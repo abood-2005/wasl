@@ -1,5 +1,5 @@
 import { sellerApi } from "../api.js";
-import { showMessage } from "./helpers.js";
+import { showMessage, showStatus } from "./helpers.js";
 
 // Profile page: turn two-step sign-in (a code from an authenticator app) on or off.
 export const twoFactorMethods = {
@@ -19,11 +19,12 @@ export const twoFactorMethods = {
 
   renderTwoFactor() {
     const { enabled, requiredByStore } = this.twoFactor;
-    document.querySelector("#two-factor-status").textContent = enabled
-      ? requiredByStore
-        ? "On. Your store requires it, so it stays on."
-        : "On: sign-in asks for a code from your authenticator app."
-      : "Off: sign-in asks only for your password.";
+    const note = !enabled
+      ? "Sign-in asks only for your password"
+      : requiredByStore
+        ? "Your store requires it, so it stays on"
+        : "Sign-in asks for a code from your authenticator app";
+    showStatus("#two-factor-status", enabled ? "On" : "Off", enabled ? "live" : "", note);
     this.showTwoFactorStep(enabled ? (requiredByStore ? null : "off") : "start");
   },
 
@@ -71,6 +72,7 @@ export const twoFactorMethods = {
     if (!result) return;
 
     this.showTwoFactorStep("confirm");
+    showStatus("#two-factor-status", "Setting up", "", "It turns on once you enter the code");
     // The QR code comes as SVG text; a blob address shows it as a picture.
     document.querySelector("#two-factor-qr").src = URL.createObjectURL(
       new Blob([result.qrSvg], { type: "image/svg+xml" })

@@ -1,6 +1,8 @@
 // The signed-in seller's state. Each page file (orders.js, products.js, ...)
 // adds its own methods to this class; app.js puts them together.
 
+import { shortDate } from "./helpers.js";
+
 const ownerAndAdmin = ["Owner", "Admin"];
 const canSell = ["Owner", "Admin", "Seller"];
 const canSettle = ["Owner", "Admin", "Accountant"];
@@ -111,7 +113,7 @@ export class SellerPortal {
     document.querySelector("#profile-name").textContent = this.account.name;
     document.querySelector("#profile-email").textContent = this.account.email;
     document.querySelector("#profile-role").textContent = this.account.role;
-    document.querySelector("#profile-created").textContent = this.account.createdAt;
+    document.querySelector("#profile-created").textContent = shortDate(this.account.createdAt);
     document.querySelector("#profile-created").dateTime = this.account.createdAt;
     document.querySelector(".photo-card").hidden = !this.can("editStore");
     for (const form of ["#settings-form", "#pause-form"]) {
@@ -132,6 +134,9 @@ export class SellerPortal {
     }
     document.querySelector(".store-initials").hidden = Boolean(this.store.photoUrl);
     document.querySelector("#profile-photo-initials").hidden = Boolean(this.store.photoUrl);
+    document.querySelector("#choose-store-photo").textContent = this.store.photoUrl
+      ? "Change photo"
+      : "Choose photo";
   }
 
   render() {

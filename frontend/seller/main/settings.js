@@ -1,5 +1,5 @@
 import { sellerApi } from "../api.js";
-import { showMessage } from "./helpers.js";
+import { shortDate, showMessage, showStatus } from "./helpers.js";
 
 const maxPhotoBytes = 8 * 1024 * 1024;
 
@@ -32,22 +32,20 @@ export const settingsMethods = {
 
   renderPause(pause) {
     const form = document.querySelector("#pause-form");
-    const status = document.querySelector("#pause-status");
     if (pause) {
-      const day = new Date(`${pause.until}T12:00:00`).toLocaleDateString("en-GB", {
-        day: "numeric",
-        month: "long",
-        year: "numeric"
-      });
-      status.textContent = `Closed to orders until ${day}. Customers see your store and your message, but can't order.`;
+      showStatus(
+        "#pause-status",
+        `Closed to orders until ${shortDate(pause.until)}`,
+        "closed",
+        "Customers see your store and your message, but can't order"
+      );
       form.elements.namedItem("until").value = pause.until;
       form.elements.namedItem("message").value = pause.message;
     } else {
-      status.textContent = "Your store is taking orders.";
+      showStatus("#pause-status", "Taking orders", "live", "");
       form.elements.namedItem("until").value = "";
       form.elements.namedItem("message").value = "";
     }
-    status.classList.toggle("is-closed", Boolean(pause));
     document.querySelector("#open-store-now").hidden = !pause;
   },
 

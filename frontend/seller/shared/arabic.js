@@ -789,8 +789,10 @@ window.moodaArabic = {
     "Could not reset the password.": "تعذر إعادة تعيين كلمة المرور.",
 
     // Settings.
-    "The sound for new orders and contacting Mooda. Owners and Admins also update the store name and two-step sign-in, or close the store to orders for a while. Coupons are on the Settlements page. Mooda sets the delivery fees and the store's area.":
-      "صوت الطلبات الجديدة والتواصل مع مودة. ويستطيع المالك والمدير أيضاً تحديث اسم المتجر والتحقق بخطوتين، أو إغلاق المتجر أمام الطلبات لفترة. الكوبونات في صفحة التسويات. ومودة هي من تحدد أجور التوصيل ومنطقة المتجر.",
+    "How your store runs, and the sound for new orders": "كيف يعمل متجرك، وصوت الطلبات الجديدة",
+    "Only Owners and Admins can change the store name and two-step sign-in, or close the store. Coupons are on the Discounts page. Mooda sets the delivery fees and the store's area.":
+      "فقط المالك والمدير يستطيعان تغيير اسم المتجر والتحقق بخطوتين، أو إغلاق المتجر. الكوبونات في صفحة الخصومات. ومودة هي من تحدد أجور التوصيل ومنطقة المتجر.",
+    "Store name and sign-in": "اسم المتجر وتسجيل الدخول",
     "Sound and help": "الصوت والمساعدة",
     "The sound plays on this computer when a new order arrives; each computer keeps its own choice. Contact Mooda opens a WhatsApp chat with Mooda's support.":
       "يعمل الصوت على هذا الحاسوب عند وصول طلب جديد؛ ولكل حاسوب اختياره. زر تواصل مع مودة يفتح محادثة واتساب مع دعم مودة.",
@@ -798,8 +800,9 @@ window.moodaArabic = {
       "حدّث اسم متجرك ومنطقته والتحقق بخطوتين، أو أغلق المتجر أمام الطلبات لفترة. أجور التوصيل والكوبونات في صفحة التسويات.",
     "Store name": "اسم المتجر",
     "Store photo": "صورة المتجر",
-    "Shown here and beside your store name at the top of the page.":
-      "تظهر هنا وبجانب اسم متجرك أعلى الصفحة.",
+    "Shown here and beside your store name at the top of the page":
+      "تظهر هنا وبجانب اسم متجرك أعلى الصفحة",
+    "Change photo": "تغيير الصورة",
     "Area (shown in the Mooda app)": "المنطقة (تظهر في تطبيق مودة)",
     "Save settings": "حفظ الإعدادات",
     "Close the store to orders": "إغلاق المتجر أمام الطلبات",
@@ -807,7 +810,7 @@ window.moodaArabic = {
       "للعطل أو عندما لا يوجد من يوصل. يبقى متجرك ومنتجاتك في تطبيق مودة مع رسالتك، لكن الزبائن لا يستطيعون الطلب حتى اليوم الذي تختاره. ويفتح تلقائياً في ذلك اليوم.",
     "Back on (first day taking orders)": "العودة (أول يوم لاستقبال الطلبات)",
     "Message for customers (optional)": "رسالة للزبائن (اختياري)",
-    "We're on holiday. Back on 10 January!": "نحن في عطلة. نعود في 10 كانون الثاني!",
+    "We're on holiday and back soon": "نحن في عطلة ونعود قريباً",
     "Close until that day": "إغلاق حتى ذلك اليوم",
     "Open the store now": "فتح المتجر الآن",
     "Require two-step sign-in for everyone in this store": "طلب التحقق بخطوتين من كل من في هذا المتجر",
@@ -815,9 +818,9 @@ window.moodaArabic = {
       "يُسجَّل خروج كل من ليس لديه، ويُطلب منه إعداده عند الدخول مجدداً. فعّله لنفسك في الملف الشخصي أولاً.",
     "Could not load store settings.": "تعذر تحميل إعدادات المتجر.",
     "Could not load.": "تعذر التحميل.",
-    "Customers see your store and your message, but can't order.":
-      "يرى الزبائن متجرك ورسالتك، لكن لا يستطيعون الطلب.",
-    "Your store is taking orders.": "متجرك يستقبل الطلبات.",
+    "Customers see your store and your message, but can't order":
+      "يرى الزبائن متجرك ورسالتك، لكن لا يستطيعون الطلب",
+    "Taking orders": "يستقبل الطلبات",
     "Choose the day you're back.": "اختر يوم عودتك.",
     "Saved: your store is closed to orders.": "تم الحفظ: متجرك مغلق أمام الطلبات.",
     "Your store is taking orders again.": "متجرك يستقبل الطلبات مجدداً.",
@@ -831,7 +834,7 @@ window.moodaArabic = {
     "Could not save the store photo.": "تعذر حفظ صورة المتجر.",
 
     // Profile and two-step sign-in.
-    "Your account and store identity.": "حسابك وهوية متجرك.",
+    "Your account and how you sign in": "حسابك وطريقة تسجيل دخولك",
     "Current password": "كلمة المرور الحالية",
     "New password (at least 12 characters)": "كلمة المرور الجديدة (12 حرفاً على الأقل)",
     "Two-step sign-in": "التحقق بخطوتين",
@@ -851,10 +854,12 @@ window.moodaArabic = {
     "Code from your authenticator app": "الرمز من تطبيق المصادقة",
     "Enter the 6-digit code from your authenticator app.": "أدخل الرمز المكوّن من 6 أرقام من تطبيق المصادقة.",
     "Could not check two-step sign-in.": "تعذر التحقق من حالة التحقق بخطوتين.",
-    "On. Your store requires it, so it stays on.": "مفعّل. متجرك يتطلبه، لذا يبقى مفعّلاً.",
-    "On: sign-in asks for a code from your authenticator app.":
-      "مفعّل: يطلب الدخول رمزاً من تطبيق المصادقة.",
-    "Off: sign-in asks only for your password.": "مطفأ: يطلب الدخول كلمة المرور فقط.",
+    On: "مفعّل",
+    "Your store requires it, so it stays on": "متجرك يتطلبه، لذا يبقى مفعّلاً",
+    "Sign-in asks for a code from your authenticator app": "يطلب الدخول رمزاً من تطبيق المصادقة",
+    "Sign-in asks only for your password": "يطلب الدخول كلمة المرور فقط",
+    "Setting up": "قيد الإعداد",
+    "It turns on once you enter the code": "يُفعَّل بعد إدخال الرمز",
     "Something went wrong. Please try again.": "حدث خطأ. يرجى المحاولة مرة أخرى.",
     "Two-step sign-in is on. Your other sessions were signed out.":
       "التحقق بخطوتين مفعّل. سُجّل خروج جلساتك الأخرى.",
@@ -1271,6 +1276,7 @@ window.moodaArabic = {
     ["Downloaded {} with 1 delivered order.", "نُزّل {1} وفيه طلب موصل واحد."],
     ["Downloaded {} with {} delivered orders.", "نُزّل {1} وفيه {2} طلبات موصلة."],
     ["Closed to orders until {}.", "مغلق أمام الطلبات حتى {1}."],
+    ["Closed to orders until {}", "مغلق أمام الطلبات حتى {1}"],
     ["{} times per customer", "{1} مرات لكل زبون"],
     ["{} uses in all", "{1} استخدام في المجموع"],
     ["Products from {}", "منتجات من {1}"],
