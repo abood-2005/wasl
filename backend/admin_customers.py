@@ -9,7 +9,8 @@ GET  /api/admin/customers/watch       Customers to watch (not blocked): many can
                                       its owner's own phone. Each with why.
 GET  /api/admin/customers/all         Every customer at once, blocked ones too, newest first (at
                                       most MAX_ALL), for the admin Database page.
-GET  /api/admin/customers/{id}        Their account, their orders in every store, and each
+GET  /api/admin/customers/{id}        Their account, their points and what they are worth, their
+                                      exchange requests, their orders in every store, and each
                                       of those stores' Owner emails, to contact the store.
 GET  /api/admin/customers/orders/timeline?storeId=&reference=
                                       One order's story from the activity log: placed, each
@@ -33,9 +34,10 @@ from pydantic import BaseModel, ConfigDict, StringConstraints
 from backend.admin_activity import record_mooda_activity
 from backend.auth import require_admin
 from backend.customer_auth import ascii_digits, delete_customer
-from backend.customer_tiers import delivered_orders, tier_for
+from backend.customer_tiers import delivered_orders, point_values, tier_for, value_of
 from backend.database import open_database
 from backend.observability import log_event
+from backend.order_exchanges import choice_text
 from backend.photo_store import forget
 from backend.store_customers import PHONE
 
@@ -45,6 +47,7 @@ MAX_RESULTS = 20
 # The most "Show more" can skip: past this, search by phone or name.
 MAX_OFFSET = 10_000
 MAX_ORDERS = 200
+MAX_EXCHANGES = 100
 # The most customers the Database page lists at once.
 MAX_ALL = 5000
 NOT_FOUND = "Customer not found."
@@ -338,6 +341,75 @@ def order_json(row) -> dict:
     }
 
 
+def points_json(cursor, customer_id: str, tier: str | None) -> dict:
+    """Their points, as the app shows them (backend/customer_points.py): never below 0, with
+    what they owe apart, and what the balance is worth at their tier."""
+    cursor.execute(
+        "SELECT coalesce(sum(points), 0) FROM wasl_loyalty_points WHERE customer_id = %s",
+        (customer_id,),
+    )
+    total = int(cursor.fetchone()[0])
+    balance = max(0, total)
+    iqd_per_point = value_of(point_values(cursor), tier)
+    return {
+        "balance": balance,
+        "owed": max(0, -total),
+        "iqdPerPoint": iqd_per_point,
+        "valueIqd": balance * iqd_per_point,
+    }
+
+
+def customer_exchanges(cursor, customer_id: str) -> list[dict]:
+    """Their exchange requests in every store: those waiting for an answer first, then the
+    newest. status: requested, accepted, declined or cancelled (the customer withdrew it)."""
+    cursor.execute(
+        """
+        SELECT e.store_id, s.name, e.order_reference, e.status, e.items, e.note,
+               e.decline_reason, e.requested_at, e.answered_at
+        FROM wasl_orders AS o
+        JOIN wasl_exchanges AS e
+          ON e.store_id = o.store_id AND e.order_reference = o.reference
+        JOIN wasl_stores AS s ON s.id = o.store_id
+        WHERE o.customer_id = %s AND o.deleted_at IS NULL
+        ORDER BY e.status = 'requested' DESC, e.requested_at DESC, e.id DESC
+        LIMIT %s
+        """,
+        (customer_id, MAX_EXCHANGES),
+    )
+    return [
+        {
+            "storeId": store_id,
+            "storeName": store_name,
+            "reference": reference,
+            "status": exchange_status,
+            "items": [
+                {
+                    "quantity": item["quantity"],
+                    "name": item["name"],
+                    "from": choice_text(item["fromSize"], item["fromColor"]),
+                    "to": choice_text(item["toSize"], item["toColor"]),
+                }
+                for item in items
+            ],
+            "note": note or "",
+            "declineReason": decline_reason or "",
+            "requestedAt": when(requested_at),
+            "answeredAt": when(answered_at),
+        }
+        for (
+            store_id,
+            store_name,
+            reference,
+            exchange_status,
+            items,
+            note,
+            decline_reason,
+            requested_at,
+            answered_at,
+        ) in cursor.fetchall()
+    ]
+
+
 @router.get("/{customer_id}")
 def get_customer(customer_id: str, _admin: str = Depends(require_admin)):
     with open_database() as connection:
@@ -354,6 +426,8 @@ def get_customer(customer_id: str, _admin: str = Depends(require_admin)):
             )
             sessions, last_seen = cursor.fetchone()
             delivered = delivered_orders(cursor, customer_id)
+            points = points_json(cursor, customer_id, tier_for(delivered))
+            exchanges = customer_exchanges(cursor, customer_id)
             # The account's app orders and the seller-site orders with its phone number.
             cursor.execute(
                 f"""
@@ -404,6 +478,8 @@ def get_customer(customer_id: str, _admin: str = Depends(require_admin)):
         "signedInPhones": sessions,
         "tier": tier_for(delivered),
         "deliveredOrders": delivered,
+        "points": points,
+        "exchanges": exchanges,
         "blocked": (
             {"at": when(blocked_at), "reason": reason or "", "by": blocked_by or ""}
             if blocked_at

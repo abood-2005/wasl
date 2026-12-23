@@ -65,6 +65,35 @@ export function waitingDays(order) {
   return waited > WAIT_DAYS * DAY_MS ? Math.floor(waited / DAY_MS) : null;
 }
 
+// An exchange request's status (backend/order_exchanges.py), as shown here.
+const EXCHANGE_STATUS = {
+  requested: "Waiting for the store",
+  accepted: "Accepted",
+  declined: "Declined",
+  cancelled: "Withdrawn by the customer"
+};
+
+function subLine(element, text) {
+  const line = document.createElement("div");
+  line.className = "customer-sub";
+  line.dir = "auto";
+  line.textContent = text;
+  element.append(line);
+}
+
+// "1 × Dress: Black, size M → Black, size L", each name in its own direction, so an Arabic
+// one doesn't turn the line (and its arrow) around.
+function appendExchangeItem(element, item) {
+  const line = document.createElement("div");
+  const name = (text) => {
+    const part = document.createElement("bdi");
+    part.textContent = text;
+    return part;
+  };
+  line.append(`${item.quantity} × `, name(item.name), ": ", name(item.from), " → ", name(item.to));
+  element.append(line);
+}
+
 function cell(row, text, className = "") {
   const element = row.insertCell();
   element.textContent = text;
@@ -401,6 +430,7 @@ export class CustomersView {
     const count = customer.deliveredOrders;
     delivered.textContent = `${count} delivered app ${count === 1 ? "order" : "orders"}`;
     tier.append(delivered);
+    this.renderPoints(customer.points);
     field("#customer-last-seen", shortWhen(customer.lastSeenAt));
     const phones = customer.signedInPhones;
     field("#customer-phones", `${phones} ${phones === 1 ? "phone" : "phones"}`);
@@ -428,8 +458,53 @@ export class CustomersView {
     const warning = this.panel.querySelector("#customer-waiting");
     warning.hidden = !waiting;
     warning.textContent = `${waiting} order${waiting === 1 ? " is" : "s are"} still open after more than ${WAIT_DAYS} days.`;
+    this.renderExchanges();
     this.openOrder = null;
     this.renderOrders();
+  }
+
+  // How many points they hold, and what those are worth at their tier.
+  renderPoints(points) {
+    const element = this.panel.querySelector("#customer-points");
+    if (!points) {
+      element.textContent = "—";
+      return;
+    }
+    element.textContent = points.balance.toLocaleString("en-US");
+    subLine(
+      element,
+      points.owed
+        ? `Owes ${points.owed.toLocaleString("en-US")}: spent before an order was cancelled`
+        : `Worth ${iqd(points.valueIqd)} (${points.iqdPerPoint} each)`
+    );
+  }
+
+  // Their exchange requests in every store: waiting ones first, then the newest.
+  renderExchanges() {
+    const exchanges = this.customer.exchanges ?? [];
+    const waiting = exchanges.filter((exchange) => exchange.status === "requested").length;
+    this.panel.querySelector("#customer-exchanges-title").textContent =
+      `Exchange requests (${exchanges.length}${waiting ? `, ${waiting} waiting` : ""})`;
+    const body = this.panel.querySelector("#customer-exchanges-body");
+    body.replaceChildren();
+    if (!exchanges.length) emptyRow(body, 5, "No exchange requests.");
+    for (const exchange of exchanges) {
+      const row = body.insertRow();
+      cell(row, shortWhen(exchange.requestedAt), "customer-figures customer-nowrap");
+      const store = row.insertCell();
+      const storeName = document.createElement("span");
+      storeName.dir = "auto";
+      storeName.textContent = exchange.storeName;
+      store.append(storeName);
+      appendStoreEmails(store, this.customer.storeOwners?.[exchange.storeId], exchange.reference);
+      cell(row, exchange.reference, "customer-figures customer-nowrap");
+      const items = row.insertCell();
+      for (const item of exchange.items) appendExchangeItem(items, item);
+      if (exchange.note) subLine(items, `Customer's note: ${exchange.note}`);
+      const status = cell(row, EXCHANGE_STATUS[exchange.status] ?? exchange.status);
+      if (exchange.answeredAt) subLine(status, shortWhen(exchange.answeredAt));
+      if (exchange.declineReason) subLine(status, `Why: ${exchange.declineReason}`);
+    }
   }
 
   renderOrders() {

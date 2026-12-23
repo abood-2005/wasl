@@ -928,6 +928,7 @@
               <div><dt>Phone</dt><dd id="customer-phone" dir="ltr"></dd></div>
               <div><dt>Joined</dt><dd id="customer-joined"></dd></div>
               <div><dt>Tier</dt><dd id="customer-tier"></dd></div>
+              <div><dt>Points</dt><dd id="customer-points"></dd></div>
               <div><dt>Last used the app</dt><dd id="customer-last-seen"></dd></div>
               <div><dt>Signed in on</dt><dd id="customer-phones"></dd></div>
               <div class="customer-facts-wide">
@@ -955,6 +956,21 @@
               </button>
             </div>
             <p id="customer-detail-message" role="status" aria-live="polite"></p>
+            <h4 id="customer-exchanges-title">Exchange requests</h4>
+            <div class="table-scroll">
+              <table class="data-table customer-orders">
+                <thead>
+                  <tr>
+                    <th scope="col">Asked</th>
+                    <th scope="col">Store</th>
+                    <th scope="col">Order</th>
+                    <th scope="col">Exchange</th>
+                    <th scope="col">Status</th>
+                  </tr>
+                </thead>
+                <tbody id="customer-exchanges-body"></tbody>
+              </table>
+            </div>
             <h4 id="customer-orders-title">Orders</h4>
             <p class="customer-orders-note">
               App orders of this account, and orders typed on a seller site with the same number.
