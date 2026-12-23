@@ -83,10 +83,10 @@ class StreamTests(unittest.TestCase):
 
     def events(self):
         request = ai_chat.ChatRequest(messages=[{"role": "user", "text": "فستان احمر"}])
-        response = ai_chat.chat_stream(request, CUSTOMER)
-        self.assertEqual(response.media_type, "text/event-stream")
 
         async def read():
+            response = await ai_chat.chat_stream(request, CUSTOMER)
+            self.assertEqual(response.media_type, "text/event-stream")
             return [chunk async for chunk in response.body_iterator]
 
         chunks = asyncio.run(read())

@@ -11,6 +11,8 @@ Railway variables:
 - AI_TEXT_MODEL (claude-haiku-5-5): smart search, chat and order help.
 - AI_MESSAGES_PER_DAY (50) and AI_PHOTOS_PER_DAY (20): each customer's allowance for a
   Baghdad day. Messages count chat, order help and smart search together.
+- AI_ANSWERS_AT_ONCE (20): the chat answers being written at the same moment, for all customers
+  together; one more is told the assistant is busy (backend/ai_chat.py).
 """
 
 import datetime
@@ -34,6 +36,7 @@ Kind = Literal["messages", "photos"]
 # The usage table's column for each kind; also the only names put into its SQL.
 COLUMNS: dict[str, str] = {"messages": "messages", "photos": "photos"}
 DEFAULTS = {"messages": 50, "photos": 20}
+ANSWERS_AT_ONCE = 20
 TODAY = "(now() AT TIME ZONE 'Asia/Baghdad')::date"
 KEEP_DAYS = 90
 
@@ -89,6 +92,13 @@ def per_day(kind: Kind) -> int:
         return DEFAULTS[kind]
 
 
+def answers_at_once() -> int:
+    try:
+        return max(1, int(os.getenv("AI_ANSWERS_AT_ONCE", "").strip()))
+    except ValueError:
+        return ANSWERS_AT_ONCE
+
+
 def refusal(status_code: int, code: str, message: str, **extra) -> HTTPException:
     return HTTPException(
         status_code=status_code, detail={"code": code, "message": message, **extra}
@@ -127,13 +137,13 @@ _client_lock = threading.Lock()
 
 def client() -> anthropic.Anthropic:
     """One shared client (it keeps its connections open). Reads ANTHROPIC_API_KEY; call
-    `require_ai` first. Waits at most a minute for an answer, and tries twice more when
-    Anthropic is busy or the connection drops."""
+    `require_ai` first. Waits at most 30 seconds for Claude's next words, and tries once
+    more when Anthropic is busy or the connection drops."""
     global _client
     with _client_lock:
         if _client is None:
             _client = anthropic.Anthropic(
-                api_key=api_key(), timeout=anthropic.Timeout(60.0, connect=5.0), max_retries=2
+                api_key=api_key(), timeout=anthropic.Timeout(30.0, connect=5.0), max_retries=1
             )
         return _client
 

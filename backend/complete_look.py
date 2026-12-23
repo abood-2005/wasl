@@ -13,12 +13,17 @@ it is worked out again when the product or its candidates change, at most once a
 (REDO_AFTER), within a daily budget of new looks (COMPLETE_LOOKS_PER_DAY for all stores,
 COMPLETE_LOOKS_PER_STORE_DAY for one; past it the last look is shown). A failed call is
 tried again after RETRY_AFTER at the earliest. With the AI off (AI_ENABLED), no look.
+
+Nobody waits for another visitor's look: while one is being worked out for the product, or
+MOST_AT_ONCE for any products, the last saved look is shown (or none). Waiting visitors would
+hold the server's threads, and stop every other request.
 """
 
 import hashlib
 import json
 import os
 import threading
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 
 import anthropic
@@ -62,10 +67,11 @@ ANSWER_FORMAT = {
     },
 }
 
-# One look worked out at a time per product (this server), so two visitors at once don't
-# both ask the AI.
-_locks: dict[str, threading.Lock] = {}
-_locks_lock = threading.Lock()
+# The looks being worked out now (this server): one at a time per product, so two visitors at
+# once don't both ask the AI, and a few for all products together.
+MOST_AT_ONCE = 3
+_making: set[str] = set()
+_making_lock = threading.Lock()
 
 
 def _whole_number(name: str, default: int) -> int:
@@ -85,11 +91,20 @@ def store_looks_per_day() -> int:
     return _whole_number("COMPLETE_LOOKS_PER_STORE_DAY", 200)
 
 
-def lock_for(product_id: str) -> threading.Lock:
-    with _locks_lock:
-        if len(_locks) > 10_000:
-            _locks.clear()
-        return _locks.setdefault(product_id, threading.Lock())
+@contextmanager
+def turn_for(product_id: str):
+    """True when this visitor may work out the product's look now; False, at once, when
+    another one is doing it or MOST_AT_ONCE looks are being worked out."""
+    with _making_lock:
+        mine = product_id not in _making and len(_making) < MOST_AT_ONCE
+        if mine:
+            _making.add(product_id)
+    try:
+        yield mine
+    finally:
+        if mine:
+            with _making_lock:
+                _making.discard(product_id)
 
 
 def describe(name, category, gender, data) -> str:
@@ -300,7 +315,9 @@ def look_ids(product_id: str) -> list[str]:
         return ids
     if not ai.available():
         return []
-    with lock_for(product_id):
+    with turn_for(product_id) as mine:
+        if not mine:
+            return last_ids(store_id, product_id)
         # Another visitor may have just worked it out.
         with open_database() as connection:
             with connection.cursor() as cursor:
