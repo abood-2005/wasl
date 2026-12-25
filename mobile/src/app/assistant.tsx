@@ -22,11 +22,15 @@ import { useAuth } from '@/auth/auth-context';
 import MarkLoader from '@/components/mark-loader';
 import StatusBadge, { formatOrderDate } from '@/components/order-status';
 import ProductCard from '@/components/product-card';
+import ReportSheet from '@/components/report-sheet';
+import { openLegalPage } from '@/constants/legal';
 import { ApiError } from '@/data/api-client';
 import { askAssistantStreaming, fetchLeftToday, searchByPhoto } from '@/data/assistant-api';
+import { reportAnswer, type AnswerReason } from '@/data/reports-api';
 import type { ProductCardItem } from '@/data/types';
 import type { StringKey } from '@/i18n/strings';
 import { orderKey, type Order } from '@/orders/orders-context';
+import { useAiPermission } from '@/settings/ai-permission';
 import { useSettings } from '@/settings/settings-context';
 import { formatPrice } from '@/utils/format';
 import { tapFeedback } from '@/utils/haptics';
@@ -36,7 +40,8 @@ import { randomId } from '@/utils/random-id';
 // The shopping assistant: the customer describes what they want, asks about their orders, or
 // sends a photo of something they like, and Claude answers with products and orders from the API
 // (data/assistant-api.ts). The conversation is kept on this phone only, per customer, and only
-// the latest messages.
+// the latest messages. Nothing is sent before the customer allowed it (settings/ai-permission.ts),
+// and each answer can be reported to Mooda.
 
 type Message = {
   id: string;
@@ -47,12 +52,20 @@ type Message = {
   // Shown as cards under an answer.
   products?: ProductCardItem[];
   orders?: Order[];
+  // An answer the customer reported to Mooda.
+  reported?: boolean;
 };
 
 const KEPT_MESSAGES = 40;
 const LONGEST_MESSAGE = 1000;
 const CARD_WIDTH = 150;
 const IDEAS: StringKey[] = ['assistantIdea1', 'assistantIdea2', 'assistantIdea3'];
+const REASONS: { value: AnswerReason; label: StringKey }[] = [
+  { value: 'offensive', label: 'reportOffensive' },
+  { value: 'unsafe', label: 'reportUnsafe' },
+  { value: 'wrong', label: 'reportWrong' },
+  { value: 'other', label: 'reportOther' },
+];
 
 function storageKey(phone: string) {
   return `mooda.assistant.${phone}`;
@@ -92,6 +105,8 @@ export default function AssistantScreen() {
   const [photosLeft, setPhotosLeft] = useState<number | null>(null);
   const phone = customer?.phone;
   const token = customer?.token;
+  const { allowed, setAllowed } = useAiPermission(phone);
+  const [reporting, setReporting] = useState<Message | null>(null);
 
   // The customer's saved conversation, and how many messages and photos they have left today.
   useEffect(() => {
@@ -138,7 +153,7 @@ export default function AssistantScreen() {
 
   async function send(typed: string) {
     const question = typed.trim().slice(0, LONGEST_MESSAGE);
-    if (!question || sending || !token || left === 0) return;
+    if (!question || sending || !token || !allowed || left === 0) return;
     tapFeedback();
     const asked: Message = { id: randomId(), role: 'user', text: question };
     const history = [...messages, asked];
@@ -192,7 +207,7 @@ export default function AssistantScreen() {
   // Search by photo: the customer's photo shows in the chat, then Claude's answer with the
   // products most like it. A failed search takes the photo out again.
   async function sendPhoto(source: 'camera' | 'library') {
-    if (sending || !token || photosLeft === 0) return;
+    if (sending || !token || !allowed || photosLeft === 0) return;
     let photo;
     try {
       photo = await pickProductPhoto(source, t);
@@ -245,6 +260,15 @@ export default function AssistantScreen() {
       { text: t('assistantChoosePhoto'), onPress: () => sendPhoto('library') },
       { text: t('cancel'), style: 'cancel' },
     ]);
+  }
+
+  // The answer with the question before it, so Mooda can see what went wrong.
+  async function sendReport(message: Message, reason: AnswerReason) {
+    if (!token) return;
+    const before = messages.slice(0, messages.findIndex((item) => item.id === message.id));
+    const question = before.reverse().find((item) => item.role === 'user')?.text ?? '';
+    await reportAnswer(token, reason, question, message.text);
+    setMessages((shown) => shown.map((item) => (item.id === message.id ? { ...item, reported: true } : item)));
   }
 
   function startOver() {
@@ -304,6 +328,47 @@ export default function AssistantScreen() {
     );
   }
 
+  // The phone's saved answer is still being read.
+  if (allowed === null) {
+    return <View style={[styles.screen, { backgroundColor: colors.background }]}>{topBar}</View>;
+  }
+
+  if (!allowed) {
+    return (
+      <View style={[styles.screen, { backgroundColor: colors.background }]}>
+        {topBar}
+        <ScrollView contentContainerStyle={[styles.permission, { paddingBottom: insets.bottom + 24 }]}>
+          <View style={[styles.bigIcon, { backgroundColor: colors.tint }]}>
+            <Ionicons name="sparkles" size={30} color="#FFFFFF" />
+          </View>
+          <Text accessibilityRole="header" style={[styles.permissionTitle, { color: colors.text }]}>
+            {t('aiPermissionTitle')}
+          </Text>
+          {(['aiPermissionChat', 'aiPermissionPhoto', 'aiPermissionNever'] as const).map((line) => (
+            <Text key={line} style={[styles.permissionText, { color: colors.text, textAlign: 'left' }]}>
+              {t(line)}
+            </Text>
+          ))}
+          <Pressable
+            onPress={() => setAllowed(true)}
+            accessibilityRole="button"
+            style={[styles.wideButton, { backgroundColor: colors.tint }]}>
+            <Text style={styles.wideButtonText}>{t('aiPermissionAllow')}</Text>
+          </Pressable>
+          <Pressable
+            onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
+            accessibilityRole="button"
+            style={[styles.wideButton, styles.outlined, { borderColor: colors.border }]}>
+            <Text style={[styles.wideButtonText, { color: colors.text }]}>{t('aiPermissionNotNow')}</Text>
+          </Pressable>
+          <Pressable onPress={() => openLegalPage('privacy', language)} accessibilityRole="link" hitSlop={8}>
+            <Text style={[styles.permissionLink, { color: colors.tint }]}>{t('privacyPolicy')}</Text>
+          </Pressable>
+        </ScrollView>
+      </View>
+    );
+  }
+
   const canSend = text.trim() !== '' && !sending && left !== 0;
 
   return (
@@ -315,7 +380,7 @@ export default function AssistantScreen() {
         ref={listRef}
         data={messages}
         keyExtractor={(message) => message.id}
-        renderItem={({ item }) => <MessageView message={item} />}
+        renderItem={({ item }) => <MessageView message={item} onReport={() => setReporting(item)} />}
         contentContainerStyle={styles.list}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="interactive"
@@ -400,12 +465,21 @@ export default function AssistantScreen() {
           </Text>
         )}
       </View>
+      {reporting && (
+        <ReportSheet
+          title="reportAnswer"
+          hint="reportAnswerHint"
+          reasons={REASONS}
+          onSend={(reason) => sendReport(reporting, reason)}
+          onClose={() => setReporting(null)}
+        />
+      )}
     </KeyboardAvoidingView>
   );
 }
 
-function MessageView({ message }: { message: Message }) {
-  const { colors } = useSettings();
+function MessageView({ message, onReport }: { message: Message; onReport: () => void }) {
+  const { colors, t } = useSettings();
   return (
     <View style={styles.message}>
       {message.photo ? (
@@ -427,6 +501,18 @@ function MessageView({ message }: { message: Message }) {
         </ScrollView>
       )}
       {message.orders?.map((order) => <OrderRow key={orderKey(order)} order={order} />)}
+      {message.role === 'assistant' && message.text !== '' && (
+        <Pressable
+          onPress={onReport}
+          disabled={message.reported}
+          hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel={t(message.reported ? 'reported' : 'reportAnswer')}
+          style={styles.report}>
+          <Ionicons name={message.reported ? 'flag' : 'flag-outline'} size={14} color={colors.muted} />
+          <Text style={[styles.reportText, { color: colors.muted }]}>{t(message.reported ? 'reported' : 'report')}</Text>
+        </Pressable>
+      )}
     </View>
   );
 }
@@ -518,6 +604,40 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 16,
     padding: 32,
+  },
+  permission: {
+    flexGrow: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 16,
+    paddingHorizontal: 24,
+    paddingTop: 24,
+  },
+  permissionTitle: {
+    fontSize: 21,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+  permissionText: {
+    alignSelf: 'stretch',
+    fontSize: 16,
+    lineHeight: 23,
+  },
+  permissionLink: {
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  outlined: {
+    borderWidth: 1,
+  },
+  report: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 5,
+  },
+  reportText: {
+    fontSize: 12,
   },
   bigIcon: {
     alignItems: 'center',

@@ -68,6 +68,8 @@ PUBLIC = {
     "POST /api/customer/stock-alerts",
     "POST /api/customer/stock-alerts/list",
     "POST /api/customer/stock-alerts/remove",
+    # Guests see reviews too, so they can report one (hiding a person needs sign-in).
+    "POST /api/customer/reviews/report",
 }
 # An admin who hasn't set up two-step sign-in yet may call only these.
 ADMIN_BEFORE_TWO_STEP = {

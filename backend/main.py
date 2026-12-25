@@ -45,6 +45,7 @@ from backend.body_limit import BodyLimitMiddleware
 from backend.cart_reminders import router as cart_reminders_router
 from backend.complete_look import router as complete_look_router
 from backend.contact import router as contact_router
+from backend.content_reports import router as content_reports_router
 from backend.customer_auth import router as customer_auth_router
 from backend.customer_banners import router as customer_banners_router
 from backend.customer_coupons import router as customer_coupons_router
@@ -301,6 +302,7 @@ app.include_router(complete_look_router)
 app.include_router(customer_videos_router)
 app.include_router(customer_products_router)
 app.include_router(customer_reviews_router)
+app.include_router(content_reports_router)
 app.include_router(customer_banners_router)
 app.include_router(customer_events_router)
 app.include_router(customer_push_router)

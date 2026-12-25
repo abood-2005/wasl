@@ -1,6 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useFocusEffect } from 'expo-router';
-import * as WebBrowser from 'expo-web-browser';
 import { useCallback, useEffect, useState, type ComponentProps } from 'react';
 import { Alert, Linking, Pressable, ScrollView, StyleSheet,  Switch, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -12,15 +11,15 @@ import HoldToConfirm from '@/components/hold-to-confirm';
 import UndoNotice from '@/components/undo-notice';
 import { apiGet } from '@/data/api-client';
 import { useTabBarSpace } from '@/components/floating-tab-bar';
+import { openLegalPage } from '@/constants/legal';
 import { fetchPoints, TIER_NAMES, type Tier } from '@/data/points-api';
 import { isSampleFailing, setSampleFailure } from '@/data/sample-network';
 import type { Language } from '@/i18n/strings';
 import { useOrders } from '@/orders/orders-context';
+import { useAiPermission } from '@/settings/ai-permission';
 import { useSettings, type ThemeChoice } from '@/settings/settings-context';
 import { displayPhone } from '@/utils/phone';
 
-// The Privacy policy and Terms of use, kept with the seller site's pages.
-const LEGAL_SITE = 'https://seller.mooda.company/legal';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
 
@@ -73,6 +72,7 @@ export default function ProfileScreen() {
       };
     }, [customer]),
   );
+  const aiPermission = useAiPermission(customer?.phone);
   const { orders } = useOrders();
   const { addresses } = useAddresses();
   const insets = useSafeAreaInsets();
@@ -94,6 +94,14 @@ export default function ProfileScreen() {
     Alert.alert(t('signOutQuestion'), undefined, [
       { text: t('cancel'), style: 'cancel' },
       { text: t('signOut'), style: 'destructive', onPress: signOut },
+    ]);
+  }
+
+  // Turned off: the assistant and search by photo ask again before they send anything.
+  function askToTurnOffAi() {
+    Alert.alert(t('aiPermissionOffQuestion'), t('aiPermissionOffHint'), [
+      { text: t('cancel'), style: 'cancel' },
+      { text: t('aiPermissionTurnOff'), style: 'destructive', onPress: () => aiPermission.setAllowed(false) },
     ]);
   }
 
@@ -225,16 +233,22 @@ export default function ProfileScreen() {
         )}
         <LinkRow icon="help-circle-outline" label={t('helpFaq')} onPress={() => router.push('/faq')} />
         <View style={[styles.divider, { backgroundColor: colors.border }]} />
+        {aiPermission.allowed && (
+          <>
+            <LinkRow icon="sparkles-outline" label={t('aiPermissionRow')} onPress={askToTurnOffAi} />
+            <View style={[styles.divider, { backgroundColor: colors.border }]} />
+          </>
+        )}
         <LinkRow
           icon="shield-checkmark-outline"
           label={t('privacyPolicy')}
-          onPress={() => WebBrowser.openBrowserAsync(`${LEGAL_SITE}/privacy${language === 'ar' ? '-ar' : ''}.html`)}
+          onPress={() => openLegalPage('privacy', language)}
         />
         <View style={[styles.divider, { backgroundColor: colors.border }]} />
         <LinkRow
           icon="document-text-outline"
           label={t('termsOfUse')}
-          onPress={() => WebBrowser.openBrowserAsync(`${LEGAL_SITE}/terms${language === 'ar' ? '-ar' : ''}.html`)}
+          onPress={() => openLegalPage('terms', language)}
         />
       </View>
 

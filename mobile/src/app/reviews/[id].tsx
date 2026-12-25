@@ -4,6 +4,7 @@ import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
+  Alert,
   Animated,
   PanResponder,
   Pressable,
@@ -15,15 +16,26 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useAuth } from '@/auth/auth-context';
 import EmptyState from '@/components/empty-state';
 import ErrorState from '@/components/error-state';
 import MarkLoader from '@/components/mark-loader';
 import { formatDate } from '@/components/order-status';
 import PhotoViewer from '@/components/photo-viewer';
 import RatingStars from '@/components/rating-stars';
+import ReportSheet from '@/components/report-sheet';
 import { SkeletonBlock } from '@/components/skeleton';
 import { SOFT_SHADOW } from '@/constants/colors';
 import { fetchReviews, type Review, type ReviewSummary } from '@/data/products-api';
+import {
+  readReportedReviews,
+  rememberReportedReview,
+  reportReview,
+  reviewKey,
+  showHiddenPeople,
+  type ReviewReason,
+} from '@/data/reports-api';
+import type { StringKey } from '@/i18n/strings';
 import { useSettings } from '@/settings/settings-context';
 import { useGlassTop } from '@/utils/glass-header';
 
@@ -38,12 +50,22 @@ const SWIPE_DISTANCE = 0.28;
 const SWIPE_SPEED = 0.6;
 // Loads the next 20 when this few cards are left.
 const LOAD_AHEAD = 4;
+const REASONS: { value: ReviewReason; label: StringKey }[] = [
+  { value: 'offensive', label: 'reportOffensive' },
+  { value: 'photo', label: 'reportPhoto' },
+  { value: 'private', label: 'reportPrivate' },
+  { value: 'spam', label: 'reportSpam' },
+  { value: 'other', label: 'reportOther' },
+];
 
 // A product's reviews ("Open reviews" on its page): the summary at the top, then the reviews
 // as a stack of cards, newest on top. Swipe the top card away for the next one, or the other
-// way to bring the last one back; the arrows under the stack do the same.
+// way to bring the last one back; the arrows under the stack do the same. The flag on a card
+// reports it to Mooda: it is then not shown on this phone any more.
 export default function ReviewsScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const { customer } = useAuth();
+  const token = customer?.token;
   const { colors, isRTL, t } = useSettings();
   const insets = useSafeAreaInsets();
   const top = useGlassTop();
@@ -59,6 +81,10 @@ export default function ReviewsScreen() {
   const [moreFailed, setMoreFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [viewing, setViewing] = useState<string | null>(null);
+  const [reporting, setReporting] = useState<Review | null>(null);
+  const [hiddenPeople, setHiddenPeople] = useState(0);
+  // Whether the report being sent also hid the person: the list is then loaded again.
+  const personHidden = useRef(false);
   const [reduceMotion, setReduceMotion] = useState(false);
   // Each load gets a number; an answer that arrives after a newer load started is ignored.
   const requestId = useRef(0);
@@ -88,11 +114,12 @@ export default function ReviewsScreen() {
     setLoading(true);
     setFailed(false);
     setMoreFailed(false);
-    fetchReviews(id)
-      .then((page) => {
+    Promise.all([fetchReviews(id, undefined, token), readReportedReviews()])
+      .then(([page, reported]) => {
         if (request !== requestId.current) return;
         setSummary(page.summary);
-        setReviews(page.items);
+        setHiddenPeople(page.hiddenPeople ?? 0);
+        setReviews(page.items.filter((item) => !reported.includes(reviewKey(id, item.id))));
         setNext(page.next);
         setShown(0);
       })
@@ -102,17 +129,18 @@ export default function ReviewsScreen() {
       .finally(() => {
         if (request === requestId.current) setLoading(false);
       });
-  }, [id, attempt]);
+  }, [id, attempt, token]);
 
   function loadMore() {
     if (loading || next === null) return;
     const request = ++requestId.current;
     setLoading(true);
     setMoreFailed(false);
-    fetchReviews(id, next)
-      .then((page) => {
+    Promise.all([fetchReviews(id, next, token), readReportedReviews()])
+      .then(([page, reported]) => {
         if (request !== requestId.current) return;
-        setReviews((had) => [...had, ...page.items.filter((item) => !had.some((s) => s.id === item.id))]);
+        const items = page.items.filter((item) => !reported.includes(reviewKey(id, item.id)));
+        setReviews((had) => [...had, ...items.filter((item) => !had.some((s) => s.id === item.id))]);
         setNext(page.next);
       })
       .catch(() => {
@@ -123,11 +151,46 @@ export default function ReviewsScreen() {
       });
   }
 
-  // The next 20 come in before the last cards are reached.
+  // The next 20 come in before the last cards are reached, also when every review so far was
+  // reported on this phone. After a failure, "Try again" loads them.
   useEffect(() => {
-    if (reviews.length > 0 && shown >= reviews.length - LOAD_AHEAD) loadMore();
+    if (!moreFailed && shown >= reviews.length - LOAD_AHEAD) loadMore();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [shown, reviews.length]);
+  }, [shown, reviews.length, next, loading]);
+
+  async function sendReport(review: Review, reason: ReviewReason, hidePerson: boolean) {
+    personHidden.current = false;
+    const answer = await reportReview(id, review.id, reason, hidePerson, token);
+    personHidden.current = answer.personHidden;
+    await rememberReportedReview(reviewKey(id, review.id));
+  }
+
+  function closeReport(review: Review, sent: boolean) {
+    setReporting(null);
+    if (!sent) return;
+    if (personHidden.current) {
+      setAttempt((n) => n + 1);
+      return;
+    }
+    const left = reviews.filter((item) => item.id !== review.id);
+    setReviews(left);
+    setShown((n) => Math.max(0, Math.min(n, left.length - 1)));
+  }
+
+  function showPeopleAgain() {
+    if (!token) return;
+    showHiddenPeople(token)
+      .then(() => setAttempt((n) => n + 1))
+      .catch(() => Alert.alert(t('errorTitle'), t('reportFailed')));
+  }
+
+  const hiddenNote = hiddenPeople > 0 && token !== undefined && (
+    <Pressable onPress={showPeopleAgain} accessibilityRole="button" hitSlop={8}>
+      <Text style={[styles.hiddenNote, { color: colors.tint }]}>
+        {t('hiddenPeople').replace('{n}', String(hiddenPeople))}
+      </Text>
+    </Pressable>
+  );
 
   // Before the new top card is drawn: put it where it starts, then bring it in.
   useLayoutEffect(() => {
@@ -207,15 +270,18 @@ export default function ReviewsScreen() {
   if (reviews.length === 0) {
     return (
       <View style={[styles.screen, { backgroundColor: colors.background, paddingTop: GUTTER + top }]}>
-        {loading ? (
+        {loading || (next !== null && !moreFailed && !failed) ? (
           <View style={styles.skeleton}>
             <SkeletonBlock width="100%" height={110} radius={16} />
             <SkeletonBlock width="100%" height={cardHeight} radius={22} />
           </View>
-        ) : failed ? (
+        ) : failed || moreFailed ? (
           <ErrorState onRetry={() => setAttempt((n) => n + 1)} />
         ) : (
-          <EmptyState icon="star-outline" title={t('noReviews')} hint={t('noReviewsHint')} />
+          <>
+            <EmptyState icon="star-outline" title={t('noReviews')} hint={t('noReviewsHint')} />
+            {hiddenNote}
+          </>
         )}
       </View>
     );
@@ -267,7 +333,11 @@ export default function ReviewsScreen() {
                 importantForAccessibility={isTop ? 'auto' : 'no-hide-descendants'}
                 accessibilityElementsHidden={!isTop}
                 style={[styles.cardBox, { width: cardWidth, height: cardHeight }, style]}>
-                <ReviewCard review={review} onPhoto={() => review.photoUrl && setViewing(review.photoUrl)} />
+                <ReviewCard
+                  review={review}
+                  onPhoto={() => review.photoUrl && setViewing(review.photoUrl)}
+                  onReport={() => setReporting(review)}
+                />
               </Animated.View>
             );
           })
@@ -290,14 +360,33 @@ export default function ReviewsScreen() {
         <RoundButton icon="chevron-forward" label={t('nextReview')} disabled={!canGo(true)} onPress={() => go(true)} />
       </View>
       <Text style={[styles.swipeHint, { color: colors.muted }]}>{t('swipeReviews')}</Text>
+      {hiddenNote}
 
       {viewing && <PhotoViewer photos={[viewing]} startIndex={0} onClose={() => setViewing(null)} />}
+      {reporting && (
+        <ReportSheet
+          title="reportReview"
+          hint="reportReviewHint"
+          reasons={REASONS}
+          canHidePerson={customer !== null && reporting.name !== null}
+          onSend={(reason, hidePerson) => sendReport(reporting, reason, hidePerson)}
+          onClose={(sent) => closeReport(reporting, sent)}
+        />
+      )}
     </ScrollView>
   );
 }
 
 // One review on its card: who, when, the stars, what they said, and their photo.
-function ReviewCard({ review, onPhoto }: { review: Review; onPhoto: () => void }) {
+function ReviewCard({
+  review,
+  onPhoto,
+  onReport,
+}: {
+  review: Review;
+  onPhoto: () => void;
+  onReport: () => void;
+}) {
   const { colors, language, t } = useSettings();
   const name = review.name ?? t('moodaCustomer');
   return (
@@ -315,6 +404,9 @@ function ReviewCard({ review, onPhoto }: { review: Review; onPhoto: () => void }
           </Text>
         </View>
         <Stars stars={review.stars} />
+        <Pressable onPress={onReport} hitSlop={12} accessibilityRole="button" accessibilityLabel={t('reportReview')}>
+          <Ionicons name="flag-outline" size={18} color={colors.muted} />
+        </Pressable>
       </View>
       {review.comment !== '' && (
         <ScrollView style={styles.commentBox} nestedScrollEnabled showsVerticalScrollIndicator={false}>
@@ -538,6 +630,11 @@ const styles = StyleSheet.create({
     fontSize: 13,
     textAlign: 'center',
     marginTop: -8,
+  },
+  hiddenNote: {
+    fontSize: 13,
+    fontWeight: '600',
+    textAlign: 'center',
   },
   summary: {
     flexDirection: 'row',

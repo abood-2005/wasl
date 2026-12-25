@@ -10,6 +10,18 @@ const day = (iso) =>
       })
     : "—";
 
+// Why customers report (backend/content_reports.py).
+const REASONS = {
+  offensive: "Offensive",
+  photo: "Unsuitable photo",
+  private: "Private information",
+  spam: "Spam or fake",
+  unsafe: "Dangerous",
+  wrong: "Wrong",
+  other: "Something else"
+};
+const reasonName = (reason) => REASONS[reason] ?? reason;
+
 function cell(row, text) {
   const element = row.insertCell();
   element.textContent = text;
@@ -38,6 +50,8 @@ export class CommentsView {
     this.nextOffset = null;
     this.loaded = false;
     this.photoUrls = [];
+    this.answersBody = panel.querySelector("#answer-reports-body");
+    this.answersMessage = panel.querySelector("#answer-reports-message");
 
     this.form.addEventListener("submit", (event) => {
       event.preventDefault();
@@ -49,6 +63,7 @@ export class CommentsView {
 
   open() {
     if (!this.loaded) this.load();
+    this.loadAnswers();
   }
 
   async load({ append = false } = {}) {
@@ -112,8 +127,82 @@ export class CommentsView {
         element.addEventListener("click", () => this.toggle(item, part, element));
         box.append(element);
       };
+      const reports = Object.entries(item.reports ?? {});
+      if (reports.length) {
+        const note = document.createElement("p");
+        note.className = "product-browse-hidden";
+        const reasons = reports.map(([reason, count]) => `${reasonName(reason)} (${count})`);
+        note.textContent = `Reported: ${reasons.join(", ")}`;
+        box.append(note);
+      }
       if (item.comment) button("comment", item.hidden);
       if (item.photo) button("photo", item.photo.hidden);
+      if (reports.length) {
+        const done = document.createElement("button");
+        done.type = "button";
+        done.className = "table-action";
+        done.textContent = "Done with report";
+        done.addEventListener("click", () => this.closeReports(item, done));
+        box.append(done);
+      }
+    }
+  }
+
+  // The review was looked at: it leaves the "Reported" list, hidden or not.
+  async closeReports(item, button) {
+    button.disabled = true;
+    this.message.textContent = "Saving...";
+    try {
+      await apiRequest("/api/admin/rating-comments/close-reports", {
+        method: "POST",
+        body: { storeId: item.storeId, reference: item.reference }
+      });
+      await this.load();
+      this.message.textContent = "Report closed.";
+    } catch (error) {
+      this.message.textContent = error.message || "Could not save.";
+      button.disabled = false;
+    }
+  }
+
+  async loadAnswers() {
+    this.answersMessage.textContent = "Loading...";
+    try {
+      const result = await apiRequest("/api/admin/answer-reports");
+      if (!Array.isArray(result?.items)) throw new Error("Invalid reports response.");
+      this.answersBody.replaceChildren();
+      for (const report of result.items) {
+        const row = this.answersBody.insertRow();
+        cell(row, day(report.at));
+        cell(row, reasonName(report.reason));
+        for (const text of [report.question || "—", report.answer]) {
+          const words = cell(row, text);
+          words.dir = "auto";
+          words.className = "comment-text";
+        }
+        const done = document.createElement("button");
+        done.type = "button";
+        done.className = "table-action";
+        done.textContent = "Done";
+        done.addEventListener("click", () => this.closeAnswer(report, done));
+        row.insertCell().append(done);
+      }
+      this.answersMessage.textContent = result.items.length
+        ? `${result.items.length} to look at.`
+        : "No reported answers.";
+    } catch (error) {
+      this.answersMessage.textContent = error.message || "Could not load the reported answers.";
+    }
+  }
+
+  async closeAnswer(report, button) {
+    button.disabled = true;
+    try {
+      await apiRequest(`/api/admin/answer-reports/${report.id}/close`, { method: "POST" });
+      await this.loadAnswers();
+    } catch (error) {
+      this.answersMessage.textContent = error.message || "Could not save.";
+      button.disabled = false;
     }
   }
 

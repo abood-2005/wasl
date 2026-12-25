@@ -16,13 +16,16 @@ backend/customer_orders.py); the comment, the photo and the name are read from t
 a comment or photo the admin site hid, or a photo its customer deleted, is gone at once.
 Names: "Ali K." (first name and the first letter of the next), never the full name or the
 phone; a customer who deleted their account shows as no name ("Mooda customer" in the app).
+A signed-in customer doesn't get the reviews of people they hid (backend/content_reports.py);
+the first page says how many people that is (`hiddenPeople`).
 """
 
 from datetime import datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Header, HTTPException, Query
+from fastapi import APIRouter, Depends, Header, HTTPException, Query
 
+from backend.customer_push import optional_customer
 from backend.database import open_database
 from backend.store_helpers import photo_response
 
@@ -99,6 +102,7 @@ def review_json(product_id: str, row) -> dict:
 def list_reviews(
     product_id: str,
     after: Annotated[str | None, Query(max_length=100)] = None,
+    customer: Annotated[dict | None, Depends(optional_customer)] = None,
 ):
     with open_database() as connection:
         with connection.cursor() as cursor:
@@ -110,6 +114,12 @@ def list_reviews(
                 # Keyset paging: the reviews after the last one shown, read from the index.
                 page_after = "AND (r.rated_at, r.order_reference) < (%s, %s)"
                 values += [rated_at, reference]
+            not_hidden = ""
+            if customer:
+                not_hidden = """AND NOT EXISTS (
+                    SELECT 1 FROM wasl_hidden_reviewers AS h
+                    WHERE h.customer_id = %s AND h.hidden_id = o.customer_id)"""
+                values.append(customer["id"])
             cursor.execute(
                 f"""
                 SELECT r.order_reference, r.stars, r.rated_at, o.data ->> 'customer',
@@ -121,6 +131,7 @@ def list_reviews(
                   ON o.store_id = r.store_id AND o.reference = r.order_reference
                 WHERE r.store_id = %s AND r.product_id = %s AND o.deleted_at IS NULL
                   {page_after}
+                  {not_hidden}
                 ORDER BY r.rated_at DESC, r.order_reference DESC
                 LIMIT %s
                 """,
@@ -128,6 +139,13 @@ def list_reviews(
             )
             rows = cursor.fetchall()
             summary = None
+            hidden_people = 0
+            if customer and not after:
+                cursor.execute(
+                    "SELECT count(*) FROM wasl_hidden_reviewers WHERE customer_id = %s",
+                    (customer["id"],),
+                )
+                hidden_people = cursor.fetchone()[0]
             if not after:
                 # From the index alone; like the product's stars, it counts every rating given.
                 cursor.execute(
@@ -154,6 +172,7 @@ def list_reviews(
     last = shown[-1] if shown else None
     return {
         "summary": summary,
+        "hiddenPeople": hidden_people,
         "items": [review_json(product_id, row) for row in shown],
         "next": f"{last[2].isoformat()}~{last[0]}" if last and len(rows) > PAGE else None,
     }

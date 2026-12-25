@@ -13,6 +13,7 @@ saved in wasl_security_alerts and emailed:
   (backend/customer_auth.py: someone may be asking for codes for many made-up numbers)
 - an admin deleting entries from the activity log (backend/admin_activity.py): the alert,
   which the admin site can't delete, is the record of what was removed
+- someone reporting a review or an assistant answer in the app (backend/content_reports.py)
 
 The same alert is not raised again within an hour, so a long attack sends a few emails,
 not hundreds, and at most SECURITY_ALERT_EMAILS_PER_HOUR (12) alert emails go out in an hour:
@@ -260,6 +261,24 @@ def note_activity_deleted(cursor, admin_email: str, rows: list) -> list:
         f"activity-deleted:{rows[0][0]}:{rows[-1][0]}:{len(rows)}",
         "Activity log entries deleted",
         details[:4000],
+    )
+    return alerts
+
+
+def note_report(cursor, what: str) -> list:
+    """Someone reported a review ("review") or an assistant answer ("answer") in the app: the
+    alert to send, at most one an hour for each, without what they or anyone else wrote."""
+    review = what == "review"
+    alerts: list = []
+    _raise_alert(
+        cursor,
+        alerts,
+        f"reported-{what}",
+        "Review reported" if review else "Assistant answer reported",
+        f"Someone reported {'a review' if review else 'an answer of the shopping assistant'} in "
+        "the app. Look at it on the admin site: Comments, "
+        f"{'Reported by customers' if review else 'Reported assistant answers'}. There may be "
+        "more than one: this alert is sent at most once an hour.",
     )
     return alerts
 

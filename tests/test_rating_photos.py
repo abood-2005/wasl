@@ -194,6 +194,7 @@ class AdminPhotoTests(unittest.TestCase):
         row = (
             "s1", "Rose", "ORD-3", "Ali", 4, "Nice", "2026-12-01T09:00:00+00:00",
             None, None, None, "abc123", AT, "Not the product", "a@b.c", "Red dress",
+            {"photo": 2},
         )  # fmt: skip
         database = PretendDatabase(rows=[row])
         with mock.patch.object(admin_rating_comments, "open_database", database.open):
@@ -203,6 +204,7 @@ class AdminPhotoTests(unittest.TestCase):
         self.assertEqual(item["photo"]["version"], "abc123")
         self.assertEqual(item["photo"]["hidden"]["reason"], "Not the product")
         self.assertEqual(item["photo"]["product"], "Red dress")
+        self.assertEqual(item["reports"], {"photo": 2})
         sql, _values = database.statements[0]
         self.assertIn("wasl_rating_photos WHERE hidden_at IS NOT NULL", sql)
 

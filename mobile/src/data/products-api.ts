@@ -250,14 +250,21 @@ export type Review = {
   ratedAt: string;
   photoUrl: string | null;
 };
-export type ReviewsPage = { summary: ReviewSummary | null; items: Review[]; next: string | null };
+export type ReviewsPage = {
+  summary: ReviewSummary | null;
+  items: Review[];
+  next: string | null;
+  // How many people's reviews this customer hid (data/reports-api.ts); on the first page.
+  hiddenPeople?: number;
+};
 
 // 20 at a time, newest first; `after` is the `next` of the page before. Only the first page
-// has the summary.
-export async function fetchReviews(productId: string, after?: string): Promise<ReviewsPage> {
+// has the summary. With the customer's `token`, without the reviews of people they hid.
+export async function fetchReviews(productId: string, after?: string, token?: string): Promise<ReviewsPage> {
   const page = await apiGet<ReviewsPage>(
     `/api/customer/products/${encodeURIComponent(productId)}/reviews`,
     after ? { after } : {},
+    token,
   );
   return { ...page, items: page.items.map((review) => ({ ...review, photoUrl: photoUrl(review.photoUrl) })) };
 }

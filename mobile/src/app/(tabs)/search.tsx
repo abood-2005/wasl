@@ -26,9 +26,11 @@ import ProductCard from '@/components/product-card';
 import StoreRow from '@/components/store-row';
 import { ApiError } from '@/data/api-client';
 import { searchByPhoto, useAssistantOn } from '@/data/assistant-api';
+import { openLegalPage } from '@/constants/legal';
 import { fetchStores } from '@/data/products-api';
 import type { ProductCardItem, Store } from '@/data/types';
 import type { StringKey } from '@/i18n/strings';
+import { useAiPermission } from '@/settings/ai-permission';
 import { useSettings } from '@/settings/settings-context';
 import { tapFeedback } from '@/utils/haptics';
 import { pickProductPhoto } from '@/utils/product-photo';
@@ -53,6 +55,7 @@ export default function SearchScreen() {
   const { width } = useWindowDimensions();
   const cardWidth = (width - GUTTER * 2 - GAP) / 2;
   const photoOn = useAssistantOn();
+  const { allowed, setAllowed } = useAiPermission(customer?.phone);
   const textAlign = 'left';
 
   const [text, setText] = useState('');
@@ -145,7 +148,8 @@ export default function SearchScreen() {
   }
 
   // The camera or the phone's photos (the web has no camera choice: it opens the file picker).
-  // Search by photo is for signed-in customers, like the assistant: it uses their daily photos.
+  // Search by photo is for signed-in customers, like the assistant: it uses their daily photos,
+  // and the photo is sent only once they allowed it (settings/ai-permission.ts).
   function askForPhoto() {
     if (!customer) {
       Alert.alert(t('assistantPhoto'), t('photoSearchSignIn'), [
@@ -154,6 +158,24 @@ export default function SearchScreen() {
       ]);
       return;
     }
+    if (!allowed) {
+      Alert.alert(t('aiPermissionTitle'), `${t('aiPermissionPhoto')}\n\n${t('aiPermissionChat')}\n\n${t('aiPermissionNever')}`, [
+        { text: t('aiPermissionNotNow'), style: 'cancel' },
+        { text: t('privacyPolicy'), onPress: () => openLegalPage('privacy', language) },
+        {
+          text: t('aiPermissionAllow'),
+          onPress: () => {
+            setAllowed(true);
+            choosePhoto();
+          },
+        },
+      ]);
+      return;
+    }
+    choosePhoto();
+  }
+
+  function choosePhoto() {
     if (photosLeft === 0) {
       setPhoto({ uri: '', products: [], searching: false, notice: 'assistantPhotoLimit' });
       return;

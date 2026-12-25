@@ -1,14 +1,16 @@
 """The admin Comments page: the customers' rating comments and photos of every store, and
 hiding an abusive one.
 
-GET  /api/admin/rating-comments?show=visible|hidden&q=&offset=
-                                   50 at a time, newest first (hidden: last hidden first).
+GET  /api/admin/rating-comments?show=visible|hidden|reported&q=&offset=
+                                   50 at a time, newest first (hidden: last hidden first;
+                                   reported: open reports from the app, last reported first).
                                    q: part of the comment or the store's name.
 GET  /api/admin/rating-comments/{store_id}/{reference}/photo   The photo, hidden or not.
 POST /api/admin/rating-comments/hide          {storeId, reference, reason}
 POST /api/admin/rating-comments/unhide        {storeId, reference}
 POST /api/admin/rating-comments/hide-photo    {storeId, reference, reason}
 POST /api/admin/rating-comments/unhide-photo  {storeId, reference}
+POST /api/admin/rating-comments/close-reports {storeId, reference}   Done with its reports.
 
 Hiding moves the comment off the order into wasl_hidden_rating_comments (migration 0041):
 the order keeps its stars, but its comment is empty, so neither the seller site (Ratings
@@ -26,7 +28,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, StringConstraints
 
-from backend.admin_activity import record_admin_activity
+from backend.admin_activity import record_admin_activity, record_mooda_activity
 from backend.auth import require_admin
 from backend.database import open_database
 from backend.observability import log_event
@@ -64,16 +66,22 @@ CHOSEN = {
         UNION
         SELECT store_id, order_reference FROM wasl_rating_photos WHERE hidden_at IS NOT NULL
     """,
+    # Reported in the app (backend/content_reports.py), and Mooda isn't done with it.
+    "reported": """
+        SELECT DISTINCT store_id, order_reference FROM wasl_review_reports
+        WHERE closed_at IS NULL
+    """,
 }
 ORDER = {
     "visible": "o.data #>> '{rating,ratedAt}' DESC NULLS LAST",
     "hidden": "greatest(h.hidden_at, ph.hidden_at) DESC",
+    "reported": "rep.last_at DESC",
 }
 
 
 @router.get("")
 def list_comments(
-    show: Literal["visible", "hidden"] = "visible",
+    show: Literal["visible", "hidden", "reported"] = "visible",
     q: Annotated[str, Query(max_length=60)] = "",
     offset: Annotated[int, Query(ge=0, le=100_000)] = 0,
     _admin: str = Depends(require_admin),
@@ -96,7 +104,8 @@ def list_comments(
                        ph.photo_version, ph.hidden_at, ph.hidden_reason, ph.hidden_by,
                        (SELECT line ->> 'name' FROM jsonb_array_elements(o.data -> 'lines') AS line
                         WHERE line ->> 'productId' = o.data #>> '{{rating,photoProduct}}'
-                        LIMIT 1)
+                        LIMIT 1),
+                       rep.reasons
                 FROM chosen AS c
                 JOIN wasl_stores AS s ON s.id = c.store_id
                 LEFT JOIN wasl_orders AS o
@@ -105,6 +114,14 @@ def list_comments(
                   ON h.store_id = c.store_id AND h.order_reference = c.reference
                 LEFT JOIN wasl_rating_photos AS ph
                   ON ph.store_id = c.store_id AND ph.order_reference = c.reference
+                LEFT JOIN LATERAL (
+                    SELECT jsonb_object_agg(g.reason, g.n) AS reasons, max(g.last_at) AS last_at
+                    FROM (SELECT reason, count(*) AS n, max(at) AS last_at
+                          FROM wasl_review_reports
+                          WHERE store_id = c.store_id AND order_reference = c.reference
+                            AND closed_at IS NULL
+                          GROUP BY reason) AS g
+                ) AS rep ON true
                 WHERE (%(q)s = ''
                        OR coalesce(h.comment, o.data #>> '{{rating,comment}}', '') ILIKE %(text)s
                        OR s.name ILIKE %(text)s)
@@ -135,6 +152,8 @@ def list_comments(
                 if photo_version
                 else None
             ),
+            # Open reports from the app, by reason: {"spam": 2}.
+            "reports": reports or {},
         }
         for (
             store_id,
@@ -152,6 +171,7 @@ def list_comments(
             photo_reason,
             photo_hidden_by,
             photo_product,
+            reports,
         ) in rows[:PAGE]
     ]
     return {"items": items, "nextOffset": offset + PAGE if len(rows) > PAGE else None}
@@ -374,3 +394,26 @@ def unhide_photo(request: UnhideRequest, admin: str = Depends(require_admin)):
         reference=request.reference,
     )
     return {"hidden": False}
+
+
+@router.post("/close-reports")
+def close_reports(request: UnhideRequest, admin: str = Depends(require_admin)):
+    """The admin looked at a reported review (and hid it, or left it)."""
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                UPDATE wasl_review_reports SET closed_at = now(), closed_by = %s
+                WHERE store_id = %s AND order_reference = %s AND closed_at IS NULL
+                RETURNING id
+                """,
+                (admin, request.storeId, request.reference),
+            )
+            closed = len(cursor.fetchall())
+            if not closed:
+                raise HTTPException(status_code=409, detail="It has no open reports.")
+            # Mooda's own log: the store isn't told that its review was reported.
+            record_mooda_activity(
+                cursor, admin, "Review reports closed", f"{request.reference}: {closed}"
+            )
+    return {"closed": closed}

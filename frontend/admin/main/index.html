@@ -1214,6 +1214,7 @@
               <select name="show" class="role-select">
                 <option value="visible">Shown comments and photos</option>
                 <option value="hidden">Hidden comments and photos</option>
+                <option value="reported">Reported by customers</option>
               </select></label
             >
             <button class="table-action" type="submit">Search</button>
@@ -1239,6 +1240,26 @@
           <button id="comment-browse-more" class="table-action" type="button" hidden>
             Show more
           </button>
+
+          <h3>Reported assistant answers</h3>
+          <p>
+            Answers of the shopping assistant that customers reported in the app. Kept for 90 days.
+          </p>
+          <p id="answer-reports-message" role="status" aria-live="polite"></p>
+          <div class="table-scroll">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th scope="col">Reported</th>
+                  <th scope="col">Why</th>
+                  <th scope="col">Customer asked</th>
+                  <th scope="col">Assistant answered</th>
+                  <th scope="col">Mooda</th>
+                </tr>
+              </thead>
+              <tbody id="answer-reports-body"></tbody>
+            </table>
+          </div>
         </section>
 
         <section data-view="announcements" class="announcements-page" hidden>

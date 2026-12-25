@@ -159,6 +159,8 @@ def client() -> anthropic.Anthropic:
         return _client
 
 
+# The same as KEEP_DAYS in backend/content_reports.py (a test checks that).
+REPORTS_KEPT_DAYS = 90
 _last_cleanup: datetime.date | None = None
 
 
@@ -169,6 +171,12 @@ def forget_old_days(cursor) -> None:
     if _last_cleanup == today:
         return
     _last_cleanup = today
+    # Reported answers and reviews too (backend/content_reports.py), also when no new report comes.
+    for table in ("wasl_answer_reports", "wasl_review_reports"):
+        cursor.execute(
+            f"DELETE FROM {table} WHERE at < now() - make_interval(days => %s)",
+            (REPORTS_KEPT_DAYS,),
+        )
     cursor.execute(
         f"DELETE FROM wasl_ai_usage WHERE day < {TODAY} - %s::int",
         (KEEP_DAYS,),
