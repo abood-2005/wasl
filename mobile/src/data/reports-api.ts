@@ -44,13 +44,13 @@ export async function reportAnswer(
   });
 }
 
-// The reviews reported on this phone: not shown on it again, while Mooda looks at them.
-const REPORTED_KEY = 'mooda.reportedReviews';
+// The reviews this phone's customer chose to hide after reporting them.
+const HIDDEN_KEY = 'mooda.hiddenReviews';
 const KEPT = 300;
 
-export async function readReportedReviews(): Promise<string[]> {
+export async function readHiddenReviews(): Promise<string[]> {
   try {
-    const saved: unknown = JSON.parse((await AsyncStorage.getItem(REPORTED_KEY)) ?? '[]');
+    const saved: unknown = JSON.parse((await AsyncStorage.getItem(HIDDEN_KEY)) ?? '[]');
     return Array.isArray(saved) ? saved.filter((key): key is string => typeof key === 'string') : [];
   } catch {
     return [];
@@ -61,8 +61,8 @@ export function reviewKey(productId: string, reviewId: string): string {
   return `${productId}/${reviewId}`;
 }
 
-export async function rememberReportedReview(key: string): Promise<void> {
-  const saved = await readReportedReviews();
+export async function rememberHiddenReview(key: string): Promise<void> {
+  const saved = await readHiddenReviews();
   if (saved.includes(key)) return;
-  await AsyncStorage.setItem(REPORTED_KEY, JSON.stringify([...saved, key].slice(-KEPT))).catch(() => {});
+  await AsyncStorage.setItem(HIDDEN_KEY, JSON.stringify([...saved, key].slice(-KEPT))).catch(() => {});
 }

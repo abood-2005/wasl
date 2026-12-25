@@ -28,8 +28,8 @@ import { SkeletonBlock } from '@/components/skeleton';
 import { SOFT_SHADOW } from '@/constants/colors';
 import { fetchReviews, type Review, type ReviewSummary } from '@/data/products-api';
 import {
-  readReportedReviews,
-  rememberReportedReview,
+  readHiddenReviews,
+  rememberHiddenReview,
   reportReview,
   reviewKey,
   showHiddenPeople,
@@ -61,7 +61,7 @@ const REASONS: { value: ReviewReason; label: StringKey }[] = [
 // A product's reviews ("Open reviews" on its page): the summary at the top, then the reviews
 // as a stack of cards, newest on top. Swipe the top card away for the next one, or the other
 // way to bring the last one back; the arrows under the stack do the same. The flag on a card
-// reports it to Mooda: it is then not shown on this phone any more.
+// reports it to Mooda, then asks whether to hide it on this phone.
 export default function ReviewsScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { customer } = useAuth();
@@ -114,12 +114,12 @@ export default function ReviewsScreen() {
     setLoading(true);
     setFailed(false);
     setMoreFailed(false);
-    Promise.all([fetchReviews(id, undefined, token), readReportedReviews()])
-      .then(([page, reported]) => {
+    Promise.all([fetchReviews(id, undefined, token), readHiddenReviews()])
+      .then(([page, hidden]) => {
         if (request !== requestId.current) return;
         setSummary(page.summary);
         setHiddenPeople(page.hiddenPeople ?? 0);
-        setReviews(page.items.filter((item) => !reported.includes(reviewKey(id, item.id))));
+        setReviews(page.items.filter((item) => !hidden.includes(reviewKey(id, item.id))));
         setNext(page.next);
         setShown(0);
       })
@@ -136,10 +136,10 @@ export default function ReviewsScreen() {
     const request = ++requestId.current;
     setLoading(true);
     setMoreFailed(false);
-    Promise.all([fetchReviews(id, next, token), readReportedReviews()])
-      .then(([page, reported]) => {
+    Promise.all([fetchReviews(id, next, token), readHiddenReviews()])
+      .then(([page, hidden]) => {
         if (request !== requestId.current) return;
-        const items = page.items.filter((item) => !reported.includes(reviewKey(id, item.id)));
+        const items = page.items.filter((item) => !hidden.includes(reviewKey(id, item.id)));
         setReviews((had) => [...had, ...items.filter((item) => !had.some((s) => s.id === item.id))]);
         setNext(page.next);
       })
@@ -152,7 +152,7 @@ export default function ReviewsScreen() {
   }
 
   // The next 20 come in before the last cards are reached, also when every review so far was
-  // reported on this phone. After a failure, "Try again" loads them.
+  // hidden on this phone. After a failure, "Try again" loads them.
   useEffect(() => {
     if (!moreFailed && shown >= reviews.length - LOAD_AHEAD) loadMore();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -162,16 +162,19 @@ export default function ReviewsScreen() {
     personHidden.current = false;
     const answer = await reportReview(id, review.id, reason, hidePerson, token);
     personHidden.current = answer.personHidden;
-    await rememberReportedReview(reviewKey(id, review.id));
+    // Hiding the person hides this review too, so there is nothing left to ask.
+    return !answer.personHidden;
   }
 
-  function closeReport(review: Review, sent: boolean) {
+  function closeReport(review: Review, sent: boolean, hide: boolean) {
     setReporting(null);
     if (!sent) return;
     if (personHidden.current) {
       setAttempt((n) => n + 1);
       return;
     }
+    if (!hide) return;
+    rememberHiddenReview(reviewKey(id, review.id));
     const left = reviews.filter((item) => item.id !== review.id);
     setReviews(left);
     setShown((n) => Math.max(0, Math.min(n, left.length - 1)));
@@ -370,7 +373,7 @@ export default function ReviewsScreen() {
           reasons={REASONS}
           canHidePerson={customer !== null && reporting.name !== null}
           onSend={(reason, hidePerson) => sendReport(reporting, reason, hidePerson)}
-          onClose={(sent) => closeReport(reporting, sent)}
+          onClose={(sent, hide) => closeReport(reporting, sent, hide)}
         />
       )}
     </ScrollView>

@@ -14,10 +14,10 @@ type Props<Reason extends string> = {
   reasons: { value: Reason; label: StringKey }[];
   // Offers "Don't show me this person's reviews".
   canHidePerson?: boolean;
-  // Sends the report; the sheet says so when it fails.
-  onSend: (reason: Reason, hidePerson: boolean) => Promise<void>;
-  // `sent`: closed after the report was sent.
-  onClose: (sent: boolean) => void;
+  // Sends the report; the sheet says so when it fails. True: then ask "Hide this review?".
+  onSend: (reason: Reason, hidePerson: boolean) => Promise<boolean | void>;
+  // `sent`: closed after the report was sent. `hide`: the customer chose to hide it.
+  onClose: (sent: boolean, hide: boolean) => void;
 };
 
 // Reporting a review or an answer of the assistant: why, then Send. Shown only while open.
@@ -33,23 +33,24 @@ export default function ReportSheet<Reason extends string>({
   const insets = useSafeAreaInsets();
   const [reason, setReason] = useState<Reason | null>(null);
   const [hidePerson, setHidePerson] = useState(false);
-  const [state, setState] = useState<'choosing' | 'sending' | 'failed' | 'sent'>('choosing');
+  const [state, setState] = useState<'choosing' | 'sending' | 'failed' | 'asking' | 'sent'>('choosing');
   const canSend = reason !== null && state !== 'sending';
 
   async function send() {
     if (reason === null || state === 'sending') return;
     setState('sending');
     try {
-      await onSend(reason, hidePerson);
-      setState('sent');
+      const ask = await onSend(reason, hidePerson);
+      setState(ask ? 'asking' : 'sent');
     } catch {
       setState('failed');
     }
   }
 
   // Not while sending, so the page knows whether it was sent.
+  const done = state === 'sent' || state === 'asking';
   const close = () => {
-    if (state !== 'sending') onClose(state === 'sent');
+    if (state !== 'sending') onClose(done, false);
   };
 
   return (
@@ -72,11 +73,11 @@ export default function ReportSheet<Reason extends string>({
           </Pressable>
         </View>
 
-        {state === 'sent' ? (
+        {done ? (
           <View style={styles.sent} accessibilityLiveRegion="polite">
             <Ionicons name="checkmark-circle" size={48} color={colors.tint} />
             <Text style={[styles.sentTitle, { color: colors.text }]}>{t('reportSent')}</Text>
-            <Text style={[styles.sentText, { color: colors.muted }]}>{t('reportSentHint')}</Text>
+            <Text style={[styles.sentText, { color: colors.muted }]}>{t(state === 'asking' ? 'hideReview' : 'reportSentHint')}</Text>
           </View>
         ) : (
           <ScrollView contentContainerStyle={styles.body}>
@@ -126,7 +127,22 @@ export default function ReportSheet<Reason extends string>({
         )}
 
         <View style={styles.footer}>
-          {state === 'sent' ? (
+          {state === 'asking' ? (
+            <View style={styles.choice}>
+              <Pressable
+                onPress={close}
+                accessibilityRole="button"
+                style={[styles.button, styles.half, { backgroundColor: colors.surface }]}>
+                <Text style={[styles.buttonText, { color: colors.text }]}>{t('hideReviewNo')}</Text>
+              </Pressable>
+              <Pressable
+                onPress={() => onClose(true, true)}
+                accessibilityRole="button"
+                style={[styles.button, styles.half, { backgroundColor: colors.tint }]}>
+                <Text style={styles.buttonText}>{t('hideReviewYes')}</Text>
+              </Pressable>
+            </View>
+          ) : state === 'sent' ? (
             <Pressable
               onPress={close}
               accessibilityRole="button"
@@ -223,6 +239,13 @@ const styles = StyleSheet.create({
   footer: {
     paddingHorizontal: 16,
     paddingTop: 8,
+  },
+  choice: {
+    flexDirection: 'row',
+    gap: 12,
+  },
+  half: {
+    flex: 1,
   },
   button: {
     alignItems: 'center',
