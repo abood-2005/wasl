@@ -1,6 +1,7 @@
 import os
 from contextlib import asynccontextmanager
 
+import psycopg
 from fastapi import FastAPI, HTTPException, Request, status
 from fastapi.exception_handlers import (
     http_exception_handler,
@@ -8,7 +9,7 @@ from fastapi.exception_handlers import (
 )
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import PlainTextResponse
+from fastapi.responses import JSONResponse, PlainTextResponse
 
 from backend.admin_activity import router as admin_activity_router
 from backend.admin_analytics import router as admin_analytics_router
@@ -184,7 +185,29 @@ async def log_invalid_request(request: Request, error: RequestValidationError):
     """Which fields were wrong (never the values sent, which may be personal)."""
     fields = ", ".join(".".join(str(part) for part in item["loc"]) for item in error.errors())
     log_context(errorCode="invalid_request", reason=fields[:160])
-    return await request_validation_exception_handler(request, error)
+    try:
+        return await request_validation_exception_handler(request, error)
+    except UnicodeEncodeError:
+        # Half an emoji: the usual answer repeats the text sent, which can't be written.
+        return unreadable_text()
+
+
+UNREADABLE_TEXT = "The text has a character that can't be used. Remove it and try again."
+
+
+def unreadable_text() -> JSONResponse:
+    return JSONResponse({"detail": UNREADABLE_TEXT}, status_code=422)
+
+
+@app.exception_handler(psycopg.DataError)
+async def refuse_zero_character(request: Request, error: psycopg.DataError):
+    """PostgreSQL can't keep a zero character (NUL) in text: psycopg refuses one in a value,
+    and Postgres one inside JSON. Any other data error is a mistake of ours: still a 500."""
+    in_json = isinstance(error, psycopg.errors.UntranslatableCharacter)
+    if not in_json and "NUL (0x00)" not in str(error):
+        raise error
+    log_context(errorCode="unreadable_text")
+    return unreadable_text()
 
 
 # The only websites a browser lets call the API. To try a local copy of a site against

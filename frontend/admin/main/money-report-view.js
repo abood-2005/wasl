@@ -55,11 +55,15 @@ export function periodName(key) {
 
 // One CSV field: quoted when it holds a comma, quote or line break. Text Excel would run as a
 // formula (a seller's product or store name starting with =, +, -, @, a tab or a line break,
-// such as =HYPERLINK(...)) gets a ' in front, so Excel shows it as plain text. Numbers stay
-// numbers.
+// such as =HYPERLINK(...)) gets a ' in front, so Excel shows it as plain text. The same after a
+// semicolon, tab or line break inside the text: Excel in Arabic (Iraq) separates columns with
+// semicolons, so "Shirt;=1+1" would be two cells there. Numbers stay numbers.
 export function csvField(value) {
   let text = String(value ?? "");
-  if (typeof value === "string" && /^[=+\-@\t\r\n]/.test(text)) text = `'${text}`;
+  if (typeof value === "string") {
+    text = text.replace(/(^|[;\t\r\n])([\s"]*)(?=[=+\-@])/g, "$1$2'");
+    if (/^[\t\r\n]/.test(text)) text = `'${text}`;
+  }
   return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
