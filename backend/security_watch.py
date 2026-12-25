@@ -208,8 +208,9 @@ def note_account_blocked(cursor, email: str, ip: str, country: str | None) -> li
         f"blocked:{email}",
         "Seller account blocked",
         f"{plain(email)} ({plain(stores, 300)}) was blocked after 6 wrong passwords, the last from "
-        f"{where(ip, country)}. An Owner or Admin of the store, or you on the Security page, "
-        "can unblock it.",
+        f"{where(ip, country)}. Whoever is already signed in stays signed in, and addresses it "
+        "signed in from before still work. An Owner or Admin of the store, or you on the "
+        "Security page, can unblock it.",
     )
     return alerts
 

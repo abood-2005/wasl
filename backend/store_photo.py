@@ -55,7 +55,7 @@ async def update_store_photo(
                         AND a.email = %s
                         AND a.role IN ('Owner', 'Admin')
                         AND a.deleted_at IS NULL
-                        AND a.blocked = false
+                        AND (a.blocked = false OR a.blocked_reason = 'failed_sign_ins')
                         AND a.password_reset_required = false
                   )
                 RETURNING s.id

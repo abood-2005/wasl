@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends
 
 from backend.auth import require_admin
 from backend.database import open_database
-from backend.login_limits import IP_LIMIT, WINDOW_MINUTES, end_expired_blocks
+from backend.login_limits import IP_LIMIT, WINDOW_MINUTES, address_key, end_expired_blocks
 from backend.security_watch import email_configured
 
 router = APIRouter(
@@ -85,13 +85,14 @@ def read_security():
                 for id, at, title, details, emailed in cursor.fetchall()
             ]
 
-            cursor.execute(f"SELECT count(DISTINCT ip) FROM ({WAITING_SQL}) AS w", limits)
-            waiting_addresses = cursor.fetchone()[0]
+            cursor.execute(WAITING_SQL, limits)
+            waiting = set(cursor.fetchall())
+            waiting_addresses = len({ip for ip, _ in waiting})
 
             # Wrong sign-ins of the last 24 hours: one row per site, email typed and address.
             cursor.execute(
-                f"""
-                SELECT g.kind, g.email, g.ip, g.failures, g.last_at, (g.ip, g.kind) IN ({WAITING_SQL})
+                """
+                SELECT g.kind, g.email, g.ip, g.failures, g.last_at
                 FROM (
                     SELECT kind, email, ip, count(*) AS failures, max(at) AS last_at
                     FROM wasl_sign_ins
@@ -101,7 +102,7 @@ def read_security():
                 ORDER BY g.failures DESC, g.last_at DESC
                 LIMIT %(rows)s
                 """,
-                {**limits, "rows": ROWS},
+                {"rows": ROWS},
             )
             failed_sign_ins = [
                 {
@@ -110,9 +111,10 @@ def read_security():
                     "ip": ip,
                     "failures": failures,
                     "lastAt": _iso(last_at),
-                    "waiting": waiting,
+                    # The limits count an IPv6 address as its whole /64.
+                    "waiting": (address_key(ip), kind) in waiting,
                 }
-                for kind, email, ip, failures, last_at, waiting in cursor.fetchall()
+                for kind, email, ip, failures, last_at in cursor.fetchall()
             ]
 
             end_expired_blocks(cursor)

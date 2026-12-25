@@ -912,7 +912,8 @@ window.moodaArabic = {
     "Two-step sign-in is already on. Turn it off first.": "التحقق بخطوتين مفعّل مسبقاً. أوقفه أولاً.",
     "This account doesn't use two-step sign-in.": "هذا الحساب لا يستخدم التحقق بخطوتين.",
     "Start the setup again.": "ابدأ الإعداد من جديد.",
-    "Invalid email or password": "البريد الإلكتروني أو كلمة المرور غير صحيحة",
+    "Wrong email or password. After 6 wrong tries an account is blocked for 1 hour, even with the right password. Your store's Owner or Admin can unblock it now (an Owner: ask Mooda).":
+      "البريد الإلكتروني أو كلمة المرور غير صحيحة. بعد 6 محاولات خاطئة يُحظر الحساب لمدة ساعة، حتى مع كلمة المرور الصحيحة. يستطيع مالك المتجر أو المدير إلغاء الحظر الآن (المالك: تواصل مع مودة).",
     "This account is blocked for 1 hour after 6 wrong passwords. Try again later, or ask your store's Owner or Admin to unblock it now (an Owner: ask Mooda).":
       "هذا الحساب محظور لمدة ساعة بعد 6 كلمات مرور خاطئة. حاول لاحقاً، أو اطلب من مالك المتجر أو المدير إلغاء الحظر الآن (المالك: تواصل مع مودة).",
     "Current password is incorrect.": "كلمة المرور الحالية غير صحيحة.",

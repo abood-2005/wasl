@@ -430,13 +430,14 @@ def update_account(
                 """
                 UPDATE wasl_store_accounts
                 SET role = %s, blocked = %s,
-                    -- A block or unblock by Wasl replaces any automatic block.
+                    -- A block or unblock by Mooda replaces any automatic block, which would
+                    -- end by itself and leaves open sessions alone.
                     blocked_reason = CASE WHEN %s THEN NULL ELSE blocked_reason END
                 WHERE store_id = %s AND email = %s
                 """,
-                (new_role, new_blocked, new_blocked != old_blocked, store_id, saved_email),
+                (new_role, new_blocked, request.blocked is not None, store_id, saved_email),
             )
-            if new_blocked and not old_blocked:
+            if request.blocked:
                 # Signed out everywhere at once; unblocking doesn't bring the sessions back.
                 cursor.execute(
                     "DELETE FROM wasl_sessions"
@@ -624,6 +625,8 @@ def issue_store_temporary_password(
                 """,
                 (store_id, saved_email),
             )
+            # A new password: the wrong tries at the old one no longer count.
+            clear_store_failures(cursor, saved_email)
             record_admin_activity(
                 cursor,
                 store_id,

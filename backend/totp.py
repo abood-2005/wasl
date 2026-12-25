@@ -16,6 +16,8 @@ from urllib.parse import quote
 import qrcode
 import qrcode.image.svg
 
+from backend.digits import ascii_digits
+
 ISSUER = "Mooda Admin"
 STEP_SECONDS = 30
 DIGITS = 6
@@ -42,8 +44,8 @@ def matching_step(secret: str, code: str | None, last_step: int | None) -> int |
     Saving the returned step as the new last_step stops the same code from
     working twice.
     """
-    code = (code or "").replace(" ", "")
-    if len(code) != DIGITS or not code.isdigit():
+    code = ascii_digits(code or "").replace(" ", "")
+    if len(code) != DIGITS or not (code.isascii() and code.isdigit()):
         return None
     now = int(time.time()) // STEP_SECONDS
     for step in range(now - ALLOWED_DRIFT, now + ALLOWED_DRIFT + 1):

@@ -25,12 +25,10 @@ a script (backend/turnstile.py; the app shows GET /api/customer/auth/check).
 
 import hashlib
 import hmac
-import ipaddress
 import os
 import re
 import secrets
 import threading
-import unicodedata
 from contextlib import contextmanager
 from typing import Annotated, Literal
 from uuid import uuid4
@@ -40,6 +38,8 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
 from backend.database import open_database
+from backend.digits import ascii_digits
+from backend.login_limits import address_key as code_ip_key
 from backend.login_limits import client_ip
 from backend.observability import log_context, log_event
 from backend.otpiq import OtpiqError
@@ -86,11 +86,6 @@ WRONG_CODE = "The code is wrong or has expired. Ask for a new one."
 SIGN_IN_REQUIRED = "Sign in required."
 # Blocked on the admin site (backend/admin_customers.py), e.g. for fake orders.
 BLOCKED = "This number can't use Mooda. Contact support@mooda.company."
-
-
-def ascii_digits(text: str) -> str:
-    """Arabic-Indic and other digits as 0-9, so '٠٧٧٠…' is the same number as '0770…'."""
-    return "".join(str(unicodedata.decimal(c)) if c.isdecimal() else c for c in text)
 
 
 def iraqi_mobile(text: str) -> str:
@@ -230,18 +225,6 @@ class NameRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     name: CustomerName
-
-
-def code_ip_key(ip: str) -> str:
-    """The address the per-address code limit counts: an IPv6 address's /64 network,
-    since one home or phone gets a whole /64 and could change addresses within it."""
-    try:
-        address = ipaddress.ip_address(ip)
-    except ValueError:
-        return ip
-    if address.version == 6:
-        return str(ipaddress.ip_network(f"{address}/64", strict=False))
-    return str(address)
 
 
 def forget_old_codes(cursor) -> None:

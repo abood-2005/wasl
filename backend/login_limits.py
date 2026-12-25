@@ -1,14 +1,24 @@
 """Stop password guessing on the store and admin sign-in.
 
 Store sign-in: the STORE_BLOCK_AFTER-th wrong password for an email (since its
-last correct one, within a day) blocks every store account with that email
-until someone unblocks it (see backend/store_accounts.py and admin_stores.py).
+last correct one, within a day) blocks every store account with that email for
+BLOCK_MINUTES, or until someone unblocks it (see backend/store_accounts.py and
+admin_stores.py). While it is blocked its password isn't even checked, so an
+answer never tells someone guessing that they found it.
 
 Admin sign-in: ADMIN_EMAIL_LIMIT wrong passwords within WINDOW_MINUTES make
 that email wait instead, so the platform admins cannot be locked out for good.
 
+Someone who only knows an email must not be able to lock its owner out. So an
+address the account signed in from before (KEEP_DAYS of wasl_sign_ins) is not
+stopped by the two rules above: it has OWN_ADDRESS_LIMIT wrong tries of its own.
+And a block leaves the sessions already open alone (see auth.require_store).
+
 Both: IP_LIMIT wrong passwords from one internet address within WINDOW_MINUTES
-make that address wait.
+make that address wait. An IPv6 address counts as its whole /64 (address_key).
+
+Wrong passwords typed on a page of someone already signed in are counted apart
+('store_page'): the STORE_BLOCK_AFTER-th blocks the account and ends its sessions.
 """
 
 import ipaddress
@@ -22,13 +32,25 @@ STORE_BLOCK_AFTER = 6
 # Store sign-in failures: wrong passwords ('store') and wrong two-step codes ('store_code').
 # Both count towards the block and the address limit; a sign-in clears only the
 # passwords, and only a right code clears the codes (see auth.store_login).
-STORE_KINDS = ["store", "store_code"]
+SIGN_IN_KINDS = ["store", "store_code"]
+# Wrong passwords and codes on the pages of someone signed in (change password, two-step).
+PAGE_KIND = "store_page"
+STORE_KINDS = [*SIGN_IN_KINDS, PAGE_KIND]
 ADMIN_EMAIL_LIMIT = 6
+# Wrong tries for one email from an address it signed in from before: an hour for a store
+# account (as long as a block), WINDOW_MINUTES for an admin.
+OWN_ADDRESS_LIMIT = 6
 IP_LIMIT = 20
 WINDOW_MINUTES = 15
 
 # An account blocked for wrong passwords signs in again by itself after this long.
 BLOCK_MINUTES = 60
+# The one answer to a wrong password, an unknown email and a blocked account: it must not
+# show which of them it was.
+WRONG_SIGN_IN = (
+    "Wrong email or password. After 6 wrong tries an account is blocked for 1 hour, even with "
+    "the right password. Your store's Owner or Admin can unblock it now (an Owner: ask Mooda)."
+)
 BLOCKED_MESSAGE = (
     "This account is blocked for 1 hour after 6 wrong passwords. Try again later, "
     "or ask your store's Owner or Admin to unblock it now (an Owner: ask Mooda)."
@@ -81,6 +103,17 @@ def client_ip(request: Request) -> str:
     )
 
 
+def address_key(ip: str) -> str:
+    """The address the limits count: an IPv6 address's /64 network, since one home or phone
+    gets a whole /64 and could change addresses within it."""
+    address = _parse_ip(ip)
+    if address is None:
+        return ip
+    if address.version == 6:
+        return str(ipaddress.ip_network(f"{address}/64", strict=False))
+    return str(address)
+
+
 def client_country(request: Request) -> str | None:
     """The visitor's country ("IQ"), when Cloudflare says (its IP Geolocation setting adds the
     CF-IPCountry header); None otherwise.
@@ -109,45 +142,71 @@ def _too_many(seconds) -> HTTPException:
     )
 
 
-def refuse_if_limited(cursor, kind: str, email: str, ip: str) -> None:
-    """Raise 429 when this address (or, for admin sign-in, this email) must wait."""
+def signed_in_before(cursor, kind: str, email: str, ip: str) -> set[str | None]:
+    """The stores (for an admin: None) this email finished signing in to from this address."""
+    cursor.execute(
+        """
+        SELECT DISTINCT ip, store_id FROM wasl_sign_ins
+        WHERE kind = %s AND email = %s AND outcome = 'ok'
+        """,
+        (kind, email),
+    )
+    here = address_key(ip)
+    return {store_id for seen, store_id in cursor.fetchall() if address_key(seen) == here}
+
+
+def refuse_if_limited(cursor, kind: str, email: str, ip: str) -> set[str | None]:
+    """Raise 429 when this address (or, for admin sign-in, this email) must wait. Returns
+    signed_in_before(): not empty for an address of the account's own."""
+    known = signed_in_before(cursor, kind, email, ip)
     cursor.execute(
         """
         SELECT
-            count(*) FILTER (WHERE email = %(email)s),
-            extract(epoch FROM min(at) FILTER (WHERE email = %(email)s)
+            count(*) FILTER (WHERE email = %(email)s AND recent),
+            extract(epoch FROM min(at) FILTER (WHERE email = %(email)s AND recent)
                     + make_interval(mins => %(window)s) - now()),
-            count(*) FILTER (WHERE ip = %(ip)s),
-            extract(epoch FROM min(at) FILTER (WHERE ip = %(ip)s)
-                    + make_interval(mins => %(window)s) - now())
-        FROM wasl_login_failures
-        WHERE kind = ANY(%(kinds)s)
-          AND at > now() - make_interval(mins => %(window)s)
-          AND (email = %(email)s OR ip = %(ip)s)
+            count(*) FILTER (WHERE ip = %(ip)s AND recent),
+            extract(epoch FROM min(at) FILTER (WHERE ip = %(ip)s AND recent)
+                    + make_interval(mins => %(window)s) - now()),
+            count(*) FILTER (WHERE email = %(email)s AND ip = %(ip)s),
+            extract(epoch FROM min(at) FILTER (WHERE email = %(email)s AND ip = %(ip)s)
+                    + make_interval(mins => %(own_window)s) - now())
+        FROM (
+            SELECT email, ip, at, at > now() - make_interval(mins => %(window)s) AS recent
+            FROM wasl_login_failures
+            WHERE kind = ANY(%(kinds)s)
+              AND at > now() - make_interval(mins => %(own_window)s)
+              AND (email = %(email)s OR ip = %(ip)s)
+        ) AS failures
         """,
         {
             "kinds": STORE_KINDS if kind == "store" else [kind],
             "email": email,
-            "ip": ip,
+            "ip": address_key(ip),
             "window": WINDOW_MINUTES,
+            "own_window": BLOCK_MINUTES if kind == "store" else WINDOW_MINUTES,
         },
     )
-    email_count, email_wait, ip_count, ip_wait = cursor.fetchone()
+    email_count, email_wait, ip_count, ip_wait, own_count, own_wait = cursor.fetchone()
 
     waits = []
-    if kind == "admin" and email_count >= ADMIN_EMAIL_LIMIT:
+    if known:
+        if own_count >= OWN_ADDRESS_LIMIT:
+            waits.append(own_wait)
+    elif kind == "admin" and email_count >= ADMIN_EMAIL_LIMIT:
         waits.append(email_wait)
     if ip_count >= IP_LIMIT:
         waits.append(ip_wait)
     if waits:
         raise _too_many(max(waits))
+    return known
 
 
 def record_failure(cursor, kind: str, email: str, ip: str) -> None:
     """Save a wrong-password attempt. The caller's transaction must commit it."""
     cursor.execute(
         "INSERT INTO wasl_login_failures (kind, email, ip) VALUES (%s, %s, %s)",
-        (kind, email, ip),
+        (kind, email, address_key(ip)),
     )
     cursor.execute("DELETE FROM wasl_login_failures WHERE at < now() - interval '1 day'")
 
@@ -160,7 +219,7 @@ def clear_failures(cursor, kind: str, email: str) -> None:
 
 
 def clear_store_failures(cursor, email: str) -> None:
-    """Unblocking: both the wrong passwords and the wrong codes start again."""
+    """Unblocking, or a new temporary password: every count of wrong tries starts again."""
     cursor.execute(
         "DELETE FROM wasl_login_failures WHERE kind = ANY(%s) AND lower(email) = lower(%s)",
         (STORE_KINDS, email),
@@ -197,27 +256,31 @@ def end_expired_blocks(cursor, email: str | None = None) -> None:
         )
 
 
-def blocked_password_hashes(cursor, email: str) -> list[str]:
-    """The password hashes of this email's store accounts blocked by wrong passwords."""
+def is_blocked(cursor, email: str) -> bool:
+    """Whether wrong passwords blocked a store account with this email. Only for the Security
+    page: the answer to the sign-in must not show it."""
     cursor.execute(
         """
-        SELECT a.password_hash
+        SELECT 1
         FROM wasl_store_accounts AS a
         JOIN wasl_stores AS s ON s.id = a.store_id
         WHERE lower(a.email) = %s
           AND a.blocked AND a.blocked_reason = 'failed_sign_ins'
           AND a.deleted_at IS NULL AND s.deleted_at IS NULL
+        LIMIT 1
         """,
         (email,),
     )
-    return [row[0] for row in cursor.fetchall()]
+    return cursor.fetchone() is not None
 
 
-def block_if_too_many(cursor, email: str) -> bool:
-    """After a recorded store failure: block the email's accounts at the limit.
+def block_if_too_many(cursor, email: str, signed_in_store: str | None = None) -> bool:
+    """After a recorded store failure: block the email's accounts at the limit, and note it in
+    each store's activity log. Returns whether this one blocked them.
 
-    Returns whether accounts were blocked. Their sessions end, and each store's
-    activity log notes it.
+    At sign-in the sessions already open stay: whoever types wrong passwords there may be
+    someone else. signed_in_store: the failures were on a page of someone signed in to that
+    store, who may be holding a stolen session, so there the account's sessions end too.
     """
     # Imported here: admin_activity imports auth, which imports this module.
     from backend.admin_activity import record_activity
@@ -225,10 +288,10 @@ def block_if_too_many(cursor, email: str) -> bool:
     cursor.execute(
         """
         SELECT count(*) FROM wasl_login_failures
-        WHERE kind IN ('store', 'store_code') AND email = %s
+        WHERE kind = ANY(%s) AND email = %s
           AND at > now() - interval '1 day'
         """,
-        (email,),
+        ([PAGE_KIND] if signed_in_store else SIGN_IN_KINDS, email),
     )
     if cursor.fetchone()[0] < STORE_BLOCK_AFTER:
         return False
@@ -249,10 +312,6 @@ def block_if_too_many(cursor, email: str) -> bool:
     )
     blocked = cursor.fetchall()
     for store_id, saved_email in blocked:
-        cursor.execute(
-            "DELETE FROM wasl_sessions WHERE subject_type = 'store' AND store_id = %s AND email = %s",
-            (store_id, saved_email),
-        )
         record_activity(
             cursor,
             store_id,
@@ -261,4 +320,12 @@ def block_if_too_many(cursor, email: str) -> bool:
             f"{saved_email}: {STORE_BLOCK_AFTER} wrong passwords at sign-in.",
             actor_type="system",
         )
+    if signed_in_store:
+        # Also when it was blocked already.
+        cursor.execute(
+            "DELETE FROM wasl_sessions"
+            " WHERE subject_type = 'store' AND store_id = %s AND lower(email) = %s",
+            (signed_in_store, email),
+        )
+        return True
     return bool(blocked)

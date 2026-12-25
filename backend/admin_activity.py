@@ -1,10 +1,11 @@
 from datetime import datetime, timedelta
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field, StrictInt
 
 from backend.auth import require_admin
 from backend.database import open_database
+from backend.login_limits import client_ip, record_failure, refuse_if_limited
 from backend.observability import log_event
 from backend.security import verify_password
 from backend.security_watch import note_activity_deleted, send_alerts
@@ -135,24 +136,37 @@ def list_admin_activity(
     ]
 
 
+def check_admin_password(email: str, password: str, ip: str) -> None:
+    """403 when it isn't the signed-in admin's password. Wrong ones count like wrong sign-ins,
+    so a left-open session can't be used to guess."""
+    with open_database() as connection:
+        with connection.cursor() as cursor:
+            refuse_if_limited(cursor, "admin", email, ip)
+            cursor.execute(
+                "SELECT password_hash FROM wasl_platform_admins WHERE email = %s", (email,)
+            )
+            admin = cursor.fetchone()
+            password_ok = admin is not None and verify_password(password, admin[0])
+            if not password_ok:
+                # Saved when the block ends normally; the 403 is raised after.
+                record_failure(cursor, "admin", email, ip)
+    if not password_ok:
+        raise HTTPException(status_code=403, detail="Current admin password is incorrect.")
+
+
 @router.post("/activity/delete")
 def delete_admin_activity(
     request: DeleteActivityRequest,
+    http_request: Request,
     actor_email: str = Depends(require_admin),
 ):
     if len(set(request.ids)) != len(request.ids) or any(log_id <= 0 for log_id in request.ids):
         raise HTTPException(status_code=422, detail="Choose unique, valid log IDs.")
 
+    check_admin_password(actor_email, request.current_password, client_ip(http_request))
+
     with open_database() as connection:
         with connection.cursor() as cursor:
-            cursor.execute(
-                "SELECT password_hash FROM wasl_platform_admins WHERE email = %s",
-                (actor_email,),
-            )
-            admin = cursor.fetchone()
-            if admin is None or not verify_password(request.current_password, admin[0]):
-                raise HTTPException(status_code=403, detail="Current admin password is incorrect.")
-
             cursor.execute(
                 """
                 SELECT id, store_name, action, at

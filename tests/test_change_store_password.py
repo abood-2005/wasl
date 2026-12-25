@@ -1,5 +1,5 @@
 """A store user changes their own password: it signs them out everywhere, is noted in the
-activity log, and wrong current passwords count towards the block like wrong sign-ins."""
+activity log, and wrong current passwords are counted and block the account too."""
 
 import unittest
 from contextlib import contextmanager
@@ -78,8 +78,9 @@ class ChangeStorePasswordTests(unittest.TestCase):
         error = self.refused("not the password")
         self.assertEqual((error.status_code, error.detail), (403, "Current password is incorrect."))
         self.assertEqual(
-            auth.record_failure.call_args.args[1:], ("store", "seller@shop.iq", "1.2.3.4")
+            auth.record_failure.call_args.args[1:], ("store_page", "seller@shop.iq", "1.2.3.4")
         )
+        self.assertEqual(auth.block_if_too_many.call_args.args[1:], ("seller@shop.iq", "s1"))
         self.assertTrue(self.committed)
         self.assertEqual(self.changes(), [])
         self.noted.assert_not_called()

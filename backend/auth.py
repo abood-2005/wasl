@@ -9,12 +9,14 @@ from pydantic import BaseModel, Field
 from backend.database import limit_to_store, open_database
 from backend.login_limits import (
     BLOCKED_MESSAGE,
+    PAGE_KIND,
+    WRONG_SIGN_IN,
     block_if_too_many,
-    blocked_password_hashes,
     clear_failures,
     client_country,
     client_ip,
     end_expired_blocks,
+    is_blocked,
     record_failure,
     refuse_if_limited,
 )
@@ -191,7 +193,9 @@ def store_login(request: StoreLoginRequest, http_request: Request) -> StoreLogin
 
     with open_database() as connection:
         with connection.cursor() as cursor:
-            refuse_if_limited(cursor, "store", email, ip)
+            # The stores this address signed in to before: a block set off by someone else's
+            # wrong passwords doesn't stop it there (backend/login_limits.py).
+            known_stores = refuse_if_limited(cursor, "store", email, ip)
             end_expired_blocks(cursor, email)
             cursor.execute(
                 """
@@ -201,7 +205,10 @@ def store_login(request: StoreLoginRequest, http_request: Request) -> StoreLogin
                 WHERE lower(a.email) = %s
                   AND (%s::text IS NULL OR a.store_id = %s)
                   AND a.deleted_at IS NULL
-                  AND a.blocked = false
+                  AND (
+                       a.blocked = false
+                       OR (a.blocked_reason = 'failed_sign_ins' AND a.store_id = ANY(%s))
+                       )
                   AND s.deleted_at IS NULL
                   AND (
                        a.password_reset_required = false
@@ -209,18 +216,15 @@ def store_login(request: StoreLoginRequest, http_request: Request) -> StoreLogin
                        )
                 ORDER BY lower(s.name), a.store_id
                 """,
-                (email, request.store_id, request.store_id),
+                (email, request.store_id, request.store_id, [s for s in known_stores if s]),
             )
             candidates = cursor.fetchall()
-            # Blocked after wrong passwords: told only to someone who gives the account's
-            # right password. To anyone else it answers like a wrong password, so the
-            # answer never shows which emails have an account.
-            blocked = False
+            # A blocked account isn't among them and its password is not checked: the answer
+            # is the one for a wrong password whatever was typed, so it can't tell someone
+            # guessing that they found the password, or which emails have an account.
+            blocked = is_blocked(cursor, email)
             if not candidates:
-                blocked_hashes = blocked_password_hashes(cursor, email)
-                blocked = any(verify_password(request.password, saved) for saved in blocked_hashes)
-                if not blocked_hashes:
-                    verify_password(request.password, _unused_password_hash)
+                verify_password(request.password, _unused_password_hash)
 
             # Each store account has its own password, so only the stores where
             # this password is right count.
@@ -257,16 +261,19 @@ def store_login(request: StoreLoginRequest, http_request: Request) -> StoreLogin
                 code_ok = not request.code or step is not None
 
             newly_blocked = False
-            if (not matches or not code_ok) and not blocked:
+            if not matches or not code_ok:
                 # Saved when the block ends normally; the error is raised after.
                 record_failure(cursor, "store" if not matches else "store_code", email, ip)
-                blocked = newly_blocked = block_if_too_many(cursor, email)
+                # The account's own address only has to wait (refuse_if_limited).
+                if not known_stores:
+                    newly_blocked = block_if_too_many(cursor, email)
             elif len(matches) == 1 and not code_needed:
                 # Only a finished sign-in to one account clears the count, not the list
                 # of stores (no second factor checked yet). Wrong codes are counted apart
                 # and only a right code clears them, so a sign-in elsewhere can't reset
                 # code guessing.
                 clear_failures(cursor, "store", email)
+                clear_failures(cursor, PAGE_KIND, email)
                 if matches[0][3] is not None:
                     clear_failures(cursor, "store_code", email)
 
@@ -276,7 +283,7 @@ def store_login(request: StoreLoginRequest, http_request: Request) -> StoreLogin
 
             # For the admin Security page (nothing is noted while the seller picks a
             # store or is asked for the code).
-            if blocked and not newly_blocked:
+            if blocked and not matches and not known_stores:
                 outcome = "blocked"
             elif not matches:
                 outcome = "wrong_password"
@@ -293,16 +300,13 @@ def store_login(request: StoreLoginRequest, http_request: Request) -> StoreLogin
                 alerts += note_account_blocked(cursor, email, ip, country)
 
     send_alerts(alerts)
-    # Blocked by this wrong password: answered like any wrong password (see above).
-    if blocked and (matches or not newly_blocked):
+    # Blocked by this wrong code: the password was right, so this tells nothing new.
+    if newly_blocked and matches:
         log_event("sign_in_failed", "Seller sign-in refused", actor="seller", why="blocked")
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=BLOCKED_MESSAGE)
     if not matches:
         log_event("sign_in_failed", "Seller sign-in failed", actor="seller", why="password")
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid email or password",
-        )
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=WRONG_SIGN_IN)
     if len(matches) > 1:
         return StoreLoginResponse(
             stores=[
@@ -361,7 +365,9 @@ def require_store(
                   AND sessions.expires_at > now()
                   AND sessions.last_used_at > now() - make_interval(mins => %s)
                   AND a.deleted_at IS NULL
-                  AND a.blocked = false
+                  -- Wrong passwords at sign-in stop new sign-ins, not someone already in:
+                  -- anyone who knows the email can type them.
+                  AND (a.blocked = false OR a.blocked_reason = 'failed_sign_ins')
                   AND s.deleted_at IS NULL
                   AND (
                         a.password_reset_required = false
@@ -426,8 +432,8 @@ def change_store_password(
             )
             if not password_ok:
                 # Saved when the block ends normally; the error is raised after.
-                record_failure(cursor, "store", email, ip)
-                blocked = block_if_too_many(cursor, email)
+                record_failure(cursor, PAGE_KIND, email, ip)
+                blocked = block_if_too_many(cursor, email, identity["store_id"])
             elif verify_password(request.new_password, account[0]):
                 raise HTTPException(
                     status_code=400,
@@ -614,10 +620,15 @@ def require_admin(session: tuple[str, bool] = Depends(admin_session)) -> str:
 @router.post("/admin/password", status_code=status.HTTP_204_NO_CONTENT)
 def change_admin_password(
     request: ChangeAdminPasswordRequest,
+    http_request: Request,
     email: str = Depends(require_admin),
 ):
+    """Ends all the admin's sessions. Wrong current passwords count like wrong sign-ins, so a
+    left-open session can't be used to guess."""
+    ip = client_ip(http_request)
     with open_database() as connection:
         with connection.cursor() as cursor:
+            refuse_if_limited(cursor, "admin", email, ip)
             cursor.execute(
                 """
                 SELECT password_hash
@@ -629,29 +640,33 @@ def change_admin_password(
             )
             row = cursor.fetchone()
 
-            if row is None or not verify_password(request.current_password, row[0]):
-                raise HTTPException(status_code=403, detail="Current password is incorrect.")
-
-            if verify_password(request.new_password, row[0]):
+            password_ok = row is not None and verify_password(request.current_password, row[0])
+            if not password_ok:
+                # Saved when the block ends normally; the 403 is raised after.
+                record_failure(cursor, "admin", email, ip)
+            elif verify_password(request.new_password, row[0]):
                 raise HTTPException(status_code=400, detail="Choose a different password.")
+            else:
+                cursor.execute(
+                    "UPDATE wasl_platform_admins SET password_hash = %s WHERE email = %s",
+                    (hash_password(request.new_password), email),
+                )
+                cursor.execute(
+                    "DELETE FROM wasl_sessions WHERE subject_type = 'admin' AND email = %s",
+                    (email,),
+                )
+                # Here, not at the top: backend.admin_activity imports this module.
+                from backend.admin_activity import record_mooda_activity
 
-            cursor.execute(
-                "UPDATE wasl_platform_admins SET password_hash = %s WHERE email = %s",
-                (hash_password(request.new_password), email),
-            )
-            cursor.execute(
-                "DELETE FROM wasl_sessions WHERE subject_type = 'admin' AND email = %s",
-                (email,),
-            )
-            # Here, not at the top: backend.admin_activity imports this module.
-            from backend.admin_activity import record_mooda_activity
+                record_mooda_activity(
+                    cursor,
+                    email,
+                    "Admin password changed",
+                    f"For {email}; signed out everywhere",
+                )
 
-            record_mooda_activity(
-                cursor,
-                email,
-                "Admin password changed",
-                f"For {email}; signed out everywhere",
-            )
+    if not password_ok:
+        raise HTTPException(status_code=403, detail="Current password is incorrect.")
 
 
 @router.post("/admin/logout", status_code=status.HTTP_204_NO_CONTENT)

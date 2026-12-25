@@ -130,6 +130,8 @@ def issue_account_temporary_password(
                 """,
                 (identity["store_id"], saved_email),
             )
+            # A new password: the wrong tries at the old one no longer count.
+            clear_store_failures(cursor, saved_email)
             record_store_activity(
                 cursor,
                 identity,

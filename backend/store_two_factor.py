@@ -9,8 +9,8 @@ can't be turned off here, and accounts without it are sent to set it up when
 they sign in. Lost phone: the store's Owner or Admin, or Wasl, resets it from
 the accounts list (backend/store_accounts.py, admin_stores.py).
 
-Wrong passwords and codes here count like wrong sign-ins: the 6th blocks the
-email (backend/login_limits.py).
+Wrong passwords and codes here are counted too: the 6th blocks the email and
+ends the account's sessions (backend/login_limits.py).
 """
 
 import hashlib
@@ -23,6 +23,7 @@ from backend.auth import bearer, require_store
 from backend.database import open_database
 from backend.login_limits import (
     BLOCKED_MESSAGE,
+    PAGE_KIND,
     block_if_too_many,
     client_ip,
     record_failure,
@@ -91,8 +92,8 @@ def _locked_account(cursor, identity: dict):
 def _count_failure(cursor, identity: dict, ip: str) -> bool:
     """Record a wrong password or code; returns whether the email is now blocked."""
     email = identity["email"].lower()
-    record_failure(cursor, "store", email, ip)
-    return block_if_too_many(cursor, email)
+    record_failure(cursor, PAGE_KIND, email, ip)
+    return block_if_too_many(cursor, email, identity["store_id"])
 
 
 @router.get("")

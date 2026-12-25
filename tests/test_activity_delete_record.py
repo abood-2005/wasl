@@ -52,11 +52,15 @@ def delete(database, ids, password_ok=True):
     request = admin_activity.DeleteActivityRequest(ids=ids, current_password="pw")
     with (
         mock.patch.object(admin_activity, "open_database", database.open),
+        mock.patch.object(admin_activity, "client_ip", return_value="203.0.113.7"),
+        mock.patch.object(admin_activity, "refuse_if_limited"),
         mock.patch.object(admin_activity, "verify_password", return_value=password_ok),
         mock.patch.object(admin_activity, "send_alerts") as send_alerts,
     ):
         try:
-            result = admin_activity.delete_admin_activity(request, "boss@mooda.company")
+            result = admin_activity.delete_admin_activity(
+                request, mock.Mock(), "boss@mooda.company"
+            )
         except HTTPException as error:
             result = error
     return result, send_alerts
@@ -103,6 +107,9 @@ class DeleteRecordTests(unittest.TestCase):
         database = Database(one=[("hash",)], many=[])
         result, send_alerts = delete(database, [9], password_ok=False)
         self.assertEqual(result.status_code, 403)
+        # Counted like a wrong sign-in.
+        (counted,) = database.ran("INSERT INTO wasl_login_failures")
+        self.assertEqual(counted, ("admin", "boss@mooda.company", "203.0.113.7"))
         self.assertEqual(database.ran("wasl_security_alerts"), [])
         self.assertEqual(database.ran("DELETE FROM wasl_admin_activity"), [])
         send_alerts.assert_not_called()
