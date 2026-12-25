@@ -48,7 +48,6 @@ export class CommentsView {
     this.more = panel.querySelector("#comment-browse-more");
     this.requestId = 0;
     this.nextOffset = null;
-    this.loaded = false;
     this.photoUrls = [];
     this.answersBody = panel.querySelector("#answer-reports-body");
     this.answersMessage = panel.querySelector("#answer-reports-message");
@@ -61,11 +60,22 @@ export class CommentsView {
     this.more.addEventListener("click", () => this.load({ append: true }));
   }
 
-  open() {
-    if (!this.loaded) this.load();
+  // Each time the page opens: the reported reviews first, or the list shown before when
+  // nothing is reported.
+  async open() {
     this.loadAnswers();
+    const { show, q } = this.form.elements;
+    const before = show.value === "reported" ? "visible" : show.value;
+    show.value = "reported";
+    q.value = "";
+    const loaded = await this.load();
+    // Not after a failure, or when another list was chosen meanwhile.
+    if (!loaded || this.body.rows.length) return;
+    show.value = before;
+    await this.load();
   }
 
+  // True once the list is shown; false after a failure or when a newer load took over.
   async load({ append = false } = {}) {
     const requestId = ++this.requestId;
     const params = new URLSearchParams({
@@ -77,9 +87,8 @@ export class CommentsView {
     this.more.disabled = true;
     try {
       const result = await apiRequest(`/api/admin/rating-comments?${params}`);
-      if (requestId !== this.requestId) return;
+      if (requestId !== this.requestId) return false;
       if (!Array.isArray(result?.items)) throw new Error("Invalid comments response.");
-      this.loaded = true;
       if (!append) {
         this.body.replaceChildren();
         for (const url of this.photoUrls) URL.revokeObjectURL(url);
@@ -89,10 +98,17 @@ export class CommentsView {
       this.nextOffset = result.nextOffset;
       this.more.hidden = result.nextOffset === null;
       const shown = this.body.rows.length;
-      this.message.textContent = shown ? `${shown} shown.` : "No comments or photos.";
+      const reported = params.get("show") === "reported";
+      this.message.textContent = shown
+        ? `${shown} ${reported ? "reported, to look at." : "shown."}`
+        : reported
+          ? "No reported reviews."
+          : "No comments or photos.";
+      return true;
     } catch (error) {
-      if (requestId !== this.requestId) return;
+      if (requestId !== this.requestId) return false;
       this.message.textContent = error.message || "Could not load the comments.";
+      return false;
     } finally {
       this.more.disabled = false;
     }
@@ -106,7 +122,7 @@ export class CommentsView {
       cell(row, item.reference);
       cell(row, item.customer || "—").dir = "auto";
       cell(row, item.stars ? `${item.stars} ★` : "—");
-      const comment = cell(row, item.comment || "—");
+      const comment = cell(row, item.comment || (item.photo ? "—" : "Stars only, no words"));
       comment.dir = "auto";
       comment.className = "comment-text";
       const photo = cell(row, item.photo ? "Loading..." : "—");
