@@ -208,6 +208,7 @@ export default function ProductScreen() {
 
 
   // "Added to cart" and "View cart" show for four seconds, then the button goes back to normal.
+  // Meanwhile it adds nothing; another colour, size or quantity brings "Add to cart" back at once.
   useEffect(() => {
     if (!added) return;
     const timer = setTimeout(() => setAdded(false), 4000);
@@ -288,6 +289,7 @@ export default function ProductScreen() {
   const waiting = waitFor !== null && alerts.has(alertKey(waitFor.color, waitFor.size));
 
   function chooseSize(option: Size) {
+    setAdded(false);
     setSize(option);
     if (sizeStock) {
       setQuantity((current) => Math.max(1, Math.min(current, sizeStock[option] ?? 0)));
@@ -296,6 +298,7 @@ export default function ProductScreen() {
 
   // Another colour keeps the size if that colour has it, and no more pieces than it has.
   function chooseColor(option: Color) {
+    setAdded(false);
     setColor(option);
     const next = pickerOptions?.find((other) => other.color === option);
     if (!next) return;
@@ -312,8 +315,13 @@ export default function ProductScreen() {
     if (left !== null) setQuantity((current) => Math.max(1, Math.min(current, left)));
   }
 
+  function chooseQuantity(next: number) {
+    setAdded(false);
+    setQuantity(next);
+  }
+
   function addToCart() {
-    if (!product || !canAdd) return;
+    if (!product || !canAdd || added) return;
     addItem(
       {
         productId: product.id,
@@ -539,7 +547,7 @@ export default function ProductScreen() {
         {product.stock > 0 && !waitFor && (
           <View style={styles.section}>
             <Text style={[styles.label, { color: colors.text, textAlign }]}>{t('quantity')}</Text>
-            <QuantityStepper value={quantity} max={maxQuantity} onChange={setQuantity} />
+            <QuantityStepper value={quantity} max={maxQuantity} onChange={chooseQuantity} />
           </View>
         )}
 
@@ -617,7 +625,7 @@ export default function ProductScreen() {
           ) : (
             <Pressable
               onPress={addToCart}
-              disabled={!canAdd}
+              disabled={!canAdd || added}
               style={[styles.addButton, { backgroundColor: canAdd ? colors.tint : colors.surface }]}>
               {added && <Ionicons name="checkmark" size={22} color="#FFFFFF" />}
               {/* Beside "View cart" the label has less room: smaller letters, never cut off. */}
