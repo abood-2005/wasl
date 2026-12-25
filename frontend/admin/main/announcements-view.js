@@ -156,9 +156,7 @@ export class AnnouncementsView {
   }
 
   showStatus(phones) {
-    this.status.textContent =
-      `${phones.total} phones have notifications on ` +
-      `(${phones.en} English, ${phones.ar} Arabic).`;
+    this.status.textContent = `${phones.total} phones have notifications on.`;
   }
 
   body() {

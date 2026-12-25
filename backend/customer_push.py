@@ -6,6 +6,9 @@ header, the phone also gets that customer's order notifications; without one (si
 out), it gets none. The app sends this when it opens and whenever the language, the
 saved stores and products, or the signed-in customer change.
 
+Notifications are always sent in Arabic, whatever language the app is in: the phone is saved
+with NOTIFICATION_LANGUAGE, which every sender reads (backend/push.py).
+
 New phones are limited to NEW_DEVICES_PER_HOUR an hour from one internet address (an IPv6
 address's /64, like sign-in codes) and PUSH_NEW_DEVICES_PER_HOUR an hour from all addresses
 together, so made-up phones can't be added without end.
@@ -33,10 +36,15 @@ PushToken = Annotated[
 Id = Annotated[str, StringConstraints(min_length=1, max_length=64)]
 
 
+# The language of every notification.
+NOTIFICATION_LANGUAGE = "ar"
+
+
 class PushDeviceRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     token: PushToken
+    # The app's language: the app sends it, but notifications don't follow it.
     language: Literal["en", "ar"]
     storeIds: Annotated[list[Id], Field(max_length=500)] = []
     productIds: Annotated[list[Id], Field(max_length=500)] = []
@@ -141,7 +149,7 @@ def save_push_device(
                 (
                     request.token,
                     customer["id"] if customer else None,
-                    request.language,
+                    NOTIFICATION_LANGUAGE,
                     store_ids,
                     product_ids,
                 ),

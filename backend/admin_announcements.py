@@ -14,8 +14,8 @@ Results, for each one sent: phones reached (Expo took it for them), phones that 
 until it is closed (at most VISIT_HOURS) and sends it with each order placed meanwhile
 (wasl_orders.data.announcementId, backend/customer_orders.py).
 
-Each phone gets the text in its app language, so both the English and the Arabic text are
-needed. A tap opens the app's home page, a store's page, a running event's page or the Flash
+Phones get the Arabic text (customer_push.NOTIFICATION_LANGUAGE); the English one is kept for
+the admin's list. A tap opens the app's home page, a store's page, a running event's page or the Flash
 sale page.
 
 There is no limit on how often: the preview and the confirm step are the care.

@@ -6,7 +6,7 @@ import { useAuth } from '@/auth/auth-context';
 import { isColor, type Color } from '@/data/colors';
 import { isSize, type Size } from '@/data/types';
 import { syncCartReminders } from '@/notifications/cart-reminders';
-import { useSettings } from '@/settings/settings-context';
+import { strings } from '@/i18n/strings';
 export type CartItem = {
   productId: string;
   // The chosen size for clothes; null for a product without sizes.
@@ -60,7 +60,6 @@ function sameLine(item: CartItem, other: Pick<CartItem, 'productId' | 'size' | '
 // when they sign in; signing out or deleting the account empties it (and so cancels its reminders),
 // so the next person on this phone doesn't see it.
 export function CartProvider({ children }: PropsWithChildren) {
-  const { t } = useSettings();
   const [items, setItems] = useState<CartItem[]>([]);
   const [loaded, setLoaded] = useState(false);
   const { customer } = useAuth();
@@ -95,15 +94,16 @@ export function CartProvider({ children }: PropsWithChildren) {
     }
   }, [items, loaded]);
 
-  // The one-time "still in your cart" reminder for each product (notifications/cart-reminders.ts).
+  // The one-time "still in your cart" reminder for each product (notifications/cart-reminders.ts),
+  // in Arabic whatever the app's language, like every notification.
   useEffect(() => {
     if (loaded) {
       syncCartReminders(
         items.map((item) => item.productId),
-        { title: t('cartReminderTitle'), body: t('cartReminderBody') },
+        { title: strings.ar.cartReminderTitle, body: strings.ar.cartReminderBody },
       );
     }
-  }, [items, loaded, t]);
+  }, [items, loaded]);
   function addItem(item: CartItem, max: number) {
     track('cart_item_added', {
       product_id: item.productId,
