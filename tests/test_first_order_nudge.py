@@ -69,7 +69,7 @@ class WhoIsNudgedTests(unittest.TestCase):
         self.assertIn("c.created_at > now() - make_interval(days => %(latest)s)", sql)
         self.assertIn("c.first_order_nudge_at IS NULL", sql)
         self.assertIn("EXISTS (SELECT 1 FROM wasl_push_devices", sql)
-        self.assertIn("o.customer_id = c.id OR o.data ->> 'phone' = c.phone", sql)
+        self.assertIn("o.customer_id = c.id OR (o.data ->> 'phone' = c.phone", sql)
         # A phone number nudged on an earlier account isn't nudged again.
         self.assertIn("before.phone = c.phone AND before.id <> c.id", sql)
         self.assertIn("FOR UPDATE OF c SKIP LOCKED", sql)

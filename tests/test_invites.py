@@ -64,7 +64,7 @@ class CheckoutTests(unittest.TestCase):
         self.assertEqual(result["storePaysIqd"], 0)
         self.assertTrue(result["invite"])
         sql, values = database.statements[0]
-        self.assertIn("customer_id = %s OR data ->> 'phone' = %s", sql)
+        self.assertIn("customer_id = %s OR (data ->> 'phone' = %s", " ".join(sql.split()))
         self.assertEqual(values, (ALI["id"], ALI["phone"]))
 
     def test_never_its_owner(self):

@@ -129,12 +129,15 @@ def coupon_discount(cursor, coupon: dict, subtotal: int, customer: dict) -> dict
     if coupon["inviteOf"] is not None or coupon["firstOrderOnly"]:
         if coupon["inviteOf"] == customer["id"]:
             raise refuse("coupon_own_invite", "You can't use your own invite code.")
-        # A first order: no order (by account, or by phone) that wasn't cancelled.
+        # A first order: no order (by account, or by phone) that wasn't cancelled. By phone,
+        # only orders from the app: a store types any phone on the orders it makes itself, so
+        # those must not use up someone's offer (migration 0094).
         cursor.execute(
             """
             SELECT EXISTS (
                 SELECT 1 FROM wasl_orders
-                WHERE (customer_id = %s OR data ->> 'phone' = %s)
+                WHERE (customer_id = %s
+                       OR (data ->> 'phone' = %s AND data ->> 'source' = 'app'))
                   AND deleted_at IS NULL AND status IS DISTINCT FROM 'Cancelled'
             )
             """,

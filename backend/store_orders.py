@@ -402,7 +402,7 @@ def update_store_order_status(
                         )
                 # An invite code or a first-order code: one first-order discount per customer.
                 # Cancelling gave it back, so the customer may have ordered again with the
-                # other code since; reopening would leave both (migration 0087).
+                # other code since; reopening would leave both (migrations 0087 and 0094).
                 cursor.execute(
                     "SELECT wasl_first_order_taken(%s, %s, %s)",
                     (coupon_id, customer_id, order.get("phone")),

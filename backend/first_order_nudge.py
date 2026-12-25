@@ -53,7 +53,8 @@ TEXT = {
 }
 
 # Customers due a nudge: signed up NUDGE_DAYS to LATEST_DAYS ago, not nudged (nor their phone
-# number on an earlier account), with a phone that gets notifications, and no order at all.
+# number on an earlier account), with a phone that gets notifications, and no order at all
+# (orders stores type by hand with this phone don't count, as at checkout).
 DUE = """
     SELECT c.id, c.phone FROM wasl_customers AS c
     WHERE c.deleted_at IS NULL AND c.blocked_at IS NULL
@@ -63,7 +64,9 @@ DUE = """
       AND EXISTS (SELECT 1 FROM wasl_push_devices AS d WHERE d.customer_id = c.id)
       AND NOT EXISTS (
           SELECT 1 FROM wasl_orders AS o
-          WHERE (o.customer_id = c.id OR o.data ->> 'phone' = c.phone) AND o.deleted_at IS NULL
+          WHERE (o.customer_id = c.id
+                 OR (o.data ->> 'phone' = c.phone AND o.data ->> 'source' = 'app'))
+            AND o.deleted_at IS NULL
       )
       AND NOT EXISTS (
           SELECT 1 FROM wasl_customers AS before
@@ -167,7 +170,8 @@ def first_order_coupon(response: Response, customer: dict = Depends(require_cust
                   AND NOT k.paused AND k.ends_at > now()
                   AND NOT EXISTS (
                       SELECT 1 FROM wasl_orders AS o
-                      WHERE (o.customer_id = %(id)s OR o.data ->> 'phone' = %(phone)s)
+                      WHERE (o.customer_id = %(id)s
+                             OR (o.data ->> 'phone' = %(phone)s AND o.data ->> 'source' = 'app'))
                         AND o.deleted_at IS NULL AND o.status IS DISTINCT FROM 'Cancelled'
                   )
                 ORDER BY k.ends_at DESC
