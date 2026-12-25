@@ -9,6 +9,7 @@ from fastapi import HTTPException
 
 from backend import auth
 from backend.login_limits import BLOCKED_MESSAGE
+from backend.new_password import EASY, LEAKED
 from backend.security import hash_password, verify_password
 
 OLD = "the old password"
@@ -26,7 +27,7 @@ class ChangeStorePasswordTests(unittest.TestCase):
         def open_database():
             cursor = mock.MagicMock()
             cursor.__enter__.return_value = cursor
-            cursor.fetchone.return_value = (hash_password(OLD),)
+            cursor.fetchone.return_value = (hash_password(OLD), "Sunny Shop")
             cursor.execute.side_effect = lambda sql, values=None: test.statements.append(
                 (" ".join(sql.split()), values)
             )
@@ -37,6 +38,7 @@ class ChangeStorePasswordTests(unittest.TestCase):
 
         for target, name, value in (
             (auth, "open_database", open_database),
+            (auth, "leaked", mock.Mock(return_value=False)),
             (auth, "client_ip", mock.Mock(return_value="1.2.3.4")),
             (auth, "refuse_if_limited", mock.Mock()),
             (auth, "record_failure", mock.Mock()),
@@ -94,6 +96,15 @@ class ChangeStorePasswordTests(unittest.TestCase):
     def test_too_many_tries_from_one_address_wait(self):
         auth.refuse_if_limited.side_effect = HTTPException(status_code=429, detail="Wait")
         self.assertEqual(self.refused(OLD).status_code, 429)
+        self.assertEqual(self.statements, [])
+
+    def test_a_leaked_or_easy_password_is_refused(self):
+        self.assertEqual(self.refused(OLD, "sunnyshop-2026").detail, EASY)
+        self.assertEqual(self.changes(), [])
+        auth.leaked.return_value = True
+        self.statements.clear()
+        self.assertEqual(self.refused(OLD).detail, LEAKED)
+        # Asked before the database is opened.
         self.assertEqual(self.statements, [])
 
     def test_the_same_password_again_is_refused(self):

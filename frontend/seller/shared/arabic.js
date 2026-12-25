@@ -918,6 +918,10 @@ window.moodaArabic = {
       "هذا الحساب محظور لمدة ساعة بعد 6 كلمات مرور خاطئة. حاول لاحقاً، أو اطلب من مالك المتجر أو المدير إلغاء الحظر الآن (المالك: تواصل مع مودة).",
     "Current password is incorrect.": "كلمة المرور الحالية غير صحيحة.",
     "Choose a different password.": "اختر كلمة مرور مختلفة.",
+    "This password was found in a leak from another site. Choose a different one.":
+      "كلمة المرور هذه موجودة ضمن بيانات مسرّبة من موقع آخر. اختر كلمة مرور مختلفة.",
+    "This password is too easy to guess: it is mostly your email, the store's name or a common word. Choose a different one.":
+      "كلمة المرور هذه سهلة التخمين: معظمها بريدك الإلكتروني أو اسم المتجر أو كلمة شائعة. اختر كلمة مرور مختلفة.",
     "Change your temporary password first.": "غيّر كلمة المرور المؤقتة أولاً.",
     "An active store with this name already exists.": "يوجد متجر فعّال بهذا الاسم مسبقاً.",
     "A store with this name already exists.": "يوجد متجر بهذا الاسم مسبقاً.",

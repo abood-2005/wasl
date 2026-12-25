@@ -20,10 +20,11 @@ from backend.login_limits import (
     record_failure,
     refuse_if_limited,
 )
+from backend.new_password import EASY, LEAKED, easy_to_guess, leaked
 from backend.observability import log_context, log_event
 from backend.permissions import Permission, policy
 from backend.secret_box import decrypt_secret
-from backend.security import hash_password, verify_password
+from backend.security import hash_password, needs_upgrade, verify_password
 from backend.security_watch import note_account_blocked, note_sign_in, send_alerts
 from backend.totp import WRONG_CODE, matching_step
 
@@ -165,6 +166,12 @@ def admin_login(request: AdminLoginRequest, http_request: Request) -> AdminLogin
                 alerts = note_sign_in(cursor, "admin", email, ip, country, outcome)
             elif not code_needed:
                 clear_failures(cursor, "admin", email)
+                if needs_upgrade(row[0]):
+                    # Saved by an older version, less strongly (backend/security.py).
+                    cursor.execute(
+                        "UPDATE wasl_platform_admins SET password_hash = %s WHERE email = %s",
+                        (hash_password(request.password), email),
+                    )
                 token = start_session(cursor, "admin", None, email)
                 alerts = note_sign_in(cursor, "admin", email, ip, country, "ok")
 
@@ -279,6 +286,17 @@ def store_login(request: StoreLoginRequest, http_request: Request) -> StoreLogin
 
             if len(matches) == 1 and code_ok and not code_needed:
                 store_id, _, saved_email, _, _ = matches[0]
+                saved_hash = next(row[3] for row in candidates if row[0] == store_id)
+                if needs_upgrade(saved_hash):
+                    # Saved by an older version, less strongly (backend/security.py). Only if
+                    # it wasn't changed meanwhile.
+                    cursor.execute(
+                        """
+                        UPDATE wasl_store_accounts SET password_hash = %s
+                        WHERE store_id = %s AND email = %s AND password_hash = %s
+                        """,
+                        (hash_password(request.password), store_id, saved_email, saved_hash),
+                    )
                 token = start_session(cursor, "store", store_id, saved_email)
 
             # For the admin Security page (nothing is noted while the seller picks a
@@ -413,15 +431,19 @@ def change_store_password(
     email = identity["email"].lower()
     ip = client_ip(http_request)
     blocked = False
+    # Asked before the database is opened, so no connection waits for the answer.
+    if leaked(request.new_password):
+        raise HTTPException(status_code=400, detail=LEAKED)
     with open_database() as connection:
         with connection.cursor() as cursor:
             refuse_if_limited(cursor, "store", email, ip)
             cursor.execute(
                 """
-                SELECT password_hash
-                FROM wasl_store_accounts
-                WHERE store_id = %s AND email = %s
-                FOR UPDATE
+                SELECT a.password_hash, s.name
+                FROM wasl_store_accounts AS a
+                JOIN wasl_stores AS s ON s.id = a.store_id
+                WHERE a.store_id = %s AND a.email = %s
+                FOR UPDATE OF a
                 """,
                 (identity["store_id"], identity["email"]),
             )
@@ -439,6 +461,8 @@ def change_store_password(
                     status_code=400,
                     detail="Choose a different password.",
                 )
+            elif easy_to_guess(request.new_password, email, account[1]):
+                raise HTTPException(status_code=400, detail=EASY)
             else:
                 cursor.execute(
                     """
@@ -626,6 +650,11 @@ def change_admin_password(
     """Ends all the admin's sessions. Wrong current passwords count like wrong sign-ins, so a
     left-open session can't be used to guess."""
     ip = client_ip(http_request)
+    if easy_to_guess(request.new_password, email):
+        raise HTTPException(status_code=400, detail=EASY)
+    # Asked before the database is opened, so no connection waits for the answer.
+    if leaked(request.new_password):
+        raise HTTPException(status_code=400, detail=LEAKED)
     with open_database() as connection:
         with connection.cursor() as cursor:
             refuse_if_limited(cursor, "admin", email, ip)

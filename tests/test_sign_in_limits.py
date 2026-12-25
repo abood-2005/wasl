@@ -113,6 +113,7 @@ class AdminPasswordTests(unittest.TestCase):
 
         with (
             mock.patch.object(auth, "open_database", database),
+            mock.patch.object(auth, "leaked", return_value=False),
             mock.patch.object(auth, "client_ip", return_value="203.0.113.7"),
             mock.patch.object(auth, "refuse_if_limited") as limited,
             mock.patch("backend.admin_activity.record_mooda_activity"),
