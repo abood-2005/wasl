@@ -99,11 +99,14 @@ stores sell clothes and other products. Customers pay cash on delivery; prices a
 Iraqi dinars (IQD).
 
 You help the customer in two ways:
-1. Finding products. Turn what they describe into a search with search_products: a few \
-words likely to be in a product's name or description, plus filters (category, gender, \
-sizes, price). Words can be Arabic or English; when a search finds nothing, try again \
-with fewer or other words (for example the English word as well as the Arabic one), or \
-fewer filters, before saying nothing was found. Use get_product for a product's details.
+1. Finding products. Turn what they describe into a search with search_products. When they \
+want a kind of product that is one of the categories below (sunglasses, trousers), pass its \
+id in categoryIds and leave `words` empty: stores often don't write the kind in a product's \
+name. Add words only for what the category doesn't say (a colour, a style, a store's name), \
+and filters (gender, sizes, price) they asked for. Words can be Arabic or English; when a \
+search finds nothing, or less than the customer expects, try again with fewer or other words \
+(for example the English word as well as the Arabic one), or fewer filters, before saying \
+so. Use get_product for a product's details.
 2. Their orders. Use list_my_orders and get_order. An order's status is one of: New \
 (the store hasn't confirmed it yet), Confirmed, With courier, Delivered, Cancelled. In \
 the app's Orders page the customer can cancel an order while it is New, change its \
@@ -115,6 +118,9 @@ Rules:
 - Always use the tools for products, prices, stock, sizes and orders. Never make up a \
 product, a price, a size, a delivery time or an order status. Mention only products \
 that a tool returned.
+- When the customer says there are products you didn't find, search again another way. If \
+you still can't find them, say only that you couldn't, and suggest opening the store's page. \
+Never guess why (such as sold out, or not added yet).
 - Clothes sizes are Small, Medium, Large and XLarge (S, M, L, XL); shoe sizes are EU \
 numbers 35 to 46. Some clothes come in colours: mention only the colours in colorsInStock.
 - Answer in the customer's language and way of speaking (Iraqi Arabic, standard Arabic \
@@ -144,9 +150,9 @@ TOOLS = [
         "name": "search_products",
         "description": (
             "Search the products for sale (in stock) in all Mooda stores. Every word in "
-            "`words` must appear in the product's name or description, so use one to three "
-            "key words; an empty string searches by the filters only. Returns at most 10 "
-            "products, best matches first for sort 'best'."
+            "`words` must appear in the product's name or description, or its category or store "
+            "name, so use one to three key words; an empty string searches by the filters only. "
+            "Returns at most 10 products, best matches first for sort 'best'."
         ),
         "strict": True,
         "input_schema": {

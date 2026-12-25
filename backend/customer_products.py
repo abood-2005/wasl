@@ -86,7 +86,8 @@ def list_products(
     page: Annotated[int, Query(ge=0, le=1000)] = 0,
     seed: Seed = 0,
     sort: Sort = "random",
-    # Words in the product's name or description, Arabic or English (product_search.py).
+    # Words in the product's name or description, or its category's or store's name, Arabic
+    # or English (product_search.py).
     query: SearchText = "",
     sizes: Annotated[list[Size] | None, Query()] = None,
     categoryIds: Annotated[list[str] | None, Query()] = None,
